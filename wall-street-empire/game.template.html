@@ -18233,7 +18233,10 @@ const PY_COL = ['#2f5d93', '#2f5d93', '#2f5d93', '#a33a30', '#a33a30', '#7b4a2e'
 const PY_ROWS = [[0.31, 0.53], [0.55, 0.77]], PY_LEN = [[0.04, 0.48], [0.52, 0.96]];   // rangée de quai (x = côte − 3) : 2 rangées le long de y, 2 conteneurs par case
 const PY_BAND_X = PORT.x1 - 1, PY_BAND_U = [0.14, 0.9], PY_BAND_W = [[0.05, 0.21], [0.24, 0.4], [0.43, 0.59], [0.62, 0.78], [0.81, 0.97]];   // bande : 5 conteneurs en travers par case, à l'intérieur de la case (rien sur l'avenue)
 const PY_BACK_B = [0, 4], PY_BACK = [[0, 0, 'silos'], [3, 0, 'hangar'], [0, 3, 'hangar'], [3, 3, 'silos']];   // fond du port : bloc (bx, by) ; objets 2×2 (coin nord dans le bloc)
-const PY_BERTH = [66, 74, 58, 81], PY_SHIP_T = [0, 20000, 150000, 600000];   // centres des postes (y) dans l'ordre d'ouverture ; seuils d'activité (import + export, $ par jour) pour 1, 2, 3, 4 navires
+// Passe 3 (Rémy : « fais charger UN SEUL cargo, le plus en bas et le plus à gauche possible : quand il part il ne tape pas dans l'autre, ne dégomme pas les grues »,
+// « laisse inerte un bateau complètement rempli de conteneurs, en haute qualité », « bande marine 3 fois plus grande », « terminal pétrolier et pipeline ») :
+// un seul poste d'escale animée (PY_BERTH[0], au sud-ouest du quai), un navire inerte HD au nord (PY_INERT), voir « Port v3 » plus bas pour les couloirs.
+const PY_BERTH = [80], PY_INERT = 60.5, PY_SHIP_T = [0, 20000, 150000, 600000];   // centre (y) du poste d'escale ; centre du navire inerte ; seuils d'activité gardés pour la cargaison (pyCargo)
 const PY_SH = { L: 3.6, X0: 88.2, X1: 89.9, BAYS: 8, ROWS: 4, TIERS: 3, Y0: -2.4, BAY: 0.62, HD: 12, P: 150000, CR: 3 };   // navire : demi-longueur, bords (x), cale 8 × 4 × 3, pont à 12 px ; escale de 150 s ; 3 portiques
 const PY_CRU = { L: 85.15, S: 86.85, W: 0.42, B0: 84.3, B1: 90.6, HB: 100, HT: 112, HA: 150, LANE: 86.0, H: 88 };   // portique : jambes côté terre / côté mer (x), demi-écart (y), flèche (x de 84,3 à 91,3, hauteur 100-112), sommet 150, voie du quai, hauteur de transfert
 const PY_KS = [0.25, 0.5, 1, 1.5, 2, 3];   // résolutions pré-rendues (px écran par px monde) : la plus proche au-dessus de z × dpr, pour un drawImage presque 1:1
@@ -18252,9 +18255,10 @@ function pyBox(g, u0, w0, u1, w1, z0, z1, col, ribs) {   // boîte isométrique 
 function pyPre(key, b, fn) {   // image pré-rendue d'un dessin vectoriel en coordonnées monde locales ; b = [x0, y0, x1, y1] (px monde) ; une image par résolution
   const K = pyK(), k2 = key + '@' + K; let c = PY.tiles.get(k2); if (c) return c;
   c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil((b[2] - b[0]) * K)); c.height = Math.max(1, Math.ceil((b[3] - b[1]) * K));
-  const g = c.getContext('2d'); g.scale(K, K); g.translate(-b[0], -b[1]); g.lineJoin = 'round'; fn(g); c._b = b; c._hd = 'port_vec'; PY.tiles.set(k2, c); return c;
+  const g = c.getContext('2d'); g.scale(K, K); g.translate(-b[0], -b[1]); g.lineJoin = 'round'; fn(g); c._b = b; c._hd = 'port_vec'; c._key = key; PY.tiles.set(k2, c); return c;
 }
-const pyBlit = (c, ox, oy) => ctx.drawImage(c, ox + c._b[0], oy + c._b[1], c._b[2] - c._b[0], c._b[3] - c._b[1]);
+const pyOnScr = (x0, y0, x1, y1) => (x1 - cam.x) * z + vx >= 0 && (x0 - cam.x) * z + vx <= W && (y1 - cam.y) * z + vy >= 0 && (y0 - cam.y) * z + vy <= H;   // rectangle monde visible à l'écran
+const pyBlit = (c, ox, oy) => { if (pyOnScr(ox + c._b[0], oy + c._b[1], ox + c._b[2], oy + c._b[3])) ctx.drawImage(c, ox + c._b[0], oy + c._b[1], c._b[2] - c._b[0], c._b[3] - c._b[1]); };
 function pyTile(kind, v, K) {   // case pré-rendue : 'Q' rangée de quai (conteneurs le long du quai), 'B' bande (conteneurs en travers) ; v = variante
   K = K || pyK(); const key = kind + v + '@' + K; let c = PY.tiles.get(key); if (c) return c;
   c = document.createElement('canvas'); c.width = Math.ceil(PY.W * K); c.height = Math.ceil(PY.H * K); const g = c.getContext('2d'); g.scale(K, K); g.translate(PY.OX, PY.OY);
@@ -18313,13 +18317,15 @@ function pySilos(g) {   // dalle et 4 silos cylindriques (rayon 0,34 case, 58 px
   g.strokeStyle = '#8a8f94'; g.lineWidth = 1.2; g.beginPath(); let a = pyP(0.52, 0.52, 62), b = pyP(1.48, 0.52, 62); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); a = pyP(0.52, 1.48, 62); b = pyP(1.48, 1.48, 62); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();   // passerelles
 }
 // --- portique de quai à treillis (vectoriel, pré-rendu une fois par résolution ; y local 0 = axe du portique)
-const PY_CR_B = [5500, 2590, 6085, 3048];
-function pyCraneImg(g) {
-  const C = PY_CRU, ln = (pts, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke(); };
+const PY_CR_B = [5500, 2290, 6085, 3048], PY_CR_UP = 1.36, PY_CR_KZ = 80.8, PY_CR_STEPS = 6;   // cadre (flèche relevée comprise) ; flèche relevée à 78° ; px de hauteur par case horizontale (élévation 30°) ; pas d'angle pré-rendus
+function pyCraneImg(g, up) {   // up ∈ [0, 1] : flèche abaissée (0, au-dessus du navire) ou relevée (1, au repos et pendant les manœuvres : aucun navire ne passe dessous)
+  const C = PY_CRU, HU = C.S, A = (up || 0) * PY_CR_UP, ca = Math.cos(A), sa = Math.sin(A);
+  const pyP = (u, w, z) => { if (A > 0 && u > HU + 1e-6) { const X = (u - HU) * PY_CR_KZ, Z = z - C.HB, X2 = X * ca - Z * sa, Z2 = X * sa + Z * ca; u = HU + X2 / PY_CR_KZ; z = C.HB + Z2; } const q = iso(u, w); return [q.x, q.y - (z || 0)]; };   // avant-flèche tournée autour de la rotule (jambe côté mer)
+  const ln = (pts, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke(); };
   const WH = '#eceae4', WE = '#a7abb0', RD = '#c8432f', RE = '#7f2a1e';
   const leg = (u, w) => pyBox(g, u - 0.045, w - 0.045, u + 0.045, w + 0.045, 3, C.HB - 6, WH);   // jambe en caisson
   const portal = w => { leg(C.L, w); leg(C.S, w); pyBox(g, C.L, w - 0.04, C.S, w + 0.04, 58, 64, WH); ln([pyP(C.L, w, 64), pyP(C.S, w, 14), pyP(C.S, w, 64), pyP(C.L, w, 14)], 'rgba(150,154,160,.9)', 1); };   // portique : jambes, traverse, croix de Saint-André
-  const girder = w => { ln([pyP(C.B0, w, C.HB), pyP(C.B1, w, C.HB)], RE, 2.6); ln([pyP(C.B0, w, C.HT), pyP(C.B1 - 0.6, w, C.HT)], RE, 2.6); ln([pyP(C.B0, w, C.HB), pyP(C.B1, w, C.HB)], RD, 1.6); ln([pyP(C.B0, w, C.HT), pyP(C.B1 - 0.6, w, C.HT)], RD, 1.6);
+  const girder = w => { const bo = [pyP(C.B0, w, C.HB), pyP(HU, w, C.HB), pyP(C.B1, w, C.HB)], to = [pyP(C.B0, w, C.HT), pyP(HU, w, C.HT), pyP(C.B1 - 0.6, w, C.HT)]; ln(bo, RE, 2.6); ln(to, RE, 2.6); ln(bo, RD, 1.6); ln(to, RD, 1.6);
     const zz = []; for (let k = 0; k <= 26; k++) { const u = C.B0 + (C.B1 - 0.6 - C.B0) * k / 26; zz.push(pyP(u, w, k % 2 ? C.HT : C.HB)); } ln(zz, RD, 1); ln([pyP(C.B1 - 0.6, w, C.HT), pyP(C.B1, w, C.HB)], RD, 1.4); };   // flèche en treillis (membrures et diagonales)
   // bogies et rails
   [-C.W, C.W].forEach(w => [C.L, C.S].forEach(u => pyBox(g, u - 0.07, w - 0.12, u + 0.07, w + 0.12, 0, 3, '#4a5058')));
@@ -18333,7 +18339,7 @@ function pyCraneImg(g) {
   ln([pyP(C.B0, 0, C.HT + 8), pyP(85.9, 0, C.HA), pyP(88.6, 0, C.HT), pyP(85.9, 0, C.HA), pyP(C.B1 - 0.6, 0, C.HT)], 'rgba(60,64,70,.85)', 0.7);   // haubans
   pyBox(g, 85.75, -0.1, 86.05, 0.1, C.HA - 4, C.HA + 2, RD);   // tête du chevalet
 }
-const pyCraneDraw = (cw, x, y) => { const c = pyPre('crane', PY_CR_B, pyCraneImg), o = iso(0, cw); pyBlit(c, o.x, o.y); };
+const pyCraneDraw = (cw, up) => { const o0 = iso(0, cw); if (!pyOnScr(o0.x + PY_CR_B[0], o0.y + PY_CR_B[1], o0.x + PY_CR_B[2], o0.y + PY_CR_B[3])) return; const k = Math.round(clamp(up || 0, 0, 1) * PY_CR_STEPS), c = pyPre('crane' + (k ? '^' + k : ''), PY_CR_B, g => pyCraneImg(g, k / PY_CR_STEPS)), o = iso(0, cw); pyBlit(c, o.x, o.y); };
 const PY_SHIP_B = [5540, 2690, 6215, 3122];   // cadre du navire (px monde) autour de iso(0, 0), y local 0 = centre du navire
 function pyShipCells(c) {   // cellules du pont affectées au portique c (ordre de chargement : niveau, baie, rangée)
   const S0 = PY_SH, b0 = Math.floor(c * S0.BAYS / S0.CR), b1 = Math.floor((c + 1) * S0.BAYS / S0.CR), o = [];
@@ -18374,16 +18380,59 @@ function pyCargo() {   // conteneurs débarqués / embarqués par escale et par 
 function pyLoadState(n, m) {   // n conteneurs à embarquer, m ∈ [0, 1] avancement ; → { j : mouvement en cours, f : avancement du mouvement, cnt : conteneurs à bord }
   if (n <= 0) return { j: -1, f: 0, cnt: 0 }; const x = Math.min(m * n, n - 1e-6), j = Math.floor(x), f = x - j; return { j, f, cnt: j + (f >= 0.88 ? 1 : 0) };
 }
-function pyCycle(i, t) {   // état de l'escale au poste i à l'instant t (ms)
-  const P = PY_SH.P, off = hash(i, 7, 931) * P, a = (t + off) / P, cy = Math.floor(a), s = a - cy, CG = pyCargo(), o = { i, s, cyc: cy, du: 0, dw: 0, ph: '', cr: [] };
-  const seg = (s0, s1) => clamp((s - s0) / (s1 - s0), 0, 1);
-  if (s < 0.1) { const e = 1 - pyEase(seg(0, 0.1)); o.ph = 'arrivee'; o.dw = -10 * e; o.du = 0.7 * e; }
-  else if (s < 0.13) o.ph = 'accostage'; else if (s < 0.48) o.ph = 'dechargement'; else if (s < 0.52) o.ph = 'escale'; else if (s < 0.86) o.ph = 'chargement'; else if (s < 0.89) o.ph = 'appareillage';
-  else if (s < 0.99) { const e = pyEase(seg(0.89, 0.99)); o.ph = 'depart'; o.dw = 10 * e; o.du = 0.7 * e; } else o.ph = 'absent';
-  const mU = seg(0.13, 0.48), mL = seg(0.52, 0.86);
+/* ---------- Port v3 : mer, couloirs et escale unique ----------
+   Mer : la grille garde N = 96 (sauvegarde wse-city-v8, carte, aéroport, baie) ; la mer est prolongée EN DÉCOR au-delà du bord est (x de N à N + SEA.EXT) et au-delà
+   des bords nord et sud devant la côte (y de SEA.Y0 à SEA.Y1) : 24 colonnes d'eau devant le terminal au lieu de 8, non constructibles (hors grille), cuites par blocs
+   comme le sol (gtBake), aucun état sauvegardé.
+   Couloirs (x constant, navires dans l'axe y, proue toujours à l'avant) :
+     x 97,05  couloir de l'escale (sens +y) : le cargo arrive du nord, quitte le couloir par un S (deux arcs de rayon PQ.R), longe le quai à x 91,05, s'arrête au droit
+              du poste et accoste latéralement aux propulseurs d'étrave et de poupe (2 cases) ; départ : déhalage latéral, S vers l'est, couloir vers le sud ;
+     x 94,10  couloir du pétrolier (sens +y), qui s'amarre à l'île de chargement au sud du terminal ; ses passages devant le poste d'escale tombent pendant que le cargo
+              est à quai (horaire commun, OIL) : jamais deux manœuvres dans la même zone ;
+     x 102    transit vers le sud (porte-conteneurs, pétrolier, vraquier) ; x 106 transit vers le nord (ferry, remorqueur) ; x 110,2 plaisance vers le sud (voilier) ;
+     la baie de plaisance et les ports de plaisance du joueur gardent leurs boucles à l'ouest de x 92,4, hors du bassin du terminal (navLoops).
+   Portiques : 3 devant le cargo d'escale (8 baies : une section chacun), flèche relevée pendant l'arrivée et le départ, abaissée au-dessus du navire seulement
+   pendant le travail ; 2 portiques au repos garés entre les deux postes, flèche relevée ; aucun portique ailleurs. Tout est fonction pure du temps (horloge d'animation). */
+const SEA = { EXT: 16, Y0: -10, Y1: N + 10 };
+const seaExt = (x, y) => x >= N ? (x < N + SEA.EXT && y >= SEA.Y0 && y < SEA.Y1) : x >= 0 && ((y < 0 && y >= SEA.Y0 && x >= coastX0(0)) || (y >= N && y < SEA.Y1 && x >= coastX0(N - 1)));
+const PQ = { XB: (PY_SH.X0 + PY_SH.X1) / 2, XP: 91.05, R: 3, XA: 97.05, YS: 70, YIN: SEA.Y0 - 4, YOUT: SEA.Y1 + 4, V0: 1.3, D: 12, PUSH: 14, LOW: 4, UN: 60, PAUSE: 6, LD: 60, RAISE: 4, PULL: 14, ABS: 10, HB: 0.85, HL: 3.6 };
+function pyMkPath(u, v, th, segs) {   // chemin « tortue » : ['L', longueur] ou ['A', sens (+1 : cap croissant), rayon, angle] ; cap = tangente
+  const P = []; let s0 = 0;
+  for (const g of segs) { const q = { u, v, th, s0, g }; let len;
+    if (g[0] === 'L') { len = g[1]; u += Math.cos(th) * len; v += Math.sin(th) * len; }
+    else { const dir = g[1], R = g[2], a = g[3]; len = R * a; q.cu = u - dir * R * Math.sin(th); q.cv = v + dir * R * Math.cos(th); th += dir * a; u = q.cu + dir * R * Math.sin(th); v = q.cv - dir * R * Math.cos(th); }
+    q.len = len; s0 += len; P.push(q); }
+  return { segs: P, len: s0, end: [u, v, th], at(s) { s = clamp(s, 0, s0); let q = P[0]; for (const x of P) if (s >= x.s0) q = x; const d = s - q.s0, g = q.g;
+    if (g[0] === 'L') return [q.u + Math.cos(q.th) * d, q.v + Math.sin(q.th) * d, q.th];
+    const dir = g[1], R = g[2], t2 = q.th + dir * d / R; return [q.cu + dir * R * Math.sin(t2), q.cv - dir * R * Math.cos(t2), t2]; } };
+}
+function pyProf(S0, v0, D, mode) {   // profil de vitesse : 'in' croisière puis décélération sur D jusqu'à l'arrêt ; 'out' accélération sur D puis croisière ; → { T, s(t) }
+  if (mode === 'in') { const Tc = (S0 - D) / v0, Td = 2 * D / v0; return { T: Tc + Td, s: t => t < Tc ? v0 * Math.max(0, t) : (S0 - D) + v0 * Math.min(t - Tc, Td) - v0 * Math.pow(Math.min(t - Tc, Td), 2) / (2 * Td) }; }
+  const Ta = 2 * D / v0; return { T: Ta + (S0 - D) / v0, s: t => t < Ta ? v0 * Math.pow(Math.max(0, t), 2) / (2 * Ta) : D + v0 * (t - Ta) };
+}
+const PL_ARR = pyMkPath(PQ.XA, PQ.YIN, Math.PI / 2, [['L', PQ.YS - PQ.YIN], ['A', 1, PQ.R, Math.PI / 2], ['A', -1, PQ.R, Math.PI / 2], ['L', PY_BERTH[0] - PQ.YS - 2 * PQ.R]]);
+const PL_DEP = pyMkPath(PQ.XP, PY_BERTH[0], Math.PI / 2, [['A', -1, PQ.R, Math.PI / 2], ['A', 1, PQ.R, Math.PI / 2], ['L', PQ.YOUT - PY_BERTH[0] - 2 * PQ.R]]);
+const PL_PA = pyProf(PL_ARR.len, PQ.V0, PQ.D, 'in'), PL_PD = pyProf(PL_DEP.len, PQ.V0, PQ.D, 'out');
+const PL_T = (() => { const o = {}; let t = 0; [['arr', PL_PA.T], ['push', PQ.PUSH], ['low', PQ.LOW], ['un', PQ.UN], ['pause', PQ.PAUSE], ['ld', PQ.LD], ['raise', PQ.RAISE], ['pull', PQ.PULL], ['dep', PL_PD.T], ['abs', PQ.ABS]].forEach(([k, d]) => { o[k] = [t, t + d]; t += d; }); o.P = t; return o; })();
+PY_SH.P = Math.round(PL_T.P * 1000);   // durée d'une escale (ms)
+// fractions du cycle de chaque phase (tests, captures)
+const PY_PH = { arrivee: [0, PL_T.push[0] / PL_T.P], accostage: [PL_T.push[0] / PL_T.P, PL_T.un[0] / PL_T.P], dechargement: [PL_T.un[0] / PL_T.P, PL_T.un[1] / PL_T.P], escale: [PL_T.pause[0] / PL_T.P, PL_T.pause[1] / PL_T.P],
+  chargement: [PL_T.ld[0] / PL_T.P, PL_T.ld[1] / PL_T.P], appareillage: [PL_T.raise[0] / PL_T.P, PL_T.dep[0] / PL_T.P], depart: [PL_T.dep[0] / PL_T.P, PL_T.abs[0] / PL_T.P], absent: [PL_T.abs[0] / PL_T.P, 1] };
+const seaAlpha = v => clamp((v - SEA.Y0) / 4, 0, 1) * clamp((SEA.Y1 - v) / 4, 0, 1);   // fondu aux bouts de la mer (le navire quitte le monde visible, jamais de saut à l'écran)
+function pyCycle(i, t) {   // état de l'escale (poste unique) à l'instant t (ms) : position, cap, manœuvre latérale, flèches des portiques, conteneurs à bord
+  const P = PY_SH.P, off = hash(i, 7, 931) * P, a = (t + off) / P, cy = Math.floor(a), s = a - cy, tc = s * PL_T.P, CG = pyCargo(), T = PL_T, o = { i, s, cyc: cy, du: 0, dw: 0, ph: '', cr: [], u: PQ.XB, v: PY_BERTH[0], th: Math.PI / 2, lat: 0, up: 0, al: 1, mv: 0 };
+  const seg = k => clamp((tc - T[k][0]) / (T[k][1] - T[k][0]), 0, 1);
+  if (tc < T.push[0]) { const q = PL_ARR.at(PL_PA.s(tc)); o.ph = 'arrivee'; o.u = q[0]; o.v = q[1]; o.th = q[2]; o.up = 1; o.mv = 1; }
+  else if (tc < T.un[0]) { o.ph = 'accostage'; o.u = lerp(PQ.XP, PQ.XB, pyEase(seg('push'))); o.lat = tc < T.push[1] ? -1 : 0; o.up = 1 - pyEase(seg('low')); o.mv = o.lat ? 1 : 0; }
+  else if (tc < T.un[1]) o.ph = 'dechargement'; else if (tc < T.ld[0]) o.ph = 'escale'; else if (tc < T.ld[1]) o.ph = 'chargement';
+  else if (tc < T.dep[0]) { o.ph = 'appareillage'; o.up = pyEase(seg('raise')); o.u = lerp(PQ.XB, PQ.XP, pyEase(seg('pull'))); o.lat = tc >= T.pull[0] ? 1 : 0; o.mv = o.lat; }
+  else if (tc < T.abs[0]) { const q = PL_DEP.at(PL_PD.s(tc - T.dep[0])); o.ph = 'depart'; o.u = q[0]; o.v = q[1]; o.th = q[2]; o.up = 1; o.mv = 1; }
+  else { o.ph = 'absent'; o.u = PQ.XA; o.v = PQ.YOUT; o.up = 1; }
+  o.du = o.u - PQ.XB; o.dw = o.v - PY_BERTH[0]; o.al = o.ph === 'absent' ? 0 : seaAlpha(o.v);
+  const mU = seg('un'), mL = seg('ld');
   o.cnt = CG.map(([nin, nout], c) => {
-    if (s < 0.13) return nin; if (s < 0.48) { const q = pyLoadState(nin, 1 - mU); o.cr[c] = { mode: 'U', n: nin, q }; return q.cnt; }
-    if (s < 0.52) return 0; if (s < 0.86) { const q = pyLoadState(nout, mL); o.cr[c] = { mode: 'L', n: nout, q }; return q.cnt; } return nout; });
+    if (tc < T.un[0]) return nin; if (tc < T.un[1]) { const q = pyLoadState(nin, 1 - mU); o.cr[c] = { mode: 'U', n: nin, q }; return q.cnt; }
+    if (tc < T.ld[0]) return 0; if (tc < T.ld[1]) { const q = pyLoadState(nout, mL); o.cr[c] = { mode: 'L', n: nout, q }; return q.cnt; } return nout; });
   return o;
 }
 function pyCraneState(cy, c, w) {   // portique c d'un poste centré en cy, travail w (ou rien) → { cw, tu, th, box, truck : [y, avec conteneur] }
@@ -18425,8 +18474,8 @@ function portBlocks() {   // blocs du terre-plein : { bx, by, x0, y0, nx, ny, de
 function portAct() {   // { T : import + export ($ par jour, 30 jours glissants), n : navires à quai } ; une fois par jour
   if (!S) return { T: 0, n: 1 }; if (PY.day === S.day && PY.berths.length) return { T: PY.T, n: PY.berths.length };
   let T = 0, im = 0, ex = 0; try { const F = finM().F || S.fin || {}; im = Math.max(0, F.imports || 0); ex = Math.max(0, F.revExport || 0); T = im + ex; } catch (e) { T = 0; }
-  let n = 0; PY_SHIP_T.forEach(t => { if (T >= t) n++; }); n = clamp(n, 1, PY_BERTH.length);
-  PY.day = S.day; PY.T = T; PY.imp = im; PY.exp = ex; PY.berths = PY_BERTH.slice(0, n); return { T, n };
+  const n = 1;   // passe 3 : un seul cargo en escale animée (poste sud-ouest) ; l'activité règle sa cargaison (pyCargo), le navire inerte reste à quai
+  PY.day = S.day; PY.T = T; PY.imp = im; PY.exp = ex; PY.berths = PY_BERTH.slice(0, n); PY.oil = oilAct(); return { T, n };
 }
 // ===== Nautisme : dessin vectoriel (pontons, capitainerie, chantier naval, navires orientés) dans le style des bâtiments procéduraux =====
 // Les navires sont dessinés dans le plan de la carte avec un cap th (u, v) : la proue est toujours à l'avant du déplacement (pas de sprite à quatre vues).
@@ -18491,10 +18540,10 @@ function navLoop(P, s) {
 let _navLp = null;
 function navLoops() {   // trajets des bateaux de plaisance : baie du port municipal et chacun de tes ports (recalculé quand la grille change)
   const key = S.grid.length + ':' + navMarinas().map(c => c.x + ',' + c.y).join(';') + ':' + BAY.on; if (_navLp && _navLp.k === key && _navLp.g === S.grid) return _navLp.L;
-  const L = []; if (BAY.on) L.push({ id: 'baie', x: 83.0, y: 19.82, d: [1, 0], len: 10.5, r: 0.38, n: 2 });
+  const L = []; if (BAY.on) L.push({ id: 'baie', x: 83.0, y: 19.82, d: [1, 0], len: 8.6, r: 0.38, n: 2 });   // Port v3 : la boucle reste à l'ouest de x 92,4 (couloirs du pétrolier x 94,1 et de l'escale x 97)
   navMarinas().forEach(c => { const d = navWaterDir(c.x, c.y, c.w, c.h); if (!d) return; const sk = navSeaK(c.x, c.y, c.w, c.h, d); if (!sk.length) return;
     const m = (sk[0] + sk[sk.length - 1] + 1) / 2, ex0 = d[0] > 0 ? c.x + c.w : c.x, ey0 = d[1] > 0 ? c.y + c.h : c.y, cx = ex0 + (d[0] ? 0 : m) + d[0] * 2.5, cy = ey0 + (d[1] ? 0 : m) + d[1] * 2.5;
-    let n = 0; while (n < 9) { const ok = [-0.4, 0.4].every(b => { const X = Math.floor(cx + d[0] * (n + 0.5) - d[1] * b), Y = Math.floor(cy + d[1] * (n + 0.5) + d[0] * b); return inb(X, Y) && ZONE[idx(X, Y)] === 3; }); if (!ok) break; n++; }
+    let n = 0; while (n < 9) { const ok = [-0.4, 0.4].every(b => { const X = Math.floor(cx + d[0] * (n + 0.5) - d[1] * b), Y = Math.floor(cy + d[1] * (n + 0.5) + d[0] * b); return inb(X, Y) && ZONE[idx(X, Y)] === 3 && X <= 91 && !(X >= 87 && Y >= 50 && Y <= 95); }); if (!ok) break; n++; }   // Port v3 : hors des couloirs du large et du bassin du terminal (postes, estacade pétrolière)
     if (n >= 2) L.push({ id: 'm' + idx(c.x, c.y), x: cx, y: cy, d, len: n - 0.6, r: 0.32, n: 1 }); });
   _navLp = { k: key, g: S.grid, L }; return L;
 }
@@ -18552,6 +18601,204 @@ function navTownDraw(p, x, y, now) {
   else if (x === TOWN_MAR.x0) { pPrism(x + 0.25, y + 0.55, 0.1, 0.1, 0, 6, '#5a6478'); pPrism(x + 0.65, y + 0.55, 0.1, 0.1, 0, 6, '#5a6478'); for (let i = 0; i < 2; i++) navBoat(x + 0.3 + 0.4 * i, y + 0.6, -Math.PI / 2, i ? 'yacht' : 'sail', 0.32, { furl: 1, k: 0.6, z: 6, dry: 1 }); }
   else { pPrism(x + 0.15, y + 0.4, 0.62, 0.45, 0, 12, '#dccfb3'); pPrism(x + 0.13, y + 0.38, 0.66, 0.49, 12, 14, '#a6553f'); }
 }
+// ---------- Port v3 : dessin des navires orientés, navire inerte HD, terminal pétrolier, flotte (audit) ----------
+const PY_CR_PARK = [];   // portiques au repos : aucun (Rémy : « des portiques seulement là où un navire travaille ») ; le terminal n'a que les 3 portiques du poste d'escale
+function visibleRangeE() {   // comme visibleRange, mais sans borner à la grille (mer prolongée en décor)
+  const pts = [screenToTileF(0, 0), screenToTileF(W, 0), screenToTileF(0, H), screenToTileF(W, H)]; let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+  pts.forEach(p => { a = Math.min(a, p.gx); b = Math.max(b, p.gx); c = Math.min(c, p.gy); d = Math.max(d, p.gy); });
+  return { x0: Math.floor(a) - 1, x1: Math.ceil(b) + 13, y0: Math.floor(c) - 1, y1: Math.ceil(d) + 13 };
+}
+// coque vue de dessus (repère du navire : a vers la proue, b vers tribord ; à cap π/2, b = +x de la carte)
+const PY_HULL = (() => { const L = PQ.HL, B = PQ.HB, o = [[-L, -B * 0.9], [-L + 0.15, -B], [L - 1.7, -B]];
+  for (let k = 1; k < 6; k++) { const f = k / 6; o.push([L - 1.7 + 1.7 * f, -B * Math.cos(f * Math.PI / 2)]); } o.push([L, 0]);
+  for (let k = 5; k >= 1; k--) { const f = k / 6; o.push([L - 1.7 + 1.7 * f, B * Math.cos(f * Math.PI / 2)]); } o.push([L - 1.7, B], [-L + 0.15, B], [-L, B * 0.9]); return o; })();
+function pyShipImgH(g, th, cnt, seed) {   // navire d'escale dessiné à un cap quelconque (repère local centré, z en px) : coque, château, cheminée, panneaux de cale, conteneurs
+  const c = Math.cos(th), sn = Math.sin(th), Wp = (a, b) => [a * c + b * sn, a * sn - b * c], P = (a, b, z) => { const q = Wp(a, b); return pyP(q[0], q[1], z); };
+  const hd = PY_SH.HD, hw = -12, L = PQ.HL, xm = PQ.XB, dk = (col, nu, nv) => mixC(col, '#000000', clamp(0.28 + 0.08 * (nu - nv), 0.12, 0.42));
+  g.globalAlpha = 0.24; pyPoly(g, PY_HULL.map(q => P(q[0] * 1.02 + 0.1, q[1] * 1.18 + 0.12, hw + 2)), '#0d2a44'); g.globalAlpha = 1;   // ombre portée sur l'eau
+  const Hw = PY_HULL.map(q => Wp(q[0], q[1])); let ar = 0; for (let i = 0; i < Hw.length; i++) { const p = Hw[i], q = Hw[(i + 1) % Hw.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+  for (let i = 0; i < PY_HULL.length; i++) { const j = (i + 1) % PY_HULL.length, eu = Hw[j][0] - Hw[i][0], ev = Hw[j][1] - Hw[i][1], l = Math.hypot(eu, ev) || 1, nu = (ar > 0 ? ev : -ev) / l, nv = (ar > 0 ? -eu : eu) / l; if (nu + nv <= 0.01) continue;
+    const A = PY_HULL[i], B = PY_HULL[j];
+    pyPoly(g, [P(A[0], A[1], hw), P(B[0], B[1], hw), P(B[0], B[1], hw + 6), P(A[0], A[1], hw + 6)], dk('#a63a2c', nu, nv));   // œuvres vives (antifouling)
+    pyPoly(g, [P(A[0], A[1], hw + 6), P(B[0], B[1], hw + 6), P(B[0], B[1], hd), P(A[0], A[1], hd)], dk('#2e4a78', nu, nv));
+    pyPoly(g, [P(A[0], A[1], hd - 1.6), P(B[0], B[1], hd - 1.6), P(B[0], B[1], hd), P(A[0], A[1], hd)], dk('#e9ebee', nu, nv)); }   // liston blanc
+  pyPoly(g, PY_HULL.map(q => P(q[0], q[1], hd)), '#5f6a74', '#1b2a44', 0.8);
+  pyPoly(g, PY_HULL.map(q => P(q[0] * 0.97, q[1] * 0.9, hd + 0.2)), '#6c7680');
+  const items = [], box = (a0, a1, b0, b1, z0, z1, col, ribs) => {   // pavé dans le repère du navire : faces tournées vers l'observateur, puis le dessus
+    const Q = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]], N4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    for (let k = 0; k < 4; k++) { const n = Wp(N4[k][0], N4[k][1]); if (n[0] + n[1] <= 0.01) continue; const p = Q[k], q = Q[(k + 1) % 4];
+      pyPoly(g, [P(p[0], p[1], z0), P(q[0], q[1], z0), P(q[0], q[1], z1), P(p[0], p[1], z1)], dk(col, n[0], n[1]));
+      if (ribs && Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.3) { g.strokeStyle = mixC(col, '#000000', 0.52); g.lineWidth = 0.45; g.beginPath(); for (let j = 1; j < 7; j++) { const f = j / 7, m0 = P(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, z0 + 0.8), m1 = P(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, z1 - 0.8); g.moveTo(m0[0], m0[1]); g.lineTo(m1[0], m1[1]); } g.stroke(); } }
+    pyPoly(g, [P(a0, b0, z1), P(a1, b0, z1), P(a1, b1, z1), P(a0, b1, z1)], mixC(col, '#ffffff', 0.2)); };
+  const add = (a, b, z, f) => { const q = Wp(a, b); items.push({ d: q[0] + q[1], z, f }); };
+  for (let b = 0; b < PY_SH.BAYS; b++) { const w = PY_SH.Y0 + b * PY_SH.BAY + 0.01; add(w + 0.3, 0, -1, () => box(w, w + 0.6, -0.78, 0.78, hd, hd + 1.4, '#55616c')); }   // panneaux de cale
+  add(-L + 0.6, 0, 0, () => {   // château arrière : timonerie à ailerons, vitrage, cheminée
+    box(-L + 0.15, -L + 0.98, -0.72, 0.72, hd, hd + 30, '#eeeeea'); box(-L + 0.66, -L + 0.98, -0.95, 0.95, hd + 30, hd + 38, '#f3f3ef');
+    box(-L + 0.655, -L + 0.985, -0.951, 0.951, hd + 32, hd + 35.5, '#2b3c50'); box(-L + 0.3, -L + 0.62, -0.62, 0.62, hd + 30, hd + 36, '#e7e7e2');
+    box(-L + 0.28, -L + 0.56, -0.2, 0.2, hd + 36, hd + 52, '#30353d'); box(-L + 0.28, -L + 0.56, -0.2, 0.2, hd + 45, hd + 49, '#c8432f'); });
+  add(L - 0.9, 0, 0, () => { box(L - 1.25, L - 0.95, -0.5, 0.5, hd, hd + 4, '#d9dbde'); box(L - 0.75, L - 0.68, -0.03, 0.03, hd, hd + 22, '#e6e6e2'); });   // gaillard (brise-lames, mât)
+  PY_CELLS.forEach((cl, ci) => { for (let k = 0; k < Math.min(cnt[ci] || 0, cl.length); k++) { const [bb, r, t] = cl[k], [u, w] = pyCellUW(bb, r), col = PY_COL[Math.floor(hash(seed, bb * 16 + r * 4 + t, 941) * PY_COL.length)], b0 = u - xm;
+    add(w + 0.28, b0 + 0.17, t, () => box(w, w + 0.56, b0, b0 + 0.34, hd + 1.4 + t * PY_LVH, hd + 1.4 + t * PY_LVH + PY_LVH - 0.6, col, true)); } });
+  items.sort((p, q) => (p.d - q.d) || (p.z - q.z)); items.forEach(x => x.f());
+}
+const PY_SHIP_BH = [-360, -265, 360, 195];
+function pyShipDraw(i, u, v, th, cnt, seed, al, lat, now) {   // navire d'escale : image re-rendue seulement quand le pont, le cap (au degré) ou la résolution changent
+  const thq = Math.round(th * 180 / Math.PI), K = thq === 90 ? pyK() : Math.min(pyK(), 1), key = cnt.join(',') + '|' + seed + '|' + thq + '@' + K, e = PY.ship.get(i); let c = e && e.c;   // en giration : image re-rendue à chaque degré, à résolution réduite (coût borné)
+  { const o = iso(u, v), b = PY_SHIP_BH; if (!pyOnScr(o.x + b[0], o.y + b[1], o.x + b[2], o.y + b[3])) return; }
+  if (!e || e.key !== key) { const b = PY_SHIP_BH, wpx = Math.ceil((b[2] - b[0]) * K), hpx = Math.ceil((b[3] - b[1]) * K); c = c || document.createElement('canvas'); if (c.width !== wpx || c.height !== hpx) { c.width = wpx; c.height = hpx; }
+    const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.scale(K, K); g.translate(-b[0], -b[1]); g.lineJoin = 'round'; pyShipImgH(g, thq * Math.PI / 180, cnt, seed); c._b = b; c._hd = 'port_navire'; PY.ship.set(i, { key, c }); }
+  const o = iso(u, v); ctx.globalAlpha = al; pyBlit(c, o.x, o.y);
+  if (lat) {   // manœuvre latérale aux propulseurs d'étrave et de poupe : remous côté large
+    ctx.fillStyle = 'rgba(245,250,255,.55)'; [-1, 1].forEach(sg => { for (let k = 0; k < 3; k++) { const ph = ((now / 600 + k / 3 + (sg > 0 ? 0.5 : 0)) % 1), q = iso(u + PQ.HB + 0.15 + ph * 0.5 * (lat > 0 ? 1 : 0.6), v + sg * (PQ.HL - 0.7) + (k - 1) * 0.08); ctx.globalAlpha = al * 0.6 * (1 - ph); ctx.beginPath(); ctx.ellipse(q.x, q.y, 7 + 10 * ph, 3.5 + 5 * ph, 0, 0, 7); ctx.fill(); } }); }
+  ctx.globalAlpha = 1;
+}
+function pyFootSpr(n, u0, v0, u1, v1) {   // sprite HD posé sur une emprise rectangulaire (losange exact de meta.json) ; image mise à l'échelle en cache par résolution
+  const e = P2_IMG[n], d = P2DIM[n]; if (!e || !e.ok || !d) return false; const K = pyK(), key = n + '|foot|' + K, k = ((u1 - v0) - (u0 - v1)) * TW / 2 / Math.max(1, d[7] - d[6]), dw = d[0] * k, dh = d[1] * k;
+  let c = PY.spr.get(key); if (!c) { c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(dw * K)); c.height = Math.max(1, Math.ceil(dh * K)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(e.im, 0, 0, c.width, c.height); c._hd = n; PY.spr.set(key, c); }
+  const o = iso((u0 + u1) / 2, (v0 + v1) / 2); ctx.drawImage(c, o.x - (d[6] + d[7]) / 2 * k, o.y - d[8] * k, dw, dh); VV.n++; return true;
+}
+const PY_FULL = PY_CELLS.map(cl => cl.length);
+function pyInertDraw() {   // porte-conteneurs complètement chargé, amarré sans animation (rendu 3D procédural HD ; repli : le navire vectoriel plein)
+  if (!pyFootSpr('port_porte_conteneurs', PY_SH.X0, PY_INERT - PQ.HL, PY_SH.X1, PY_INERT + PQ.HL)) pyShipDraw(1, PQ.XB, PY_INERT, Math.PI / 2, PY_FULL, 77, 1, 0, 0);
+}
+/* ---------- Terminal pétrolier (sud du port) ----------
+   Dépôt : 3 grands réservoirs à toit flottant dans leurs cuvettes de rétention et une petite unité de raffinage (colonnes de distillation, four, sphère, torchère)
+   sur la bande de campagne x 76-87, y 85-87 (12 × 3 cases, libre sur la carte) : décor pur, effacé dès qu'on y bâtit (la case reste constructible).
+   Pipeline sur estacade (pieux, tablier, deux conduites) de la côte (x 86,6) à une île de chargement (x 92,5-93,55) avec bras de chargement, ducs-d'albe d'accostage et
+   d'amarrage ; le pétrolier s'amarre le long de l'île, dans son couloir (x 94,1, proue vers le sud). Présence et activité : oilAct (pétrole importé pour la ville
+   + export du surplus, au cours du pétrole, lus dans S.flow et S._xs) ; sans activité, le poste reste vide. Rien de sauvegardé, aucun tirage rnd(). */
+const OIL = { XT: 94.45, HB: 0.52, HL: 2.4, YT: 88.5, YJ: 88.5, U0: 86.6, PU: [92.5, 93.55], PV: [87.7, 89.3], T: 5000, A0: PL_T.push[0] - 20, DZ: 7, W: 330, SX: 1, SY: 97, WL: 20 };
+const OIL_F = { x0: 76, y0: 85, x1: 87, y1: 87 }, OIL_OBJ = [[76, 85, 'raff'], [79, 85, 'tank'], [82, 85, 'tank'], [85, 85, 'tank']];
+const OIL_ARR = pyProf(OIL.YT - PQ.YIN, PQ.V0, PQ.D, 'in'), OIL_DEP = pyProf(PQ.YOUT - OIL.YT, PQ.V0, PQ.D, 'out');
+const OIL_TM = { arr: OIL_ARR.T, end: PL_T.dep[0] + 40 - OIL.A0 };   // fin de l'escale du pétrolier : le cargo d'escale a quitté la zone
+function oilAct() {   // activité pétrolière réelle du jour ($) : pétrole importé pour couvrir la demande de la ville (demande − production) et export du surplus, au cours du pétrole
+  if (!S) return { v: 0, imp: 0, exp: 0, px: 0 }; const f = S.flow || {}, w = (f.want && f.want.oil) || 0, m = (f.made && f.made.oil) || 0, px = (S.price && S.price.oil) || 0, xq = (S._xs && S._xs.oil) || 0;
+  const imp = Math.max(0, w - m) * px, exp = Math.max(0, xq) * px; return { v: imp + exp, imp, exp, px };
+}
+const oilIn = (x, y) => x >= OIL_F.x0 && x <= OIL_F.x1 && y >= OIL_F.y0 && y <= OIL_F.y1;
+function oilFarmOn() {   // dépôt dessiné tant que ses cases sont libres (aucun bâtiment, route ni gisement)
+  if (!S || !S.grid) return false; for (let y = OIL_F.y0; y <= OIL_F.y1; y++) for (let x = OIL_F.x0; x <= OIL_F.x1; x++) { const i = idx(x, y); if (S.grid[i] || S.dep[i] || ZONE[i] !== 0) return false; } return true;
+}
+const OIL_VIS = new Map();
+function oilState(t) {   // pétrolier à l'instant t (ms) : { on, ph, v, al, lvl (enfoncement 0-1), k (bras connectés 0-1), mode 'U' déchargement | 'L' chargement }
+  const P = PY_SH.P, off = hash(0, 7, 931) * P, ta = (t + off) / 1000 - OIL.A0, vis = Math.floor(ta / PL_T.P), tau = ta - vis * PL_T.P, o = { on: false, ph: 'absent', v: PQ.YIN, al: 0, lvl: 1, k: 0, mode: 'U', vis };
+  let m = OIL_VIS.get(vis); if (!m) { const A = (S && S.flow) ? (PY.oil || oilAct()) : null; m = A ? { on: A.v > OIL.T, mode: A.exp > A.imp ? 'L' : 'U', d: clamp(0.35 + 0.65 * A.v / 400000, 0.35, 1) } : { on: false }; if (A) OIL_VIS.set(vis, m); if (OIL_VIS.size > 8) OIL_VIS.delete(OIL_VIS.keys().next().value); }
+  if (!m.on) return o; o.on = true; o.mode = m.mode; const full = m.mode === 'U' ? 1 : 1 - m.d, empty = m.mode === 'U' ? 1 - m.d : 1;
+  if (tau < OIL_TM.arr) { o.ph = 'arrivee'; o.v = PQ.YIN + OIL_ARR.s(tau); o.lvl = full; o.mv = 1; }
+  else if (tau < OIL_TM.end) { o.ph = 'amarre'; o.v = OIL.YT; const a = tau - OIL_TM.arr, b = OIL_TM.end - tau; o.k = clamp(Math.min(a, b) / 8, 0, 1); o.lvl = lerp(full, empty, clamp((a - 8) / (OIL_TM.end - OIL_TM.arr - 16), 0, 1)); }
+  else if (tau < OIL_TM.end + OIL_DEP.T) { o.ph = 'depart'; o.v = OIL.YT + OIL_DEP.s(tau - OIL_TM.end); o.lvl = empty; o.mv = 1; }
+  else { o.ph = 'absent'; o.v = PQ.YOUT; o.lvl = empty; }
+  o.al = o.ph === 'absent' ? 0 : seaAlpha(o.v); return o;
+}
+// --- dessins vectoriels pré-rendus (repère local de l'objet 3 × 3, coin nord en (0, 0)), même lumière que le reste du port (flanc gauche clair, droit à l'ombre)
+const OIL_OBJ_B = [-215, -230, 215, 215];
+function oilCyl(g, u, w, r, z0, H, c0, c1, c2) {   // cylindre vertical (rayon r cases), dégradé d'éclairage
+  const q = pyP(u, w, z0), x = q[0], y = q[1], rx = r * TW / Math.SQRT2, ry = r * TH / Math.SQRT2, gr = g.createLinearGradient(x - rx, 0, x + rx, 0); gr.addColorStop(0, c0); gr.addColorStop(0.42, c1); gr.addColorStop(1, c2);
+  g.fillStyle = gr; g.beginPath(); g.moveTo(x - rx, y - H); g.lineTo(x - rx, y); g.ellipse(x, y, rx, ry, 0, Math.PI, 0, true); g.lineTo(x + rx, y - H); g.closePath(); g.fill(); return { x, y, rx, ry };
+}
+function oilTankImg(g) {   // réservoir à toit flottant (Ø 2,3 cases) dans sa cuvette de rétention
+  pyPoly(g, [pyP(0.08, 0.08), pyP(2.92, 0.08), pyP(2.92, 2.92), pyP(0.08, 2.92)], '#a7a398');   // fond de cuvette
+  pyBox(g, 0.08, 0.08, 2.92, 0.16, 0, 5, '#c9c5bb'); pyBox(g, 0.08, 0.08, 0.16, 2.92, 0, 5, '#c9c5bb');   // merlons du fond
+  const r = 1.15, H = 46;
+  const q = pyP(1.5, 1.5), x = q[0], y = q[1], rx = r * TW / Math.SQRT2, ry = r * TH / Math.SQRT2;
+  g.fillStyle = 'rgba(40,44,50,.22)'; g.beginPath(); g.ellipse(x + 14, y + 6, rx, ry, 0, 0, 7); g.fill();   // ombre portée
+  oilCyl(g, 1.5, 1.5, r, 0, H, '#f6f6f2', '#e3e4df', '#a3a7a5');
+  g.strokeStyle = 'rgba(120,124,120,.4)'; g.lineWidth = 0.6; g.beginPath(); for (let j = 1; j < 5; j++) { g.moveTo(x + rx, y - H * j / 5); g.ellipse(x, y - H * j / 5, rx, ry, 0, 0, Math.PI); } g.stroke();   // viroles
+  g.strokeStyle = 'rgba(110,114,112,.85)'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, y - H + 5, rx + 1, ry + 0.5, 0, 0, Math.PI); g.stroke();   // poutre au vent
+  g.strokeStyle = '#7d8286'; g.lineWidth = 1.2; g.beginPath(); for (let k = 0; k <= 8; k++) { const a = Math.PI * (0.62 - 0.05 * k), px = x + rx * Math.cos(a), py = y + ry * Math.sin(a) - H * k / 8; k ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke();   // escalier hélicoïdal
+  g.fillStyle = '#d3d5d1'; g.beginPath(); g.ellipse(x, y - H, rx, ry, 0, 0, 7); g.fill();   // bord supérieur (robe intérieure)
+  g.save(); g.beginPath(); g.ellipse(x, y - H, rx - 1.2, ry - 0.6, 0, 0, 7); g.clip();
+  g.fillStyle = '#a9aca9'; g.fillRect(x - rx, y - H - ry, 2 * rx, 2 * ry);   // paroi intérieure (le toit flotte plus bas)
+  g.fillStyle = '#8c908f'; g.beginPath(); g.ellipse(x, y - H + 9, rx - 2.5, ry - 1.2, 0, 0, 7); g.fill();   // toit flottant
+  g.strokeStyle = 'rgba(60,64,66,.45)'; g.lineWidth = 0.6; g.beginPath(); g.ellipse(x, y - H + 9, (rx - 2.5) * 0.72, (ry - 1.2) * 0.72, 0, 0, 7); g.stroke();   // ponton annulaire
+  g.strokeStyle = '#6a6f72'; g.lineWidth = 1; g.beginPath(); g.moveTo(x - rx * 0.55, y - H - ry * 0.4); g.lineTo(x + rx * 0.05, y - H + 9); g.stroke();   // échelle roulante
+  g.restore();
+  g.strokeStyle = '#eceeea'; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y - H, rx, ry, 0, 0, 7); g.stroke();
+  pyBox(g, 2.35, 2.55, 2.85, 2.7, 0, 4, '#7d8286');   // conduite vers le collecteur
+  pyBox(g, 2.92 - 0.08, 0.08, 2.92, 2.92, 0, 5, '#c9c5bb'); pyBox(g, 0.08, 2.92 - 0.08, 2.92, 2.92, 0, 5, '#c9c5bb');   // merlons avant
+}
+function oilRaffImg(g) {   // petite unité de raffinage : sphère de gaz, four et cheminée, colonnes de distillation, rack de tuyauteries, torchère (flamme animée à part)
+  pyPoly(g, [pyP(0.06, 0.06), pyP(2.94, 0.06), pyP(2.94, 2.94), pyP(0.06, 2.94)], '#aeaca4', '#8f8d86');
+  const parts = [];
+  parts.push([0.35, 0.35, () => { pyBox(g, 0.3, 0.3, 0.4, 0.4, 0, 150, '#8f9496'); }]);   // torchère
+  parts.push([0.9, 0.9, () => { const q = pyP(0.9, 0.9, 0), rx = 0.34 * TW / Math.SQRT2; pyBox(g, 0.8, 0.8, 0.84, 0.84, 0, 22, '#6d7276'); pyBox(g, 0.96, 0.96, 1.0, 1.0, 0, 22, '#6d7276');
+    const gr = g.createRadialGradient(q[0] - rx * 0.35, q[1] - 30 - rx * 0.35, 2, q[0], q[1] - 30, rx); gr.addColorStop(0, '#fbfbf8'); gr.addColorStop(0.6, '#dfe0dc'); gr.addColorStop(1, '#9ea29f'); g.fillStyle = gr; g.beginPath(); g.arc(q[0], q[1] - 30, rx, 0, 7); g.fill(); }]);   // sphère
+  parts.push([1.95, 0.9, () => { const c = oilCyl(g, 1.95, 0.9, 0.24, 0, 138, '#e9eae7', '#c9ccca', '#8a8f90'); g.strokeStyle = 'rgba(70,74,78,.75)'; g.lineWidth = 0.9; g.beginPath(); for (let j = 1; j < 6; j++) { g.moveTo(c.x - c.rx - 3, c.y - j * 23); g.lineTo(c.x + c.rx + 3, c.y - j * 23); } g.moveTo(c.x + c.rx * 0.5, c.y); g.lineTo(c.x + c.rx * 0.5, c.y - 132); g.stroke();
+    g.fillStyle = '#c4c7c5'; g.beginPath(); g.ellipse(c.x, c.y - 138, c.rx, c.ry, 0, 0, 7); g.fill(); }]);   // colonne de distillation (plates-formes, échelle)
+  parts.push([2.55, 1.6, () => { const c = oilCyl(g, 2.55, 1.6, 0.16, 0, 92, '#e9eae7', '#c9ccca', '#8a8f90'); g.fillStyle = '#c4c7c5'; g.beginPath(); g.ellipse(c.x, c.y - 92, c.rx, c.ry, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(70,74,78,.7)'; g.lineWidth = 0.8; g.beginPath(); for (let j = 1; j < 4; j++) { g.moveTo(c.x - c.rx - 2, c.y - j * 24); g.lineTo(c.x + c.rx + 2, c.y - j * 24); } g.stroke(); }]);
+  parts.push([1.5, 1.75, () => { for (let u = 0.5; u <= 2.6; u += 0.42) pyBox(g, u, 1.68, u + 0.04, 1.72, 0, 16, '#6d7276'); pyBox(g, 0.45, 1.6, 2.7, 1.8, 16, 19, '#7c8184'); pyBox(g, 0.45, 1.64, 2.7, 1.7, 19, 22, '#b9a983'); pyBox(g, 0.45, 1.72, 2.7, 1.77, 19, 21.5, '#8da0b0'); }]);   // rack de tuyauteries
+  parts.push([0.8, 2.35, () => { pyBox(g, 0.3, 1.95, 1.3, 2.75, 0, 28, '#8a6d5c'); pyBox(g, 0.28, 1.93, 1.32, 2.77, 28, 31, '#5c4b42'); pyBox(g, 0.7, 2.25, 0.9, 2.45, 31, 96, '#a3a6a7'); pyBox(g, 0.7, 2.25, 0.9, 2.45, 86, 90, '#b44a34'); }]);   // four et cheminée
+  parts.push([2.3, 2.5, () => { pyBox(g, 1.75, 2.25, 2.75, 2.75, 0, 7, '#cfd1cd'); pyBox(g, 1.8, 2.3, 2.7, 2.7, 7, 9, '#9ea3a5'); }]);   // ballons horizontaux
+  parts.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1])).forEach(p => p[2]());
+}
+function oilCellDraw(p, x, y, now) {   // case du dépôt : chaque objet 3 × 3 dessiné à sa case avant ; flamme de la torchère
+  for (const [x0, y0, k] of OIL_OBJ) { if (x !== x0 + 2 || y !== y0 + 2) continue; const c = pyPre('oil_' + k, OIL_OBJ_B, k === 'tank' ? oilTankImg : oilRaffImg), o = iso(x0, y0); pyBlit(c, o.x, o.y);
+    if (k === 'raff') { const q = pyP(x0 + 0.35, y0 + 0.35, 152), f = 0.75 + 0.25 * Math.sin(now / 130) * Math.sin(now / 370 + 1); ctx.fillStyle = 'rgba(255,170,60,.9)'; ctx.beginPath(); ctx.moveTo(q[0] - 3.5, q[1]); ctx.quadraticCurveTo(q[0] - 4, q[1] - 10 * f, q[0] + 1.5, q[1] - 17 * f); ctx.quadraticCurveTo(q[0] + 4, q[1] - 7 * f, q[0] + 3.5, q[1]); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,236,170,.95)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 3 * f, 1.8, 4 * f, 0, 0, 7); ctx.fill(); } }
+}
+// estacade et île de chargement (coordonnées absolues de la carte)
+function oilJettyImg(g) {
+  const Y = OIL.YJ, U0 = OIL.U0, [pu0, pu1] = OIL.PU, [pv0, pv1] = OIL.PV;
+  const pier = (u0, u1, v0, v1, z1, col) => { pyBox(g, u0, v0, u1, v1, -10, z1, col); };
+  for (let u = U0 + 0.2; u < pu0; u += 0.45) { const zb = u < 88 ? 0 : -10; pyBox(g, u - 0.03, Y - 0.12, u + 0.03, Y - 0.06, zb, 10, '#5b6066'); pyBox(g, u - 0.03, Y + 0.06, u + 0.03, Y + 0.12, zb, 10, '#5b6066'); }   // pieux
+  pyBox(g, U0, Y - 0.15, pu0, Y + 0.15, 10, 12.5, '#b6b2a8');   // tablier
+  pyBox(g, U0, Y - 0.1, pu0 + 0.1, Y - 0.03, 12.5, 15.5, '#c9c3b4'); pyBox(g, U0, Y + 0.01, pu0 + 0.1, Y + 0.08, 12.5, 15.5, '#7c8e68');   // deux conduites
+  g.strokeStyle = 'rgba(230,200,70,.9)'; g.lineWidth = 0.7; g.beginPath(); const a = pyP(U0, Y + 0.15, 18), b = pyP(pu0, Y + 0.15, 18); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();   // garde-corps
+  const dol = (u, v, s) => pyBox(g, u - s, v - s, u + s, v + s, -10, 12, '#a19d93');
+  dol(93.32, 85.75, 0.14); pyBox(g, 92.9, 85.73, 93.2, 85.77, 13, 14, '#7d7a72');   // duc-d'albe d'amarrage nord et passerelle
+  dol(93.42, 86.7, 0.18); pyBox(g, 93.0, 86.72, 93.3, 87.7, 12, 13, '#7d7a72');
+  pier(pu0, pu1, pv0, pv1, 12, '#b9b5ab');   // île de chargement
+  pyBox(g, pu0 + 0.1, pv1 - 0.45, pu0 + 0.45, pv1 - 0.1, 12, 26, '#e8e6df'); pyBox(g, pu0 + 0.08, pv1 - 0.47, pu0 + 0.47, pv1 - 0.08, 26, 28, '#4f5f73');   // local de contrôle
+  [OIL.YT - 0.25, OIL.YT + 0.25].forEach(v => { pyBox(g, 93.28, v - 0.04, 93.36, v + 0.04, 12, 42, '#d6b03c'); });   // colonnes des bras de chargement
+  pyBox(g, 92.7, Y - 0.05, 93.3, Y + 0.05, 12, 15, '#7c8e68');   // collecteur
+  dol(93.42, 90.3, 0.18); pyBox(g, 93.0, 89.3, 93.3, 90.28, 12, 13, '#7d7a72');
+  dol(93.32, 91.45, 0.16); pyBox(g, 92.9, 91.43, 93.2, 91.47, 13, 14, '#7d7a72');
+}
+const OIL_JB = (() => { const P2 = [[OIL.U0 - 0.3, OIL.YJ], [93.8, 85.2], [93.8, 91.8], [92.4, 91.8]].map(q => iso(q[0], q[1])); return [Math.min(...P2.map(q => q.x)) - 40, Math.min(...P2.map(q => q.y)) - 60, Math.max(...P2.map(q => q.x)) + 40, Math.max(...P2.map(q => q.y)) + 30]; })();
+function oilJettyDraw(tk, now) {
+  if (!pyOnScr(OIL_JB[0], OIL_JB[1], OIL_JB[2], OIL_JB[3])) return;
+  pyBlit(pyPre('oil_jetty', OIL_JB, oilJettyImg), 0, 0);
+  // bras de chargement : relevés au repos, articulés jusqu'au collecteur du pétrolier à quai
+  const k = tk.on && tk.ph === 'amarre' ? tk.k : 0, deck = 12 - OIL.DZ * tk.lvl + 4;
+  ctx.lineCap = 'round';
+  [OIL.YT - 0.25, OIL.YT + 0.25].forEach(v => { const a = pyP(93.32, v, 42), e = pyP(lerp(93.1, 93.65, k), v, lerp(62, 50, k)), m = pyP(lerp(93.0, OIL.XT - 0.1, k), v, lerp(36, deck, k));
+    ctx.strokeStyle = '#b8932c'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); ctx.lineTo(m[0], m[1]); ctx.stroke();
+    ctx.strokeStyle = '#2f3338'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(m[0], m[1] + 2); ctx.stroke(); });
+}
+function oilTankerDraw(tk, now) {   // pétrolier HD (proue vers le sud) ; ligne de flottaison : la coque s'enfonce à mesure qu'on le charge (découpe au niveau de l'eau)
+  const q = iso(OIL.XT, tk.v), dz = OIL.DZ * tk.lvl, w = OIL.W, k = w / 250; ctx.globalAlpha = tk.al;
+  if (tk.ph === 'amarre') { ctx.strokeStyle = 'rgba(40,40,40,.75)'; ctx.lineWidth = 0.8; [[OIL.YT - OIL.HL + 0.25, 85.75, 93.32], [OIL.YT - 1.2, 86.7, 93.42], [OIL.YT + 1.2, 90.3, 93.42], [OIL.YT + OIL.HL - 0.3, 91.45, 93.32]].forEach(([v0, v1, u1]) => { const a = pyP(OIL.XT - OIL.HB + 0.05, v0, 10 - dz), b = pyP(u1, v1, 12); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }); }   // amarres
+  ctx.save(); const e = iso(OIL.XT + OIL.HB + 0.06, tk.v), d = [-TW / 2, TH / 2], n = Math.hypot(d[0], d[1]), ux = d[0] / n, uy = d[1] / n, B = 900;
+  ctx.beginPath(); ctx.moveTo(e.x - ux * B, e.y - uy * B + OIL.WL); ctx.lineTo(e.x + ux * B, e.y + uy * B + OIL.WL); ctx.lineTo(e.x + ux * B, e.y + uy * B - 2 * B); ctx.lineTo(e.x - ux * B, e.y - uy * B - 2 * B); ctx.closePath(); ctx.clip();   // au-dessus de la ligne de flottaison
+  if (!(vvOk('port_navire_petrolier') && pySpr('port_navire_petrolier', q.x - OIL.SX * k, q.y + OIL.SY * k + dz, w, false) != null)) navBoat(OIL.XT, tk.v, Math.PI / 2, 'tanker', OIL.HL * 2, { z: -dz });
+  ctx.restore();
+  if (tk.mv) { ctx.fillStyle = 'rgba(245,250,255,.5)'; const s = iso(OIL.XT, tk.v - OIL.HL - 0.2); ctx.beginPath(); ctx.ellipse(s.x, s.y, 9, 4, 0, 0, 7); ctx.fill(); }   // sillage
+  ctx.globalAlpha = 1;
+}
+// ---------- flotte et obstacles (audit tools/audit_navires.js, t126) : coques en rectangles orientés (centre, cap, demi-longueur, demi-largeur)
+const SHIP_FP = { navire_cargo: [1.8, 0.45, 0.07, 0.3], port_navire_petrolier: [1.8, 0.45, -1.28, -0.99], port_voilier: [0.45, 0.15, -0.19, 0.13], port_navire_cargo_ne: [1.8, 0.48, -1.26, -0.95], port_navire_vraquier: [1.8, 0.45, -1.18, -0.87], port_ferry: [1.6, 0.45, -0.75, -0.46], port_remorqueur_ne: [0.72, 0.25, -0.34, -0.11] };   // [demi-longueur, demi-largeur, décalage u, v du centre de la coque dessinée] (mesurés sur captures)
+function seaFleet(tms) {
+  const o = [], st = pyCycle(0, tms), tk = oilState(tms);
+  o.push({ id: 'escale', k: 'cargo', u: st.u, v: st.v, th: st.th, hl: PQ.HL, hb: PQ.HB, al: st.al, mv: st.mv, lat: st.lat, ph: st.ph, up: st.up });
+  o.push({ id: 'inerte', k: 'cargo', u: PQ.XB, v: PY_INERT, th: Math.PI / 2, hl: PQ.HL, hb: PQ.HB, al: 1, mv: 0, ph: 'quai' });
+  if (tk.on) o.push({ id: 'petrolier', k: 'tanker', u: OIL.XT, v: tk.v, th: Math.PI / 2, hl: OIL.HL, hb: OIL.HB, al: tk.al, mv: tk.mv ? 1 : 0, ph: tk.ph });
+  shipsAt(tms).forEach(s => { const sm = SHIP_SPR[s.seed % SHIP_SPR.length][0], f = SHIP_FP[sm]; o.push({ id: 'sh' + s.seed, k: sm, u: s.x + f[2], v: s.y + f[3], th: s.v > 0 ? Math.PI / 2 : -Math.PI / 2, hl: f[0], hb: f[1], al: s.al, mv: 1, ph: 'transit' }); });
+  if (S && S.grid) { const t = tms / 1000; navLoops().forEach(P => { const per = 2 * P.len + 2 * Math.PI * P.r; for (let j = 0; j < P.n; j++) { const kd = (j + P.id.length) % 2 ? 'yacht' : 'sail', q = navLoop(P, t * 0.28 + j * per / P.n + hash(P.id.length, j, 3) * 3), L = kd === 'sail' ? 0.42 : 0.5;
+    o.push({ id: 'pl_' + P.id + '_' + j, k: kd, u: q[0], v: q[1], th: q[2], hl: L / 2, hb: L * NAV_HULL[kd][0] / 2, al: 1, mv: 1, ph: 'plaisance' }); } }); }
+  return o;
+}
+function seaObstacles(tms) {   // ouvrages fixes en mer (estacade, île, ducs-d'albe) et flèches abaissées des portiques ; { id, u0, u1, v0, v1 }
+  const o = [{ id: 'estacade', u0: 88, u1: OIL.PU[0], v0: OIL.YJ - 0.15, v1: OIL.YJ + 0.15 }, { id: 'ile', u0: OIL.PU[0], u1: OIL.PU[1], v0: OIL.PV[0], v1: OIL.PV[1] }];
+  [[93.32, 85.75, 0.14], [93.42, 86.7, 0.18], [93.42, 90.3, 0.18], [93.32, 91.45, 0.16]].forEach(([u, v, s], i) => o.push({ id: 'duc' + i, u0: u - s, u1: u + s, v0: v - s, v1: v + s }));
+  const st = pyCycle(0, tms); if (st.up < 0.98) { const work = st.ph === 'dechargement' || st.ph === 'chargement'; for (let c = 0; c < PY_SH.CR; c++) { const s = pyCraneState(PY_BERTH[0], c, work ? st.cr[c] : null); o.push({ id: 'fleche' + c, u0: 88, u1: PY_CRU.B1, v0: s.cw - 0.2, v1: s.cw + 0.2, boom: 1 }); } }
+  return o;
+}
+function seaDbgDraw(now) { const t = PY.clock != null ? PY.clock : now; ctx.lineWidth = 2;
+  const rect = (u, v, th, hl, hb, col) => { const c = Math.cos(th), sn = Math.sin(th), P = [[-hl, -hb], [hl, -hb], [hl, hb], [-hl, hb]].map(([a, b]) => iso(u + a * c + b * sn, v + a * sn - b * c)); ctx.strokeStyle = col; ctx.beginPath(); P.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.stroke(); };
+  seaFleet(t).forEach(f => { if (f.al > 0) rect(f.u, f.v, f.th, f.hl, f.hb, '#ff2bd6'); }); seaObstacles(t).forEach(o => rect((o.u0 + o.u1) / 2, (o.v0 + o.v1) / 2, 0, (o.u1 - o.u0) / 2, (o.v1 - o.v0) / 2, '#ffe100')); }
+// navires de passage : positions fonctions pures de l'horloge d'animation (s), vitesse constante par couloir, fondu aux bouts de la mer
+const SEA_SPAN = SEA.Y1 - SEA.Y0 + 8;
+function shipsAt(tms) { const t = tms / 1000; return ships.map(s => { const y = SEA.Y0 - 4 + ((((s.ph + s.v * t) % SEA_SPAN) + SEA_SPAN) % SEA_SPAN); return { x: s.x, y, v: s.v, seed: s.seed, al: seaAlpha(y) }; }); }
 function portBerthDraw(vr, now) {   // avant le bâti : parcelles libres (marquage au sol), navires à quai ; prépare les portiques et camions du quai pour cette image
   PY.ms = PY.cur; const t0 = performance.now(); portAct(); PY.now = now = PY.clock != null ? PY.clock : (now || performance.now()); PY.cr.clear(); PY.tk.clear(); PY.built.clear();
   // décor d'un bloc effacé dès qu'un bâtiment y est posé (joueur ou rival)
@@ -18573,17 +18820,26 @@ function portBerthDraw(vr, now) {   // avant le bâti : parcelles libres (marqua
     for (let y = Math.max(PORT.y0, vr.y0 - 1); y <= Math.min(PORT.y1, vr.y1 + 1); y++) { if (portCellKind(xq, y) !== 'quai_bord' || S.grid[idx(xq, y)]) continue;
       const a = iso(xq + 0.86, y), b = iso(xq + 0.86, y + 1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       [0.25, 0.75].forEach(w => { const o = iso(xq + 0.95, y + w); ctx.beginPath(); ctx.ellipse(o.x, o.y - 2, 3.2, 1.8, 0, 0, 7); ctx.fill(); ctx.fillRect(o.x - 3.2, o.y - 2, 6.4, 2); }); } } }
-  // navires à quai, portiques et camions
-  const qx = coastX(PORT.y0) - 1;
-  PY_BERTH.forEach((yc, i) => {
-    const on = i < PY.berths.length, st = on ? pyCycle(i, now) : null, show = st && st.ph !== 'absent';
-    if (!(PY.dbg & 2) && show && !(yc + st.dw + 4 < vr.y0 - 3 || yc + st.dw - 4 > vr.y1 + 3 || qx + 4 < vr.x0 || qx - 6 > vr.x1)) { const c = pyShipCanvas(i, st.cnt, st.cyc * 7 + i), o = iso(st.du, yc + st.dw); pyBlit(c, o.x, o.y); }
-    const work = st && (st.ph === 'dechargement' || st.ph === 'chargement');
-    for (let c = 0; c < (on ? PY_SH.CR : 1); c++) { const s = on ? pyCraneState(yc, c, work ? st.cr[c] : null) : { cw: yc, tu: 85.4, th: PY_CRU.H, box: false, truck: null };
-      s.col = PY_COL[Math.floor(hash(st ? st.cyc : 0, i * 7 + c, 947) * PY_COL.length)];
-      const ky = Math.floor(s.cw); if (!PY.cr.has(ky)) PY.cr.set(ky, []); PY.cr.get(ky).push(s);
-      if (s.truck) { const ty = Math.floor(s.truck[0]); if (!PY.tk.has(ty)) PY.tk.set(ty, []); PY.tk.get(ty).push([s.truck[0], s.truck[1], s.col]); } }
-  });
+  // navires (escale, inerte, pétrolier), terminal pétrolier en mer, portiques et camions
+  const vE = visibleRangeE(), st = pyCycle(0, now), work = st.ph === 'dechargement' || st.ph === 'chargement', tk = oilState(now);
+  PY.st = st; PY.tkS = tk; PY.oilOn = oilFarmOn();
+  if (PY.oilOn && !(PY.dbg & 16)) { const A = iso(OIL_F.x0, OIL_F.y0), B = iso(OIL_F.x1 + 1, OIL_F.y0), C = iso(OIL_F.x1 + 1, OIL_F.y1 + 1), D = iso(OIL_F.x0, OIL_F.y1 + 1); pyPoly(ctx, [[A.x, A.y], [B.x, B.y], [C.x, C.y], [D.x, D.y]], '#b9b6ad', 'rgba(110,106,98,.5)', 1); }   // dalle du dépôt pétrolier
+  const seen = (u, v, r) => u + r >= vE.x0 - 2 && u - r <= vE.x1 + 2 && v + r >= vE.y0 - 2 && v - r <= vE.y1 + 2;
+  const items = [];
+  if (!(PY.dbg & 2)) {
+    items.push({ u0: PY_SH.X0, u1: PY_SH.X1, v0: PY_INERT - PQ.HL, v1: PY_INERT + PQ.HL, f: () => pyInertDraw() });
+    if (st.al > 0 && seen(st.u, st.v, 4)) items.push({ u0: st.u - 1, u1: st.u + 1, v0: st.v - 3.6, v1: st.v + 3.6, f: () => pyShipDraw(0, st.u, st.v, st.th, st.cnt, st.cyc * 7, st.al, st.lat, now) });
+  }
+  if (!(PY.dbg & 16) && seen(91, OIL.YJ, 7)) items.push({ u0: OIL.U0, u1: 93.6, v0: OIL.YJ - 0.8, v1: OIL.YJ + 0.8, f: () => oilJettyDraw(tk, now) });
+  if (tk.on && tk.al > 0 && seen(OIL.XT, tk.v, 3)) items.push({ u0: OIL.XT - OIL.HB, u1: OIL.XT + OIL.HB, v0: tk.v - OIL.HL, v1: tk.v + OIL.HL, f: () => oilTankerDraw(tk, now) });
+  items.sort((p, q) => (p.u1 <= q.u0 ? -1 : q.u1 <= p.u0 ? 1 : p.v1 <= q.v0 ? -1 : q.v1 <= p.v0 ? 1 : (p.u0 + p.u1 + p.v0 + p.v1) - (q.u0 + q.u1 + q.v0 + q.v1)));   // devant = plus grand x quand les emprises se séparent en x, sinon plus grand y
+  items.forEach(it => it.f());
+  const yc = PY_BERTH[0];
+  for (let c = 0; c < PY_SH.CR; c++) { const s = pyCraneState(yc, c, work ? st.cr[c] : null); s.up = st.up; if (s.up > 0.02) { s.tu = 85.4; s.th = PY_CRU.H; s.box = false; }
+    s.col = PY_COL[Math.floor(hash(st.cyc, c, 947) * PY_COL.length)];
+    const ky = Math.floor(s.cw); if (!PY.cr.has(ky)) PY.cr.set(ky, []); PY.cr.get(ky).push(s);
+    if (s.truck) { const ty = Math.floor(s.truck[0]); if (!PY.tk.has(ty)) PY.tk.set(ty, []); PY.tk.get(ty).push([s.truck[0], s.truck[1], s.col]); } }
+  PY_CR_PARK.forEach(cw => { const ky = Math.floor(cw); if (!PY.cr.has(ky)) PY.cr.set(ky, []); PY.cr.get(ky).push({ cw, tu: 85.4, th: PY_CRU.H, box: false, truck: null, up: 1, park: 1 }); });   // portiques au repos, flèche relevée
   PY.cur = performance.now() - t0;
 }
 function drawQuayDecor(p, x, y, now) { const t0 = performance.now(); drawQuayDecor0(p, x, y, now); PY.cur += performance.now() - t0; }
@@ -18600,7 +18856,7 @@ function drawQuayDecor0(p, x, y, now) {
     (PY.tk.get(y) || []).forEach(t => pyTruck(t[0], t[1], t[2])); return; }
   if (k === 'quai_bord') {   // portiques dont l'axe tombe dans cette rangée (liseré et bollards : marquage au sol, dessinés avant les navires dans portBerthDraw)
     if (!(PY.dbg & 4)) (PY.cr.get(y) || []).forEach(s => {
-      pyCraneDraw(s.cw);
+      pyCraneDraw(s.cw, s.up);
       const C = PY_CRU, tr = pyP(s.tu, s.cw, C.HB - 1), hk = pyP(s.tu, s.cw, s.th + PY_LVH + 2);
       pyBox(ctx, s.tu - 0.14, s.cw - 0.2, s.tu + 0.14, s.cw + 0.2, C.HB - 7, C.HB - 1, '#3a4048');   // chariot
       ctx.strokeStyle = 'rgba(40,44,50,.9)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(tr[0] - 2, tr[1] + 4); ctx.lineTo(hk[0] - 2, hk[1]); ctx.moveTo(tr[0] + 2, tr[1] + 4); ctx.lineTo(hk[0] + 2, hk[1]); ctx.stroke();   // câbles de levage
@@ -18674,6 +18930,8 @@ function gtKind(x, y) {   // [nom du sprite, tourné de 180°] de la case
   return [GT_GRASS[Math.floor(hash(x, y, 77) * 4)], false];
 }
 function gtTile(g, x, y, o, flat) {   // dessine la case (x, y) dans g (repère monde) ; o = recouvrement en px monde
+  // Port v3 : au-delà des bords nord et sud, l'eau fonce vite (pas de haut-fond sans rivage)
+  if (!inb(x, y)) { const p = iso(x, y), t = gtWaterTex('eau_calme', false, clamp(x - coastX0(clamp(y, 0, N - 1)) + 2 * (y < 0 ? -y : y >= N ? y - N + 1 : 0), 0, 7)); if (t && !flat) g.drawImage(t, p.x - 66 - o, p.y - o / 2, 132 + 2 * o, 66 + o); else { g.fillStyle = t ? t.avg : GT_FLAT.eau_calme; gtDia(g, p, o); g.fill(); } return; }   // Port v3 : mer prolongée hors de la grille (eau du large)
   const p = iso(x, y), kd = gtKind(x, y), n = kd[0], road = n.startsWith('route_'), wat = n === 'eau_calme' || n === 'eau_rivage_quai', t = wat ? gtWaterTex(n, kd[1], x - coastX(y)) : gtTex(n, kd[1]);
   if (road) { g.fillStyle = '#50545b'; gtDia(g, p, o); g.fill(); }   // sous-couche d'asphalte : jamais de trou sous la chaussée
   if (t && !flat) g.drawImage(t, p.x - 66 - o, p.y - o / 2, 132 + 2 * o, 66 + o);
@@ -18697,7 +18955,7 @@ function gtBake(cx, cy, lv, flat, sig, old) {
   g.setTransform(kx, 0, 0, ky, -bx * kx, -by * ky);
   const A = iso(x0, y0), B = iso(x0 + CH, y0), C = iso(x0 + CH, y0 + CH), D = iso(x0, y0 + CH), e = o;   // découpe sur le losange du bloc (+ recouvrement)
   g.save(); g.beginPath(); g.moveTo(A.x, A.y - e); g.lineTo(B.x + 2 * e, B.y); g.lineTo(C.x, C.y + e); g.lineTo(D.x - 2 * e, D.y); g.closePath(); g.clip();
-  for (let y = y0; y < y0 + CH; y++) for (let x = x0; x < x0 + CH; x++) if (inb(x, y) && !isRoad(x, y)) gtTile(g, x, y, o, flat);
+  for (let y = y0; y < y0 + CH; y++) for (let x = x0; x < x0 + CH; x++) if (inb(x, y) ? !isRoad(x, y) : seaExt(x, y)) gtTile(g, x, y, o, flat);
   for (let y = y0 - 1; y <= y0 + CH; y++) for (let x = x0 - 1; x <= x0 + CH; x++) if (gtClearing(x, y)) {   // clairières (y compris celles des cases voisines qui débordent dans ce bloc)
     const dp = S.dep && S.dep[idx(x, y)], pt = gtPatch(GT_DIRT[Math.floor(hash(x, y, 79) * 4)]), p = iso(x, y), k = dp ? 0.62 + 0.16 * hash(x, y, 81) : 0.85 + 0.35 * hash(x, y, 81);   // passe 55 : sous un gisement, terre fondue plus petite et plus légère (plus de grande tache brune cernée)
     g.globalAlpha = dp ? 0.45 + 0.25 * gtNoise(x * 2, y * 2) : 1;
@@ -18716,24 +18974,33 @@ function gtActive() {
 }
 function gtDraw(vr) {
   const t0 = performance.now(), CH = GT.CH, eff = z * dpr, lvi = GT_LV.findIndex(l => l >= eff * 0.95), lv = GT_LV[lvi < 0 ? GT_LV.length - 1 : lvi], flat = eff < 0.1;   // passe 95 : textures du sol jusqu'au 2e palier de dézoom (avant : aplats sous 0,2, d'où le flou)
-  const cx0 = Math.floor(vr.x0 / CH), cx1 = Math.floor(vr.x1 / CH), cy0 = Math.floor(vr.y0 / CH), cy1 = Math.floor(vr.y1 / CH), used = new Set(), budget = Math.max(8e6, Math.min(24e6, W * H * dpr * dpr * 7));
+  const vE = visibleRangeE(), cx0 = Math.floor(Math.max(vr.x0, vE.x0, 0) / CH), cx1 = Math.floor(Math.min(vE.x1, N + SEA.EXT - 1) / CH), cy0 = Math.floor(Math.max(vE.y0, SEA.Y0) / CH), cy1 = Math.floor(Math.min(vE.y1, SEA.Y1 - 1) / CH), used = new Set(), budget = Math.max(8e6, Math.min(24e6, W * H * dpr * dpr * 7));
   let baked = 0; GT.stat.drawn = 0; const q0 = ctx.imageSmoothingQuality; ctx.imageSmoothingQuality = 'low';   // bloc déjà cuit à la résolution de l'écran (rapport 0,7 à 1) : filtrage bilinéaire suffisant, bien moins coûteux
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
     const x0 = cx * CH, y0 = cy * CH, bx = (x0 - y0 - CH) * 66 - 4, by = (x0 + y0) * 33 - 4;
     const sx0 = (bx - cam.x) * z + vx, sy0 = (by - cam.y) * z + vy; if (sx0 > W || sy0 > H || sx0 + GT_W * z < 0 || sy0 + GT_H * z < 0) continue;
+    if (!gtHas(cx, cy)) continue;   // bloc hors de la carte sans mer prolongée
     const sig = gtSig(cx, cy), key = cx + ',' + cy + ',' + lv + (flat ? 'f' : ''); let c = GT.cache.get(key);
     if (!c || c.sig !== sig) {
       if (baked < 1 || performance.now() - t0 < 9) { const nc = gtBake(cx, cy, lv, flat, sig, c && c.cv); if (c) GT.px -= c.px; c = nc; GT.px += c.px; baked++; GT.cache.delete(key); GT.cache.set(key, c); }
       else {   // budget de cuisson épuisé pour cette image : autre résolution déjà prête, sinon aplat direct (une image, le bloc sera cuit à la suivante)
         let alt = null; for (const l of GT_LV) for (const f of ['', 'f']) { const a = GT.cache.get(cx + ',' + cy + ',' + l + f); if (a && a.sig === sig) alt = a; }
         if (alt) c = alt;
-        else { c = null; GT.stat.direct++; ctx.save(); const A = iso(x0, y0), B = iso(x0 + CH, y0), C2 = iso(x0 + CH, y0 + CH), D = iso(x0, y0 + CH); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(C2.x, C2.y); ctx.lineTo(D.x, D.y); ctx.closePath(); ctx.clip(); for (let y = y0; y < y0 + CH; y++) for (let x = x0; x < x0 + CH; x++) if (inb(x, y)) gtTile(ctx, x, y, 1, true); ctx.restore(); }
+        else { c = null; GT.stat.direct++; ctx.save(); const A = iso(x0, y0), B = iso(x0 + CH, y0), C2 = iso(x0 + CH, y0 + CH), D = iso(x0, y0 + CH); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(C2.x, C2.y); ctx.lineTo(D.x, D.y); ctx.closePath(); ctx.clip(); for (let y = y0; y < y0 + CH; y++) for (let x = x0; x < x0 + CH; x++) if (inb(x, y) || seaExt(x, y)) gtTile(ctx, x, y, 1, true); ctx.restore(); }
       }
     } else { GT.cache.delete(key); GT.cache.set(key, c); }
     if (c) { ctx.drawImage(c.cv, c.bx, c.by, GT_W, GT_H); used.add(c); GT.stat.drawn++; }
   }
   for (const [k, c] of GT.cache) { if (GT.px <= budget) break; if (used.has(c)) continue; GT.cache.delete(k); GT.px -= c.px; }   // LRU : les blocs les plus anciens partent d'abord
   ctx.imageSmoothingQuality = q0; GT.used = used.size; GT.ft = performance.now() - t0;
+}
+const GT_HAS = new Map();
+function gtHas(cx, cy) { const k = cx + ',' + cy; let v = GT_HAS.get(k); if (v == null) { v = false; for (let y = cy * GT.CH; y < cy * GT.CH + GT.CH && !v; y++) for (let x = cx * GT.CH; x < cx * GT.CH + GT.CH && !v; x++) if (inb(x, y) || seaExt(x, y)) v = true; GT_HAS.set(k, v); } return v; }
+function seaExtDraw(now, gtOn) {   // Port v3 : mer prolongée (aplat de repli sans textures, vaguelettes au zoom rapproché)
+  const vE = visibleRangeE(), x0 = Math.max(vE.x0, 0), x1 = Math.min(vE.x1, N + SEA.EXT - 1), y0 = Math.max(vE.y0, SEA.Y0), y1 = Math.min(vE.y1, SEA.Y1 - 1); if (x1 < x0 || y1 < y0) return;
+  if (!gtOn) { ctx.fillStyle = '#2f6f95'; [[N, SEA.Y0, N + SEA.EXT, SEA.Y1], [coastX0(0), SEA.Y0, N, 0], [coastX0(N - 1), N, N, SEA.Y1]].forEach(r => poly([iso(r[0], r[1]), iso(r[2], r[1]), iso(r[2], r[3]), iso(r[0], r[3])], '#2f6f95')); }
+  if (z < 0.3 || (x1 - x0) * (y1 - y0) > 1600) return;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!inb(x, y) && seaExt(x, y)) gtWaves(iso(x, y), now, x, y);
 }
 function gtWaves(p, now, x, y) {   // vaguelettes animées par-dessus l'eau texturée (discrètes)
   const cx = p.x, cy = p.y + 33; ctx.strokeStyle = 'rgba(255,255,255,.13)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
@@ -18748,10 +19015,13 @@ function gtWaves(p, now, x, y) {   // vaguelettes animées par-dessus l'eau text
 // l'arrière). Avant : le remorqueur descendait le couloir ouest et le voilier remontait le couloir est, tous deux en marche arrière ; ils échangent leur couloir.
 const SHIP_SPR = [['navire_cargo', 250], ['port_navire_petrolier', 250], ['port_voilier', 62], ['port_navire_cargo_ne', 260], ['port_navire_vraquier', 245], ['port_ferry', 215], ['port_remorqueur_ne', 105]];
 const SHIP_BOW = { navire_cargo: Math.PI / 2, port_navire_petrolier: Math.PI / 2, port_voilier: Math.PI / 2, port_navire_cargo_ne: Math.PI / 2, port_navire_vraquier: Math.PI / 2, port_ferry: -Math.PI / 2, port_remorqueur_ne: -Math.PI / 2 };   // cap de la proue dessinée (plan u, v)
+// Port v3 : couloirs au large dans la mer élargie (x 102 transit vers le sud, x 106 vers le nord, x 110,2 plaisance vers le sud), loin du couloir de l'escale (x 97) et
+// du pétrolier (x 94,1) ; vitesse constante par couloir, espacement régulier : jamais deux coques l'une sur l'autre ; position = fonction de l'horloge d'animation.
 const ships = [];
-for (let i = 0; i < 5; i++) ships.push({ x: 91.2, y: -6 + i * (N + 12) / 5, v: 0.26, seed: i, spr: i });
-for (let i = 0; i < 2; i++) ships.push({ x: 93.6, y: -6 + (i + 0.3) * (N + 12) / 2, v: -0.2, seed: 5 + i, spr: 5 + i });
-function updateShips(dt) { ships.forEach(s => { s.y += s.v * dt * speedFactor(); if (s.y > N + 6) s.y = -6; if (s.y < -6) s.y = N + 6; }); }
+[0, 1, 3, 4].forEach((sd, i) => ships.push({ x: 102, y: 0, v: 0.3, seed: sd, spr: sd, ph: i * (SEA.Y1 - SEA.Y0 + 8) / 4 }));
+ships.push({ x: 110.2, y: 0, v: 0.2, seed: 2, spr: 2, ph: 37 });
+[5, 6].forEach((sd, i) => ships.push({ x: 106, y: 0, v: -0.28, seed: sd, spr: sd, ph: 20 + i * (SEA.Y1 - SEA.Y0 + 8) / 2 }));
+function updateShips(dt) { const A = shipsAt(PY.clock != null ? PY.clock : performance.now()); ships.forEach((s, i) => { s.y = A[i].y; s.al = A[i].al; }); }
 
 // --- Forêts et camps de bûcherons ---
 const P2_FOREST = ['foret_dense_a', 'foret_dense_b', 'foret_dense_c', 'foret_dense_a', 'foret_dense_b', 'foret_sapins_a', 'foret_sapins_b'], P2_TREES = ['arbre_isole_a', 'arbre_isole_b', 'arbre_isole_c', 'arbre_isole_d'];
@@ -20452,7 +20722,7 @@ function eachVisible(vr, fn) {
 
 function drawSatellite(now) {
   ctx.imageSmoothingEnabled = true;
-  ctx.save(); ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, 0, 0); ctx.drawImage(mmOff, 0, 0, N, N); ctx.restore();
+  ctx.save(); ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, 0, 0); ctx.fillStyle = 'rgb(' + ZONE_COL[3].join(',') + ')'; ctx.fillRect(N, SEA.Y0, SEA.EXT, SEA.Y1 - SEA.Y0); ctx.fillRect(coastX0(0), SEA.Y0, N - coastX0(0), -SEA.Y0); ctx.fillRect(coastX0(N - 1), N, N - coastX0(N - 1), SEA.Y1 - N); ctx.drawImage(mmOff, 0, 0, N, N); ctx.restore();   // Port v3 : mer prolongée
   const vr = visibleRange();
   eachVisible(vr, (x, y) => {
     const rc = S.grid[idx(x, y)]; if (!rc || rc.t === 'road' || rc.t === 'part') return;
@@ -20509,7 +20779,10 @@ function qtyTxt(k, r) { const u = DEP_U[k] || 't', n = Math.max(0, r); if (n >= 
 const capFr = s => String(s).replace(/^./, m => m.toUpperCase());
 function richTxt(d) { const q = d.r / Math.max(1, DEPOSITS[d.k].res); return d.r <= 0 ? 'épuisé' : q >= 0.9 ? 'riche' : q >= 0.5 ? 'moyen' : 'pauvre'; }
 function mapLabel(x, y) {   // { t: 1re ligne, s: 2e ligne (facultative), open: bâtiment qui a une fenêtre }
+  if (S && !inb(x, y) && seaExt(x, y)) return { t: 'Mer', s: 'Large · non constructible' };   // Port v3 : mer prolongée au-delà du bord de la carte
   if (!S || !inb(x, y)) return null; const i = idx(x, y), zn = ZONE[i], c = cell(x, y), d = S.dep[i];
+  if (!c && oilIn(x, y) && oilFarmOn()) return { t: 'Terminal pétrolier', s: 'Réservoirs et raffinerie · constructible (le décor s\'efface)' };
+  if (zn === 3 && x >= 87 && x <= 94 && y >= 85 && y <= 92) { const tk = PY.tkS || oilState(PY.now || 0); return { t: 'Poste pétrolier · ' + (tk.on && tk.ph === 'amarre' ? 'occupé' : 'libre'), s: 'Estacade et île de chargement · mer' }; }
   if (c && c.t !== 'road' && c.t !== 'part') {
     if (isMall(c)) return { t: 'Mall central', s: 'Centre commercial de la ville', open: 1 };
     if (isAir(c)) return { t: 'Aéroport', s: 'Équipement de la ville', open: 1 };
@@ -20722,6 +20995,7 @@ function frame(now) {
     const pulse = 0.5 + 0.5 * Math.sin(now / 300);
     const wantDep = TYPES[tool] && TYPES[tool].ext, xOn = xOnTool();
     if (gtOn) gtDraw(vr);   // sol texturé et routes en sprites, mis en cache par blocs de 8x8 cases (passe sol et routes)
+    seaExtDraw(now, gtOn);   // Port v3 : mer prolongée au-delà du bord de la carte
     // passe 1 : sol, routes, gisements
     eachVisible(vr, (x, y) => {
       const p = iso(x, y), rc = S.grid[idx(x, y)], zn = ZONE[idx(x, y)];
@@ -20841,6 +21115,8 @@ function frame(now) {
         drawQuayDecor(p, x, y, now);
       } else if (ZONE[i] === 2) {
         portYardDraw(p, x, y);   // terminal portuaire : parc à conteneurs, fond du port
+      } else if (PY.oilOn && oilIn(x, y)) {
+        oilCellDraw(p, x, y, now);   // Port v3 : dépôt pétrolier (réservoirs, raffinerie), décor effacé dès qu'on y bâtit
       } else if (ZONE[i] === 0 && vvFuelMap().has(i) && vvOk(vvFuelMap().get(i))) {
         vvDraw(vvFuelMap().get(i), p, 1, null, [1, 1]);   // urbanisme : station-service ou de recharge au bord d'une route d'accès, hors de la ville
       } else if (S.dep[i] && S.dep[i].k === 'wood') {
@@ -20858,8 +21134,9 @@ function frame(now) {
     });
     bFlush(1e9);
     airFlyDraw(now);   // passe 94 : avions en vol (approche, envol) au-dessus de tout le bâti
-    ships.forEach(sh => { const sp = iso(sh.x, sh.y); drawShip(sp.x, sp.y + 33 + 12, sh.seed); if (ORI.on) { const sm = SHIP_SPR[sh.seed % SHIP_SPR.length]; oriRec('navire', 'sh' + sh.seed, sh.x, sh.y, SHIP_BOW[sm[0]] != null ? SHIP_BOW[sm[0]] : Math.PI / 2, { mv: 1, spr: sm[0] }); } });
+    ships.forEach(sh => { if (!(sh.al > 0)) return; const sp = iso(sh.x, sh.y); ctx.globalAlpha = sh.al; drawShip(sp.x, sp.y + 33 + 12, sh.seed); ctx.globalAlpha = 1; if (ORI.on) { const sm = SHIP_SPR[sh.seed % SHIP_SPR.length]; oriRec('navire', 'sh' + sh.seed, sh.x, sh.y, SHIP_BOW[sm[0]] != null ? SHIP_BOW[sm[0]] : Math.PI / 2, { mv: 1, spr: sm[0] }); } });
     navBoatsDraw(now);   // Nautisme : bateaux de plaisance qui entrent et sortent (proue en avant)
+    if (PY.dbg & 32) seaDbgDraw(now);   // Port v3 : emprises des coques et des ouvrages (mise au point, audit visuel)
     drawOwnership(vr, pulse);
     signFlush();   // passe 54 : enseignes nettes, après tous les bâtiments
     // flyers (-$)
@@ -24886,7 +25163,8 @@ window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAu
 window.WSE.traffic = { cars: () => cars, reset: () => { cars = []; }, update: updateCars, refresh: refreshRoadList, pos: carPos, close: carsClose, geom: carGeom };
 window.WSE.nav = { NAV_T, NAV_SHIPS, BAY, BAY_X, TOWN_MAR, S: () => navS(), bom: navBom, worldPx: navWorldPx, share: navShare, act: navAct, step: navStep, waterDir: navWaterDir, yards: navYards, marinas: navMarinas, cyc: navCyc, hh: navHH, portK: navPortK, loops: navLoops, loopAt: navLoop, svc: c => navSvc(c, c.t, { util: 0, kpi: [], inH: '', outH: '' }, (b, t) => b + ' ' + t, (t, d, sev) => ({ t, d, sev })) };   // Responsable Nautisme : tests (t124)
 window.WSE.ori = { ORI, VV_HD, ships: () => ships, SHIP_SPR, SHIP_BOW, path: airPathC, pose: airPose, park: AIR_PARK, stand: { u: AIR_SU, v: AIR_ST, h: AIR_SH }, scr: scrToMap, herd: (a, now) => herdList(a, now) };   // Responsable Mouvements : audit d'orientation (tools/audit_orientation.js)   // passe 99 : espacement des voitures (tools/voitures_espacement.js, t99)
-window.WSE.port = { kind: portCellKind, act: portAct, berths: () => (portAct(), PY.berths.slice()), tiles: () => PY.tiles.size, tile: pyTile, ms: () => PY.ms, VAR: PY_VAR, BERTH: PY_BERTH, SHIP_T: PY_SHIP_T, BAND_X: PY_BAND_X, BAND_U: PY_BAND_U, BAND_W: PY_BAND_W, BACK: PY_BACK, BACK_B: PY_BACK_B, SH: PY_SH, CRU: PY_CRU, blocks: portBlocks, cycle: (i, t) => (portAct(), pyCycle(i, t)), crane: pyCraneState, cargo: () => (portAct(), pyCargo()), cells: PY_CELLS, cellUW: pyCellUW, dim: n => P2DIM[n], OBJ_B: PY_OBJ_B, CR_B: PY_CR_B, SHIP_B: PY_SHIP_B, pre: pyPre, hangar: pyHangar, silos: pySilos, craneImg: pyCraneImg, shipImg: pyShipImg, iso: (x, y) => iso(x, y), setClock: t => { PY.clock = t; }, dbg: v => { PY.dbg = v; }, built: () => [...PY.built], cr: () => [...PY.cr.entries()].map(([k, v]) => [k, v.map(s => [s.cw, s.tu, s.th, s.box])]), tk: () => [...PY.tk.entries()] };   // terminal portuaire (t119)
+window.WSE.port = { kind: portCellKind, act: portAct, berths: () => (portAct(), PY.berths.slice()), tiles: () => PY.tiles.size, tile: pyTile, ms: () => PY.ms, VAR: PY_VAR, BERTH: PY_BERTH, SHIP_T: PY_SHIP_T, BAND_X: PY_BAND_X, BAND_U: PY_BAND_U, BAND_W: PY_BAND_W, BACK: PY_BACK, BACK_B: PY_BACK_B, SH: PY_SH, CRU: PY_CRU, blocks: portBlocks, cycle: (i, t) => (portAct(), pyCycle(i, t)), crane: pyCraneState, cargo: () => (portAct(), pyCargo()), cells: PY_CELLS, cellUW: pyCellUW, dim: n => P2DIM[n], OBJ_B: PY_OBJ_B, CR_B: PY_CR_B, SHIP_B: PY_SHIP_B, pre: pyPre, hangar: pyHangar, silos: pySilos, craneImg: pyCraneImg, shipImg: pyShipImg, iso: (x, y) => iso(x, y), setClock: t => { PY.clock = t; }, dbg: v => { PY.dbg = v; }, built: () => [...PY.built], cr: () => [...PY.cr.entries()].map(([k, v]) => [k, v.map(s => [s.cw, s.tu, s.th, s.box, s.up, s.park ? 1 : 0])]), tk: () => [...PY.tk.entries()],
+  PL: PQ, PL_T, PH: PY_PH, INERT: PY_INERT, CR_PARK: PY_CR_PARK, SEA, seaExt, fleet: seaFleet, obstacles: seaObstacles, OIL, OIL_F, OIL_OBJ, oilAct, oilState, oilOn: oilFarmOn, oilVis: OIL_VIS, shipsAt, SHIP_FP, hull: PY_HULL, arr: PL_ARR, dep: PL_DEP, coast: coastX, zone: (x, y) => inb(x, y) ? ZONE[idx(x, y)] : (seaExt(x, y) ? 3 : -1), st: () => PY.st, tkS: () => PY.tkS };   // Port v3 (t126, tools/audit_navires.js)   // terminal portuaire (t119)
 window.WSE.bsh = { T: BSH_T, K: { BSH_K, BSH_E, BSH_R, BSH_HUR, BSH_REV, BSH_SVC }, shops: bshShops, at: bshShopAt, maxPx: bshMaxPx, open: bshOpen, pks: bshPks, carried: bshCarried, dem: bshDem, zone: bshZone, inc: bshInc, rayon: bshRayon, eval: bshEval, est: bshEst, propose: bshPropose, withdraw: bshWithdraw, set: bshSet, review: bshReview, step: bshStep, cut: bshCut, ar: bshAr, hover: bshHoverTxt, get st() { return S.bsh; }, get v() { return bshV; } };   // vente aux commerces de la ville
 window.WSE.vv = { fuel: () => (vvFuelMap(), VVF.list.slice()), SPR: VV_SVC_SPR, dcVec, svc: vvSvcMap, list: () => VV.list, name: vvSvcName, ok: vvOk, SVC: VV_SVC, MON: VV_MON, CARS: VV_CARS, GOODS: VV_GOODS, FARM: VV_FARM, LVL: VV_LVL, lvl: vvLvl, hq: vvHq, p2name: vvP2Name, html: vvSvcHTML, draws: () => VV.n };   // ville vivante (intégrateur n° 9)
 window.WSE.brand.setStrat = setBrandStrat;

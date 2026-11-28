@@ -298,8 +298,11 @@ P2_NAMES += ['concasseur_recyclage']   # passe 79 : carrière de granulats dont 
 # campus du data center (5×4), méga-centre commercial seul sur sa dalle, port (navires, phare, voilier, remorqueur, portique de quai, piles de conteneurs, engins, réservoirs, vrac),
 # et personnages HD (poses de marche et debout de assets/factory_hd/poses) pour les clients et commerçants du mall central.
 P2_NAMES += ['caserne_pompiers', 'commissariat', 'banque', 'data_center_campus', 'bat_mega_centre_commercial',
-             'port_navire_cargo_ne', 'port_navire_cargo_se', 'port_navire_petrolier', 'port_navire_vraquier', 'port_ferry', 'port_remorqueur_ne', 'port_voilier', 'port_bateau_peche', 'port_phare',
-             'port_portique_quai', 'port_piles_conteneurs_a', 'port_piles_conteneurs_b', 'port_reach_stacker', 'port_cavalier_straddle', 'port_reservoirs', 'port_terminal_vrac', 'port_entrepot_a']
+             'port_navire_cargo_ne', 'port_navire_petrolier', 'port_navire_vraquier', 'port_ferry', 'port_remorqueur_ne', 'port_voilier', 'port_phare']
+# Responsable Port (passe 3) : sprites du port jamais dessinés depuis la passe 2 (portique gris, piles, engins, réservoirs, vrac, hangar, navire _se, bateau de pêche)
+# retirés de l'embarquement (budget de la version publiable) ; porte-conteneurs inerte HD rendu en 3D procédurale (tools/sprites_procedural/navires.js), ~210 px par case
+P2_NAMES += ['port_porte_conteneurs']
+P2_PXCASE_OVR = {'port_porte_conteneurs': 210}
 P2_POSES = ['poses/ouvrier_%s_%s' % (w, p) for w in ('h1', 'h2', 'h3', 'f1', 'f2', 'f3') for p in ('marche', 'debout')]
 # Abords du Mall : les ouvriers en gilet de chantier (poses/ouvrier_*) ne servent plus au mall : remplacés par l'atlas de la foule (foule_atlas, ci-dessous) ; non embarqués.
 # Responsable Mouvements : vues de dos des véhicules (commande n° 17 bis / n° 19) : branchées automatiquement dès que le PNG est déposé dans assets/factory_hd
@@ -431,6 +434,7 @@ def _defringe(im):
     if not fix.any(): return im, 0
     out = a.copy(); out[fix, :3] = C[fix]
     return Image.fromarray(np.uint8(np.clip(out, 0, 255)), 'RGBA'), int(fix.sum())
+P2_FP['port_porte_conteneurs'] = 4.45   # emprise 1,7 × 7,2 cases : (1,7 + 7,2) / 2 cases de losange
 P2_DEFRINGE = {}
 _pm = os.path.join(ROOT, 'tools', 'sprites_procedural', 'meta.json')
 PROC_META = json.load(open(_pm)) if os.path.exists(_pm) else {}   # sprites rendus par tools/sprites_procedural (taille, losange, bandeaux d'enseigne)
@@ -441,7 +445,8 @@ def _p2enc(name, im, dim):
         bf = io.BytesIO(); sm.save(bf, 'PNG', optimize=True); return 'data:image/png;base64,' + base64.b64encode(bf.getvalue()).decode()
     dw = max(1.0, float(dim[7]) - float(dim[6])) if len(dim) > 7 else im.width
     pc = dw / P2_FP.get(name, 1); k = 1.0 if pc <= 480 else P2_PXCASE / pc
-    if name in PROC_META and pc > P2_PXCASE_PROC: k = P2_PXCASE_PROC / pc   # rendus procéduraux : nets et sans bruit, 300 px par case suffisent (budget de la version publiable < 16 Mio)
+    if name in P2_PXCASE_OVR and pc > P2_PXCASE_OVR[name]: k = P2_PXCASE_OVR[name] / pc
+    elif name in PROC_META and pc > P2_PXCASE_PROC: k = P2_PXCASE_PROC / pc   # rendus procéduraux : nets et sans bruit, 300 px par case suffisent (budget de la version publiable < 16 Mio)
     sm = im if k > 0.97 else im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
     bf = io.BytesIO(); sm.save(bf, 'WEBP', quality=(int(os.environ.get('WSE_P2_Q', '90')) if sm.width * sm.height > 60000 else 92), alpha_quality=100, method=4); return 'data:image/webp;base64,' + base64.b64encode(bf.getvalue()).decode()   # les petits sprites (véhicules, personnages, objets) gardent la haute qualité : la compression forte y crée des halos
 for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'factory_hd')):
