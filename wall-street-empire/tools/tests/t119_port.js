@@ -63,8 +63,8 @@ exports.run = async (t, L) => {
     W.step(); o.n0 = P.berths().length; o.T0 = Math.round(P.act().T);
     const row = (imp, exp) => { const r = new Array(24).fill(0); r[3 + 1] = exp; r[3 + 9] = imp; return r; };   // ordre M30F : revRetail, revExport, …, imports (colonnes 3 + i)
     const keep = S.m30, sum = a => a.reduce((x, y) => x + y, 0);
-    const deck = () => { const T = P.SH.P, s0 = P.cycle(0, 0).s, at = f => sum(P.cycle(0, ((f - s0 + 1) % 1) * T).cnt), U = [], Lo = [];
-      for (let f = 0.13; f <= 0.48; f += 0.0025) U.push(at(f)); for (let f = 0.52; f <= 0.86; f += 0.0025) Lo.push(at(f)); return { U, Lo, full: at(0.11), out: at(0.88) }; };
+    const PH = P.PH, deck = () => { const T = P.SH.P, s0 = P.cycle(0, 0).s, at = f => sum(P.cycle(0, ((f - s0 + 1) % 1) * T).cnt), U = [], Lo = [], st = 0.0015;   // passe 3 : phases de l'escale unique (P.PH)
+      for (let f = PH.dechargement[0]; f <= PH.dechargement[1]; f += st) U.push(at(f)); for (let f = PH.chargement[0]; f <= PH.chargement[1]; f += st) Lo.push(at(f)); return { U, Lo, full: at(PH.accostage[0] + 0.001), out: at(PH.depart[0] + 0.001) }; };
     S.m30 = new Array(30).fill(0).map(() => row(500000, 200000)); S.day++; o.n1 = P.berths().length; o.T1 = Math.round(P.act().T); o.d1 = deck(); o.cargo1 = P.cargo();
     S.m30 = new Array(30).fill(0).map(() => row(15000, 10000)); S.day++; o.n2 = P.berths().length; o.d2 = deck();
     S.m30 = keep; S.day -= 2; P.act();
@@ -72,11 +72,11 @@ exports.run = async (t, L) => {
     o.chk = [o.d1, o.d2].map(d => ({ uDown: mono(d.U, -1) && d.U[0] > d.U[d.U.length - 1], lUp: mono(d.Lo, 1) && d.Lo[d.Lo.length - 1] > d.Lo[0], jump: Math.max(jump(d.U), jump(d.Lo)), full: d.full, out: d.out, u0: d.U[0], u1: d.U[d.U.length - 1], l0: d.Lo[0], l1: d.Lo[d.Lo.length - 1] }));
     delete o.d1; delete o.d2; return o; });
   t.info(JSON.stringify(s));
-  t.check('navires à quai selon l\'activité réelle : 1 au départ, 4 au-delà de 600 000 $/jour d\'échanges, 2 vers 25 000 $/jour', s.n0 === 1 && s.n1 === 4 && s.n2 === 2, JSON.stringify([s.n0, s.n1, s.n2]));
+  t.check('passe 3 (Rémy : « fais charger UN SEUL cargo ») : un seul cargo en escale animée quelle que soit l\'activité (sa cargaison suit les échanges)', s.n0 === 1 && s.n1 === 1 && s.n2 === 1, JSON.stringify([s.n0, s.n1, s.n2]));
   t.check('escale : le nombre de conteneurs sur le pont décroît pendant le déchargement et croît pendant le chargement, sans saut (≤ 1 par portique entre deux instants proches)', s.chk.every(c => c.uDown && c.lUp && c.jump <= 3), JSON.stringify(s.chk.map(c => [c.uDown, c.lUp, c.jump, c.u0 + '→' + c.u1, c.l0 + '→' + c.l1])));
   t.check('cargaison proportionnelle aux échanges : navire plus chargé quand l\'import / export est élevé', s.chk[0].full + s.chk[0].out > s.chk[1].full + s.chk[1].out, JSON.stringify(s.chk.map(c => [c.full, c.out])));
   // ---- 5. rendu : trois zooms, cache borné, coût du décor, pixels des avenues
-  await pg.mouse.move(5, 450); await pg.evaluate(() => { const e = document.getElementById('hovtip'); if (e) e.hidden = true; });
+  await pg.mouse.move(5, 450); await pg.evaluate(() => { const e = document.getElementById('hovtip'); if (e) e.hidden = true; const P = window.WSE.port, s0 = P.cycle(0, 0).s, f = (P.PH.dechargement[0] + P.PH.dechargement[1]) / 2; P.setClock(((f - s0 + 1) % 1) * P.SH.P); });   // passe 3 : horloge figée en plein déchargement (flèches abaissées) ; les flèches relevées des manœuvres masquent légitimement l'avenue derrière elles
   const shots = []; let ms = [], road = [];
   for (const zz of [0.45, 0.8, 1.4]) { await pg.evaluate(zz => { const W = window.WSE; W.setTool('view'); W.zoomTo(zz, innerWidth / 2, innerHeight / 2, { x: 82, y: 66 }); W.centerOn(82, 66); }, zz); await pg.waitForTimeout(1500);
     ms.push(await pg.evaluate(async () => { const v = []; for (let i = 0; i < 20; i++) { await new Promise(r => requestAnimationFrame(r)); v.push(window.WSE.port.ms()); } v.sort((a, b) => a - b); return v[10]; }));
@@ -88,7 +88,7 @@ exports.run = async (t, L) => {
   t.check('avenue du quai dégagée : le centre de chaque case d\'avenue (x 84) est en bitume gris (pas de conteneur)', road.length >= 6 && grey.length >= road.length * 0.8, `${grey.length}/${road.length} ` + JSON.stringify(road.slice(0, 4)));
   const nt = await pg.evaluate(() => window.WSE.port.tiles());
   t.info('décor du port (médiane, ms par image, logiciel sans GPU) : ' + ms.map(x => x.toFixed(1)).join(' / ') + ' · images en cache : ' + nt + ' · captures : ' + shots.join(' '));
-  t.check('décor pré-rendu : cache borné (≤ (2 sortes × 12 variantes + 5 objets) × 6 résolutions)', nt > 0 && nt <= (2 * 12 + 5) * 6, nt);
+  t.check('décor pré-rendu : cache borné (≤ (2 sortes × 12 variantes + 4 objets + 11 angles de flèche + 3 objets pétroliers) × 6 résolutions)', nt > 0 && nt <= (2 * 12 + 4 + 11 + 3) * 6, nt);
   t.check('dessin du décor portuaire < 40 ms par image en rendu logiciel (médiane, 3 zooms)', ms.every(x => x < 40), ms.map(x => x.toFixed(1)).join(' / '));
   // ---- 2 bis. construire : bloc libre, bande, bloc du fond ; décor non sauvegardé
   const p = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, P = W.port, o = {};

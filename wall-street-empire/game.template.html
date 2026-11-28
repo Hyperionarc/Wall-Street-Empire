@@ -18232,7 +18232,8 @@ function pyPre(key, b, fn) {   // image pré-rendue d'un dessin vectoriel en coo
   c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil((b[2] - b[0]) * K)); c.height = Math.max(1, Math.ceil((b[3] - b[1]) * K));
   const g = c.getContext('2d'); g.scale(K, K); g.translate(-b[0], -b[1]); g.lineJoin = 'round'; fn(g); c._b = b; c._hd = 'port_vec'; PY.tiles.set(k2, c); return c;
 }
-const pyBlit = (c, ox, oy) => ctx.drawImage(c, ox + c._b[0], oy + c._b[1], c._b[2] - c._b[0], c._b[3] - c._b[1]);
+const pyOnScr = (x0, y0, x1, y1) => (x1 - cam.x) * z + vx >= 0 && (x0 - cam.x) * z + vx <= W && (y1 - cam.y) * z + vy >= 0 && (y0 - cam.y) * z + vy <= H;   // rectangle monde visible à l'écran
+const pyBlit = (c, ox, oy) => { if (pyOnScr(ox + c._b[0], oy + c._b[1], ox + c._b[2], oy + c._b[3])) ctx.drawImage(c, ox + c._b[0], oy + c._b[1], c._b[2] - c._b[0], c._b[3] - c._b[1]); };
 function pyTile(kind, v, K) {   // case pré-rendue : 'Q' rangée de quai (conteneurs le long du quai), 'B' bande (conteneurs en travers) ; v = variante
   K = K || pyK(); const key = kind + v + '@' + K; let c = PY.tiles.get(key); if (c) return c;
   c = document.createElement('canvas'); c.width = Math.ceil(PY.W * K); c.height = Math.ceil(PY.H * K); const g = c.getContext('2d'); g.scale(K, K); g.translate(PY.OX, PY.OY);
@@ -18291,7 +18292,7 @@ function pySilos(g) {   // dalle et 4 silos cylindriques (rayon 0,34 case, 58 px
   g.strokeStyle = '#8a8f94'; g.lineWidth = 1.2; g.beginPath(); let a = pyP(0.52, 0.52, 62), b = pyP(1.48, 0.52, 62); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); a = pyP(0.52, 1.48, 62); b = pyP(1.48, 1.48, 62); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();   // passerelles
 }
 // --- portique de quai à treillis (vectoriel, pré-rendu une fois par résolution ; y local 0 = axe du portique)
-const PY_CR_B = [5500, 2290, 6085, 3048], PY_CR_UP = 1.36, PY_CR_KZ = 80.8, PY_CR_STEPS = 10;   // cadre (flèche relevée comprise) ; flèche relevée à 78° ; px de hauteur par case horizontale (élévation 30°) ; pas d'angle pré-rendus
+const PY_CR_B = [5500, 2290, 6085, 3048], PY_CR_UP = 1.36, PY_CR_KZ = 80.8, PY_CR_STEPS = 6;   // cadre (flèche relevée comprise) ; flèche relevée à 78° ; px de hauteur par case horizontale (élévation 30°) ; pas d'angle pré-rendus
 function pyCraneImg(g, up) {   // up ∈ [0, 1] : flèche abaissée (0, au-dessus du navire) ou relevée (1, au repos et pendant les manœuvres : aucun navire ne passe dessous)
   const C = PY_CRU, HU = C.S, A = (up || 0) * PY_CR_UP, ca = Math.cos(A), sa = Math.sin(A);
   const pyP = (u, w, z) => { if (A > 0 && u > HU + 1e-6) { const X = (u - HU) * PY_CR_KZ, Z = z - C.HB, X2 = X * ca - Z * sa, Z2 = X * sa + Z * ca; u = HU + X2 / PY_CR_KZ; z = C.HB + Z2; } const q = iso(u, w); return [q.x, q.y - (z || 0)]; };   // avant-flèche tournée autour de la rotule (jambe côté mer)
@@ -18313,7 +18314,7 @@ function pyCraneImg(g, up) {   // up ∈ [0, 1] : flèche abaissée (0, au-dessu
   ln([pyP(C.B0, 0, C.HT + 8), pyP(85.9, 0, C.HA), pyP(88.6, 0, C.HT), pyP(85.9, 0, C.HA), pyP(C.B1 - 0.6, 0, C.HT)], 'rgba(60,64,70,.85)', 0.7);   // haubans
   pyBox(g, 85.75, -0.1, 86.05, 0.1, C.HA - 4, C.HA + 2, RD);   // tête du chevalet
 }
-const pyCraneDraw = (cw, up) => { const k = Math.round(clamp(up || 0, 0, 1) * PY_CR_STEPS), c = pyPre('crane' + (k ? '^' + k : ''), PY_CR_B, g => pyCraneImg(g, k / PY_CR_STEPS)), o = iso(0, cw); pyBlit(c, o.x, o.y); };
+const pyCraneDraw = (cw, up) => { const o0 = iso(0, cw); if (!pyOnScr(o0.x + PY_CR_B[0], o0.y + PY_CR_B[1], o0.x + PY_CR_B[2], o0.y + PY_CR_B[3])) return; const k = Math.round(clamp(up || 0, 0, 1) * PY_CR_STEPS), c = pyPre('crane' + (k ? '^' + k : ''), PY_CR_B, g => pyCraneImg(g, k / PY_CR_STEPS)), o = iso(0, cw); pyBlit(c, o.x, o.y); };
 const PY_SHIP_B = [5540, 2690, 6215, 3122];   // cadre du navire (px monde) autour de iso(0, 0), y local 0 = centre du navire
 function pyShipCells(c) {   // cellules du pont affectées au portique c (ordre de chargement : niveau, baie, rangée)
   const S0 = PY_SH, b0 = Math.floor(c * S0.BAYS / S0.CR), b1 = Math.floor((c + 1) * S0.BAYS / S0.CR), o = [];
@@ -18576,7 +18577,7 @@ function navTownDraw(p, x, y, now) {
   else { pPrism(x + 0.15, y + 0.4, 0.62, 0.45, 0, 12, '#dccfb3'); pPrism(x + 0.13, y + 0.38, 0.66, 0.49, 12, 14, '#a6553f'); }
 }
 // ---------- Port v3 : dessin des navires orientés, navire inerte HD, terminal pétrolier, flotte (audit) ----------
-const PY_CR_PARK = [68.8, 71.2];   // portiques au repos (flèche relevée) entre le navire inerte (y ≤ 64,1) et le poste d'escale (y ≥ 76,4)
+const PY_CR_PARK = [];   // portiques au repos : aucun (Rémy : « des portiques seulement là où un navire travaille ») ; le terminal n'a que les 3 portiques du poste d'escale
 function visibleRangeE() {   // comme visibleRange, mais sans borner à la grille (mer prolongée en décor)
   const pts = [screenToTileF(0, 0), screenToTileF(W, 0), screenToTileF(0, H), screenToTileF(W, H)]; let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
   pts.forEach(p => { a = Math.min(a, p.gx); b = Math.max(b, p.gx); c = Math.min(c, p.gy); d = Math.max(d, p.gy); });
@@ -18617,7 +18618,8 @@ function pyShipImgH(g, th, cnt, seed) {   // navire d'escale dessiné à un cap 
 }
 const PY_SHIP_BH = [-360, -265, 360, 195];
 function pyShipDraw(i, u, v, th, cnt, seed, al, lat, now) {   // navire d'escale : image re-rendue seulement quand le pont, le cap (au degré) ou la résolution changent
-  const K = pyK(), thq = Math.round(th * 180 / Math.PI), key = cnt.join(',') + '|' + seed + '|' + thq + '@' + K, e = PY.ship.get(i); let c = e && e.c;
+  const thq = Math.round(th * 180 / Math.PI), K = thq === 90 ? pyK() : Math.min(pyK(), 1), key = cnt.join(',') + '|' + seed + '|' + thq + '@' + K, e = PY.ship.get(i); let c = e && e.c;   // en giration : image re-rendue à chaque degré, à résolution réduite (coût borné)
+  { const o = iso(u, v), b = PY_SHIP_BH; if (!pyOnScr(o.x + b[0], o.y + b[1], o.x + b[2], o.y + b[3])) return; }
   if (!e || e.key !== key) { const b = PY_SHIP_BH, wpx = Math.ceil((b[2] - b[0]) * K), hpx = Math.ceil((b[3] - b[1]) * K); c = c || document.createElement('canvas'); if (c.width !== wpx || c.height !== hpx) { c.width = wpx; c.height = hpx; }
     const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.scale(K, K); g.translate(-b[0], -b[1]); g.lineJoin = 'round'; pyShipImgH(g, thq * Math.PI / 180, cnt, seed); c._b = b; c._hd = 'port_navire'; PY.ship.set(i, { key, c }); }
   const o = iso(u, v); ctx.globalAlpha = al; pyBlit(c, o.x, o.y);
@@ -18729,6 +18731,7 @@ function oilJettyImg(g) {
 }
 const OIL_JB = (() => { const P2 = [[OIL.U0 - 0.3, OIL.YJ], [93.8, 85.2], [93.8, 91.8], [92.4, 91.8]].map(q => iso(q[0], q[1])); return [Math.min(...P2.map(q => q.x)) - 40, Math.min(...P2.map(q => q.y)) - 60, Math.max(...P2.map(q => q.x)) + 40, Math.max(...P2.map(q => q.y)) + 30]; })();
 function oilJettyDraw(tk, now) {
+  if (!pyOnScr(OIL_JB[0], OIL_JB[1], OIL_JB[2], OIL_JB[3])) return;
   pyBlit(pyPre('oil_jetty', OIL_JB, oilJettyImg), 0, 0);
   // bras de chargement : relevés au repos, articulés jusqu'au collecteur du pétrolier à quai
   const k = tk.on && tk.ph === 'amarre' ? tk.k : 0, deck = 12 - OIL.DZ * tk.lvl + 4;

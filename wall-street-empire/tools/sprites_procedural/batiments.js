@@ -2,6 +2,7 @@
 // Repère : X = axe x de la grille (face +X = « R », avant-droite, à l'ombre), Z = axe y (face +Z = « L », avant-gauche, éclairée), mètres, case = 10 m.
 // Étage courant 3,3 à 3,6 m (≈ 0,35 case, comme les immeubles HD de la ville), fenêtres 1,2-1,6 m × 1,6-2,0 m, allège 0,9 m.
 import * as THREE from 'three';
+import { NAVIRES } from './navires.js';
 import { M, renderSprite, windowAt, windowRow, door, roofGable, roofHip, roofFlat, tree, bush, fence, lowWall, slab, ground, courtTex, texturedGround, flag, bench } from './lib3d.js';
 
 const CREAM = '#e7dcc4', STONE = '#d8cfbd', BASE = '#b9b3a8', TILE = '#bf7b54', SLATE = '#717a83', ZINC = '#8b949b', BRICK = '#9d5f47', MORTAR = '#cdbfac';
@@ -304,4 +305,5 @@ function shopBuilding(B, o) {
   else { [[2.0, 8.6], [6.8, 8.6], [9.2, 2.2], [9.2, 6.0]].forEach(([x, z], i) => { B.box(M.plain('#5d6265', 0.7), x - 0.35, 0, z - 0.35, x + 0.35, 0.55, z + 0.35); bush(B, x, z, 0.4, 320 + i); }); }
   for (let x = 1.2; x < 8.4; x += 1.8) B.cyl(M.plain('#3d4247', 0.5, 0.4), x, 0, 9.65, 0.05, 0.8, 8);
 }
+Object.assign(SPRITES, NAVIRES);   // Responsable Port : navires (porte-conteneurs inerte du terminal)
 export async function render(name, opts) { const s = SPRITES[name]; const r = await renderSprite(s, Object.assign({}, s.opts, opts)); r.cases = s.cases; return r; }
