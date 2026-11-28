@@ -7,7 +7,7 @@
 //     0 disparition, 0 marche arrière ;
 //  3. navire inerte complètement chargé, immobile, sprite HD procédural réellement dessiné ;
 //  4. mer élargie : ≥ 24 colonnes d'eau devant le terminal (8 avant), navires de passage au large, eau dessinée au-delà du bord de carte ;
-//  5. terminal pétrolier : dépôt (réservoirs, raffinerie), estacade et île dessinés ; pétrolier présent quand l'activité pétrolière existe, absent sinon ; survol ;
+//  5. terminal pétrolier : dépôt compact sur un môle en mer (réservoirs, raffinerie ; passe 4), estacade et île dessinés ; pétrolier présent quand l'activité pétrolière existe, absent sinon ; survol ;
 //  6. sauvegarde inchangée (aucun champ nouveau), chargement intact ; 0 erreur de page.
 exports.name = 'Port : escale unique, navires sans collision, mer élargie, terminal pétrolier (passe 3)';
 exports.run = async (t, L) => {
@@ -55,11 +55,11 @@ exports.run = async (t, L) => {
   t.check('mer élargie : ≥ 24 colonnes d\'eau devant le terminal (8 avant la passe 3), couloirs de passage au large (x ≥ 100)', sea.n >= 24 && sea.lanes.every(x => x >= 100), JSON.stringify(sea));
   t.check('eau dessinée au-delà du bord de la carte (pixels de mer bleus à x 100-108, pas le ciel)', blue.length === px.length, JSON.stringify(px));
   // ---- 5. terminal pétrolier
-  const oil = await pg.evaluate(async () => { const W = window.WSE, P = W.port, S = W.S, o = {}; o.on = P.oilOn(); o.act = P.oilAct(); o.lab = W.mapLabel(82, 86); o.lab2 = W.mapLabel(91, 88);
+  const oil = await pg.evaluate(async () => { const W = window.WSE, P = W.port, S = W.S, o = {}; o.on = P.oilOn(); o.act = P.oilAct(); o.lab = W.mapLabel(90, 86); o.F = P.OIL_F; o.water = [89, 90, 91].every(x => [85, 86, 87, 88, 89, 90, 91].every(y => P.zone(x, y) === 3)); o.lab2 = W.mapLabel(92, 88);
     const seen = new Set(), g = CanvasRenderingContext2D.prototype, d0 = g.drawImage; W.zoomTo(0.7, innerWidth / 2, innerHeight / 2, { x: 88, y: 87 }); W.centerOn(88, 87);
     const s0 = P.cycle(0, 0).s, f = (P.PL_T.ld[0] + 20) / P.PL_T.P; P.setClock(((f - s0 + 1) % 1) * P.SH.P);
     g.drawImage = function (im, ...a) { if (im && (im._key || im._hd)) seen.add(im._key || im._hd); return d0.call(this, im, ...a); }; for (let i = 0; i < 4; i++) await new Promise(r => requestAnimationFrame(r)); g.drawImage = d0; o.drawn = [...seen];
-    o.tk = P.tkS(); o.lab3 = W.mapLabel(91, 88);
+    o.tk = P.tkS(); o.lab3 = W.mapLabel(92, 88);   // passe 4 : la case x 91 est sous le môle ; l'estacade et l'île commencent à x 92
     // pétrolier présent quand l'activité existe (sur un cycle complet), absent sans activité
     const scan = () => { let n = 0; for (let t = 0; t < P.SH.P; t += 2000) if (P.fleet(t + 7e6).some(f => f.id === 'petrolier')) n++; return n; };
     P.oilVis.clear(); o.withAct = scan();
@@ -67,7 +67,7 @@ exports.run = async (t, L) => {
     S.flow = keep[0]; S._xs = keep[1]; S.day -= 1000; P.act(); P.oilVis.clear(); return o; });
   await pg.waitForTimeout(2500); const fO = path.join(dir, 't126_terminal_petrolier.png'); await pg.screenshot({ path: fO });
   t.info(JSON.stringify({ on: oil.on, act: Math.round(oil.act.v), tk: oil.tk && oil.tk.ph, drawn: oil.drawn.filter(n => /oil|petrol/.test(n)) }));
-  t.check('dépôt pétrolier (réservoirs à toit flottant, raffinerie) et estacade avec île de chargement dessinés', oil.on && ['oil_tank', 'oil_raff', 'oil_jetty'].every(k => oil.drawn.includes(k) || oil.drawn.some(n => n.indexOf(k) === 0)), JSON.stringify(oil.drawn.filter(n => /oil/.test(n))));
+  t.check('dépôt pétrolier compact (réservoirs à toit flottant, raffinerie) sur un môle EN MER (passe 4 : aucune case constructible), estacade avec île de chargement dessinés', oil.on && oil.water && ['oil_depot', 'oil_jetty'].every(k => oil.drawn.includes(k) || oil.drawn.some(n => n.indexOf(k) === 0)), JSON.stringify(oil.drawn.filter(n => /oil/.test(n))));
   t.check('pétrolier présent et amarré quand l\'activité pétrolière existe (import / export de pétrole), poste vide sans activité', oil.act.v > 5000 && oil.withAct > 20 && oil.noAct === 0 && oil.act0 === 0 && oil.tk && oil.tk.on && oil.tk.ph === 'amarre' && oil.drawn.includes('port_navire_petrolier'), JSON.stringify({ act: Math.round(oil.act.v), withAct: oil.withAct, noAct: oil.noAct, tk: oil.tk && oil.tk.ph }));
   t.check('survol court : « Terminal pétrolier » sur le dépôt, « Poste pétrolier · occupé » quand le pétrolier est à quai', oil.lab && oil.lab.t === 'Terminal pétrolier' && oil.lab3 && /^Poste pétrolier · (occupé|libre)$/.test(oil.lab3.t) && oil.lab3.t.endsWith('occupé'), JSON.stringify([oil.lab, oil.lab3]));
   // ---- 6. sauvegarde

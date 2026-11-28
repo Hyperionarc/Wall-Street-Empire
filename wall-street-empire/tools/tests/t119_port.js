@@ -1,42 +1,57 @@
-// Le port ressemble à un vrai terminal ET laisse la place de bâtir (Rémy : « une petite bande de conteneurs derrière le quai sur toute la longueur du port ;
-// pas 10 blocs de conteneurs : il faut laisser construire usines et entrepôts » ; « plein de problèmes isométriques » ; « voir les conteneurs se remplir sur les bateaux ») :
-//  1. terre-plein clair (sol_terminal) ; bande de conteneurs sur toute la longueur (colonne derrière le quai) ; front de quai continu ;
-//  2. parcelles : ≥ 80 % des blocs du terre-plein sans décor et constructibles ; survol : « Terrain portuaire · subvention X % » (taux réel) ; construire dans un bloc libre,
-//     sur la bande et dans le bloc du fond fonctionne (le décor s'efface) ; décor non sauvegardé ;
-//  3. audit isométrique : objets du décor dessinés dans leur emprise entière (0 pixel hors de la colonne de l'emprise, posés au sol), rien sur les avenues,
-//     ordre de profondeur (chaque objet dessiné à sa case avant, portiques et camions à la rangée de leur axe), pixels des avenues en bitume ;
+// Le port ressemble à un vrai terminal ET laisse la place de bâtir. Rémy (passe 2) : « une petite bande de conteneurs derrière le quai sur toute la longueur du port ;
+// pas 10 blocs de conteneurs : il faut laisser construire usines et entrepôts » ; passe 4 : « tu as laissé VIDE là où doivent se trouver des CONTAINERS et tu as PRIS
+// DE LA PLACE SUR LES USINES » (le parc remplit le terre-plein du quai, le terre-plein et ses marges restent aux usines) :
+//  1. terre-plein clair (sol_terminal) ; parc à conteneurs sur TOUT le quai x 85-87 de bout en bout (aucune case vide hors emprise des portiques et voie des camions),
+//     ~20 conteneurs de large ; front de quai continu ; 15/15 blocs de 5 × 5 cases libres ; aucun décor sur une case constructible ; cases constructibles ≥ avant ;
+//  2. survol : « Terrain portuaire · subvention X % » (taux réel), le quai « Parc à conteneurs » ; construire dans un bloc libre, dans l'ancienne colonne de bande, dans
+//     l'ancien bloc des hangars et sur l'ancienne bande du dépôt pétrolier fonctionne ; un port sur le quai ; décor non sauvegardé ;
+//  3. audit isométrique : cases du parc dessinées dans leur emprise entière (0 pixel hors de la colonne de la case, posées au sol), piles du poste d'escale entre les
+//     rails des portiques et la voie des camions, pixels des avenues en bitume ;
 //  4. navires selon l'activité ; escale animée : le pont se vide au déchargement et se remplit au chargement, de façon continue, proportionnellement aux échanges ;
 //  5. images en cache borné, dessin du décor peu coûteux, 0 erreur ; déterminisme.
+const AVANT = { buildable: 386, slots: 245 };   // mesuré avant la passe 4 (branche ccr-d9ba3623, 8cf71dc) : cases constructibles sans décor (x 66-88, y 54-88), conteneurs au sol
 exports.name = 'Terminal portuaire';
 exports.run = async (t, L) => {
   const b = await L.browser(); const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
   const pg = await L.newPage({ ctx, wait: 1500 }); await L.setup(pg, { cash: 5e9 }); await L.inject(pg);
   await pg.addStyleTag({ content: '#modesel{display:none !important}' });
   // ---- 1. agencement
-  const a = await pg.evaluate(() => { const W = window.WSE, N = W.N, P = W.port, G = W.ground, Z = W.ZONE, K = {}, P0 = W.PORT; let asph = 0, term = 0, edge = {}, band = {}, onRoad = 0;
+  const a = await pg.evaluate(() => { const W = window.WSE, N = W.N, P = W.port, G = W.ground, Z = W.ZONE, K = {}, P0 = W.PORT; let asph = 0, term = 0, edge = {}, onRoad = 0, decorZ2 = 0;
+    W.step(); P.act();
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const z = Z[y * N + x]; if (z === 2 && !G.kind(x, y)[0].startsWith('route_')) { const n = G.kind(x, y)[0]; if (n === 'sol_terminal') term++; else if (n === 'sol_port_asphalte') asph++; }
-      const k = P.kind(x, y).replace(/:.*/, ''); if (k) { K[k] = (K[k] || 0) + 1; if (z === 2 && G.kind(x, y)[0].startsWith('route_')) onRoad++; } if (k === 'quai_bord') edge[y] = 1; if (k === 'bande') band[y] = 1; }
-    const rows = [], brow = []; for (let y = P0.y0; y <= P0.y1; y++) { rows.push(edge[y] ? 1 : 0); if ((y - P0.y0) % 6) brow.push(band[y] ? 1 : 0); }
-    let det = true; for (let i = 0; i < 200; i++) { const x = 60 + (i * 7) % 30, y = 50 + (i * 13) % 38; if (P.kind(x, y) !== P.kind(x, y)) det = false; }
+      const k = P.kind(x, y); if (k) { K[k] = (K[k] || 0) + 1; if (z === 2 && G.kind(x, y)[0].startsWith('route_')) onRoad++; if (z !== 4) decorZ2++; } if (k === 'quai_bord') edge[y] = 1; }
+    const rows = []; for (let y = P0.y0; y <= P0.y1; y++) rows.push(edge[y] ? 1 : 0);
+    // parc à conteneurs du quai : chaque case du quai porte des conteneurs, sauf le phare et le bord de quai sous les portiques du poste d'escale
+    const xq = P.coast(P0.y0) - 3, holes = [], across = {}; let slots = 0, apronEmpty = 0;
+    for (let y = P0.y0; y <= P0.y1; y++) { let n = 0; for (let x = xq; x <= xq + 2; x++) { const Y = P.yard(x, y); if (P.kind(x, y) === 'phare') continue; if (!Y) { holes.push(x + ',' + y); continue; } slots += Y.n; if (P.kind(xq, y) === 'phare') n = -99;
+      if (!Y.n) { if (Y.br && Y.col === 2) apronEmpty++; else holes.push(x + ',' + y); } else n += Y.n / 2; } across[y] = n; }
+    const wide = Object.entries(across).filter(([y, n]) => +y < P.APRON[0] && n >= 0).map(([, n]) => n);
+    // cases constructibles (x 66-88, y 54-88 : terre-plein, ancienne bande du dépôt pétrolier) libres de tout décor
+    let buildable = 0, decorOnBuildable = 0; for (let y = 54; y <= 88; y++) for (let x = 66; x <= 88; x++) { const i = y * N + x, c = W.S.grid[i]; if (Z[i] === 3 || Z[i] === 4 || (c && c.t === 'road') || W.footprintError(x, y, 'wh')) continue; if (P.kind(x, y) || P.oilIn(x, y)) decorOnBuildable++; else buildable++; }
+    const F = P.OIL_F; let oilLand = 0; for (let y = Math.floor(F.v0); y < F.v1; y++) for (let x = Math.floor(F.u0); x < F.u1; x++) if (P.zone(x, y) !== 3 && !(x + 1 <= F.u0 + 0.05 || y + 1 <= F.v0 + 0.05)) oilLand++;   // cases de terre sous le môle
+    let det = true; for (let i = 0; i < 200; i++) { const x = 60 + (i * 7) % 30, y = 50 + (i * 13) % 38; if (P.kind(x, y) !== P.kind(x, y) || P.slots(x, y) !== P.slots(x, y)) det = false; }
     const bl = P.blocks(), free = bl.filter(q => q.free).length;
-    return { asph, term, K, rows: rows.join(''), brow: brow.join(''), det, onRoad, nb: bl.length, free, ratio: free / bl.length, decorB: bl.filter(q => q.decor).map(q => q.bx + ',' + q.by) }; });
+    return { asph, term, K, rows: rows.join(''), det, onRoad, decorZ2, nb: bl.length, free, full5: bl.every(q => q.nx === 5 && q.ny === 5), decorB: bl.filter(q => q.decor).map(q => q.bx + ',' + q.by),
+      holes, apronEmpty, slots, wideMin: Math.min(...wide), wideMax: Math.max(...wide), buildable, decorOnBuildable, oilLand, nRows: Object.keys(across).length }; });
   t.info(JSON.stringify(a));
   t.check('terre-plein clair : la zone portuaire est en béton clair (sol_terminal), plus d\'asphalte sombre', a.term > 300 && a.asph === 0, `${a.term} cases claires · ${a.asph} sombres`);
-  t.check('bande de conteneurs sur TOUTE la longueur du port (chaque rangée hors avenues de y 55 à 83)', a.brow.length >= 24 && !/0/.test(a.brow), a.brow);
-  t.check('front de quai continu (bord de quai sur toutes les rangées) avec voie et rangée de quai', !/0/.test(a.rows.slice(1, -1)) && (a.K.quai_voie || 0) >= 25 && (a.K.quai_parc || 0) >= 25, a.rows);
-  t.check('parcelles : au moins 80 % des blocs du terre-plein sans décor et constructibles (et ≥ 35 %)', a.ratio >= 0.8 && a.nb >= 15, `${a.free}/${a.nb} blocs libres (${Math.round(a.ratio * 100)} %), décor : ${a.decorB.join(' ')}`);
-  t.check('fond du port limité à un bloc : 4 objets de 2×2 cases (case avant + 3 cases d\'emprise)', (a.K.fond || 0) === 4 && (a.K.fond_ || 0) === 12, JSON.stringify({ fond: a.K.fond, fond_: a.K.fond_ }));
+  t.check('parc à conteneurs : AUCUNE case vide sur tout le quai de bout en bout (y 54 à 84, x 85-87), hors bord de quai sous les portiques du poste d\'escale et phare', a.holes.length === 0 && a.nRows === 31 && a.apronEmpty <= 9, `trous : ${a.holes.join(' ') || 'aucun'} · bord de quai dégagé sous les portiques : ${a.apronEmpty} cases`);
+  t.check('parc à conteneurs : une vingtaine de conteneurs de large hors poste d\'escale (18 à 22), ≥ 3 × plus de conteneurs au sol qu\'avant', a.wideMin >= 18 && a.wideMax <= 22 && a.slots >= 3 * AVANT.slots, `${a.wideMin}-${a.wideMax} de large · ${a.slots} conteneurs au sol (avant ${AVANT.slots})`);
+  t.check('front de quai continu (bord de quai sur toutes les rangées)', !/0/.test(a.rows.slice(1, -1)) && (a.K.quai_voie || 0) >= 25 && (a.K.quai_parc || 0) >= 25, a.rows);
+  t.check('parcelles : les 15 blocs du terre-plein entiers (5 × 5 cases), sans décor et constructibles', a.free === a.nb && a.nb >= 15 && a.full5, `${a.free}/${a.nb} blocs libres, 5 × 5 : ${a.full5}, décor : ${a.decorB.join(' ') || 'aucun'}`);
+  t.check('aucun décor sur une case constructible (terre-plein, ancienne bande du dépôt pétrolier) ; le môle pétrolier est en mer', a.decorZ2 === 0 && a.decorOnBuildable === 0 && a.oilLand === 0, JSON.stringify({ decorZ2: a.decorZ2, decorOnBuildable: a.decorOnBuildable, oilLand: a.oilLand }));
+  t.check('cases constructibles libres de décor ≥ avant (et en hausse)', a.buildable > AVANT.buildable, `${a.buildable} (avant ${AVANT.buildable})`);
   t.check('aucun décor sur les avenues du port', a.onRoad === 0, a.onRoad);
   t.check('agencement déterministe', a.det);
   // ---- 2. survol : subvention de la parcelle
-  const h = await pg.evaluate(() => { const W = window.WSE, l = W.mapLabel(75, 62), lb = W.mapLabel(W.port.BAND_X, 62), lr = W.mapLabel(84, 63), r = Math.round(W.zn.rate('indus') * 100);
+  const h = await pg.evaluate(() => { const W = window.WSE, l = W.mapLabel(75, 62), lb = W.mapLabel(85, 62), lr = W.mapLabel(84, 63), r = Math.round(W.zn.rate('indus') * 100);
     W.setTool('view'); W.zoomTo(0.8, innerWidth / 2, innerHeight / 2, { x: 76, y: 62 }); W.centerOn(76, 62); return { l, lb, lr, r }; });
   await pg.waitForTimeout(800);
   const sp = await pg.evaluate(() => window.WSE.tileToScreen(75, 62)); await pg.mouse.move(sp.x + 3, sp.y + 2); await pg.mouse.move(sp.x, sp.y); await pg.waitForTimeout(700);
   const tip = await pg.evaluate(() => { const e = document.getElementById('hovtip'); return e && !e.hidden ? e.textContent : ''; });
   const pop = await pg.evaluate(() => [...document.querySelectorAll('.modal:not([hidden]),#modal:not([hidden])')].filter(e => e.offsetParent).length);
   t.check('survol d\'une parcelle libre : « Terrain portuaire · subvention X % » (taux réel de la zone), dans l\'étiquette discrète, sans pop-up', h.l && h.l.t === `Terrain portuaire · subvention ${h.r} %` && /Parcelle libre/.test(h.l.s) && /Terrain portuaire · subvention \d+ %/.test(tip) && pop === 0, JSON.stringify({ l: h.l, tip, pop }));
-  t.check('survol : la bande se dit « Parc à conteneurs · constructible », l\'avenue « Route »', /Parc à conteneurs/.test(h.lb.s) && h.lr.t === 'Route', JSON.stringify([h.lb, h.lr]));
+  t.check('survol : le quai se dit « Parc à conteneurs », l\'avenue « Route »', /Parc à conteneurs/.test(h.lb.t) && h.lr.t === 'Route', JSON.stringify([h.lb, h.lr]));
   // ---- 3. audit isométrique (empreinte dessinée vs empreinte logique)
   const au = await pg.evaluate(() => { const W = window.WSE, P = W.port, o = {};
     const meas = (cv, ox, oy, k, F) => {   // cv dessiné avec l'origine iso(0, 0) en (ox, oy) px canevas, échelle k ; emprise F×F depuis (0, 0)
@@ -45,19 +60,15 @@ exports.run = async (t, L) => {
         const wx = (px + 0.5) / k - ox, wy = (py + 0.5) / k - oy; minX = Math.min(minX, wx); maxX = Math.max(maxX, wx); maxY = Math.max(maxY, wy);
         const be = 2 * H - Math.abs(wx) * 0.5; if (wx < -Wd - 1.5 || wx > Wd + 1.5 || wy > be + 1.5) out++; }
       return { out, pct: +(out / (Wd * H) * 100).toFixed(2), opq, minX: +minX.toFixed(1), maxX: +maxX.toFixed(1), gap: +(2 * H - maxY).toFixed(1) }; };
-    ['hangar', 'silos'].forEach(n => { const c = P.pre('audit_' + n, P.OBJ_B, P[n]), k = c.width / (c._b[2] - c._b[0]); o[n] = meas(c, -c._b[0], -c._b[1], k, 2); });
-    for (let v = 0; v < P.VAR; v++) { const c = P.tile('B', v, 1), r = meas(c, 72, 64, 1, 1); if (!o.bande || r.out > o.bande.out) o.bande = r; }
-    for (let v = 0; v < P.VAR; v++) { const c = P.tile('Q', v, 1), r = meas(c, 72, 64, 1, 1); if (!o.quai || r.out > o.quai.out) o.quai = r; }
-    const C = P.CRU, S = P.SH; o.crane = { legsOnQuay: C.L - 0.07 >= 85 && C.S + 0.07 <= 88, boomOverShip: C.B1 > S.X1 && C.B1 < S.X1 + 1.2, laneBetweenLegs: C.LANE > C.L + 0.2 && C.LANE < C.S - 0.2 };
+    o.parc = { out: 0, gap: 0, n: 0 }; ['Y0', 'Y1', 'Y2', 'Y0x', 'Y1x', 'Y2x', 'Y0b', 'Y1b', 'Y0bx', 'Y1bx'].forEach(kd => { for (let v = 0; v < P.VAR; v++) { const r = meas(P.tile(kd, v, 1), 72, 64, 1, 1); o.parc.out = Math.max(o.parc.out, r.out); o.parc.gap = Math.max(o.parc.gap, r.gap); o.parc.n++; } });
+    const C = P.CRU, S = P.SH, xq = P.coast(W.PORT.y0) - 3; o.crane = { legsOnQuay: C.L - 0.07 >= 85 && C.S + 0.07 <= 88, boomOverShip: C.B1 > S.X1 && C.B1 < S.X1 + 1.2, laneBetweenLegs: C.LANE > C.L + 0.2 && C.LANE < C.S - 0.2 };
     o.ship = { inSea: S.X0 >= 88 && S.X1 <= 90, cellsInHull: P.cells.every(cl => cl.every(([b, r]) => { const [u, w] = P.cellUW(b, r); return u >= S.X0 && u + 0.34 <= S.X1 && w >= -S.L + 0.95 && w + 0.56 <= S.L - 1.0; })) };
-    o.bandInCell = P.BAND_U[0] > 0 && P.BAND_U[1] < 1 && P.BAND_W.every(r => r[0] > 0 && r[1] < 1);
-    // ordre de profondeur : objet du fond dessiné à sa case avant (la plus proche de l'observateur de son emprise)
-    let front = true; const B = P.BACK_B; P.BACK.forEach(([dx, dy, n]) => { const x0 = W.PORT.x0 + B[0] * 6 + 1 + dx, y0 = W.PORT.y0 + B[1] * 6 + 1 + dy; if (P.kind(x0 + 1, y0 + 1) !== 'fond:' + n || P.kind(x0, y0) !== 'fond_' || P.kind(x0 + 1, y0) !== 'fond_' || P.kind(x0, y0 + 1) !== 'fond_') front = false; });
-    o.frontCell = front; return o; });
+    const B0 = P.YU_B[0][0], B1 = P.YU_B[1][0];   // piles du poste d'escale : entre le rail côté terre et la voie des camions, entre la voie et le rail côté mer
+    o.yardInCell = P.YU.every(u => u[0][0] > 0 && u[0][1] < 1) && P.YW.every(w => w[0] > 0 && w[1] < 1) && xq + B0[0] > C.L + 0.07 && xq + B0[1] < C.LANE - 0.17 && xq + 1 + B1[0] > C.LANE + 0.17 && xq + 1 + B1[1] < C.S - 0.07 && P.YU_B[2] === null;
+    return o; });
   t.info('audit isométrique : ' + JSON.stringify(au));
-  t.check('audit isométrique : hangars, silos, cases de bande et de quai dessinés dans leur emprise entière (0 pixel hors de la colonne), posés au sol (écart ≤ 6 px monde)', ['hangar', 'silos', 'bande', 'quai'].every(k => au[k].out === 0) && au.hangar.gap <= 6 && au.silos.gap <= 6, JSON.stringify(['hangar', 'silos', 'bande', 'quai'].map(k => k + ':' + au[k].out + 'px/écart ' + au[k].gap)));
-  t.check('objets du fond : 2×2 cases, largeur dessinée = emprise inscrite (±124 px monde, ±3), dessinés à leur case avant', au.frontCell && ['hangar', 'silos'].every(k => Math.abs(au[k].minX + 124) <= 3 && Math.abs(au[k].maxX - 124) <= 3), JSON.stringify({ front: au.frontCell, h: [au.hangar.minX, au.hangar.maxX], s: [au.silos.minX, au.silos.maxX] }));
-  t.check('portiques : jambes sur le quai, voie du quai entre les jambes, flèche au-dessus du navire ; navire en mer, conteneurs dans la cale ; bande dans sa case', Object.values(au.crane).every(Boolean) && Object.values(au.ship).every(Boolean) && au.bandInCell, JSON.stringify([au.crane, au.ship, au.bandInCell]));
+  t.check('audit isométrique : les cases du parc (10 sortes × 12 variantes) sont dessinées dans leur emprise entière (0 pixel hors de la colonne), posées au sol (écart ≤ 9 px monde : piles du poste d\'escale arrêtées au rail côté mer)', au.parc.out === 0 && au.parc.gap <= 9 && au.parc.n === 120, JSON.stringify(au.parc));
+  t.check('portiques : jambes sur le quai, voie du quai entre les jambes, flèche au-dessus du navire ; navire en mer, conteneurs dans la cale ; piles dans leur case, celles du poste d\'escale entre les rails et la voie des camions', Object.values(au.crane).every(Boolean) && Object.values(au.ship).every(Boolean) && au.yardInCell, JSON.stringify([au.crane, au.ship, au.yardInCell]));
   // ---- 4. navires selon l'activité ; escale animée
   const s = await pg.evaluate(() => { const W = window.WSE, S = W.S, P = W.port, o = {};
     W.step(); o.n0 = P.berths().length; o.T0 = Math.round(P.act().T);
@@ -88,17 +99,17 @@ exports.run = async (t, L) => {
   t.check('avenue du quai dégagée : le centre de chaque case d\'avenue (x 84) est en bitume gris (pas de conteneur)', road.length >= 6 && grey.length >= road.length * 0.8, `${grey.length}/${road.length} ` + JSON.stringify(road.slice(0, 4)));
   const nt = await pg.evaluate(() => window.WSE.port.tiles());
   t.info('décor du port (médiane, ms par image, logiciel sans GPU) : ' + ms.map(x => x.toFixed(1)).join(' / ') + ' · images en cache : ' + nt + ' · captures : ' + shots.join(' '));
-  t.check('décor pré-rendu : cache borné (≤ (2 sortes × 12 variantes + 4 objets + 11 angles de flèche + 3 objets pétroliers) × 6 résolutions)', nt > 0 && nt <= (2 * 12 + 4 + 11 + 3) * 6, nt);
+  t.check('décor pré-rendu : cache borné (≤ (10 sortes de cases du parc × 12 variantes + 7 angles de flèche + 2 ouvrages pétroliers) × 6 résolutions)', nt > 0 && nt <= (10 * 12 + 7 + 2) * 6, nt);
   t.check('dessin du décor portuaire < 40 ms par image en rendu logiciel (médiane, 3 zooms)', ms.every(x => x < 40), ms.map(x => x.toFixed(1)).join(' / '));
-  // ---- 2 bis. construire : bloc libre, bande, bloc du fond ; décor non sauvegardé
+  // ---- 2 bis. construire : bloc libre, ancienne colonne de bande (x 83), ancien bloc des hangars, ancienne bande du dépôt pétrolier, quai ; décor non sauvegardé
   const p = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, P = W.port, o = {};
     const bl = P.blocks().find(q => q.free && !q.built); for (let y = bl.y0; y < bl.y0 + bl.ny && !o.f; y++) for (let x = bl.x0; x < bl.x0 + bl.nx && !o.f; x++) if (!W.footprintError(x, y, 'f1') && W.place(x, y, 'f1')) o.f = [x, y, S.grid[y * N + x].t, P.kind(x, y), W.zn.buildAid(x, y, 1000)];
-    for (let y = 56; y < 84 && !o.b; y++) { const x = P.BAND_X; if (P.kind(x, y) === 'bande' && !W.footprintError(x, y, 'wh') && W.place(x, y, 'wh')) o.b = [x, y, S.grid[y * N + x].t]; }
-    const B = P.BACK_B, x0 = W.PORT.x0 + B[0] * 6 + 1, y0 = W.PORT.y0 + B[1] * 6 + 1; for (let y = y0; y < y0 + 5 && !o.k; y++) for (let x = x0; x < x0 + 5 && !o.k; x++) if (/^fond/.test(P.kind(x, y)) && !W.footprintError(x, y, 'wh') && W.place(x, y, 'wh')) o.k = [x, y, S.grid[y * N + x].t];
+    for (let y = 56; y < 84 && !o.b; y++) { const x = W.PORT.x1 - 1; if (!P.kind(x, y) && !W.footprintError(x, y, 'wh') && W.place(x, y, 'wh')) o.b = [x, y, S.grid[y * N + x].t]; }
+    for (let y = 79; y < 84 && !o.k; y++) for (let x = 67; x < 72 && !o.k; x++) if (!P.kind(x, y) && !W.footprintError(x, y, 'wh') && W.place(x, y, 'wh')) o.k = [x, y, S.grid[y * N + x].t];
+    for (let y = 85; y < 88 && !o.o; y++) for (let x = 76; x < 88 && !o.o; x++) if (!P.kind(x, y) && !P.oilIn(x, y) && !W.footprintError(x, y, 'wh') && W.place(x, y, 'wh')) o.o = [x, y, S.grid[y * N + x].t];
     for (let y = 56; y < 84 && !o.q; y++) for (let x = 85; x < 88 && !o.q; x++) if (/^quai/.test(P.kind(x, y)) && !W.footprintError(x, y, 'port') && W.place(x, y, 'port')) o.q = [x, y, S.grid[y * N + x].t];
-    W.save(); const sv = localStorage.getItem('wse-city-v8') || ''; o.saved = /port_parc|sol_terminal|berths|"bande"/.test(sv); return o; });
-  await pg.waitForTimeout(400); const bt = await pg.evaluate(() => window.WSE.port.built());
-  t.check('construire : une usine se pose dans un bloc libre (subventionnée), un entrepôt sur la bande et dans le bloc du fond (le décor du bloc s\'efface), un port sur le quai ; décor non sauvegardé', !!p.f && p.f[4] > 0 && !!p.b && !!p.k && bt.length === 1 && !!p.q && !p.saved, JSON.stringify({ p, bt }));
+    W.save(); const sv = localStorage.getItem('wse-city-v8') || ''; o.saved = /port_parc|sol_terminal|berths|"bande"|oil_depot/.test(sv); o.oilOn = P.oilOn(); return o; });
+  t.check('construire : une usine dans un bloc libre (subventionnée), un entrepôt dans l\'ancienne colonne de bande, dans l\'ancien bloc des hangars et sur l\'ancienne bande du dépôt pétrolier, un port sur le quai ; le môle reste ; décor non sauvegardé', !!p.f && p.f[4] > 0 && !!p.b && !!p.k && !!p.o && !!p.q && p.oilOn && !p.saved, JSON.stringify(p));
   t.check('0 erreur de page', pg.errs.length === 0, pg.errs.slice(0, 2).join(' ; '));
   await ctx.close();
 };
