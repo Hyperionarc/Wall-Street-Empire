@@ -4339,7 +4339,7 @@ function navSvc(c, k, R, nb, ok) {
     R.inH = nb('Clientèle', `${fmt(q.D)} bateaux de la région cherchent une place (flotte de plaisance ${fmt(A.pf)})`) + nb('Concurrence', `${BAY.on ? 'port municipal ' + fmt(A.tm.occ) + '/' + NAV_TOWN_B + ' places, ' : ''}autres ports de la côte`)
       + `<div class="bn"><b>Loyer d'une place : ${mj(q.pr * nv.px)} /mois (${Math.round(nv.px * 100)} % du marché)</b><small>Loyer de marché ${mj(q.pr)} /mois : il monte avec le revenu, l'humeur et la rareté des places.</small><div class="rlist">${bt('mpx:-5', '−5 %')}${bt('mpx:5', '+5 %')}</div></div>`;
     R.outH = nb('Amarrage', `${fmt(q.o)} / ${fmt(q.B)} places louées · ${mj(q.rent)} /mois`) + nb('Carburant et entretien', `${mj(q.fuel + q.svc)} /mois (marge ${mj(q.fuel * 0.22 + q.svc * 0.55)})`)
-      + `<div class="bn"><b>Flotte de location : ${q.rf || nv.rf || 0} voilier(s)</b><small>${mj(q.rr || 0)} /mois · taux de location ${pct(q.rU || 0)}</small><div class="rlist">${bt('rbuy', 'Acheter un voilier (' + cmpd(navWorldPx('voilier')) + ')')}${bt('rown', 'Le faire construire (chantier)', A.m.voilier.st !== 'on' || !navYards().length)}${bt('rsell', 'Revendre', !(nv.rf > 0))}</div></div>`;
+      + `<div class="bn"><b>Flotte de location : ${q.rf || nv.rf || 0} voilier(s)</b><small>${mj(q.rr || 0)} /mois · taux de location ${pct(q.rU || 0)}</small><div class="rlist">${bt('rbuy', 'Acheter un voilier (' + cmpd(navWorldPx('voilier')) + ')')}${bt('rown', 'Le faire construire (chantier)', A.m.voilier.st !== 'on' || !navYards().length)}${bt('rsell', 'Revendre', !(nv.rf > 0))}</div></div>` + fdmCard(c);
     R.util = clamp(c.util || 0, 0, 1); R.utilLbl = 'places louées';
     R.kpi = [['Places louées', fmt(q.o) + ' / ' + fmt(q.B)], ['Loyer de marché', mj(q.pr) + ' /mois'], ['Flotte de la région', fmt(A.pf)], ['Recettes / mois', mj(c.pRev || 0), 'pos']];
     R.bn = q.o >= q.B - 0.5 ? ok('Port complet', 'Toutes les places sont louées : monte le loyer ou agrandis le port (outil Améliorer).', 'warn') : q.o < 0.3 * q.B ? ok('Port peu rempli', 'Trop cher ou trop loin de la ville : baisse le loyer ; la flotte de la région grandit avec les achats de bateaux (revenu des ménages).', 'warn') : ok(`Port de plaisance : ${fmt(q.o)} places louées`, `Loyer de marché ${mj(q.pr)} /mois par place ; la plaisance chute en récession (luxe durable).`);
@@ -4375,6 +4375,53 @@ function navSan(d) {
 }
 const navCellSave = nv => { const o = { px: +(nv.px || 1).toFixed(2) }; if (nv.rf > 0) o.rf = nv.rf | 0; if (Array.isArray(nv.last)) o.l = nv.last.map(v => v | 0); return o; };
 const navCellSan = o => { const nv = { px: clamp(+o.px || 1, 0.3, 5), rf: clamp(o.rf | 0, 0, 999) }; if (Array.isArray(o.l) && o.l.length === 2) nv.last = [o.l[0] | 0, o.l[1] | 0]; return nv; };
+/* ---------- Front de mer : pôle nautique (fréquentation, clientèle aisée, valeur du sol), sans aléa ----------
+   Sources : le port de plaisance municipal (pontons et quai) et chacun de tes ports de plaisance. Force d'une source = places louées / places × richesse de la clientèle
+   (loyer de marché des places ÷ loyer de référence : revenu, humeur, rareté) × taille (places ÷ 90), lissée sur FDM_TAU jours (S.fdmP, sauvegardé). Intensité d'une case :
+   1 − Π(1 − force × exp(−distance / FDM_R)). Effets : fréquentation (trafficAt), clientèle qui fait le trajet (retReach), part du luxe dans les rayons, panier moyen
+   (std et luxe ; jamais les biens de base), dépenses des visiteurs (plaisanciers de passage, touristes) ajoutées à la demande, valeur du terrain (lmCalc). */
+const FDM_R = 3.2, FDM_TAU = 20, FDM_TRF = 1.2, FDM_REACH = 1.6, FDM_LUX = 1, FDM_PREM = 0.25, FDM_VIS = 0.3, FDM_BOAT = 220, FDM_TOUR = 8, FDM_TSP = 35;
+const FDM_KIND = { hotel: ['Hôtel de luxe', 'fdm_hotel', 'HÔTEL DU PORT'], cafe: ['Café du port', 'fdm_facade_cafe', 'CAFÉ DU PORT', 'cafe_de_quartier'], club: ['Yacht-club', 'yacht_club', 'YACHT-CLUB'],
+  resto: ['Restaurant de la marina', 'fdm_facade_cafe', 'RESTAURANT', 'restaurant_terrasse'], galerie: ['Galerie d\'art', 'fdm_facade_boutique', 'GALERIE'], lux: ['Joaillier', 'fdm_facade_boutique', 'JOAILLIER', 'boutique_mode'], mode: ['Boutique de mode', 'fdm_facade_boutique', 'BOUTIQUE', 'boutique_mode'] };
+const fdmKind = c => FDM_NPC[c.x + ',' + c.y] || 'galerie';
+function fdmGen(grid, dep) {   // nouvelle partie : quai, rue et lots dégagés (bois retirés), commerces de la ville sur une partie des lots
+  for (let i = 0; i < N * N; i++) if (FDM_C[i] || fdmStreet(i % N, (i / N) | 0)) dep[i] = null;
+  Object.keys(FDM_NPC).forEach(k => { const [x, y] = k.split(',').map(Number), i = idx(x, y); if (!grid[i]) grid[i] = npcCellOf(x, y, 'fdm', FDM_NPC[k] === 'hotel' ? 6 : 4); });
+}
+function fdmSrc() {
+  const A = S.nav, w = clamp(A && A.pr > 0 ? A.pr / (NAV_R0 * cpi()) : 1, 0.4, 2.5), o = [];
+  if (BAY.on && A && A.tm && A.tm.B > 0) o.push({ k: 't', x0: FDM.on ? 76 : TOWN_MAR.x0 - 1, x1: TOWN_MAR.x1, y0: 19, y1: TOWN_MAR.y, B: A.tm.B, o: A.tm.occ, f: A.tm.occ / A.tm.B * w });
+  navMarinas().forEach(c => { if (c.conn === false) return; const q = c._nq, B = navBerths(c); o.push({ k: '' + idx(c.x, c.y), x0: c.x, x1: c.x + c.w - 1, y0: c.y, y1: c.y + c.h - 1, B, o: q ? q.o : 0, f: (q ? q.o / Math.max(1, q.B) : 0) * w * Math.sqrt(B / NAV_TOWN_B) }); });
+  return o;
+}
+function fdmStep() {   // après les ports de plaisance du jour : forces lissées, dépenses des visiteurs du lendemain, journal (une fois par mois au plus)
+  const P = S.fdmP || (S.fdmP = {}), src = fdmSrc(), C = navCyc(), nx = {}; let boats = 0, tour = 0;
+  src.forEach(s => { const p0 = P[s.k]; nx[s.k] = p0 == null ? s.f : p0 + (s.f - p0) / FDM_TAU; boats += s.o * FDM_VIS; tour += s.o * FDM_TOUR; });
+  S.fdmP = nx; const w = clamp(S.nav && S.nav.pr > 0 ? S.nav.pr / (NAV_R0 * cpi()) : 1, 0.4, 2.5);
+  S._fdmV = { boats, tour, sp: (boats * FDM_BOAT + tour * FDM_TSP) * cpi() * w * C.lux, w };   // $/jour (clientèle de passage, jamais les habitants : rien n'est retiré de leur budget)
+  const pk = FDM.on ? Math.round(100 * fdmTrf(75, 20)) : 0, J = S.fdmJ || (S.fdmJ = { d: -99, v: pk });
+  if (FDM.on && S.day - J.d >= DM && Math.abs(pk - J.v) >= 10) { say(`Front de mer : la fréquentation du quai ${pk > J.v ? 'monte' : 'baisse'} à ${pk}/100 (marina ${pk > J.v ? 'mieux remplie, clientèle plus riche' : 'moins remplie ou clientèle moins riche'}) ; loyer de marché d'un lot de quai ${mj(fdmRent(75, 20))}/mois.`, pk > J.v ? 'good' : 'info'); J.d = S.day; J.v = pk; }
+}
+function fdmMap() {   // intensité du pôle nautique par case (0-1), une fois par jour
+  const M = S._fdmM; if (M && M.d === S.day && M.g === S.grid && M.n === Object.keys(S.fdmP || {}).length) return M.m;
+  const m = new Float32Array(N * N), P = S.fdmP || {};
+  fdmSrc().forEach(s => { const f = Math.min(0.95, P[s.k] != null ? P[s.k] : 0); if (f < 0.01) return;
+    for (let y = Math.max(0, s.y0 - 10); y <= Math.min(N - 1, s.y1 + 10); y++) for (let x = Math.max(0, s.x0 - 10); x <= Math.min(N - 1, s.x1 + 10); x++) { const i = idx(x, y); if (ZONE[i] === 3) continue;
+      const v = f * Math.exp(-Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.y0 - y, 0, y - s.y1)) / FDM_R); m[i] = 1 - (1 - m[i]) * (1 - v); } });
+  S._fdmM = { d: S.day, g: S.grid, n: Object.keys(P).length, m }; return m;
+}
+const fdmPole = (x, y) => S && S.grid && inb(x, y) ? fdmMap()[idx(x, y)] : 0;
+const fdmTrf = (x, y) => clamp(FDM_TRF * fdmPole(x, y), 0, 1);   // part de la fréquentation due au pôle nautique
+const fdmReach = c => clamp(FDM_REACH * fdmPole(c.x, c.y), 0, 1);   // clientèle qui fait le trajet jusqu'au quai (plaisanciers, touristes, habitants aisés)
+const fdmMk = (c, cls) => cls === 'std' || cls === 'lux' ? 1 + FDM_PREM * fdmPole(c.x, c.y) * clamp(S._fdmV ? S._fdmV.w : 1, 0.4, 2.5) : 1;   // panier moyen d'une clientèle aisée
+const fdmRent = (x, y) => landPrice(x, y, 'com') * 0.08 / YEAR_D;   // loyer de marché d'un lot commercial ($/jour) : rendement de 8 % par an de sa valeur foncière
+function fdmShops() { const o = { npc: 0, me: 0 }; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (!c || c.x + c.y * N !== i || fdmPole(c.x, c.y) < 0.15) continue; if (c.t === 'npc' && c.k === 'fdm') o.npc++; else if (TYPES[c.t] && TYPES[c.t].ret) o.me++; } return o; }
+function fdmCard(c) {   // fiche courte dans la fenêtre du port de plaisance
+  const V = S._fdmV || { boats: 0, tour: 0, sp: 0 }, x = c.x + c.w, y = c.y + c.h, p = Math.max(fdmPole(c.x - 1, c.y), fdmPole(x, c.y), fdmPole(c.x, y), fdmPole(c.x, c.y - 1)), sh = fdmShops();
+  return `<div class="bn"><b>Front de mer · fréquentation des lots voisins ${Math.round(100 * clamp(FDM_TRF * p, 0, 1))}/100</b><small>Clientèle du quai : ${fmt(V.boats)} bateaux de passage, ${fmt(V.tour)} visiteurs/jour, ${mj(V.sp)}/mois de dépenses (luxe et courant). Boutiques du quartier : ${sh.npc} de la ville, ${sh.me} à toi. Plus ton port est plein et sa clientèle riche, plus les lots voisins attirent : boutiques de luxe, restaurants, hôtel.</small></div>`;
+}
+const fdmPSave = () => { const o = {}; Object.keys(S.fdmP || {}).forEach(k => { o[k] = +S.fdmP[k].toFixed(4); }); return o; };
+function fdmPSan(d) { if (!d || typeof d !== 'object') return undefined; const o = {}; Object.keys(d).slice(0, 60).forEach(k => { const v = +d[k]; if (Number.isFinite(v) && /^(t|\d+)$/.test(k)) o[k] = clamp(v, 0, 5); }); return o; }
 // Guide du fabricant : fiche d'un navire (de quoi il est fait, combien de temps, à quel prix) et image vectorielle (aucun texte dans l'image)
 function navSVG(k) {
   const D = NAV_SHIPS[k], sea = '<rect x="0" y="44" width="96" height="20" fill="#2f6f9a"/><path d="M0 47q6-2 12 0t12 0 12 0 12 0 12 0 12 0 12 0 12 0" stroke="#8fc8e8" fill="none"/>';
@@ -4617,6 +4664,14 @@ const BAY_ROADS = [[72, 23, 72, 27], [73, 23, 78, 23]];   // chemin d'accès à 
 const TOWN_MAR = { x0: 79, x1: 81, y: 23 };   // port de plaisance municipal (capitainerie et terre-plein sur la rive sud, pontons au nord)
 const coastX = y => { const c = coastX0(y); return BAY.on && BAY_X[y] != null ? Math.min(c, BAY_X[y]) : c; };
 const inTownMar = (x, y) => BAY.on && y === TOWN_MAR.y && x >= TOWN_MAR.x0 && x <= TOWN_MAR.x1;
+// Front de mer de luxe (docs/journal/front_de_mer.md) : quai piéton sur la rive ouest de la baie (façades tournées vers l'eau, visibles), lots de quai et de la rue derrière,
+// rue de desserte x = 74 raccordée au chemin de la baie. Nouvelles parties seulement (S.fdmV = 1, champ facultatif) : FDM.on est réglé avec BAY.on (newCity, load).
+const FDM = { on: 0 }, FDM_C = new Uint8Array(N * N);   // 1 quai piéton, 2 lot
+const FDM_PROM = [[76, 19], [76, 20], [76, 21], [76, 22], [77, 19], [77, 22]], FDM_KIOSK = [77, 19];
+const FDM_LOTS = [[75, 18], [75, 19], [75, 20], [75, 21], [75, 22], [73, 18], [73, 19], [73, 20], [73, 21], [73, 22], [73, 24], [74, 24], [75, 24], [76, 24], [77, 24], [78, 24]];
+const FDM_NPC = { '75,19': 'hotel', '75,21': 'cafe', '75,22': 'club', '73,19': 'resto', '73,21': 'galerie', '75,24': 'lux', '77,24': 'mode' };   // commerces de la ville au démarrage (les autres lots restent libres)
+function fdmSet(on) { FDM.on = on ? 1 : 0; FDM_C.fill(0); if (on) { FDM_PROM.forEach(q => { FDM_C[q[1] * N + q[0]] = 1; }); FDM_LOTS.forEach(q => { FDM_C[q[1] * N + q[0]] = 2; }); } }
+const fdmStreet = (x, y) => FDM.on && x === 74 && y >= 18 && y <= 22;
 const ZONE = new Uint8Array(N * N);   // 0 campagne, 1 ville, 2 zone portuaire, 3 mer, 4 quai
 function buildZones() {
   ZEXT.fill(0);
@@ -4668,7 +4723,7 @@ function cityExtend(x, y) {
 }
 // routes de campagne : autoroute ville-port et quelques départementales (rares)
 const RURAL_ROADS = [[49, 48, 66, 48], [66, 48, 66, 53], [30, 0, 30, 11], [0, 30, 11, 30], [30, 49, 30, 95], [60, 20, 60, 47], [72, 28, 72, 53]];
-const ruralRoadAt = (x, y) => RURAL_ROADS.some(s => x >= s[0] && x <= s[2] && y >= s[1] && y <= s[3]) || (BAY.on && BAY_ROADS.some(s => x >= s[0] && x <= s[2] && y >= s[1] && y <= s[3]));
+const ruralRoadAt = (x, y) => RURAL_ROADS.some(s => x >= s[0] && x <= s[2] && y >= s[1] && y <= s[3]) || (BAY.on && BAY_ROADS.some(s => x >= s[0] && x <= s[2] && y >= s[1] && y <= s[3])) || fdmStreet(x, y);
 // Passe 45 : grand Mall central (bloc complet de 10×10 cases au centre de la ville, cases 26-35 : centre à 0,5 case du centre de la ville, comme l'alignement 25-34, mais l'anneau avant tombe sur les avenues 36, si bien que les lots libres les plus proches du bord sont devant le mall, visibles). MALLB = emprise active (nouvelle partie ou sauvegarde qui la contient) ; null = ancien mall 2×2 ou pas de mall (anciennes sauvegardes).
 // L'emprise n'a aucune route intérieure (l'avenue 30 s'arrête sur l'anneau) ; un anneau de routes l'entoure (avenues 36 existantes à l'est et au sud, nouvelles voies 25 au nord et à l'ouest) et reste raccordé au réseau.
 const MALL_BIG = { x0: 26, y0: 26, w: 10 };
@@ -5424,7 +5479,7 @@ function extLinked(c, lm) {
 
 function newCity(start) {
   const sk = start === 'zero' || start === 'petite' || start === 'moyenne' ? start : 'ville';   // passe 87 : départ (absent = 'ville') ; passe 88 : 'moyenne' (ville de 100 000 habitants)
-  BAY.on = 1; cityReset(); mallBSet(sk === 'ville' || sk === 'moyenne');   // Nautisme : baie de plaisance (nouvelles parties seulement, avant les zones, les routes et les gisements)   // zone urbaine d'origine (une partie précédente a pu l'étendre) ; passe 45 : emprise du grand mall (avant les routes) ; passe 87 : le bourg a une halle 2×2
+  BAY.on = 1; fdmSet(1); cityReset(); mallBSet(sk === 'ville' || sk === 'moyenne');   // Nautisme : baie de plaisance (nouvelles parties seulement, avant les zones, les routes et les gisements)   // zone urbaine d'origine (une partie précédente a pu l'étendre) ; passe 45 : emprise du grand mall (avant les routes) ; passe 87 : le bourg a une halle 2×2
   const grid = new Array(N * N).fill(null);
   const S0 = {
     cash: 40000, pop: 40, day: 0, grid, dep: genDeposits(), hist: [], boomUntil: -1, milestone: 99, lastWarn: -99,
@@ -5443,7 +5498,7 @@ function newCity(start) {
   };
   genRoads(grid);
   // ville existante : gratte-ciel ; le joueur démarre sans aucun bâtiment, avec du capital
-  mallEnsure(grid); const npc = sk === 'ville' ? genNpcTown(grid) : sk === 'moyenne' ? genCityM(grid) : genVillage(grid, START_N[sk], ZB_BX[sk]); airEnsure(grid, S0.dep);  // passe 49 : aéroport en périphérie ; passe 44 : ville aérée (CITY_D0) et Mall central ; passe 45 : grand mall 10×10 posé avant la ville (emprise réservée)
+  mallEnsure(grid); const npc = sk === 'ville' ? genNpcTown(grid) : sk === 'moyenne' ? genCityM(grid) : genVillage(grid, START_N[sk], ZB_BX[sk]); airEnsure(grid, S0.dep); fdmGen(grid, S0.dep);  // passe 49 : aéroport en périphérie ; passe 44 : ville aérée (CITY_D0) et Mall central ; passe 45 : grand mall 10×10 posé avant la ville (emprise réservée)
   const pop0 = Math.round(npc.cap * K_POP * 0.85), bx0 = Math.max(0, Math.round(POPE_REF - pop0 * BASSIN_NEW));   // région : la demande de départ reste celle de la passe 35 (POPE_REF habitants-équivalents)
   S0.cityV = 2; S0.bassin = BASSIN_NEW; S0.bx = bx0; S0.cityExt = []; S0.cg = { acc: 0, park: 0, ms: 0, ext: 0, jt: 0.88, f: {} };
   S0.jpf = 0.88 * 0.55 * (pop0 * BASSIN_NEW + bx0) / Math.max(1, npc.offFloors); S0.rivals = initRivals(); S0.exec = { cfo: 0, ir: 0 }; S0.caste = ''; S0.npcMods = []; S0.npcOwn = {}; S0.neg = {}; S0.reqs = []; S0.rid = 0; S0.npcGrow = {}; S0.kp = 1; S0.skills = {}; S0.goal = 'sandbox'; S0.mode = { k: 'free' }; S0.goalDone = null; S0.streak = 0; S0.tech = {}; S0.research = null; S0.mods = []; S0.gtiH = []; S0.port = {}; S0.subs = []; S0.unlockAll = true; S0.macro = { phase: 0.6, gdp: 0.07, infl: 0.025, rate: 0.03, h: [], boom: 1 }; S0.cpi = 1;
@@ -5456,7 +5511,8 @@ function newCity(start) {
     S0._hk = hkOf(npc.hF); S0.pop = Math.round(npc.cap * K_POP * 0.85 * S0._hk);
   }
   S0.cg.ms = CITY_MS.filter(m => S0.pop >= m[0]).length;
-  S0.cash = 600000 * K_SIZE; S0.bay = 1;
+  S0.cash = 600000 * K_SIZE; S0.bay = 1; S0.fdmV = 1;
+  ['73,21', '77,24'].forEach((k, i) => { const r = S0.rivals && S0.rivals[i * 2]; if (r && r.id) S0.npcOwn[k] = r.id; });   // front de mer : deux commerces du quai appartiennent à des rivaux
   return S0;
 }
 // Champs dynamiques par bâtiment persistés (prix de vente par produit, ventes lissées, perception, fidélité, gisement épuisé, ancienneté des prix)
@@ -5499,7 +5555,7 @@ function save() {
   try {
     const g = S.grid.map(c => !c || c.t === 'npc' || (c.t === 'road' && !c.own) ? 0 : c.t === 'road' ? ['road', 1] : c.t === 'part' ? ['part', c.ai, c.ox, c.oy] : [c.t, +c.seed.toFixed(4), c.lvl | 0, c.floors | 0, c.prod || 0, c.crew || 1, c.wage == null ? 1 : c.wage, c.qual | 0, c.eff | 0, Math.round(investOf(c)), c.days | 0, (c.cm || []).map(v => Math.round(v)), [c.ad ? c.ad.tv | 0 : 0, c.ad ? c.ad.radio | 0 : 0, c.ad ? c.ad.net | 0 : 0, Math.round(c.aw || 0)], [c.imp === false ? 0 : 1, c.pf || 1, c.shelf ? Object.keys(c.shelf).filter(k => c.shelf[k] === false) : []], c.dept ? DEPTS.map(([k]) => Math.round(c.dept[k] * 100)) : 0, DEPTS.map(([k]) => (c.train && c.train[k]) | 0), c.slots ? c.slots.map(x => x || '') : 0, c.cfg || 0, c.irr | 0, c.src || 0, cellExtra(c)]);
     const dep = []; S.dep.forEach((d, i) => { if (d) dep.push(d.pm || d.own ? [i, d.k, Math.round(d.r), +(d.pm || 1).toFixed(3), d.own ? 1 : 0] : [i, d.k, Math.round(d.r)]); });
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 8, cv: S.cityV | 0, bs: S.cityV ? S.bassin : undefined, bx: S.cityV && S.bx > 0 ? S.bx : undefined, cext: S.cityV ? (S.cityExt || []) : undefined, cg: S.cityV ? S.cg : undefined, cty: S.cityV ? ctyPack() : undefined, capAdj: Math.round(S.capAdj || 0), fix1: S.fix1 || 0, rmb: S.rmb != null ? S.rmb : undefined, md: S.mode || null, xm: S.xm || [], xs: S.xsum || {}, lossC: Math.round(S.lossC || 0), jpf: S.jpf || 0, wind: S.wind == null ? null : +S.wind.toFixed(4), pSup: Math.round(S._pSup || 0), pDraw: Math.round(S._pDraw || 0), st: S.stats ? { happy: S.stats.happy, unemp: S.stats.unemp, worth: S.stats.worth, raw: S.stats.raw } : null, locSold: S.locSold || null, flots: S.flots && Object.keys(S.flots).length ? flotsSan(S.flots) : undefined, lq: S.locQ || undefined, brandAvg: S._brandAvg || null, m30: (S.m30 || []).map(r => r.map(Math.round)), forces: S.forces || null, boomUntil: S.boomUntil == null ? -1 : S.boomUntil, storm: S.storm || 0, event: S.event || null, evr: S.evR || undefined, evmd: S.evMd != null ? S.evMd : undefined, x11: S.x11 || null, cch: S.coach || null, tmx: S.tierMax | 0, cash: S.cash, pop: S.pop, day: S.day, hist: S.hist, milestone: S.milestone, tax: S.tax, stock: S.stock, price: S.price, ph: S.ph, sold: S.sold, made: S.made, cm: S.cm, contracts: S.contracts, jr: (S.jr && S.jr.length) ? S.jr.slice(-200) : undefined, houses: S.houses, built: S.built, loan: S.loan || 0, macro: S.macro || null, cpi: S.cpi || 1, plv: S.pland && S.plv ? S.plv : undefined, patents: 0, pat: S.pat && Object.keys(S.pat).length ? patSave() : undefined, rdx: S.rdx || undefined, caste: S.caste || '', bk: S.bk || null, mc: S.mc || null, npcMods: dedupMods(S.npcMods), nown: (S.npcOwn && Object.keys(S.npcOwn).length) ? S.npcOwn : null, neg: S.neg && Object.keys(S.neg).length ? S.neg : null, reqs: (S.reqs || []).slice(-30), rid: S.rid || 0, npcGrow: S.npcGrow || null, kp: S.kp || 0, skills: S.skills || {}, goal: S.goal || 'sandbox', goalDone: S.goalDone || null, streak: S.streak || 0, tutoDone: S.tutoDone ? 1 : 0, diff: S.diff || 0, rs: S.rs == null ? null : S.rs, unlockAll: S.unlockAll ? 1 : 0, npcFarm: S.npcFarm || null, brandStrat: S.brandStrat || 'range', rdf: S.rdFocus || undefined, deals: S.deals || null, rel: S.rel || null, cx: S.cx || null, talent: S.talent || null, opt: S.opt || null, npcSup: S.npcSup || null, foreign: S.foreign || null, pol: S.pol || null, noEv: S.noEv ? 1 : 0, tech: S.tech || {}, zn: znSave(), rub: rubSave(), agg: 1, research: S.research || null, mods: (S.mods || []).filter(x => x.until >= S.day), nextEv: S.nextEv || 0, gtiH: (S.gtiH || []).slice(-240), port: S.port || {}, subs: S.subs || [], firms: (S.firms && S.firms.length) ? firmsSave() : undefined, grp: S.grp ? grpSave() : undefined, exec: S.exec || { cfo: 0, ir: 0 }, pb: S.pb || 0, mood: S.mood || 0, mev: +(S.moodEv || 0).toFixed(2), irCd: S.irCd || {}, vc: S.vc || undefined, inv: (S.inv || []).length ? S.inv : undefined, float: S.float || 0, prem: S.prem || 1.1, payout: S.payout || 0, sp: S.sp || [], rivals: S.rivals, rv: S.rv || null, seats: seatsSync(), cid: S.cid, cdone: S.cdone, pro: S.pro || null, pland: S.pland || null, pzn: S.pzn || null, pzm: S.pzm || null, lots: S.lots, done: S.done, won: S.won, prod: S.prod, cprod: S.cprod || [], rw: +(S.rw || 1).toFixed(4), exp: S.exp || {}, mat: S.mat | 0, matPop: S.matPop || 0, trials: S.trials || [], tid: S.tid || 0, mkv: [Math.round(S.mkBuy || 0), Math.round(S.mkRoy || 0), Math.round(S.mkTrialCost || 0)], net: S.net ? netSave() : undefined, edu: S.edu ? eduSave() : undefined, ecom: S.ecom ? ecSave() : undefined, air: S.air ? airSan(S.air) : undefined, rk: S.rk ? rkSave() : undefined, ent: S.ent ? entSan(S.ent) : undefined, ry: S.ry ? rySan(S.ry) : undefined, scm: S.scm ? scmSan(S.scm) : undefined, syn: S.syn ? synSan(S.syn) : undefined, ar: S.ar && S.ar.q && S.ar.q.length ? { q: S.ar.q.map(Math.round) } : undefined, bsh: S.bsh ? bshSave() : undefined, chip: S.chip ? chipSan(S.chip) : undefined, aib: S.aib ? aibSan(S.aib) : undefined, rp: rpSan(S._rp), bay: S.bay ? 1 : undefined, nav: S.nav ? navSave(S.nav) : undefined, g, dep }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 8, cv: S.cityV | 0, bs: S.cityV ? S.bassin : undefined, bx: S.cityV && S.bx > 0 ? S.bx : undefined, cext: S.cityV ? (S.cityExt || []) : undefined, cg: S.cityV ? S.cg : undefined, cty: S.cityV ? ctyPack() : undefined, capAdj: Math.round(S.capAdj || 0), fix1: S.fix1 || 0, rmb: S.rmb != null ? S.rmb : undefined, md: S.mode || null, xm: S.xm || [], xs: S.xsum || {}, lossC: Math.round(S.lossC || 0), jpf: S.jpf || 0, wind: S.wind == null ? null : +S.wind.toFixed(4), pSup: Math.round(S._pSup || 0), pDraw: Math.round(S._pDraw || 0), st: S.stats ? { happy: S.stats.happy, unemp: S.stats.unemp, worth: S.stats.worth, raw: S.stats.raw } : null, locSold: S.locSold || null, flots: S.flots && Object.keys(S.flots).length ? flotsSan(S.flots) : undefined, lq: S.locQ || undefined, brandAvg: S._brandAvg || null, m30: (S.m30 || []).map(r => r.map(Math.round)), forces: S.forces || null, boomUntil: S.boomUntil == null ? -1 : S.boomUntil, storm: S.storm || 0, event: S.event || null, evr: S.evR || undefined, evmd: S.evMd != null ? S.evMd : undefined, x11: S.x11 || null, cch: S.coach || null, tmx: S.tierMax | 0, cash: S.cash, pop: S.pop, day: S.day, hist: S.hist, milestone: S.milestone, tax: S.tax, stock: S.stock, price: S.price, ph: S.ph, sold: S.sold, made: S.made, cm: S.cm, contracts: S.contracts, jr: (S.jr && S.jr.length) ? S.jr.slice(-200) : undefined, houses: S.houses, built: S.built, loan: S.loan || 0, macro: S.macro || null, cpi: S.cpi || 1, plv: S.pland && S.plv ? S.plv : undefined, patents: 0, pat: S.pat && Object.keys(S.pat).length ? patSave() : undefined, rdx: S.rdx || undefined, caste: S.caste || '', bk: S.bk || null, mc: S.mc || null, npcMods: dedupMods(S.npcMods), nown: (S.npcOwn && Object.keys(S.npcOwn).length) ? S.npcOwn : null, neg: S.neg && Object.keys(S.neg).length ? S.neg : null, reqs: (S.reqs || []).slice(-30), rid: S.rid || 0, npcGrow: S.npcGrow || null, kp: S.kp || 0, skills: S.skills || {}, goal: S.goal || 'sandbox', goalDone: S.goalDone || null, streak: S.streak || 0, tutoDone: S.tutoDone ? 1 : 0, diff: S.diff || 0, rs: S.rs == null ? null : S.rs, unlockAll: S.unlockAll ? 1 : 0, npcFarm: S.npcFarm || null, brandStrat: S.brandStrat || 'range', rdf: S.rdFocus || undefined, deals: S.deals || null, rel: S.rel || null, cx: S.cx || null, talent: S.talent || null, opt: S.opt || null, npcSup: S.npcSup || null, foreign: S.foreign || null, pol: S.pol || null, noEv: S.noEv ? 1 : 0, tech: S.tech || {}, zn: znSave(), rub: rubSave(), agg: 1, research: S.research || null, mods: (S.mods || []).filter(x => x.until >= S.day), nextEv: S.nextEv || 0, gtiH: (S.gtiH || []).slice(-240), port: S.port || {}, subs: S.subs || [], firms: (S.firms && S.firms.length) ? firmsSave() : undefined, grp: S.grp ? grpSave() : undefined, exec: S.exec || { cfo: 0, ir: 0 }, pb: S.pb || 0, mood: S.mood || 0, mev: +(S.moodEv || 0).toFixed(2), irCd: S.irCd || {}, vc: S.vc || undefined, inv: (S.inv || []).length ? S.inv : undefined, float: S.float || 0, prem: S.prem || 1.1, payout: S.payout || 0, sp: S.sp || [], rivals: S.rivals, rv: S.rv || null, seats: seatsSync(), cid: S.cid, cdone: S.cdone, pro: S.pro || null, pland: S.pland || null, pzn: S.pzn || null, pzm: S.pzm || null, lots: S.lots, done: S.done, won: S.won, prod: S.prod, cprod: S.cprod || [], rw: +(S.rw || 1).toFixed(4), exp: S.exp || {}, mat: S.mat | 0, matPop: S.matPop || 0, trials: S.trials || [], tid: S.tid || 0, mkv: [Math.round(S.mkBuy || 0), Math.round(S.mkRoy || 0), Math.round(S.mkTrialCost || 0)], net: S.net ? netSave() : undefined, edu: S.edu ? eduSave() : undefined, ecom: S.ecom ? ecSave() : undefined, air: S.air ? airSan(S.air) : undefined, rk: S.rk ? rkSave() : undefined, ent: S.ent ? entSan(S.ent) : undefined, ry: S.ry ? rySan(S.ry) : undefined, scm: S.scm ? scmSan(S.scm) : undefined, syn: S.syn ? synSan(S.syn) : undefined, ar: S.ar && S.ar.q && S.ar.q.length ? { q: S.ar.q.map(Math.round) } : undefined, bsh: S.bsh ? bshSave() : undefined, chip: S.chip ? chipSan(S.chip) : undefined, aib: S.aib ? aibSan(S.aib) : undefined, rp: rpSan(S._rp), bay: S.bay ? 1 : undefined, nav: S.nav ? navSave(S.nav) : undefined, fdmV: S.fdmV ? 1 : undefined, fdmP: S.fdmP && Object.keys(S.fdmP).length ? fdmPSave() : undefined, g, dep }));
     localStorage.setItem(SAVE_KEY + '_gal', JSON.stringify(S.gal || {}));
   } catch (e) { /* stockage indisponible */ }
 }
@@ -5513,7 +5569,7 @@ function load() {
     const d = JSON.parse(raw);
     if (!d || (d.v !== 7 && d.v !== 8) || !Array.isArray(d.g) || d.g.length !== N * N) return null;
     const retired = retiredMigrate(d);   // passe 75 : produits retirés de la gamme (chips de maïs) : stock en trésorerie, usines, rayons, rivaux, brevets, classements nettoyés
-    BAY.on = d.bay ? 1 : 0;   // Nautisme : baie de plaisance seulement si la sauvegarde la contient (champ facultatif)
+    BAY.on = d.bay ? 1 : 0; fdmSet(d.fdmV === 1);   // front de mer : seulement si la sauvegarde le contient ; Nautisme : baie de plaisance seulement si la sauvegarde la contient (champ facultatif)
     applyZm(d.pzm);   // passe 34 : terrains créés (avant les routes et la ville d'origine)
     const cprod = syncCustom(d.cprod);   // passe 25 : produits composés (absents des anciennes sauvegardes), enregistrés avant la grille et les produits
     const grid = d.g.map((r, i) => {
@@ -5569,7 +5625,7 @@ function load() {
     S0.ent = entSan(d.ent); S0.scm = scmSan(d.scm); S0.ry = rySan(d.ry); if (!S0.ent || !S0.ent.pv) palMigrate(grid); S0.ent = S0.ent || { pv: 1 }; S0.ent.pv = 1;   // passe 74 : droits premium simulés, Diamants, COO, score de maîtrise (facultatifs) ; anciens magasins : niveau selon leur coût historique
     S0.net = netSan(d.net); S0.edu = eduSan(d.edu); S0.ecom = ecSan(d.ecom); S0.air = airSan(d.air); S0.rk = rkSan(d.rk); S0._rp = rpSan(d.rp) || {};   // passe 71 : classements (facultatif) ; passe 49 : boutique duty free (facultatif)
     S0.syn = d.syn ? synSan(d.syn) : undefined;
-    if (d.bay) S0.bay = 1; S0.nav = navSan(d.nav);   // Nautisme : baie, modèles de navires, carnet de commandes, flottes (facultatifs)
+    if (d.bay) S0.bay = 1; S0.nav = navSan(d.nav); if (d.fdmV === 1) S0.fdmV = 1; S0.fdmP = fdmPSan(d.fdmP);   // Nautisme : baie, modèles de navires, carnet de commandes, flottes (facultatifs)
     if (d.ar && Array.isArray(d.ar.q)) S0.ar = { q: d.ar.q.slice(-120).map(Number).filter(Number.isFinite) };   // lot 7 : créances clients (facultatif)
     { const b = bshSan(d.bsh); if (b) S0.bsh = b; }   // vente aux commerces de la ville : référencements (facultatif)
     S0.chip = d.chip ? chipSan(d.chip) : undefined; S0.aib = d.aib ? aibSan(d.aib) : undefined;   // passe 73 : nœuds de gravure et cycle de l'IA (facultatifs)   // passe 68 : bilan des synergies entre castes (facultatif)
@@ -5630,7 +5686,7 @@ function makeDecor() {
   decor = new Array(N * N);
   for (let i = 0; i < N * N; i++) {
     const r = hash(i, 11, 7), z = ZONE[i];
-    decor[i] = (z === 0 && r < 0.2) ?   /* retour de Rémy : pas d'arbre au milieu d'une case à construire en ville (les arbres sont dans les parcs et à la campagne) */ { dx: Math.round((hash(i, 2, 3) - 0.5) * 50), dy: Math.round((hash(i, 4, 5) - 0.5) * 20) } : null;
+    decor[i] = (z === 0 && r < 0.2 && !FDM_C[i] && !fdmStreet(i % N, (i / N) | 0)) ?   /* retour de Rémy : pas d'arbre au milieu d'une case à construire en ville (les arbres sont dans les parcs et à la campagne) */ { dx: Math.round((hash(i, 2, 3) - 0.5) * 50), dy: Math.round((hash(i, 4, 5) - 0.5) * 20) } : null;
   }
 }
 
@@ -8131,7 +8187,7 @@ let layer = 'auto', siteC = { day: -1, dirty: true, ext: {}, stores: [] }, trf =
    La subvention de zone (port, zone industrielle) reste la seule aide, inchangée : elle porte sur la construction, l'entretien et les salaires de l'industrie. */
 const LAND_USES = { com: 'commerce', res: 'résidentiel', off: 'bureaux', ind: 'industrie', agr: 'agricole', ext: 'extraction et stockage' };
 const LM_K = { f0: 110, acc: 2300, com: 25000, res: 26000, sea: 12000, off: 32000, offT: 3000, ind: 9000, urb: 6000, edge: 9000, ave: 0.08 };
-const LM_PART = { base: 'base', acces: 'distance (ville et port)', centre: 'centralité', trafic: 'trafic', avenue: 'avenue', vue: 'vue sur la mer', parcs: 'parcs', calme: 'calme', port: 'port', urbain: 'pression urbaine' };
+const LM_PART = { mer: 'front de mer (marina)', base: 'base', acces: 'distance (ville et port)', centre: 'centralité', trafic: 'trafic', avenue: 'avenue', vue: 'vue sur la mer', parcs: 'parcs', calme: 'calme', port: 'port', urbain: 'pression urbaine' };
 const LM_OFF = { off: 1, tech: 1, bank: 1, hq: 1, tv: 1, sport: 1, rd: 1, dc: 1, btp: 1 };
 let LMC = null, trfGen = 0;
 function landUseOf(key) {   // usage foncier d'un type de bâtiment (ou d'une cellule de la ville : res, house, off, park)
@@ -8186,6 +8242,7 @@ function lmCalc(C, x, y, use) {   // composantes ($/case, avant inflation) de la
   const road = (x > 0 && C.rd[i - 1]) || (x < N - 1 && C.rd[i + 1]) || (y > 0 && C.rd[i - N]) || (y < N - 1 && C.rd[i + N]) ? 1 : 0;
   const de = z === 0 ? Math.hypot(Math.max(CITY.x0 - x, 0, x - CITY.x1), Math.max(CITY.y0 - y, 0, y - CITY.y1)) : 0;
   p.base = LM_K.f0; p.acces = LM_K.acc * Math.pow(acc, 1.6);
+  { const fp = fdmPole(x, y); if (fp > 0.005) p.mer = fp * (use === 'com' ? 0.9 * LM_K.com : use === 'res' ? 0.45 * LM_K.res : use === 'off' ? 0.3 * LM_K.off : 0); }   // front de mer : la fréquentation du pôle nautique se capitalise dans le sol
   if (use === 'com') { const a = 0.62 * Math.pow(c, 1.5), b = 0.38 * t, s = a + b, tot = s > 0 ? LM_K.com * Math.pow(s, 1.25) : 0; p.centre = s > 0 ? tot * a / s : 0; p.trafic = s > 0 ? tot * b / s : 0; p.avenue = road && z === 1 ? LM_K.ave * tot : 0; }
   else if (use === 'res') { const clear = clamp(1 - C.wall(x, y) / 24, 0.35, 1); p.centre = LM_K.res * 0.62 * Math.pow(c, 1.3); p.parcs = LM_K.res * 0.2 * C.park(x, y); p.calme = LM_K.res * 0.18 * (1 - t) * Math.exp(-dC / 20); p.vue = LM_K.sea * C.view[i] * clear; }
   else if (use === 'off') { p.centre = LM_K.off * Math.pow(c, 1.4); p.trafic = LM_K.offT * t; }
@@ -8244,7 +8301,7 @@ function rebuildTraffic() {
 function competitionAt(x, y) { let n = 0; siteIndex().stores.forEach(q => { if (Math.abs(q[0] - x) + Math.abs(q[1] - y) <= 4) n++; }); return n; }
 function pubNear(x, y) { let n = 0; if (!siteC.pub) { siteC.pub = []; S.grid.forEach(c => { if (c && c.t === 'npc' && c.k === 'mon' && PUB[c.m] && /^(edu|edu2|sante|admin)$/.test(PUB[c.m][1])) siteC.pub.push([c.x, c.y]); }); } siteC.pub.forEach(q => { if (Math.abs(q[0] - x) + Math.abs(q[1] - y) <= 7) n++; }); return n; }
 function trafficBase(x, y) { if (trfDirty || !trf) rebuildTraffic(); return clamp(trf[idx(x, y)] * (1 + 0.12 * Math.min(3, pubNear(x, y))) / (1 + 0.3 * competitionAt(x, y)), 0, 1); }
-function trafficAt(x, y) { return clamp(trafficBase(x, y) * mallBonus(x, y).k, 0, 1); }   // passe 44 : bonus du mall et du pôle commercial (fréquentation plafonnée à 100)
+function trafficAt(x, y) { return clamp(trafficBase(x, y) * mallBonus(x, y).k + fdmTrf(x, y), 0, 1); }   // front de mer : le pôle nautique ajoute sa clientèle de passage   // passe 44 : bonus du mall et du pôle commercial (fréquentation plafonnée à 100)
 /* ---------- Passe 44 : pôle commercial (la densité commerciale est récompensée, sans aléa) ----------
    Boutique (petit marché, supermarché, hypermarché, méga-centre) à moins de MALL_R cases du Mall central : +20 % de fréquentation.
    Pôle : 4 boutiques ou plus voisines (adjacentes ou séparées d'une case, une avenue comprise) : +10 % de fréquentation et frais fixes partagés −8 %. Cumulables : ×1,32 au plus, fréquentation plafonnée à 100. */
@@ -8999,6 +9056,7 @@ function step() {
   const HD = hhDemand(popE(), dMul, happyPrev, pxTTC), gMul = { basic: 1, std: 1, lux: 1, estate: 1 }, rwS = (S.rw || 1) - 1;
   const dem = { basic: HD.basic, std: HD.std, lux: HD.lux,
     estate: popE() * 0.00032 * HD.hf * dMul * HD.b * bnd('B4', 1 - 4 * rateGap(), 0.5, 1.2) };   // logement : saturation par habitant × revenu réel × coût du crédit (mensualité)
+  if (S._fdmV && S._fdmV.sp > 0) { dem.lux += 0.6 * S._fdmV.sp / Math.max(1e-6, pxTTC.lux); dem.std += 0.4 * S._fdmV.sp / Math.max(1e-6, pxTTC.std); }   // front de mer : dépenses des visiteurs (bateaux de passage, touristes), venues de l'extérieur
   S._dw = { dMul, gD, rwS, happy: happyPrev, gMul: Object.assign({}, gMul), dem: Object.assign({}, dem), pop: S.pop, bs: bassin(), cls: {}, pd: {}, pc: {}, bud: HD, pxT: pxTTC, pfC: pfCls };   // pd : demande adressée à chaque produit lancé (lue par le bureau de l'usine, aucun effet) ; pc : capacité des rayons pour ce produit (passe 43, lecture seule)
   let retUnits = 0;
   const nCls = {}; buildings.forEach(c => { const R = TYPES[c.t].ret; if (R) R.sells.forEach(k => { nCls[k] = (nCls[k] || 0) + 1; }); });
@@ -9007,6 +9065,7 @@ function step() {
     if (R.fam) c._cap *= SPEC_PASS;   // passe 46 : spécialiste, moins de clients de passage
     const SH = { s1: { basic: 1 }, s2: { basic: 0.62, std: 0.38 }, s3: { basic: 0.45, std: 0.35, lux: 0.2 }, s4: { basic: 0.45, std: 0.35, lux: 0.2 }, immo: { estate: 1 } }[c.t] || (R.fam ? specTab().mix[R.fam] : null) || null; c._lc = {};
     R.sells.forEach(k2 => { c._lc[k2] = c._cap * (SH ? (SH[k2] || 0) : 1 / R.sells.length) * (k2 === 'estate' ? 1 : clamp(elF(k2, pf0, c._pfd, (nCls[k2] || 1) <= 1), 0.05, 1.15)); });   // le prix de rayon agit une fois sur le volume du magasin (court/long terme)
+    { const fp = fdmPole(c.x, c.y); if (fp > 0.01 && c._lc.lux != null && R.sells.length > 1) { c._lc.lux *= 1 + FDM_LUX * fp; if (c._lc.basic != null) c._lc.basic *= 1 - 0.4 * fp; } }   // front de mer : clientèle aisée, plus de luxe, moins de basique
     c._xc = null; if (c.t !== 'immo') { const ks = shelfKeys(c), Nn = slotsN(c); ks.forEach(k3 => { const P3 = PRODUCTS[k3]; if (P3 && P3.cls !== 'estate' && R.sells.indexOf(P3.cls) < 0) { (c._xc || (c._xc = {}))[P3.cls] = (c._xc[P3.cls] || 0) + 1; } });   // passe 102 (chaîne et commerce) : un magasin vend tout produit mis en rayon, même hors de son type ; capacité au prorata des emplacements
       if (c._xc) Object.keys(c._xc).forEach(k3 => { c._lc[k3] = c._cap * c._xc[k3] / Nn * clamp(elF(k3, pf0, c._pfd, (nCls[k3] || 1) <= 1), 0.05, 1.15); }); }
     c._lcI = Object.assign({}, c._lc);
@@ -9071,7 +9130,7 @@ function step() {
           if (!gen && q > fs) { c._lostU = (c._lostU || 0) + (q - fs); q = fs; }   // passe 102 ter : vente perdue faute de stock (le client va chez un concurrent)   // audit (stock négatif du dentifrice) : un reliquat sous 1e-9 était compté vendu sans stock ; un produit de marque ne se vend que sur son stock
           if (FGD && fs > 1e-9) fDraw(c, gen ? cls : it.k, fs * AK);
           if (sD) pool[sD.fam] -= q;
-          stockLeft -= fs; fromStock += fs; c._left -= q; c._lc[cls] -= q; c._sold += q; c._rev += q * AK * it.price * retailMk(cls) * pfOfK(c, key) * specMk(c); c._cl += fs * AK * it.price; c.sales[key] = (c.sales[key] || 0) + q * AK; got += q; need -= q;
+          stockLeft -= fs; fromStock += fs; c._left -= q; c._lc[cls] -= q; c._sold += q; c._rev += q * AK * it.price * retailMk(cls) * pfOfK(c, key) * specMk(c) * fdmMk(c, cls); c._cl += fs * AK * it.price; c.sales[key] = (c.sales[key] || 0) + q * AK; got += q; need -= q;
         });
       }
       if (!gen) { S._dw.pc[it.k] = pcap * AK; specTrack(it.k, car, key, got * AK); }
@@ -9079,7 +9138,7 @@ function step() {
       if (gen) { S.stock[cls] -= fromStock; want[cls] += fromStock; }   // les ventes en magasin sont de la demande servie
       else { const ps = S.prod[it.k]; ps.stock -= got * AK; if (ps.stock < 0) ps.stock = 0; ps.sold = got * AK; ps.rev = got * AK * it.price; ps.share = art ? shK : it.attr / totalAttr; }
       fFlush(gen ? cls : it.k);
-      const vRet = got * AK * it.price * retailMk(cls) * (car.length ? car.reduce((a, c) => a + (c.sales[key] || 0) * pfOfK(c, key) * specMk(c), 0) / Math.max(1e-9, car.reduce((a, c) => a + (c.sales[key] || 0), 0)) : 1);
+      const vRet = got * AK * it.price * retailMk(cls) * (car.length ? car.reduce((a, c) => a + (c.sales[key] || 0) * pfOfK(c, key) * specMk(c) * fdmMk(c, cls), 0) / Math.max(1e-9, car.reduce((a, c) => a + (c.sales[key] || 0), 0)) : 1);
       sold[cls] += got; revRetVal += vRet; if (RK_ON && got > 1e-6) rkRet(key, gen ? null : it.k, cls, got * AK, vRet, car, it.price);   // passe 71 : relevé des ventes pour les classements (lecture seule)
     });
     if (cls !== 'estate') {   // lot 5 : industrie PNJ des marchandises de rayon (capacité qui suit la demande avec ≈ 30 jours de retard, qui ferme quand le cours passe sous son coût) + importations au-dessus de la parité
@@ -9125,7 +9184,7 @@ function step() {
     S._portUse = used; S._portCap = tp; }
   { const er = ecomStep(portN, mult); revExp += er.rev / Math.max(0.01, mult); importCost += er.buy; }   // passe 46 : ventes en ligne (exports par le port), après les magasins de la ville et avant l'export du surplus
   const AD = airStep(mult); revRetVal += AD.rev; importCost += AD.imp;
-  { const NV = navStep(want); revRetVal += NV.ret / Math.max(0.01, mult); revExp += NV.exp / Math.max(0.01, mult); importCost += NV.cost; }   // Nautisme : ports de plaisance (loyers, carburant, entretien, location), navires livrés, matières et main-d'œuvre des chantiers   // passe 49 : ventes duty free de l'aéroport (CA en commerce, marchandises importées, redevance en frais), avant l'export du surplus
+  { const NV = navStep(want); fdmStep(); revRetVal += NV.ret / Math.max(0.01, mult); revExp += NV.exp / Math.max(0.01, mult); importCost += NV.cost; }   // Nautisme : ports de plaisance (loyers, carburant, entretien, location), navires livrés, matières et main-d'œuvre des chantiers   // passe 49 : ventes duty free de l'aéroport (CA en commerce, marchandises importées, redevance en frais), avant l'export du surplus
   ichStep();   // lot 4 : chaîne d'information des commerces de la ville
   const BSD = bshStep(); revExp += BSD.v;   // vente aux commerces de la ville référencés (avant la vente en gros anonyme : leurs commandes nommées sortent du reste)
   { let bq = BSD.q, bv = BSD.v; PKEYS.forEach(pk => { const r = b2bStep(pk); if (r.v > 0) { revExp += r.v; bq += r.q; bv += r.v; } }); S._b2b = { q: bq, v: bv, bsh: BSD.v }; }   // lot 2 : vente en gros de ta production aux commerces de la ville (avant l'export du surplus)
@@ -9479,6 +9538,7 @@ function footprintError(x, y, key, acq) {
     if (!inb(x + ox, y + oy)) return 'Hors de la carte.';
     { const z = ZONE[idx(x + ox, y + oy)]; if (z === 3) return SEA_MSG; if (key === 'port' && z !== 4) return PORT_MSG; if (z === 4 && key !== 'port' && !NET_KEYS[key]) return QUAI_MSG; }
     if (inTownMar(x + ox, y + oy)) return TOWN_MAR_MSG;
+    if (FDM_C[idx(x + ox, y + oy)] === 1) return 'Quai du front de mer : promenade piétonne publique. Construis sur les lots marqués juste derrière.';
     { const o = S.grid[idx(x + ox, y + oy)]; if (o && !(acq && o.t === 'npc' && o.k !== 'mon')) return o.t === 'road' ? 'C\'est une rue : construis à côté.' : o.t === 'npc' && o.k === 'mon' ? 'Bâtiment public : la mairie ne le vend pas.' : 'Case occupée.'; }
     const d = S.dep[idx(x + ox, y + oy)];
     { let nf = null; for (let oy2 = 0; oy2 < (T.h || 1) && !nf; oy2++) for (let ox2 = 0; ox2 < (T.w || 1); ox2++) { const q = S.npcFarm && S.npcFarm[idx(x + ox2, y + oy2)]; if (q) { nf = q; break; } } if (nf) return `Terre exploitée par ${nf.o} : une ferme concurrente est déjà là.`; }
@@ -9507,7 +9567,7 @@ function dessField() {   // D[i] : nombre de cases de route à poser pour relier
   const lm = linkedMask(); if (_dsF && _dsF.lm === lm && _dsF.g === S.grid && _dsF.gen === _whGen && _dsF.day === S.day) return _dsF.D;
   const D = new Float32Array(N * N).fill(Infinity), q = [];
   for (let i = 0; i < N * N; i++) if (lm[i]) { D[i] = 0; q.push(i); }
-  const pass = j => { const c = S.grid[j]; if (c) return c.t === 'road'; if (ZONE[j] !== 0 || inTownMar(j % N, (j / N) | 0)) return false; const d = S.dep[j]; return !d || d.k === 'wood' || !!CROPS[d.k]; };
+  const pass = j => { const c = S.grid[j]; if (c) return c.t === 'road'; if (ZONE[j] !== 0 || inTownMar(j % N, (j / N) | 0) || FDM_C[j] === 1) return false; const d = S.dep[j]; return !d || d.k === 'wood' || !!CROPS[d.k]; };
   for (let h = 0; h < q.length; h++) { const i = q[h], x = i % N, y = (i / N) | 0, nd = D[i] + 1;
     const vis = j => { if (!pass(j)) return; const c = S.grid[j], v = c && c.t === 'road' ? D[i] : nd; if (D[j] <= v) return; D[j] = v; q.push(j); };   // tes routes non reliées se traversent sans coût (corrigé à chaque amélioration)
     if (x + 1 < N) vis(i + 1); if (x > 0) vis(i - 1); if (y + 1 < N) vis(i + N); if (y > 0) vis(i - N); }
@@ -9537,7 +9597,7 @@ const remWm = c => { const d = remDist(c); return d > 0 ? 1 + REM_WAGE * Math.mi
 const remTal = c => { const d = remDist(c); return d > 0 ? 1 / (1 + d / REM_TAL) : 1; };
 // clientèle d'un commerce hors de la ville : les ménages vivent en ville ; la part qui fait le trajet décroît avec la distance (un spécialiste attire de plus loin : sa zone de chalandise)
 const REM_RET = 4;
-function retReach(c) { if (!c || ZONE[idx(c.x, c.y)] === 1) return 1; const d = cityDist(c.x, c.y); if (!(d > 0)) return 1; const sp = specOf(c), k = 1 / (1 + d / REM_RET); return sp ? Math.pow(k, 1 - sp.zone) : k; }
+function retReach(c) { if (!c || ZONE[idx(c.x, c.y)] === 1) return 1; const d = cityDist(c.x, c.y); if (!(d > 0)) return 1; const sp = specOf(c), k = 1 / (1 + d / REM_RET); return Math.max(sp ? Math.pow(k, 1 - sp.zone) : k, fdmReach(c)); }   // front de mer : la clientèle du port vient au quai
 /* ---------- Stations au bord de la route : flux de passage, concurrence, marge ----------
    Flux d'une route (véhicules par jour, part de la population du bassin) : axe ville-port FL_HW, départementales FL_DEP (moins loin de la ville), avenues de la ville
    FL_CITY + FL_TRF × fréquentation (bouchons, peu de place pour s'arrêter), voies du port FL_PORT (camions), chemin privé FL_OWN (ses seuls usagers).
@@ -12690,7 +12750,7 @@ function reRefresh() {
 const reIdxAt = (x, y) => { const R = reRefresh(), v = R.idx[reKey(x, y)]; return v == null ? (inCity(x, y) ? 0 : -0.3) : v; };
 function reAmen(x, y) { const R = reRefresh(); let a = 0; R.am.forEach(q => { if (Math.abs(q[0] - x) + Math.abs(q[1] - y) <= 7) a += q[2]; }); return Math.min(1, a); }
 function reAttr(c) { const dist = Math.hypot(c.x - CBD.x, c.y - CBD.y), cbd = 1 - clamp(dist / 26, 0, 1), am = reAmen(c.x, c.y), tr = clamp(c.traffic != null ? c.traffic : trafficAt(c.x, c.y), 0, 1);
-  return { dist, cbd, am, tr, attr: clamp(0.55 + 0.35 * cbd + 0.35 * am + 0.25 * tr, 0.5, 1.5) }; }
+  return { dist, cbd, am, tr, attr: clamp(0.55 + 0.35 * cbd + 0.35 * am + 0.25 * tr + 0.5 * fdmPole(c.x, c.y), 0.5, 1.5) }; }   // front de mer : loyers (logements, hôtel) plus hauts près d'une marina pleine
 // Loyer : 100 % = loyer du marché ; les locataires réagissent sur plusieurs mois (baux)
 function stepRent(c) {
   const A = reAttr(c), idx = reIdxAt(c.x, c.y), r = pxFree(c.rent == null ? 1 : c.rent);
@@ -18542,6 +18602,22 @@ function navTownDraw(p, x, y, now) {
   else if (x === TOWN_MAR.x0) { pPrism(x + 0.25, y + 0.55, 0.1, 0.1, 0, 6, '#5a6478'); pPrism(x + 0.65, y + 0.55, 0.1, 0.1, 0, 6, '#5a6478'); for (let i = 0; i < 2; i++) navBoat(x + 0.3 + 0.4 * i, y + 0.6, -Math.PI / 2, i ? 'yacht' : 'sail', 0.32, { furl: 1, k: 0.6, z: 6, dry: 1 }); }
   else { pPrism(x + 0.15, y + 0.4, 0.62, 0.45, 0, 12, '#dccfb3'); pPrism(x + 0.13, y + 0.38, 0.66, 0.49, 12, 14, '#a6553f'); }
 }
+// Front de mer : quai piéton (sprite de dallage avec palmier en fosse, lampadaire, bancs ; kiosque à la pointe nord), promeneurs, lots libres marqués au sol, voitures garées
+const FDM_WALK = [['a', 0.38, 0, 0.18], ['b', 0.62, 1.7, 0.14], ['c', 0.5, 3.1, 0.2], ['b', 0.3, 2.4, 0.16], ['a', 0.7, 0.9, 0.12]];   // [personne, position en travers du quai, phase, vitesse (cases/s)]
+function fdmPromDraw(p, x, y, now) {
+  const k = x === FDM_KIOSK[0] && y === FDM_KIOSK[1] ? 'fdm_kiosque' : 'fdm_promenade'; if (vvOk(k)) vvDraw(k, p, 1, null, [1, 1]); else pQuad([PP(x, y, 0), PP(x + 1, y, 0), PP(x + 1, y + 1, 0), PP(x, y + 1, 0)], '#ddd3bf');
+  if (x !== 76) return; const t = now / 1000;
+  FDM_WALK.forEach(([who, u, ph, sp]) => { const L = 4, s = (t * sp + ph * 7.3) % (2 * L), dir = s < L ? 1 : -1, v = 19 + (s < L ? s : 2 * L - s);   // aller-retour le long du quai (lignes 19 à 23)
+    if (Math.floor(v) !== y || v >= 23) return; const n = 'fdm_pieton_' + who + (dir < 0 ? '_dos' : ''); if (vvOk(n)) vvDraw(n, p, 1, iso(x + u, v), [1, 1]); });
+}
+function fdmLotDraw(p, x, y) {   // lot libre du front de mer : contour discret en pointillé et équerres dorées, comme les parcelles du port
+  const m = 0.1, A = iso(x + m, y + m), B = iso(x + 1 - m, y + m), C = iso(x + 1 - m, y + 1 - m), D = iso(x + m, y + 1 - m), lw = Math.max(1.4, 1.1 / z);
+  ctx.save(); ctx.strokeStyle = 'rgba(92,100,112,.5)'; ctx.lineWidth = lw; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(C.x, C.y); ctx.lineTo(D.x, D.y); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(214,170,52,.85)'; ctx.lineWidth = lw * 1.4; ctx.beginPath();
+  [[x + m, y + m, 1, 1], [x + 1 - m, y + m, -1, 1], [x + 1 - m, y + 1 - m, -1, -1], [x + m, y + 1 - m, 1, -1]].forEach(([u, w, su, sw]) => { const a = iso(u + su * 0.3, w), b = iso(u, w), c = iso(u, w + sw * 0.3); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); });
+  ctx.stroke(); ctx.restore();
+}
+function fdmCars(x, y) { [[0.28, 0], [0.72, 4]].forEach(([v, m]) => { if (hash(x, y, 91 + m) < 0.55) mbCar(PP(x + 0.2, y + v, 0), [0, 1, 4][(x + y + m) % 3], 'v', 26); }); }   // voitures garées le long du trottoir ouest de la rue du quai (gris, blanc, noir)
 function portBerthDraw(vr, now) {   // avant le bâti : parcelles libres (marquage au sol), navires à quai ; prépare les portiques et camions du quai pour cette image
   PY.ms = PY.cur; const t0 = performance.now(); portAct(); PY.now = now = PY.clock != null ? PY.clock : (now || performance.now()); PY.cr.clear(); PY.tk.clear(); PY.built.clear();
   // décor d'un bloc effacé dès qu'un bâtiment y est posé (joueur ou rival)
@@ -19212,12 +19288,16 @@ const SF = {
   lycee: sfPx(1002, 871, 'L', 503.2, 523.8, 83.2, 90), pharmacie_quartier: sfPx(408, 537, 'L', 127.6, 373, 156.4, 36), hotel_de_ville: sfPx(804, 869, 'L', 364.6, 578, 67.3, 72),
   cafe_quartier: sfPx(408, 543, 'L', 144.4, 368, 134.6, 36), restaurant_quartier: sfPx(408, 545, 'L', 144.4, 368, 134.6, 36), boulangerie_quartier: sfPx(408, 543, 'L', 144.4, 368, 134.6, 36),
   boutique_quartier: sfPx(408, 621, 'L', 144.4, 445.6, 134.6, 36, 0.5, 'MODE'), hopital_ville: sfPx(1200, 1093, 'L', 578.4, 703.1, 158.4, 108),
-  commissariat_ville: sfPx(408, 419, 'L', 120, 241.9, 89.1, 36)
+  commissariat_ville: sfPx(408, 419, 'L', 120, 241.9, 89.1, 36),
+  // front de mer : bandeaux vierges de la façade du quai (face R), mesurés par tools/sprites_procedural (meta.json)
+  fdm_facade_cafe: sfPx(408, 626, 'R', 237.9, 435.7, 158.4, 30), fdm_facade_boutique: sfPx(408, 637, 'R', 253.7, 448, 158.4, 30), fdm_hotel: sfPx(408, 794, 'R', 251.7, 603.8, 118.8, 32), yacht_club: sfPx(408, 441, 'R', 233.9, 254.1, 118.8, 30)
 };
 const SIGN_FACE = { spharma: { pharmacie: SF.pharmacie, pharmacie_quartier: SF.pharmacie_quartier }, s1: { petit_marche_n1: SF.petit_marche_n1 }, slux: { boutique_luxe: SF.boutique_luxe },
   smode: { boutique_mode_luxe: SF.boutique_mode_luxe, boutique_mode: SF.boutique_mode }, stech: { boutique_high_tech: SF.boutique_high_tech }, shome: { maison_deco: SF.maison_deco },
   ssport: { sport_loisirs: SF.sport_loisirs }, sauto: { concession_auto: SF.concession_auto }, 'sv:boulangerie': { boulangerie: SF.boulangerie, boulangerie_quartier: SF.boulangerie_quartier }, 'sv:drugstore': { pharmacie: SF.pharmacie, pharmacie_quartier: SF.pharmacie_quartier }, 'sv:cafe_de_quartier': { cafe_de_quartier: SF.cafe_de_quartier, cafe_quartier: SF.cafe_quartier }, 'sv:restaurant_terrasse': { restaurant_quartier: SF.restaurant_quartier },
   'sv:boutique_mode': { boutique_mode: SF.boutique_mode, boutique_quartier: SF.boutique_quartier }, 'mon:hall': { mairie: SF.mairie, hotel_de_ville: SF.hotel_de_ville }, 'mon:hospital': { hopital_ville: SF.hopital_ville }, 'mon:police': { commissariat_ville: SF.commissariat_ville }, 'mon:lycee': { ecole: SF.ecole, lycee: SF.lycee }, 'mon:college': { ecole: SF.ecole, college: SF.college }, 'mon:maternelle': { ecole: SF.ecole, ecole_maternelle: SF.ecole_maternelle }, 'mon:garderie': { ecole: SF.ecole, creche: SF.creche } };
+Object.keys(FDM_KIND).forEach(k => { const n = FDM_KIND[k][1]; SIGN_FACE['fdm:' + k] = { [n]: SF[n] }; SIGN['fdm:' + k] = { st: k === 'hotel' || k === 'lux' || k === 'galerie' ? 'lux' : 'com', sz: 1, txt: FDM_KIND[k][2] }; });   // front de mer : enseignes peintes sur la façade du quai
+['slux', 'smode', 'spharma', 's1'].forEach(t => { if (SIGN_FACE[t]) SIGN_FACE[t].fdm_facade_boutique = SF.fdm_facade_boutique; });   // tes boutiques posées sur un lot du quai prennent la façade de quai
 const SIGN_FACE_MIN = 9;   // px écran : en dessous, l'enseigne de façade serait illisible
 const SG = { on: true, list: [], drawn: [], obst: [], bb: [], ord: 0, ui: [], uiT: -1e9, uiW: 0, uiH: 0, lost: {}, cur: null, cache: new Map(), tw: new Map(), fo: false, foT: 0, ms: 0, avg: 0, n: 0, hidden: 0, faces: 0 };
 function signTxt(key) {   // nom affiché : celui de l'interface (TYPES, PUB, VV_SVC), partie avant « · », en capitales
@@ -19226,7 +19306,7 @@ function signTxt(key) {   // nom affiché : celui de l'interface (TYPES, PUB, VV
   return nm.split(' · ')[0].toUpperCase();
 }
 function signKey(a) {
-  if (a.t === 'npc') { if (a.k === 'mon') return a.m === 'mall' || a.m === 'air' || !monFront(a) ? null : 'mon:' + a.m;   /* équipement de plusieurs cases : une seule plaque, sur la case avant */ const n0 = SG.cur && SG.cur.a === a && SG.cur.n, n = n0 && (VV_SVC[n0] ? n0 : VV_SVC_OF[n0]); return n && VV_SVC[n] ? 'sv:' + n : null; }
+  if (a.t === 'npc') { if (a.k === 'fdm') return 'fdm:' + fdmKind(a); if (a.k === 'mon') return a.m === 'mall' || a.m === 'air' || !monFront(a) ? null : 'mon:' + a.m;   /* équipement de plusieurs cases : une seule plaque, sur la case avant */ const n0 = SG.cur && SG.cur.a === a && SG.cur.n, n = n0 && (VV_SVC[n0] ? n0 : VV_SVC_OF[n0]); return n && VV_SVC[n] ? 'sv:' + n : null; }
   return SIGN[a.t] ? a.t : null;
 }
 const signFs = D => { const Z = SIGN_SZ[D.sz] || SIGN_SZ[1]; return Math.min(Z[1], Z[0] * z); };   // taille de police en px écran
@@ -20460,7 +20540,7 @@ function mapLabel(x, y) {   // { t: 1re ligne, s: 2e ligne (facultative), open: 
   if (c && c.t !== 'road' && c.t !== 'part') {
     if (isMall(c)) return { t: 'Mall central', s: 'Centre commercial de la ville', open: 1 };
     if (isAir(c)) return { t: 'Aéroport', s: 'Équipement de la ville', open: 1 };
-    if (c.t === 'npc') { if (c.k === 'mon') return { t: (PUB[c.m] || ['Bâtiment public'])[0], s: 'Service public · la ville' }; const o = ownerOf(c), sv = vvSvcName(c), ow = o === 'npc' ? 'Propriétaire : la ville' : 'Propriétaire : ' + ownerName(o); return sv ? { t: sv, s: capFr(vvSvcSub(c)) + ' · ' + ow + (bshShopAt(c.x, c.y) ? ' · ' + bshHoverTxt(c) : ''), open: 1 } : { t: capFr(kindFr(c.k, 1)), s: ow, open: 1 }; }   // passe 101 : un service de quartier s'annonce par son nom
+    if (c.t === 'npc') { if (c.k === 'mon') return { t: (PUB[c.m] || ['Bâtiment public'])[0], s: 'Service public · la ville' }; if (c.k === 'fdm') { const o = ownerOf(c); return { t: FDM_KIND[fdmKind(c)][0], s: 'Front de mer · ' + (o === 'npc' ? 'la ville' : o === 'me' ? 'à toi' : ownerName(o)) + (bshShopAt(c.x, c.y) ? ' · ' + bshHoverTxt(c) : ''), open: 1 }; } const o = ownerOf(c), sv = vvSvcName(c), ow = o === 'npc' ? 'Propriétaire : la ville' : 'Propriétaire : ' + ownerName(o); return sv ? { t: sv, s: capFr(vvSvcSub(c)) + ' · ' + ow + (bshShopAt(c.x, c.y) ? ' · ' + bshHoverTxt(c) : ''), open: 1 } : { t: capFr(kindFr(c.k, 1)), s: ow, open: 1 }; }   // passe 101 : un service de quartier s'annonce par son nom
     const T = TYPES[c.t]; if (!T) return null; if (NET_PIECE[c.t]) return { t: T.name, s: 'Réseau · à toi' };
     const ow = c.owner && c.owner !== 'me' ? ownerName(c.owner) : 'toi';
     if (T.ext) { const dd = S.dep[idx(c.x, c.y)], lk = c.linked === false ? 'hors réseau' : (c.out > 0 ? 'en production' : 'à l\'arrêt'); return { t: T.name + ' · ' + lk, s: (dd && dd.k === T.ext && !CROPS[dd.k] && !T.live ? 'Réserve ' + qtyTxt(dd.k, dd.r) + ' · ' : '') + 'à ' + ow, open: 1 }; }
@@ -20468,6 +20548,8 @@ function mapLabel(x, y) {   // { t: 1re ligne, s: 2e ligne (facultative), open: 
   }
   if (c && c.t === 'road') return { t: 'Route', s: c.own ? 'Desserte · à toi' : 'Rue publique' };
   if (zn === 3) return { t: 'Mer', s: 'Eau · non constructible' };
+  if (FDM_C[i] === 1) return { t: 'Quai du front de mer', s: 'Promenade piétonne · fréquentation ' + Math.round(100 * trafficAt(x, y)) + '/100' };
+  if (!c && (FDM_C[i] === 2 || fdmPole(x, y) >= 0.15) && !(d && DEPOSITS[d.k] && !CROPS[d.k] && d.k !== 'wood')) return { t: 'Front de mer · fréquentation ' + Math.round(100 * trafficAt(x, y)) + '/100 · loyer de marché ' + mj(fdmRent(x, y)) + '/mois', s: (FDM_C[i] === 2 ? 'Lot libre · ' : 'Terrain libre · ') + 'valeur du sol ' + money(landPrice(x, y, 'com')) + ' (commerce)' };
   if (d && d.k === 'wood') return { t: 'Forêt · ' + fmt(Math.max(1, Math.round(d.r / 100))) + ' arbres', s: 'Bois : ' + qtyTxt('wood', d.r) };
   if (d && CROPS[d.k]) {   // retour de Rémy : « exploitée par un concurrent » ne dit rien ; on nomme la ferme et son exploitant (rival IA ou producteur local de la ville)
     const f = fertility(x, y, d.k), q = S.npcFarm && S.npcFarm[i];
@@ -20781,7 +20863,11 @@ function frame(now) {
           const a = monMulti(rc) ? monV(rc) : anchorOf(rc);   // équipement de la ville de plusieurs cases : trié comme un grand bâtiment (centre de son emprise)
           if (a && a.w * a.h > 1) { if (!PBs.has(a)) { PBs.add(a); PB.push({ a, k: bKey(a) }); } }
           else if (a) { if (OCC.M) occDraw(a, () => bTile(a, x, y)); else bTile(a, x, y); }
-        }
+        } else if (fdmStreet(x, y)) fdmCars(x, y);   // front de mer : voitures garées dans la rue du quai
+      } else if (FDM_C[i] === 1) {
+        fdmPromDraw(p, x, y, now);   // front de mer : quai piéton, kiosque, promeneurs
+      } else if (FDM_C[i] === 2 && !S.dep[i]) {
+        fdmLotDraw(p, x, y);   // front de mer : lot libre
       } else if (inTownMar(x, y)) {
         navTownDraw(p, x, y, now);   // Nautisme : port de plaisance municipal
       } else if (ZONE[i] === 4) {
@@ -23731,7 +23817,7 @@ function vvRing(x, y) { const dc = Math.hypot(x - CBD.x, y - CBD.y); return MALL
 function vvSvcMap() {   // une passe par jour de jeu : chaque service va aux cases PNJ les plus adaptées (hash), espacées d'au moins 4 cases entre services du même type
   if (!S || !S.grid) return VV.svc; if (VV.day === S.day && VV.g === S.grid) return VV.svc;
   VV.day = S.day; VV.g = S.grid; const out = {}, list = [], used = new Set(), cand = [];
-  let hall = null; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (!c || c.t !== 'npc') continue; c._sv = null; if (c.k === 'mon' && c.m === 'hall' && !hall) hall = c; if (c.k === 'mon' || c.k === 'park' || c.lm || (c.cd != null && S.day - c.cd < 6)) continue; cand.push(c); }   // un chantier de la croissance ne porte pas de service (il serait dessiné en chantier)
+  let hall = null; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (!c || c.t !== 'npc') continue; c._sv = null; if (c.k === 'fdm') { const sv = FDM_KIND[fdmKind(c)][3]; if (sv) { c._sv = sv; list.push([c.x, c.y, sv]); } continue; } if (c.k === 'mon' && c.m === 'hall' && !hall) hall = c; if (c.k === 'mon' || c.k === 'park' || c.lm || (c.cd != null && S.day - c.cd < 6)) continue; cand.push(c); }   // un chantier de la croissance ne porte pas de service (il serait dessiné en chantier)
   const nearHall = c => !!hall && Math.max(Math.abs(c.x - hall.x), Math.abs(c.y - hall.y)) <= 4;   // urbanisme : les commerces du centre se regroupent d'abord autour de l'hôtel de ville (un îlot vivant où le joueur construit la suite)
   const roadAdj = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(d => inb(c.x + d[0], c.y + d[1]) && isRoad(c.x + d[0], c.y + d[1]));
   Object.keys(VV_SVC).forEach(n => {
@@ -23771,6 +23857,7 @@ function vvNpc(a, p, x, y) {   // passe 99 : retient le sprite réellement dessi
 }
 function vvNpc0(a, p, x, y) {   // bâtiment PNJ en HD (équipement, parc, chantier de la croissance, service de quartier, tour) ; true si dessiné ; (x, y) = case dessinée (par défaut celle de a)
   if (x == null) { x = a.x; y = a.y; }
+  if (a.k === 'fdm') { const n = FDM_KIND[fdmKind(a)][1]; if (!vvOk(n)) return false; a._top = vvDraw(n, p, 1, null, [1, 1]); return true; }   // front de mer : façades de quai, hôtel, yacht-club
   if (a.k === 'mon') { let n = VV_MON[a.m]; if (n && !vvOk(n) && VV_MON_ALT[n] && vvOk(VV_MON_ALT[n])) n = VV_MON_ALT[n]; if (!n || !vvOk(n)) return false;
     if (monMulti(a) && VV_MON_FULL[n]) {   // rendu à l'emprise entière : dalle de l'image calée sur le rectangle (centre et largeur du losange), une seule fois depuis la case avant
       if (!(x === a.mx + a.mw - 1 && y === a.my + a.mh - 1)) { a._top = null; return true; }
@@ -23802,12 +23889,12 @@ function monGround(a) {   // sol d'un équipement de plusieurs cases : parvis cl
   if (hos) { const c = PP(x + 0.55, y + h - 0.55, 0.6); ctx.fillStyle = '#4a7f4a'; ctx.beginPath(); ctx.ellipse(c[0], c[1], 22, 11, 0, 0, 7); ctx.fill(); }   // pelouse d'entrée
 }
 const vvSvcName = c => {   // passe 99 (bug « je clique sur un immeuble et ça apparaît comme une boulangerie ») : le nom du service ne s'affiche que si son sprite est celui qui est dessiné
-  if (!c || c.t !== 'npc') return ''; vvSvcMap();
+  if (!c || c.t !== 'npc') return ''; if (c.k === 'fdm') return FDM_KIND[fdmKind(c)][0]; vvSvcMap();
   if (c._spr !== undefined) { const sn = c._spr && (VV_SVC[c._spr] ? c._spr : VV_SVC_OF[c._spr]); return sn && VV_SVC[sn] ? VV_SVC[sn][0] : ''; }   // case déjà dessinée : le sprite vu par le joueur fait foi (passe 101 : le sprite « pharmacie » est celui du service « drugstore », son nom restait vide)
   const site = !c.lm && c.cd != null && S.day - c.cd < 6;   // jamais dessinée (hors écran) : mêmes règles que vvNpc (chantier prioritaire, sprite chargé)
   return !site && c._sv && VV_SVC[c._sv] && vvOk(c._sv) ? VV_SVC[c._sv][0] : '';
 };
-const vvSvcSub = c => { const n = c && (c._spr !== undefined ? c._spr : c._sv) || ''; return /hlm/.test(n) ? 'logements sociaux' : /construction/.test(n) ? 'chantier de la ville' : /abandonne/.test(n) ? 'friche' : /eglise/.test(n) ? 'lieu de culte' : /station/.test(n) ? 'station' : 'commerce de quartier'; };
+const vvSvcSub = c => { if (c && c.k === 'fdm') return 'front de mer'; const n = c && (c._spr !== undefined ? c._spr : c._sv) || ''; return /hlm/.test(n) ? 'logements sociaux' : /construction/.test(n) ? 'chantier de la ville' : /abandonne/.test(n) ? 'friche' : /eglise/.test(n) ? 'lieu de culte' : /station/.test(n) ? 'station' : 'commerce de quartier'; };
 function vvSvcHTML() {   // panneau du Mall : commerces et services de quartier de la ville
   vvSvcMap(); const by = {}; VV.list.forEach(q => { (by[q[2]] = by[q[2]] || []).push(q); }); const ks = Object.keys(by).filter(n => VV_SVC[n][1] !== 'p' && n !== 'barre_hlm' && n !== 'immeuble_en_construction'); if (!ks.length) return '';
   return `<h4>Commerces de quartier autour du mall</h4><p class="mnote">${ks.map(n => `${VV_SVC[n][0]} ×${by[n].length}`).join(' · ')}. Ce sont les commerces indépendants de la ville : ils animent les rues et attirent les passants.</p>`;
@@ -23827,7 +23914,8 @@ function drawF3Duo(a) {   // grande usine : deux halls f2 (2×1) sur les deux ra
   return top;
 }
 const dcVec = a => a.t === 'dc' && !a.lg && !vvOk('data_center_campus');   // passe 99 : le campus 5×4 a son sprite HD (data_center_campus) ; l'ancien data center compact (a.lg) garde data_center
-function vvP2Name(a) { if (a.t === 'dc') return a.lg || !vvOk('data_center_campus') ? 'data_center' : 'data_center_campus'; if (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t])) return P2_REPLI[a.t]; for (const T of [VV_LVL_BAT, VV_LVL]) { const L = T[a.t]; if (L) { const n = L[Math.min(L.length - 1, a.lvl || 0)]; if (vvOk(n)) return n; } } return P2_TYPE[a.t]; }
+const FDM_SHOP_T = { slux: 1, smode: 1, spharma: 1, s1: 1 };
+function vvP2Name(a) { if (FDM_C[a.y * N + a.x] === 2 && FDM_SHOP_T[a.t] && vvOk('fdm_facade_boutique')) return 'fdm_facade_boutique';   /* front de mer : ta boutique sur un lot du quai prend la façade de quai */ if (a.t === 'dc') return a.lg || !vvOk('data_center_campus') ? 'data_center' : 'data_center_campus'; if (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t])) return P2_REPLI[a.t]; for (const T of [VV_LVL_BAT, VV_LVL]) { const L = T[a.t]; if (L) { const n = L[Math.min(L.length - 1, a.lvl || 0)]; if (vvOk(n)) return n; } } return P2_TYPE[a.t]; }
 function vvHq(a) { const n = ['siege_hq_n1', 'siege_hq_n1', 'siege_hq_n2', 'siege_hq_n2', 'siege_hq_n3'][Math.min(4, a.lvl || 0)]; return vvOk(n) ? n : null; }
 function vvLvl(a, fl) {   // sprite de niveau d'un immeuble du joueur, ou null
   let n = null;

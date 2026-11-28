@@ -56,6 +56,11 @@ export const T = {
     for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) { g.fillStyle = hex(base, 0.95 + R() * 0.08); g.fillRect(x + 1, y + 1, s - 2, s - 2); }
     noise(g, w, h, 8, 62);
   }, 4),
+  quai: (base = '#d9cfbb') => canvasTex('quai' + base, 512, 512, (g, w, h) => {   // dallage de quai en pierre calcaire : dalles de 1 m × 0,6 m posées à joints décalés, teintes nuancées
+    g.fillStyle = hex(base, 0.8); g.fillRect(0, 0, w, h); const R = rng(66), bw = 128, bh = 77;
+    for (let r = 0; r * bh < h; r++) for (let x = -((r * 53) % bw); x < w; x += bw) { g.fillStyle = hex(base, 0.93 + R() * 0.12); g.fillRect(x + 1.5, r * bh + 1.5, bw - 3, bh - 3); }
+    noise(g, w, h, 9, 67); noise(g, w, h, 5, 68, 4);
+  }, 4),
   asphalt: (base = '#8f8e8a') => canvasTex('asph' + base, 256, 256, (g, w, h) => { g.fillStyle = base; g.fillRect(0, 0, w, h); noise(g, w, h, 22, 71); noise(g, w, h, 8, 72, 3); }, 4),
   grass: (base = '#6f8f4a') => canvasTex('grass' + base, 256, 256, (g, w, h) => { g.fillStyle = base; g.fillRect(0, 0, w, h); noise(g, w, h, 26, 81); noise(g, w, h, 14, 82, 4); }, 3),
   wood: (base = '#9a7a56') => canvasTex('wood' + base, 256, 256, (g, w, h) => {   // bardage vertical : lames de 0,15 m
@@ -93,6 +98,7 @@ export const M = {
   membrane: (c) => mat('memb' + c, { map: T.membrane(c) }),
   paving: (c) => mat('pave' + c, { map: T.paving(c) }),
   asphalt: (c) => mat('asph' + c, { map: T.asphalt(c) }),
+  quai: (c) => mat('quai' + (c || ''), { map: T.quai(c) }),
   grass: (c) => mat('grass' + c, { map: T.grass(c) }),
   wood: (c) => mat('wood' + c, { map: T.wood(c) }),
   sand: () => mat('sand', { map: T.sand() }),
@@ -214,7 +220,7 @@ export function cornice(B, m, x0, z0, x1, z1, y, h = 0.3, d = 0.18) { B.box(m, x
 // Arbre : tronc et houppier de sphères déformées, couleurs par sommet (vert désaturé)
 export function tree(B, x, z, s = 1, seed = 1, kind = 'feuillu') {
   const R = rng(seed * 977 + 13); B.cyl(M.plain('#5b4636', 0.9), x, 0, z, 0.15 * s, 2.4 * s, 7, { r2: 0.1 * s });
-  const n = kind === 'cone' ? 1 : 9, base = new THREE.Color(kind === 'cone' ? '#3d5733' : '#536f39'), c = new THREE.Color();
+  const n = kind === 'cone' ? 1 : 9, base = new THREE.Color(kind === 'cone' ? '#3d5733' : kind === 'olive' ? '#7a8660' : '#536f39'), c = new THREE.Color();   // olive : olivier en bac (vert gris argenté)
   for (let i = 0; i < n; i++) {
     let g; if (kind === 'cone') { g = new THREE.ConeGeometry(1.4 * s, 4.4 * s, 12, 6); g.translate(x, 4.2 * s, z); }
     else { const r = (i === 0 ? 1.35 : 0.75 + R() * 0.45) * s; g = new THREE.IcosahedronGeometry(r, 3); const a = R() * 6.28, d = i === 0 ? 0 : (0.75 + R() * 0.45) * s; g.translate(x + Math.cos(a) * d, (3.3 + (R() - 0.3) * 1.2) * s + (i === 0 ? 0.3 * s : 0), z + Math.sin(a) * d); }

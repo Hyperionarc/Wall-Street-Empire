@@ -309,6 +309,10 @@ P2_NAMES += ['voiture_dos', 'voiture_face', 'avion_ligne', 'avion_ligne_ar', 'bu
 # Cohérence esthétique (docs/STYLE_BATIMENTS.md) : écoles distinctes et pharmacie de quartier rendues en 3D procédurale (tools/sprites_procedural, assets/phase2_hd) ;
 # remplacent le sprite unique « ecole » (style jouet : cahier géant sur un toit bleu) et la pharmacie en forme de croix verte. Un rendu livré plus tard sous le même nom les remplace.
 P2_NAMES += ['ecole_maternelle', 'creche', 'college', 'lycee', 'pharmacie_quartier', 'cafe_quartier', 'restaurant_quartier', 'boulangerie_quartier', 'boutique_quartier', 'hotel_de_ville', 'hopital_ville', 'commissariat_ville']
+# Front de mer de luxe (docs/journal/front_de_mer.md) : quai piéton, kiosque, façades de quai, hôtel de luxe, yacht-club et promeneurs, rendus en 3D procédurale
+P2_FDM = ['fdm_promenade', 'fdm_kiosque', 'fdm_facade_cafe', 'fdm_facade_boutique', 'fdm_hotel', 'yacht_club']
+P2_NAMES += P2_FDM + ['fdm_pieton_%s%s' % (k, s) for k in 'abc' for s in ('', '_dos')]
+P2_PXCASE_FDM = int(os.environ.get('WSE_FDM_PXCASE', '230'))
 # Les images remplacées ne sont plus embarquées (budget de la version publiable < 16 Mo) dès que leur remplaçant existe : le jeu garde le repli dans son code (VV_MON_ALT, VV_SVC_SPR)
 # mais il ne sert plus. Rendre une image : la retirer de P2_REPLACED.
 P2_REPLACED = {'ecole': 'lycee', 'mairie': 'hotel_de_ville', 'hopital': 'hopital_ville', 'commissariat': 'commissariat_ville', 'pharmacie': 'pharmacie_quartier', 'drugstore': 'pharmacie_quartier',
@@ -442,6 +446,7 @@ def _p2enc(name, im, dim):
     dw = max(1.0, float(dim[7]) - float(dim[6])) if len(dim) > 7 else im.width
     pc = dw / P2_FP.get(name, 1); k = 1.0 if pc <= 480 else P2_PXCASE / pc
     if name in PROC_META and pc > P2_PXCASE_PROC: k = P2_PXCASE_PROC / pc   # rendus procéduraux : nets et sans bruit, 300 px par case suffisent (budget de la version publiable < 16 Mio)
+    if name in P2_FDM and pc > P2_PXCASE_FDM: k = P2_PXCASE_FDM / pc   # front de mer : 230 px par case (agrandissement ≤ 1,6 à zoom 1,4 et dpr 2, sous le seuil de 1,7 de la charte), budget de la version publiable
     sm = im if k > 0.97 else im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
     bf = io.BytesIO(); sm.save(bf, 'WEBP', quality=(int(os.environ.get('WSE_P2_Q', '90')) if sm.width * sm.height > 60000 else 92), alpha_quality=100, method=4); return 'data:image/webp;base64,' + base64.b64encode(bf.getvalue()).decode()   # les petits sprites (véhicules, personnages, objets) gardent la haute qualité : la compression forte y crée des halos
 for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'factory_hd')):
