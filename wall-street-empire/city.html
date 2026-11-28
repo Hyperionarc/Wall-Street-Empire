@@ -19911,7 +19911,7 @@ function mbLayout() {   // agencement statique de l'esplanade (déterministe) : 
   return (_mbL = { it, walk, stalls });
 }
 const MB_MKT = { rows: [7.42, 8.27, 9.12], cols: [7.32, 7.87, 8.42, 8.97], cafe: [[5.86, 7.62], [6.56, 7.62], [5.86, 8.42], [6.56, 8.42], [5.86, 9.22], [6.56, 9.22]],
-  treesS: [0.45, 1.35, 3.5, 5.62, 6.52], treesE: [6.9, 7.8, 8.7, 9.6], lamps: [[3.7, 9.72], [5.5, 9.72], [9.72, 3.36], [9.72, 4.94]], benches: [[0.85, 7.55, 'L'], [0.85, 8.45, 'L'], [3.55, 8.05, 'R']] };
+  treesS: [0.45, 1.35, 3.5, 5.62, 6.52], treesE: [6.88, 8.15, 9.02], lamps: [[3.7, 9.72], [5.5, 9.72], [9.72, 3.36], [9.72, 4.94]], benches: [[0.85, 7.55, 'L'], [0.85, 8.45, 'L'], [3.55, 8.05, 'R']] };
 const MB_WHO = ['homme_manteau', 'femme_manteau', 'homme_veste', 'femme_veste', 'retraite', 'retraitee', 'etudiant', 'etudiante'];
 function mbAct() {   // activité de l'esplanade (0,06 à 1) : fréquentation réelle aux quatre bords du mall × taille de la ville (même règle que le grand hall), recalculée au plus une fois par seconde
   const t = performance.now(); if (mbAct.t && t - mbAct.t < 1000) return mbAct.v;
@@ -20034,6 +20034,7 @@ function mbCar(q, seed, ax, w, noSh) {   // voiture HD garée en q (contact au s
   const L = VV_CARS.slice(0, 10), m = L[Math.abs(seed | 0) % L.length]; if (!m || !vvOk(m[0])) return false;
   if (!noSh) { ctx.fillStyle = 'rgba(20,22,30,.3)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 2, w * 0.5, w * 0.24, 0, 0, 7); ctx.fill(); }
   if (ORI.on) { const mp = scrToMap(q[0], q[1]); oriRec('mall : voiture garée', 'mb' + seed + ':' + Math.round(q[0]) + ':' + Math.round(q[1]), mp[0], mp[1], ax === 'u' ? 0 : Math.PI / 2, { axis: ax === 'u' ? 0 : Math.PI / 2 }); }   // vue avant dans l'axe de la place (SE pour u, SW pour v)
+  MB_PARK.calls = (MB_PARK.calls || 0) + 1;
   return vvSpr(m[0], q[0], q[1], w, ax === 'u' ? m[1] === 1 : m[1] === 0) != null;   // ax = axe de la carte le long duquel la voiture est garée
 }
 function mbRoofPark(o, Q, H) {   // toit-parking : deux rangées de places le long de v (voitures dans l'axe u), allée centrale, lignes blanches ; une voiture entière par place occupée
@@ -20042,7 +20043,7 @@ function mbRoofPark(o, Q, H) {   // toit-parking : deux rangées de places le lo
   rows.forEach(ur => { for (let k = 0; k <= nb; k++) { const a = Q(ur - 0.3, v0 + k * bw, z), b = Q(ur + 0.3, v0 + k * bw, z); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } });
   ctx.stroke();
   const pl = []; rows.forEach((ur, r) => { for (let k = 0; k < nb; k++) pl.push([ur, v0 + (k + 0.5) * bw, r, k]); }); pl.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]));
-  pl.forEach(p => { if (hash(p[3], p[2], 336) < 0.68) mbCar(Q(p[0], p[1] + 0.04, z), p[3] * 3 + p[2] * 5 + 1, 'u', 26); });
+  pl.forEach(p => { if (hash(p[3], p[2], 336) < 0.68) { MB_PARK.cars.push([p[0], p[1]]); mbCar(Q(p[0], p[1] + 0.04, z), p[3] * 3 + p[2] * 5 + 1, 'u', 26); } });
   MB_PARK.roof = { rows, v0, bw, nb };
 }
 const MB_PARK = {};   // relevé du dernier dessin (tests) : places du toit, panneau P
@@ -20066,12 +20067,12 @@ function mbItem(o, Q, prism, fL, fR, flat, quad, now, blink) {
   } else if (o.k === 'lamp') mbSpr('lampadaire', Q(o.u, o.v, 0), false);
   else if (o.k === 'banc') mbSpr('banc_' + o.f, Q(o.u, o.v, 0), false);
   else if (o.k === 'tower') {   // tour de parking à niveaux ouverts : voitures garées perpendiculaires à la façade (entières dans les ouvertures), rampe et entrée côté avenue
-    const H = M.TL * M.TZ, TE = M.TE; prism(o, 0, H, '#c3c7cf');
+    const H = M.TL * M.TZ, TE = M.TE; MB_PARK.cars = []; MB_PARK.calls = 0; prism(o, 0, H, '#c3c7cf');
     for (let l = 0; l < M.TL; l++) { const z = l * M.TZ, za = z + 5, zb = z + 21;
       fL(o.v1, o.u0 + 0.05, o.u1 - 0.05, za, zb, '#2b3040'); fR(o.u1, o.v0 + 0.05, o.v1 - 0.05, za, zb, '#262b38');
       if (l === 0) fR(o.u1, TE.v0, TE.v1, 0, zb, '#1d212b');   // bouche de la rampe d'entrée au rez-de-chaussée
       if (mbCarsOk()) { ctx.save(); mbPoly([Q(o.u0 + 0.05, o.v1, zb), Q(o.u1 - 0.05, o.v1, zb), Q(o.u1 - 0.05, o.v1, za), Q(o.u0 + 0.05, o.v1, za)]); ctx.clip();
-        for (let i = 0; i < 5; i++) if (hash(i, l, 334) < 0.7) mbCar(Q(o.u0 + 0.3 + i * 0.37, o.v1 - 0.16, za + 0.5), i * 7 + l, 'v', 19, true); ctx.restore(); }
+        for (let i = 0; i < 5; i++) if (hash(i, l, 334) < 0.7) { MB_PARK.cars.push([o.u0 + 0.3 + i * 0.37, o.v1 - 0.16]); mbCar(Q(o.u0 + 0.3 + i * 0.37, o.v1 - 0.16, za + 0.5), i * 7 + l, 'v', 19, true); } ctx.restore(); }
       const a = Q(o.u1, o.v1 - 0.12, za + 1), b = Q(o.u1, o.v0 + 0.12, zb - 1); ctx.strokeStyle = 'rgba(214,190,120,.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }   // rampes intérieures
     flat(o.u0 + 0.05, o.v0 + 0.05, o.u1 - 0.05, o.v1 - 0.05, H + 0.5, '#9aa0ae');
     if (mbCarsOk()) mbRoofPark(o, Q, H);
@@ -24863,7 +24864,7 @@ Object.assign(window.WSE, { ground: { GT, ROAD_SPR, GT_NAMES, kind: gtKind, acti
 Object.assign(window.WSE.fac, { book: facBook, carnet: carnetHTML, advice: facAdvice, officeHit: planOfficeHit, openBook: () => { immPanel = 'carnet'; alMenu = null; planSel = -1; bvHtml = ''; renderBuilding(true); } });   // bureau de l'usine (carnet de commandes)
 window.WSE.spec = { T: SPEC_T, KEYS: SPEC_KEYS, FAM: SPEC_FAM, PF: PRODUCT_FAMILY, famOf: pFamOf, byFam: SPEC_BY_FAM, of: specOf, tab: specTab, share: specShare, famShare: specFamShare, mk: specMk, known: specKnown, locked: specLocked, need: specNeedTxt, shelfOk: specShelfOk, bcT: specBcT, stats: specStats, card: specCard, mall: specMallLine, edu: eduSpecHTML, PASS: SPEC_PASS, PRI: SPEC_PRI, day: () => S._spec || {} };   // passe 46 : magasins spécialisés
 window.WSE.air = { timeline: airTimeline, state: airState, anim: t => { AIRANIM.t = t == null ? null : +t; return AIRANIM.t; }, drawn: () => AIRANIM.drawn || null, cycle: airCycle, lvl: airLvl, slots: airVendorsLite, L: AIR_L, pos: airPos, ensure: airEnsure, pax: airPax, data: airData, html: airHTML, open: airOpen, close: airClose, isOpen: () => airOn, show: airShow, act: airAct, openShop: airOpenShop, closeShop: airCloseShop, shelf: airShelf, price: airPrice, step: airStep, san: airSan, K: { AIR_W, AIR_H, AIR_PAX0, AIR_BUY, AIR_MK, AIR_TAX, AIR_ENTRY, AIR_RENT, AIR_L } };   // passe 49 : aéroport et duty free
-window.WSE.mall = { hall: { cells: () => MH.cells, pts: () => { const cv = el('mhcv'); if (!cv) return []; const r = cv.getBoundingClientRect(); return MH.cells.map(c => { const [z0, z1] = MH_ZW(c.s.lvl), m = mhW(c.s, (c.s.a0 + c.s.a1) / 2, (z0 + z1) / 2); return { i: c.i, st: c.st, lvl: c.s.lvl, x: r.left + MH.tx + m[0] * MH.s, y: r.top + MH.ty + m[1] * MH.s, tile: c.tile || null, b: c.b ? { x: c.b.x, y: c.b.y, t: c.b.t } : null, riv: c.r ? c.r.id : null }; }); },
+window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { layout: () => mbLayout(), foule: now => mbFoule(now == null ? performance.now() : now, 0, 0), act: () => mbAct(), park: () => MB_PARK, MB, MKT: MB_MKT, atlas: () => mbAtlasOk(), cells: () => FOULE && Object.keys(FOULE.pos), cell: n => FOULE && FOULE.pos[n] }, hall: { cells: () => MH.cells, pts: () => { const cv = el('mhcv'); if (!cv) return []; const r = cv.getBoundingClientRect(); return MH.cells.map(c => { const [z0, z1] = MH_ZW(c.s.lvl), m = mhW(c.s, (c.s.a0 + c.s.a1) / 2, (z0 + z1) / 2); return { i: c.i, st: c.st, lvl: c.s.lvl, x: r.left + MH.tx + m[0] * MH.s, y: r.top + MH.ty + m[1] * MH.s, tile: c.tile || null, b: c.b ? { x: c.b.x, y: c.b.y, t: c.b.t } : null, riv: c.r ? c.r.id : null }; }); },
   sel: () => MH.sel, select: i => mhSelect(i), install: k => mhInstall(k), act: () => MH.act, people: () => MH.ppl.length, traffic: mhTraffic, view: () => ({ s: MH.s, tx: MH.tx, ty: MH.ty, z: MH.z }), frame: dt => mhFrame(dt || 0.03), tip: i => mhTip(MH.cells[i]) },
   tool: () => tool, pos: mallPos, open: mallOpen, close: mallClose, isOpen: () => mallOn, data: mallData, html: mallHTML, act: mallAct, spot: mallSpot, bonus: mallBonus, pole: poleAt, dist: mallDist, traffic: trafficAt, trafficBase, upkOf, poleUm, ensure: mallEnsure, rect: mallRect, popE, render: { cache: () => _mbC[0], builds: () => _mbC.n | 0, geo: mbGeo, MBX, draw: drawMallBig }, K: { MALL_R, MALL_TRF, POLE_N, POLE_TRF, POLE_UPK, CITY_D0, POPE_REF, MALL_SH, MB_H: MB.H, BIG: MALL_BIG } };   // passe 44 : Mall central et pôle commercial
 window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAudit, spr: fpSprCheck, city: fpTestCity, snap: snapAt, periOk, periDist, migrate: fpMigrate, monLink, monMulti, monFront };   // barème des tailles et grille stricte
