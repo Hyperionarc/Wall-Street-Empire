@@ -2,7 +2,7 @@
 
 Généré par `tools/audit_hd.js --md` : chaque élément est rendu seul dans un canevas dont `drawImage` est instrumenté ; la colonne « Sprite » donne le nom du PNG réellement dessiné. **VECTORIEL** = aucun sprite, dessin en code (repli). « HD + code » = sprite HD plus des détails animés en code (fumée, troupeaux, enseignes, chariots…).
 
-Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
+Bilan : 163 éléments — HD 159 · VECTORIEL (+ petits sprites HD) 1 · VECTORIEL 3.
 
 ## Bâtiments du joueur
 
@@ -98,6 +98,8 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 | Brico et outillage (`sbrico`) | VECTORIEL (+ petits sprites HD) | `voiture_ville_b` | voiture_ville_b |  |
 | Station-service (`sfuel`) | HD | `station_service` |  |  |
 | Bornes de recharge (`scharge`) | HD | `station_recharge_electrique` |  |  |
+| Port de plaisance (`marina`) | VECTORIEL | — |  |  |
+| Chantier naval (`shipyd`) | VECTORIEL | — |  |  |
 
 ## Équipements publics
 
@@ -126,7 +128,6 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 | Pharmacie (`sv:drugstore`) | HD | `pharmacie_quartier` | drugstore |  |
 | Barre HLM (`sv:barre_hlm`) | HD | `barre_hlm` | barre_hlm |  |
 | Immeuble en construction (`sv:immeuble_en_construction`) | HD | `immeuble_en_construction` | immeuble_en_construction |  |
-| Église (`sv:eglise_de_village`) | HD | `eglise_de_village` | eglise_de_village |  |
 | Immeuble abandonné (friche) (`sv:batiment_abandonne`) | HD | `batiment_abandonne` | batiment_abandonne |  |
 
 ## Ville (PNJ)
@@ -208,7 +209,7 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 
 | Élément | Rendu | Sprite HD dessiné | Avant (passe 98) | Note |
 |---|---|---|---|---|
-| clients et commerçants du marché (`mall:gens`) | HD | `poses/ouvrier_h2_marche`, `poses/ouvrier_f1_debout` |  |  |
+| clients et commerçants du marché (`mall:gens`) | VECTORIEL | — |  |  |
 | tour de parking (voitures) (`mall:parking`) | HD | `veh_jaune` |  |  |
 
 ## PNG HD présents mais absents de la carte
@@ -287,6 +288,7 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 | factory_hd | `cuve_inox` | oui | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `drugstore` | non | ANCIENNE pharmacie (cube blanc + parking de voitures-cubes, 17/11) : remplacée partout par pharmacie.png (croix verte lumineuse, 19/11) |
 | factory_hd | `ecole` | non | style jouet (cahier géant sur toit bleu, fenêtres multicolores), partagé par les 4 écoles : remplacé par ecole_maternelle, creche, college, lycee (repli seulement) |
+| factory_hd | `eglise_de_village` | oui | retirée du jeu à la demande de Rémy : plus d'églises ni de lieux de culte |
 | factory_hd | `extincteur` | oui | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `ferme_traditionnelle` | non | ferme de style rustique : les fermes 2×2 / 3×3 ont leurs sprites (fwheat…) |
 | factory_hd | `four_industriel` | oui | intérieur d'usine (vue immersive) ou marchandise |
@@ -354,16 +356,16 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 | factory_hd | `planches_bois` | oui | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `plaques_acier` | oui | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `pneus_empiles` | oui | intérieur d'usine (vue immersive) ou marchandise |
-| factory_hd | `port_bateau_peche` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_cavalier_straddle` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_entrepot_a` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_navire_cargo_se` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_piles_conteneurs_a` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_piles_conteneurs_b` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_portique_quai` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_reach_stacker` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_reservoirs` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
-| factory_hd | `port_terminal_vrac` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
+| factory_hd | `port_bateau_peche` | non | pas de pêche au port (non embarqué) |
+| factory_hd | `port_cavalier_straddle` | non | idem port_reach_stacker |
+| factory_hd | `port_entrepot_a` | non | hors 2:1 : remplacé par le hangar vectoriel 2×2 (port, passe 2) ; non embarqué |
+| factory_hd | `port_navire_cargo_se` | non | doublon de port_navire_cargo_ne (non embarqué, budget publiable) |
+| factory_hd | `port_piles_conteneurs_a` | non | piles du parc : remplacées par la bande de conteneurs vectorielle (port, passe 2) ; non embarquées |
+| factory_hd | `port_piles_conteneurs_b` | non | idem port_piles_conteneurs_a |
+| factory_hd | `port_portique_quai` | non | grue grise à flèche : remplacée par le portique à treillis vectoriel (port, passe 2) ; non embarquée |
+| factory_hd | `port_reach_stacker` | non | engin du parc supprimé avec le parc (port, passe 2) ; non embarqué |
+| factory_hd | `port_reservoirs` | non | hors 2:1 : remplacés par les réservoirs à toit flottant vectoriels du terminal pétrolier (port, passe 3) ; non embarqués |
+| factory_hd | `port_terminal_vrac` | non | retiré du décor du port (passe 2) ; non embarqué |
 | factory_hd | `portant_vetements` | non | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `poste_couture_ouvriere_1` | non | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `poste_couture_ouvriere_2` | non | intérieur d'usine (vue immersive) ou marchandise |
@@ -372,10 +374,10 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 | factory_hd | `quai_chargement` | oui | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `rack_stockage` | oui | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `rack_vide` | oui | intérieur d'usine (vue immersive) ou marchandise |
-| factory_hd | `raffinerie_petrole` | non | pas de raffinerie dans le jeu (la chimie est une usine f1-f4) |
-| factory_hd | `raffinerie_unite_distillation` | non | pas de raffinerie dans le jeu |
+| factory_hd | `raffinerie_petrole` | non | terminal pétrolier du port dessiné en vectoriel (passe 3) : sprite à dalle rayée jaune et noire non retenu |
+| factory_hd | `raffinerie_unite_distillation` | non | idem raffinerie_petrole |
 | factory_hd | `reacteur_chimique` | oui | intérieur d'usine (vue immersive) ou marchandise |
-| factory_hd | `reservoir_stockage_petrole` | non | pas de dépôt pétrolier dans le jeu |
+| factory_hd | `reservoir_stockage_petrole` | non | idem raffinerie_petrole (réservoirs à toit flottant vectoriels) |
 | factory_hd | `restaurant_terrasse` | non | couverts géants sur le toit : remplacé par restaurant_quartier (repli seulement) |
 | factory_hd | `robot_6_axes` | oui | intérieur d'usine (vue immersive) ou marchandise |
 | factory_hd | `robot_6_axes_bras_1` | oui | intérieur d'usine (vue immersive) ou marchandise |
@@ -396,7 +398,7 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 | factory_hd | `supermarche_n2` | oui | remplacé par bat_supermarche_n2 |
 | factory_hd | `supermarche_n3` | oui | remplacé par bat_supermarche_n3 |
 | factory_hd | `table_de_coupe_tissu` | non | intérieur d'usine (vue immersive) ou marchandise |
-| factory_hd | `torchere_raffinerie` | non | pas de raffinerie dans le jeu |
+| factory_hd | `torchere_raffinerie` | non | idem raffinerie_petrole |
 | factory_hd | `tour_bureaux_12_etages_b` | oui | bâtiment de la ville ou niveau, choisi par graine, étages ou niveau (hors échantillon de l'inventaire) |
 | factory_hd | `tour_de_verre` | oui | bâtiment de la ville ou niveau, choisi par graine, étages ou niveau (hors échantillon de l'inventaire) |
 | factory_hd | `transpalette` | oui | intérieur d'usine (vue immersive) ou marchandise |
@@ -441,6 +443,7 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 | phase2_hd | `foret_dense_c` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
 | phase2_hd | `foret_sapins_a` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
 | phase2_hd | `foret_sapins_b` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
+| phase2_hd | `foule_atlas` | oui | à vérifier |
 | phase2_hd | `futs_gaz` | oui | marchandise posée sur les quais (VV_GOODS, tirée au hasard par case) |
 | phase2_hd | `gisement_argile` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
 | phase2_hd | `gisement_bauxite` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
@@ -474,6 +477,7 @@ Bilan : 162 éléments — HD 161 · VECTORIEL (+ petits sprites HD) 1.
 | phase2_hd | `mega_centre_commercial` | oui | ancien méga-centre (petit bâtiment au fond d'un parking de voitures-cubes) : remplacé par bat_mega_centre_commercial |
 | phase2_hd | `meule_foin` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
 | phase2_hd | `porcelaine_caisses` | oui | marchandise posée sur les quais (VV_GOODS, tirée au hasard par case) |
+| phase2_hd | `port_porte_conteneurs` | oui | décor du port tiré par case de quai ou navire (hors échantillon de l'inventaire) ; vérifié sur capture du port |
 | phase2_hd | `rivage_sable` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
 | phase2_hd | `rochers_a` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
 | phase2_hd | `rochers_b` | oui | sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments) |
