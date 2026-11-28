@@ -18274,21 +18274,28 @@ function quayTip() { if (QUAY_TIP) return QUAY_TIP; for (let i = 0; i < N * N; i
    Rémy : « une PETITE BANDE derrière le quai où tu alignes des conteneurs sur toute la longueur du port ; pas 10 blocs complets de conteneurs : il faut laisser
    les gens construire usines et entrepôts » ; « plein de problèmes isométriques » ; « on veut voir les conteneurs se remplir sur les bateaux ».
    Décor pur (rien n'est sauvegardé ; un bâtiment posé par un joueur ou un rival remplace le décor), tout est ancré sur la grille :
-   - bande de conteneurs : la colonne x = PY_BAND_X (dernière colonne du terre-plein, juste derrière la voie du quai), toutes les rangées hors avenues :
-     5 conteneurs par case posés en travers (axe long perpendiculaire au quai), 1 à 4 niveaux réguliers, liseré d'allée côté terre ;
-   - fond du port : UN seul bloc (PY_BACK_B) avec 4 objets de 2×2 cases (silos, hangars) dessinés en vectoriel isométrique exact, chacun dessiné à sa case avant ;
-     un bâtiment posé dans ce bloc efface tout le décor du bloc ;
-   - tous les autres blocs : parcelles libres (béton clair, contour en pointillé, repères des cases) ; survol : « Terrain portuaire · subvention X % » ;
+   - parc à conteneurs (passe 4) : le terre-plein du quai x 85-87 (entre l'avenue du quai et le bord d'eau), de bout en bout : 20 conteneurs de large en rangées
+     parallèles au quai, 2 à 4 niveaux, liserés d'allée, allées transversales face aux avenues ; dégagés seulement : portiques et voie des camions du poste d'escale ;
+   - terre-plein : les 15 blocs entiers sont des parcelles libres (béton clair, contour en pointillé, repères des cases) ; survol : « Terrain portuaire · subvention X % » ;
    - portiques de quai à treillis (jambes de part et d'autre de la voie du quai, flèche au-dessus du navire), en vectoriel pré-rendu ;
    - escales animées (pyCycle) : arrivée proue en avant, déchargement, chargement, départ ; le pont est une grille 8 baies × 4 rangées × 3 niveaux, il se vide puis
      se remplit conteneur par conteneur (chariot, palonnier, camion sous le portique) ; cargaison proportionnelle à l'import / export des 30 derniers jours.
-   Performance : images pré-rendues (cases de bande, portique, silos, hangars : une par résolution ; pont du navire : re-rendu seulement quand son nombre de conteneurs change). */
+   Performance : images pré-rendues (cases du parc, portique : une par résolution ; pont du navire : re-rendu seulement quand son nombre de conteneurs change). */
 const PY = { dbg: 0, tiles: new Map(), spr: new Map(), W: 144, H: 132, OX: 72, OY: 64, day: -1, berths: [], T: 0, imp: 0, exp: 0, cur: 0, ms: 0, ship: new Map(), cr: new Map(), tk: new Map(), built: new Set(), now: 0 };
 const PY_VAR = 12, PY_LVH = 9.5;
 const PY_COL = ['#2f5d93', '#2f5d93', '#2f5d93', '#a33a30', '#a33a30', '#7b4a2e', '#7b4a2e', '#8a9096', '#8a9096', '#d4d6d3', '#2a3f66', '#3d6f52'];   // surtout bleus, rouges, marron (référence de Rémy)
-const PY_ROWS = [[0.31, 0.53], [0.55, 0.77]], PY_LEN = [[0.04, 0.48], [0.52, 0.96]];   // rangée de quai (x = côte − 3) : 2 rangées le long de y, 2 conteneurs par case
-const PY_BAND_X = PORT.x1 - 1, PY_BAND_U = [0.14, 0.9], PY_BAND_W = [[0.05, 0.21], [0.24, 0.4], [0.43, 0.59], [0.62, 0.78], [0.81, 0.97]];   // bande : 5 conteneurs en travers par case, à l'intérieur de la case (rien sur l'avenue)
-const PY_BACK_B = [0, 4], PY_BACK = [[0, 0, 'silos'], [3, 0, 'hangar'], [0, 3, 'hangar'], [3, 3, 'silos']];   // fond du port : bloc (bx, by) ; objets 2×2 (coin nord dans le bloc)
+// Passe 4 (Rémy : « tu as laissé VIDE là où doivent se trouver des CONTAINERS et tu as PRIS DE LA PLACE SUR LES USINES ») : le parc à conteneurs remplit le terre-plein
+// du quai (x 85-87, entre l'avenue du quai et le bord d'eau) de bout en bout, 20 conteneurs de large (7 + 7 + 6) en rangées parallèles au quai, 2 à 4 niveaux ;
+// seules l'emprise des portiques et la voie des camions du poste d'escale (rangées PY_APRON) restent dégagées. Plus aucune colonne de bande ni bloc de hangars
+// sur le terre-plein : ses 15 blocs × 25 cases sont des parcelles libres ; le dépôt pétrolier est sur un môle en mer (OIL_F).
+const PY_YU = [[[0.08, 0.92], 7], [[0.08, 0.92], 7], [[0.06, 0.78], 6]];   // par colonne du quai (x = côte − 3, − 2, − 1) : étendue en travers (u) et conteneurs côte à côte
+const PY_YU_B = [[[0.29, 0.77], 4], [[0.25, 0.73], 4], null];   // rangées du poste d'escale : entre le rail côté terre (85,15) et la voie des camions (86,0) ; entre la voie et le rail côté mer (86,85) ; bord de quai dégagé sous les flèches
+const PY_YW = [[0.04, 0.47], [0.53, 0.96]], PY_YW_X = [[0.04, 0.36], [0.64, 0.96]];   // le long du quai : deux conteneurs de 40 pieds par case ; rangée face à une avenue : deux de 20 pieds et une allée transversale
+const PY_APRON = [76, 84];   // rangées du poste d'escale (portiques y 77,4-82,8 et camions y 76,2-84,2, mesurés sur tout le cycle)
+function pyYard(x, y) {   // case du parc à conteneurs du quai → { col, br (poste d'escale), ax (allée transversale), n (conteneurs au sol) } ou null
+  if (!inb(x, y) || ZONE[idx(x, y)] !== 4) return null; const T = quayTip(); if (x === T[0] && y === T[1]) return null; const col = 3 - (coastX(y) - x); if (col < 0 || col > 2) return null;
+  const br = y >= PY_APRON[0] && y <= PY_APRON[1], U = (br ? PY_YU_B : PY_YU)[col]; return { col, br, ax: (y - PORT.y0) % GRID === 0, n: U ? U[1] * 2 : 0 };
+}
 // Passe 3 (Rémy : « fais charger UN SEUL cargo, le plus en bas et le plus à gauche possible : quand il part il ne tape pas dans l'autre, ne dégomme pas les grues »,
 // « laisse inerte un bateau complètement rempli de conteneurs, en haute qualité », « bande marine 3 fois plus grande », « terminal pétrolier et pipeline ») :
 // un seul poste d'escale animée (PY_BERTH[0], au sud-ouest du quai), un navire inerte HD au nord (PY_INERT), voir « Port v3 » plus bas pour les couloirs.
@@ -18315,23 +18322,22 @@ function pyPre(key, b, fn) {   // image pré-rendue d'un dessin vectoriel en coo
 }
 const pyOnScr = (x0, y0, x1, y1) => (x1 - cam.x) * z + vx >= 0 && (x0 - cam.x) * z + vx <= W && (y1 - cam.y) * z + vy >= 0 && (y0 - cam.y) * z + vy <= H;   // rectangle monde visible à l'écran
 const pyBlit = (c, ox, oy) => { if (pyOnScr(ox + c._b[0], oy + c._b[1], ox + c._b[2], oy + c._b[3])) ctx.drawImage(c, ox + c._b[0], oy + c._b[1], c._b[2] - c._b[0], c._b[3] - c._b[1]); };
-function pyTile(kind, v, K) {   // case pré-rendue : 'Q' rangée de quai (conteneurs le long du quai), 'B' bande (conteneurs en travers) ; v = variante
+function pyTile(kind, v, K) {   // case pré-rendue du parc à conteneurs du quai : kind = 'Y' + colonne (0-2) + 'b' (poste d'escale) + 'x' (allée transversale) ; v = variante
   K = K || pyK(); const key = kind + v + '@' + K; let c = PY.tiles.get(key); if (c) return c;
   c = document.createElement('canvas'); c.width = Math.ceil(PY.W * K); c.height = Math.ceil(PY.H * K); const g = c.getContext('2d'); g.scale(K, K); g.translate(PY.OX, PY.OY);
   const L = (u0, w0, u1, w1, col, dash) => { g.strokeStyle = col; g.lineWidth = 1; g.setLineDash(dash || []); const a = pyP(u0, w0), b = pyP(u1, w1); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); };
-  const boxes = [];
-  if (kind === 'B') {
-    L(0.07, 0, 0.07, 1, 'rgba(250,250,245,.8)');   // liseré d'allée côté terre
-    const s = hash(v, 0, 911), lv0 = 2 + Math.floor(s * 3);   // hauteur régulière de la case (2 à 4 niveaux), parfois une pile entamée
-    PY_BAND_W.forEach((r, i) => { const lv = Math.max(1, lv0 - (hash(v, i, 912) < 0.18 ? 1 : 0)); for (let k = 0; k < lv; k++) boxes.push([PY_BAND_U[0], r[0], PY_BAND_U[1], r[1], k, PY_COL[Math.floor(hash(v * 13 + i, k, 913) * PY_COL.length)]]); });
-    pyPoly(g, [pyP(PY_BAND_U[0], 0.04), pyP(PY_BAND_U[1] + 0.04, 0.04), pyP(PY_BAND_U[1] + 0.04, 0.99), pyP(PY_BAND_U[0], 0.99)], 'rgba(40,44,50,.16)');   // ombre portée au sol
-  } else {
-    L(0.79, 0.02, 0.79, 0.98, 'rgba(250,250,245,.75)'); L(0.93, 0, 0.93, 1, 'rgba(232,190,64,.85)', [5, 5]);
-    PY_ROWS.forEach((r, ri) => PY_LEN.forEach((l, li) => { const s = hash(v * 7 + ri, 0, 911), lv = Math.max(1, 1 + Math.floor(s * 2) - (hash(v * 7 + ri, li, 912) < 0.2 ? 1 : 0));
-      for (let k = 0; k < lv; k++) boxes.push([r[0], l[0], r[1], l[1], k, PY_COL[Math.floor(hash(v * 13 + ri * 5 + li, k, 913) * PY_COL.length)]]); }));
-    PY_ROWS.forEach(r => pyPoly(g, [pyP(r[0] + 0.02, 0.06), pyP(r[1] + 0.05, 0.06), pyP(r[1] + 0.05, 0.98), pyP(r[0] + 0.02, 0.98)], 'rgba(40,44,50,.18)'));
+  const boxes = [], col = +kind[1], br = kind.indexOf('b') > 0, ax = kind.indexOf('x') > 0, U = (br ? PY_YU_B : PY_YU)[col], Ws = ax ? PY_YW_X : PY_YW;
+  if (ax) L(0.02, 0.5, 0.98, 0.5, 'rgba(232,190,64,.85)', [5, 5]);   // allée transversale face à l'avenue : axe en tirets jaunes
+  if (br && col === 1) { L(0.02, 0, 0.02, 1, 'rgba(250,250,245,.75)', [6, 6]); L(0.2, 0, 0.2, 1, 'rgba(250,250,245,.75)'); }   // voie des camions sous les portiques (axe x 86,0) et sa rive
+  if (U) {
+    const [[u0, u1], n] = U, cw = (u1 - u0) / n;
+    L(u0 - 0.03, 0.01, u0 - 0.03, 0.99, 'rgba(250,250,245,.8)'); L(u1 + 0.03, 0.01, u1 + 0.03, 0.99, 'rgba(250,250,245,.8)');   // liserés d'allée de part et d'autre du bloc
+    Ws.forEach(w => pyPoly(g, [pyP(u0, w[0] + 0.02), pyP(u1 + 0.05, w[0] + 0.02), pyP(u1 + 0.05, w[1] + 0.03), pyP(u0, w[1] + 0.03)], 'rgba(40,44,50,.16)'));   // ombre portée au sol
+    Ws.forEach((w, wi) => { const lv0 = 2 + Math.floor(hash(v * 5 + wi, col, 911) * (br ? 2 : 3));   // hauteur régulière par rangée (2 à 4 niveaux ; 2 à 3 sous les portiques), parfois une pile entamée
+      for (let i = 0; i < n; i++) { const lv = Math.max(1, lv0 - (hash(v * 31 + wi * 7 + i, col, 912) < 0.14 ? 1 : 0));
+        for (let k = 0; k < lv; k++) boxes.push([u0 + i * cw + 0.006, w[0], u0 + (i + 1) * cw - 0.006, w[1], k, PY_COL[Math.floor(hash(v * 13 + wi * 11 + i, k + col * 5, 913) * PY_COL.length)]]); } });
   }
-  boxes.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]) || p[4] - q[4]);
+  boxes.sort((p, q) => p[1] - q[1] || p[0] - q[0] || p[4] - q[4]);   // rangée arrière d'abord, puis de la terre vers la mer, puis les niveaux
   boxes.forEach(([u0, w0, u1, w1, k, col]) => pyBox(g, u0, w0, u1, w1, k * PY_LVH, k * PY_LVH + PY_LVH - 0.6, col, true));
   c._hd = 'port_parc'; c._n = boxes.length; PY.tiles.set(key, c); return c;
 }
@@ -18341,36 +18347,6 @@ function pySpr(n, x, y, w, flip) {   // vvSpr avec l'image mise à l'échelle en
   if (!c) { c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(dw * K)); c.height = Math.max(1, Math.ceil(dh * K)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
     if (flip) { g.translate(c.width, 0); g.scale(-1, 1); } g.drawImage(e.im, 0, 0, c.width, c.height); c._hd = n; PY.spr.set(key, c); }
   const ox = flip ? dw - ax * k : ax * k; ctx.drawImage(c, x - ox, y - ay * k, dw, dh); VV.n++; return y - (ay - d[3]) * k;
-}
-// --- objets du fond (2×2 cases, coin nord en (0, 0) local) : vectoriel isométrique exact, emprise inscrite dans [0,06 ; 1,94]²
-const PY_OBJ_B = [-140, -90, 140, 140];   // cadre (px monde) autour de iso(0, 0)
-function pyHangar(g) {   // hangar à toit cintré (faîtage le long de y), porte sur le pignon avant
-  const u0 = 0.06, u1 = 1.94, w0 = 0.06, w1 = 1.94, he = 30, hr = 20, n = 10, U = k => u0 + (u1 - u0) * k / n, Hh = k => he + hr * Math.sin(Math.PI * k / n);
-  pyPoly(g, [pyP(u0, w0 + 0.04), pyP(u1 + 0.04, w0 + 0.04), pyP(u1 + 0.04, w1 + 0.04), pyP(u0, w1 + 0.04)], 'rgba(40,44,50,.18)');   // ombre (dans l'emprise)
-  pyPoly(g, [pyP(u1, w0, 0), pyP(u1, w1, 0), pyP(u1, w1, he), pyP(u1, w0, he)], '#b9b4aa', '#8f8a80');   // long pan (côté u1)
-  const gab = [pyP(u0, w1, 0), pyP(u1, w1, 0)]; for (let k = n; k >= 0; k--) gab.push(pyP(U(k), w1, Hh(k)));
-  pyPoly(g, gab, '#d8d3c8', '#9d978c');   // pignon avant (w = w1)
-  pyPoly(g, [pyP(0.62, w1, 0), pyP(1.38, w1, 0), pyP(1.38, w1, 26), pyP(0.62, w1, 26)], '#3d6fa8', '#2a4d78');   // porte sectionnelle
-  g.strokeStyle = 'rgba(30,50,80,.5)'; g.lineWidth = 0.5; g.beginPath(); for (let j = 1; j < 6; j++) { const a = pyP(0.62, w1, j * 26 / 6), b = pyP(1.38, w1, j * 26 / 6); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
-  for (let k = 0; k < n; k++) { const s = Math.cos(Math.PI * (k + 0.5) / n), col = mixC('#9aa5ae', s > 0 ? '#dfe6ea' : '#6d7780', Math.abs(s) * 0.55);   // facettes du toit, éclairées côté nord-ouest
-    pyPoly(g, [pyP(U(k), w0, Hh(k)), pyP(U(k + 1), w0, Hh(k + 1)), pyP(U(k + 1), w1, Hh(k + 1)), pyP(U(k), w1, Hh(k))], col, 'rgba(70,78,86,.35)', 0.4); }
-  g.strokeStyle = 'rgba(60,66,72,.35)'; g.lineWidth = 0.4; g.beginPath(); for (let j = 1; j < 12; j++) { const w = w0 + (w1 - w0) * j / 12; for (let k = 0; k < n; k++) { const a = pyP(U(k), w, Hh(k)), b = pyP(U(k + 1), w, Hh(k + 1)); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } } g.stroke();   // ondes de la tôle
-}
-function pySilos(g) {   // dalle et 4 silos cylindriques (rayon 0,34 case, 58 px), toit conique
-  pyPoly(g, [pyP(0.06, 0.06), pyP(1.94, 0.06), pyP(1.94, 1.94), pyP(0.06, 1.94)], '#b8bbbd', '#9a9ea2');
-  pyPoly(g, [pyP(1.94, 0.06, 0), pyP(1.94, 1.94, 0), pyP(1.94, 1.94, 2), pyP(1.94, 0.06, 2)], '#8e9296');
-  const r = 0.34, rx = r * TW / Math.SQRT2, ry = r * TH / Math.SQRT2, H = 58;
-  [[0.52, 0.52], [1.48, 0.52], [0.52, 1.48], [1.48, 1.48]].sort((a, b) => (a[0] + a[1]) - (b[0] + b[1])).forEach(([u, w]) => {
-    const c = pyP(u, w, 2), x = c[0], y = c[1];
-    g.fillStyle = 'rgba(40,44,50,.22)'; g.beginPath(); g.ellipse(x + 6, y + 3, rx, ry, 0, 0, 7); g.fill();
-    const gr = g.createLinearGradient(x - rx, 0, x + rx, 0); gr.addColorStop(0, '#f4f5f2'); gr.addColorStop(0.45, '#e2e4e0'); gr.addColorStop(1, '#a9ada9');
-    g.fillStyle = gr; g.beginPath(); g.moveTo(x - rx, y - H); g.lineTo(x - rx, y); g.ellipse(x, y, rx, ry, 0, Math.PI, 0, true); g.lineTo(x + rx, y - H); g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(120,124,120,.45)'; g.lineWidth = 0.5; g.beginPath(); for (let j = 1; j < 5; j++) { g.moveTo(x + rx, y - H * j / 5); g.ellipse(x, y - H * j / 5, rx, ry, 0, 0, Math.PI); } g.stroke();
-    g.fillStyle = '#ecedea'; g.beginPath(); g.ellipse(x, y - H, rx, ry, 0, 0, 7); g.fill();
-    g.fillStyle = '#c9ccc9'; g.beginPath(); g.moveTo(x - rx, y - H); g.lineTo(x, y - H - 15); g.lineTo(x + rx, y - H); g.ellipse(x, y - H, rx, ry, 0, 0, Math.PI); g.fill();
-    g.fillStyle = '#f7f7f4'; g.beginPath(); g.moveTo(x - rx, y - H); g.lineTo(x, y - H - 15); g.lineTo(x - rx * 0.1, y - H + ry * 0.9); g.closePath(); g.fill();
-  });
-  g.strokeStyle = '#8a8f94'; g.lineWidth = 1.2; g.beginPath(); let a = pyP(0.52, 0.52, 62), b = pyP(1.48, 0.52, 62); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); a = pyP(0.52, 1.48, 62); b = pyP(1.48, 1.48, 62); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();   // passerelles
 }
 // --- portique de quai à treillis (vectoriel, pré-rendu une fois par résolution ; y local 0 = axe du portique)
 const PY_CR_B = [5500, 2290, 6085, 3048], PY_CR_UP = 1.36, PY_CR_KZ = 80.8, PY_CR_STEPS = 6;   // cadre (flèche relevée comprise) ; flèche relevée à 78° ; px de hauteur par case horizontale (élévation 30°) ; pas d'angle pré-rendus
@@ -18509,19 +18485,16 @@ function pyCraneState(cy, c, w) {   // portique c d'un poste centré en cy, trav
   return { cw, tu, th, box, truck };
 }
 const pyIn = (x, y) => inPort(x, y) && ZONE[idx(x, y)] === 2 && !isRoadPos(x, y);
-function pyBlk(x, y) { const dx = x - PORT.x0, dy = y - PORT.y0; return { bx: Math.floor(dx / GRID), by: Math.floor(dy / GRID), lx: dx % GRID - 1, ly: dy % GRID - 1 }; }
-function portCellKind(x, y) {   // décor d'une case libre du port : 'bande' | 'fond:<objet>' (case avant) | 'fond_' (reste de l'emprise) | 'quai_parc' | 'quai_voie' | 'quai_bord' | 'phare' | '' (parcelle libre)
+function portCellKind(x, y) {   // décor d'une case libre du port : 'quai_parc' | 'quai_voie' | 'quai_bord' (parc à conteneurs du quai, colonnes côté terre → côté mer) | 'phare' | '' (parcelle libre : aucun décor sur le terre-plein)
   const z = inb(x, y) ? ZONE[idx(x, y)] : -1;
   if (z === 4) { const T = quayTip(); if (x === T[0] && y === T[1]) return 'phare'; const e = coastX(y) - x; return e === 1 ? 'quai_bord' : e === 2 ? 'quai_voie' : 'quai_parc'; }
-  if (!pyIn(x, y)) return '';
-  if (x === PY_BAND_X) return 'bande';
-  const b = pyBlk(x, y); if (b.bx === PY_BACK_B[0] && b.by === PY_BACK_B[1]) for (const o of PY_BACK) if (b.lx >= o[0] && b.lx <= o[0] + 1 && b.ly >= o[1] && b.ly <= o[1] + 1) return b.lx === o[0] + 1 && b.ly === o[1] + 1 ? 'fond:' + o[2] : 'fond_';
   return '';
 }
-function portBlocks() {   // blocs du terre-plein : { bx, by, x0, y0, nx, ny, decor, built, free } (la bande est hors parcelle : un bloc du bord garde 4 colonnes)
+const pySlots = (x, y) => { const Y = pyYard(x, y); return Y ? Y.n : 0; };   // conteneurs posés au sol sur une case du quai (mesure, t119)
+function portBlocks() {   // blocs du terre-plein : { bx, by, x0, y0, nx, ny, decor, built, free } (passe 4 : 5 × 5 cases, aucun décor)
   const o = []; for (let by = 0; by * GRID + 1 <= PORT.y1 - PORT.y0; by++) for (let bx = 0; bx * GRID + 1 <= PORT.x1 - PORT.x0; bx++) {
     const x0 = PORT.x0 + bx * GRID + 1, y0 = PORT.y0 + by * GRID + 1; let nx = 0, ny = 0, decor = 0, built = 0, cells = 0, ok = 0;
-    for (let y = y0; y < y0 + GRID - 1; y++) for (let x = x0; x < x0 + GRID - 1; x++) { if (!pyIn(x, y) || x === PY_BAND_X) continue; cells++; nx = Math.max(nx, x - x0 + 1); ny = Math.max(ny, y - y0 + 1);
+    for (let y = y0; y < y0 + GRID - 1; y++) for (let x = x0; x < x0 + GRID - 1; x++) { if (!pyIn(x, y)) continue; cells++; nx = Math.max(nx, x - x0 + 1); ny = Math.max(ny, y - y0 + 1);
       if (portCellKind(x, y)) decor++; const c = S && S.grid[idx(x, y)]; if (c && c.t !== 'road') built++; else if (!footprintError(x, y, 'wh')) ok++; }
     if (cells) o.push({ bx, by, x0, y0, nx, ny, decor: decor > 0, built: built > 0, free: decor === 0 && ok + built === cells });
   }
@@ -18723,17 +18696,19 @@ function pyInertDraw() {   // porte-conteneurs complètement chargé, amarré sa
    Pipeline sur estacade (pieux, tablier, deux conduites) de la côte (x 86,6) à une île de chargement (x 92,5-93,55) avec bras de chargement, ducs-d'albe d'accostage et
    d'amarrage ; le pétrolier s'amarre le long de l'île, dans son couloir (x 94,1, proue vers le sud). Présence et activité : oilAct (pétrole importé pour la ville
    + export du surplus, au cours du pétrole, lus dans S.flow et S._xs) ; sans activité, le poste reste vide. Rien de sauvegardé, aucun tirage rnd(). */
-const OIL = { XT: 94.45, HB: 0.52, HL: 2.4, YT: 88.5, YJ: 88.5, U0: 86.6, PU: [92.5, 93.55], PV: [87.7, 89.3], T: 5000, A0: PL_T.push[0] - 20, DZ: 7, W: 330, SX: 1, SY: 97, WL: 20 };
-const OIL_F = { x0: 76, y0: 85, x1: 87, y1: 87 }, OIL_OBJ = [[76, 85, 'raff'], [79, 85, 'tank'], [82, 85, 'tank'], [85, 85, 'tank']];
+// Passe 4 (Rémy : « tu as PRIS DE LA PLACE SUR LES USINES ») : le dépôt quitte la bande de campagne x 76-87, y 85-87 (36 cases constructibles) pour un môle en mer
+// (OIL_F, eau au pied du rivage, hors des couloirs) ; compacté : 4 réservoirs de Ø 0,9 case serrés dans deux cuvettes, raffinerie réduite (× 0,78), collecteur vers l'estacade.
+const OIL_F = { u0: 88.95, u1: 91.35, v0: 85.3, v1: 91.7 }, OIL_OBJ = [[89.6, 85.95, 'tank'], [90.75, 85.95, 'tank'], [89.6, 87.12, 'tank'], [90.75, 87.12, 'tank'], [89.0, 89.05, 'raff']], OIL_RK = 0.78, OIL_TR = 0.44, OIL_TH = 27;
+const OIL = { XT: 94.45, HB: 0.52, HL: 2.4, YT: 88.5, YJ: 88.5, U0: OIL_F.u1, PU: [92.5, 93.55], PV: [87.7, 89.3], T: 5000, A0: PL_T.push[0] - 20, DZ: 7, W: 330, SX: 1, SY: 97, WL: 20 };
 const OIL_ARR = pyProf(OIL.YT - PQ.YIN, PQ.V0, PQ.D, 'in'), OIL_DEP = pyProf(PQ.YOUT - OIL.YT, PQ.V0, PQ.D, 'out');
 const OIL_TM = { arr: OIL_ARR.T, end: PL_T.dep[0] + 40 - OIL.A0 };   // fin de l'escale du pétrolier : le cargo d'escale a quitté la zone
 function oilAct() {   // activité pétrolière réelle du jour ($) : pétrole importé pour couvrir la demande de la ville (demande − production) et export du surplus, au cours du pétrole
   if (!S) return { v: 0, imp: 0, exp: 0, px: 0 }; const f = S.flow || {}, w = (f.want && f.want.oil) || 0, m = (f.made && f.made.oil) || 0, px = (S.price && S.price.oil) || 0, xq = (S._xs && S._xs.oil) || 0;
   const imp = Math.max(0, w - m) * px, exp = Math.max(0, xq) * px; return { v: imp + exp, imp, exp, px };
 }
-const oilIn = (x, y) => x >= OIL_F.x0 && x <= OIL_F.x1 && y >= OIL_F.y0 && y <= OIL_F.y1;
-function oilFarmOn() {   // dépôt dessiné tant que ses cases sont libres (aucun bâtiment, route ni gisement)
-  if (!S || !S.grid) return false; for (let y = OIL_F.y0; y <= OIL_F.y1; y++) for (let x = OIL_F.x0; x <= OIL_F.x1; x++) { const i = idx(x, y); if (S.grid[i] || S.dep[i] || ZONE[i] !== 0) return false; } return true;
+const oilIn = (x, y) => x + 1 > OIL_F.u0 && x < OIL_F.u1 && y + 1 > OIL_F.v0 && y < OIL_F.v1 && inb(x, y) && ZONE[idx(x, y)] === 3;   // cases d'eau couvertes par le môle
+function oilFarmOn() {   // môle dessiné tant qu'aucun ouvrage n'est posé sur ses cases d'eau
+  if (!S || !S.grid) return false; for (let y = Math.floor(OIL_F.v0); y < OIL_F.v1; y++) for (let x = Math.floor(OIL_F.u0); x < OIL_F.u1; x++) if (oilIn(x, y) && S.grid[idx(x, y)]) return false; return true;
 }
 const OIL_VIS = new Map();
 function oilState(t) {   // pétrolier à l'instant t (ms) : { on, ph, v, al, lvl (enfoncement 0-1), k (bras connectés 0-1), mode 'U' déchargement | 'L' chargement }
@@ -18747,31 +18722,25 @@ function oilState(t) {   // pétrolier à l'instant t (ms) : { on, ph, v, al, lv
   o.al = o.ph === 'absent' ? 0 : seaAlpha(o.v); return o;
 }
 // --- dessins vectoriels pré-rendus (repère local de l'objet 3 × 3, coin nord en (0, 0)), même lumière que le reste du port (flanc gauche clair, droit à l'ombre)
-const OIL_OBJ_B = [-215, -230, 215, 215];
 function oilCyl(g, u, w, r, z0, H, c0, c1, c2) {   // cylindre vertical (rayon r cases), dégradé d'éclairage
   const q = pyP(u, w, z0), x = q[0], y = q[1], rx = r * TW / Math.SQRT2, ry = r * TH / Math.SQRT2, gr = g.createLinearGradient(x - rx, 0, x + rx, 0); gr.addColorStop(0, c0); gr.addColorStop(0.42, c1); gr.addColorStop(1, c2);
   g.fillStyle = gr; g.beginPath(); g.moveTo(x - rx, y - H); g.lineTo(x - rx, y); g.ellipse(x, y, rx, ry, 0, Math.PI, 0, true); g.lineTo(x + rx, y - H); g.closePath(); g.fill(); return { x, y, rx, ry };
 }
-function oilTankImg(g) {   // réservoir à toit flottant (Ø 2,3 cases) dans sa cuvette de rétention
-  pyPoly(g, [pyP(0.08, 0.08), pyP(2.92, 0.08), pyP(2.92, 2.92), pyP(0.08, 2.92)], '#a7a398');   // fond de cuvette
-  pyBox(g, 0.08, 0.08, 2.92, 0.16, 0, 5, '#c9c5bb'); pyBox(g, 0.08, 0.08, 0.16, 2.92, 0, 5, '#c9c5bb');   // merlons du fond
-  const r = 1.15, H = 46;
-  const q = pyP(1.5, 1.5), x = q[0], y = q[1], rx = r * TW / Math.SQRT2, ry = r * TH / Math.SQRT2;
-  g.fillStyle = 'rgba(40,44,50,.22)'; g.beginPath(); g.ellipse(x + 14, y + 6, rx, ry, 0, 0, 7); g.fill();   // ombre portée
-  oilCyl(g, 1.5, 1.5, r, 0, H, '#f6f6f2', '#e3e4df', '#a3a7a5');
-  g.strokeStyle = 'rgba(120,124,120,.4)'; g.lineWidth = 0.6; g.beginPath(); for (let j = 1; j < 5; j++) { g.moveTo(x + rx, y - H * j / 5); g.ellipse(x, y - H * j / 5, rx, ry, 0, 0, Math.PI); } g.stroke();   // viroles
-  g.strokeStyle = 'rgba(110,114,112,.85)'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, y - H + 5, rx + 1, ry + 0.5, 0, 0, Math.PI); g.stroke();   // poutre au vent
-  g.strokeStyle = '#7d8286'; g.lineWidth = 1.2; g.beginPath(); for (let k = 0; k <= 8; k++) { const a = Math.PI * (0.62 - 0.05 * k), px = x + rx * Math.cos(a), py = y + ry * Math.sin(a) - H * k / 8; k ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke();   // escalier hélicoïdal
+function oilTank(g, u, w, r, H, z0) {   // réservoir à toit flottant de rayon r (cases) et de hauteur H (px), posé à z0 : robe à viroles, poutre au vent, escalier hélicoïdal, toit flottant sous la robe
+  const q = pyP(u, w, z0), x = q[0], y = q[1], rx = r * TW / Math.SQRT2, ry = r * TH / Math.SQRT2, k = r / 1.15;
+  g.fillStyle = 'rgba(40,44,50,.22)'; g.beginPath(); g.ellipse(x + 14 * k, y + 6 * k, rx, ry, 0, 0, 7); g.fill();   // ombre portée
+  oilCyl(g, u, w, r, z0, H, '#f6f6f2', '#e3e4df', '#a3a7a5');
+  g.strokeStyle = 'rgba(120,124,120,.4)'; g.lineWidth = 0.6; g.beginPath(); for (let j = 1; j < 4; j++) { g.moveTo(x + rx, y - H * j / 4); g.ellipse(x, y - H * j / 4, rx, ry, 0, 0, Math.PI); } g.stroke();   // viroles
+  g.strokeStyle = 'rgba(110,114,112,.85)'; g.lineWidth = 1.1; g.beginPath(); g.ellipse(x, y - H + 3, rx + 0.6, ry + 0.3, 0, 0, Math.PI); g.stroke();   // poutre au vent
+  g.strokeStyle = '#7d8286'; g.lineWidth = 0.9; g.beginPath(); for (let j = 0; j <= 8; j++) { const a = Math.PI * (0.62 - 0.05 * j), px = x + rx * Math.cos(a), py = y + ry * Math.sin(a) - H * j / 8; j ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke();   // escalier hélicoïdal
   g.fillStyle = '#d3d5d1'; g.beginPath(); g.ellipse(x, y - H, rx, ry, 0, 0, 7); g.fill();   // bord supérieur (robe intérieure)
-  g.save(); g.beginPath(); g.ellipse(x, y - H, rx - 1.2, ry - 0.6, 0, 0, 7); g.clip();
+  g.save(); g.beginPath(); g.ellipse(x, y - H, rx - 1, ry - 0.5, 0, 0, 7); g.clip();
   g.fillStyle = '#a9aca9'; g.fillRect(x - rx, y - H - ry, 2 * rx, 2 * ry);   // paroi intérieure (le toit flotte plus bas)
-  g.fillStyle = '#8c908f'; g.beginPath(); g.ellipse(x, y - H + 9, rx - 2.5, ry - 1.2, 0, 0, 7); g.fill();   // toit flottant
-  g.strokeStyle = 'rgba(60,64,66,.45)'; g.lineWidth = 0.6; g.beginPath(); g.ellipse(x, y - H + 9, (rx - 2.5) * 0.72, (ry - 1.2) * 0.72, 0, 0, 7); g.stroke();   // ponton annulaire
-  g.strokeStyle = '#6a6f72'; g.lineWidth = 1; g.beginPath(); g.moveTo(x - rx * 0.55, y - H - ry * 0.4); g.lineTo(x + rx * 0.05, y - H + 9); g.stroke();   // échelle roulante
+  g.fillStyle = '#8c908f'; g.beginPath(); g.ellipse(x, y - H + 9 * k, rx - 2.5 * k, ry - 1.2 * k, 0, 0, 7); g.fill();   // toit flottant
+  g.strokeStyle = 'rgba(60,64,66,.45)'; g.lineWidth = 0.5; g.beginPath(); g.ellipse(x, y - H + 9 * k, (rx - 2.5 * k) * 0.72, (ry - 1.2 * k) * 0.72, 0, 0, 7); g.stroke();   // ponton annulaire
+  g.strokeStyle = '#6a6f72'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x - rx * 0.55, y - H - ry * 0.4); g.lineTo(x + rx * 0.05, y - H + 9 * k); g.stroke();   // échelle roulante
   g.restore();
-  g.strokeStyle = '#eceeea'; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y - H, rx, ry, 0, 0, 7); g.stroke();
-  pyBox(g, 2.35, 2.55, 2.85, 2.7, 0, 4, '#7d8286');   // conduite vers le collecteur
-  pyBox(g, 2.92 - 0.08, 0.08, 2.92, 2.92, 0, 5, '#c9c5bb'); pyBox(g, 0.08, 2.92 - 0.08, 2.92, 2.92, 0, 5, '#c9c5bb');   // merlons avant
+  g.strokeStyle = '#eceeea'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(x, y - H, rx, ry, 0, 0, 7); g.stroke();
 }
 function oilRaffImg(g) {   // petite unité de raffinage : sphère de gaz, four et cheminée, colonnes de distillation, rack de tuyauteries, torchère (flamme animée à part)
   pyPoly(g, [pyP(0.06, 0.06), pyP(2.94, 0.06), pyP(2.94, 2.94), pyP(0.06, 2.94)], '#aeaca4', '#8f8d86');
@@ -18787,10 +18756,26 @@ function oilRaffImg(g) {   // petite unité de raffinage : sphère de gaz, four 
   parts.push([2.3, 2.5, () => { pyBox(g, 1.75, 2.25, 2.75, 2.75, 0, 7, '#cfd1cd'); pyBox(g, 1.8, 2.3, 2.7, 2.7, 7, 9, '#9ea3a5'); }]);   // ballons horizontaux
   parts.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1])).forEach(p => p[2]());
 }
-function oilCellDraw(p, x, y, now) {   // case du dépôt : chaque objet 3 × 3 dessiné à sa case avant ; flamme de la torchère
-  for (const [x0, y0, k] of OIL_OBJ) { if (x !== x0 + 2 || y !== y0 + 2) continue; const c = pyPre('oil_' + k, OIL_OBJ_B, k === 'tank' ? oilTankImg : oilRaffImg), o = iso(x0, y0); pyBlit(c, o.x, o.y);
-    if (k === 'raff') { const q = pyP(x0 + 0.35, y0 + 0.35, 152), f = 0.75 + 0.25 * Math.sin(now / 130) * Math.sin(now / 370 + 1); ctx.fillStyle = 'rgba(255,170,60,.9)'; ctx.beginPath(); ctx.moveTo(q[0] - 3.5, q[1]); ctx.quadraticCurveTo(q[0] - 4, q[1] - 10 * f, q[0] + 1.5, q[1] - 17 * f); ctx.quadraticCurveTo(q[0] + 4, q[1] - 7 * f, q[0] + 3.5, q[1]); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,236,170,.95)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 3 * f, 1.8, 4 * f, 0, 0, 7); ctx.fill(); } }
+function oilDepotImg(g) {   // môle du dépôt (coordonnées absolues de la carte) : perré et dalle, deux cuvettes de 2 réservoirs, collecteur vers l'estacade, raffinerie réduite
+  const F = OIL_F, Z = 3, cuv = (u0, u1, v0, v1) => { pyPoly(g, [pyP(u0, v0, Z), pyP(u1, v0, Z), pyP(u1, v1, Z), pyP(u0, v1, Z)], '#a7a398');
+    pyBox(g, u0, v0, u1, v0 + 0.05, Z, Z + 3, '#c9c5bb'); pyBox(g, u0, v0, u0 + 0.05, v1, Z, Z + 3, '#c9c5bb'); };   // fond de cuvette et merlons du fond
+  pyBox(g, F.u0, F.v0, F.u1, F.v1, -12, -6, '#77715f');   // enrochement au pied du perré
+  pyBox(g, F.u0 + 0.04, F.v0 + 0.04, F.u1 - 0.02, F.v1 - 0.02, -6, Z, '#b9b5aa');   // perré et dalle de béton
+  pyPoly(g, [pyP(F.u0 + 0.06, F.v0 + 0.06, Z), pyP(F.u1 - 0.04, F.v0 + 0.06, Z), pyP(F.u1 - 0.04, F.v1 - 0.04, Z), pyP(F.u0 + 0.06, F.v1 - 0.04, Z)], null, 'rgba(232,190,64,.7)', 0.8);   // liseré de sécurité
+  [[85.42, 86.6], [86.6, 87.78]].forEach(([v0, v1]) => cuv(89.08, 91.28, v0, v1));
+  const T = OIL_OBJ.filter(o => o[2] === 'tank').sort((a, b) => (a[0] + a[1]) - (b[0] + b[1]));
+  T.forEach(([u, w]) => { oilTank(g, u, w, OIL_TR, OIL_TH, Z); pyBox(g, u + 0.3, w + 0.38, u + 0.5, w + 0.46, Z, Z + 3, '#7d8286'); });   // réservoir et sa conduite vers le collecteur
+  [[85.42, 86.6], [86.6, 87.78]].forEach(([v0, v1]) => { pyBox(g, 91.23, v0, 91.28, v1, Z, Z + 3, '#c9c5bb'); pyBox(g, 89.08, v1 - 0.05, 91.28, v1, Z, Z + 3, '#c9c5bb'); });   // merlons avant
+  pyBox(g, 89.1, 88.36, F.u1, 88.44, Z, Z + 4, '#c9c3b4'); pyBox(g, 89.1, 88.52, F.u1, 88.6, Z, Z + 4, '#7c8e68');   // collecteur : deux conduites jusqu'à l'estacade
+  [89.5, 90.3].forEach(u => pyBox(g, u, 88.0, u + 0.3, 88.3, Z, Z + 9, '#8a9096'));   // pompes
+  g.save(); const o = iso(OIL_OBJ[4][0], OIL_OBJ[4][1]); g.translate(o.x, o.y - Z); g.scale(OIL_RK, OIL_RK); oilRaffImg(g); g.restore();   // raffinerie réduite
+}
+const OIL_DB = (() => { const P2 = [[OIL_F.u0, OIL_F.v0], [OIL_F.u1, OIL_F.v0], [OIL_F.u1, OIL_F.v1], [OIL_F.u0, OIL_F.v1]].map(q => iso(q[0], q[1])); return [Math.min(...P2.map(q => q.x)) - 10, Math.min(...P2.map(q => q.y)) - 150, Math.max(...P2.map(q => q.x)) + 10, Math.max(...P2.map(q => q.y)) + 20]; })();
+function oilDepotDraw(now) {   // môle pré-rendu ; flamme de la torchère (animée)
+  if (!pyOnScr(OIL_DB[0], OIL_DB[1], OIL_DB[2], OIL_DB[3])) return; pyBlit(pyPre('oil_depot', OIL_DB, oilDepotImg), 0, 0);
+  const [x0, y0] = OIL_OBJ[4], q = pyP(x0 + 0.35 * OIL_RK, y0 + 0.35 * OIL_RK, 152 * OIL_RK + 3), f = 0.75 + 0.25 * Math.sin(now / 130) * Math.sin(now / 370 + 1), s = OIL_RK;
+  ctx.fillStyle = 'rgba(255,170,60,.9)'; ctx.beginPath(); ctx.moveTo(q[0] - 3.5 * s, q[1]); ctx.quadraticCurveTo(q[0] - 4 * s, q[1] - 10 * f * s, q[0] + 1.5 * s, q[1] - 17 * f * s); ctx.quadraticCurveTo(q[0] + 4 * s, q[1] - 7 * f * s, q[0] + 3.5 * s, q[1]); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,236,170,.95)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 3 * f * s, 1.8 * s, 4 * f * s, 0, 0, 7); ctx.fill();
 }
 // estacade et île de chargement (coordonnées absolues de la carte)
 function oilJettyImg(g) {
@@ -18844,7 +18829,7 @@ function seaFleet(tms) {
   return o;
 }
 function seaObstacles(tms) {   // ouvrages fixes en mer (estacade, île, ducs-d'albe) et flèches abaissées des portiques ; { id, u0, u1, v0, v1 }
-  const o = [{ id: 'estacade', u0: 88, u1: OIL.PU[0], v0: OIL.YJ - 0.15, v1: OIL.YJ + 0.15 }, { id: 'ile', u0: OIL.PU[0], u1: OIL.PU[1], v0: OIL.PV[0], v1: OIL.PV[1] }];
+  const o = [{ id: 'estacade', u0: OIL.U0, u1: OIL.PU[0], v0: OIL.YJ - 0.15, v1: OIL.YJ + 0.15 }, { id: 'ile', u0: OIL.PU[0], u1: OIL.PU[1], v0: OIL.PV[0], v1: OIL.PV[1] }, { id: 'mole', u0: OIL_F.u0, u1: OIL_F.u1, v0: OIL_F.v0, v1: OIL_F.v1 }];   // passe 4 : môle du dépôt pétrolier
   [[93.32, 85.75, 0.14], [93.42, 86.7, 0.18], [93.42, 90.3, 0.18], [93.32, 91.45, 0.16]].forEach(([u, v, s], i) => o.push({ id: 'duc' + i, u0: u - s, u1: u + s, v0: v - s, v1: v + s }));
   const st = pyCycle(0, tms); if (st.up < 0.98) { const work = st.ph === 'dechargement' || st.ph === 'chargement'; for (let c = 0; c < PY_SH.CR; c++) { const s = pyCraneState(PY_BERTH[0], c, work ? st.cr[c] : null); o.push({ id: 'fleche' + c, u0: 88, u1: PY_CRU.B1, v0: s.cw - 0.2, v1: s.cw + 0.2, boom: 1 }); } }
   return o;
@@ -18870,15 +18855,13 @@ function fdmLotDraw(p, x, y) {   // lot libre du front de mer : contour discret 
   ctx.stroke(); ctx.restore();
 }
 function fdmCars(x, y) { [[0.28, 0], [0.72, 4]].forEach(([v, m]) => { if (hash(x, y, 91 + m) < 0.55) mbCar(PP(x + 0.2, y + v, 0), [0, 1, 4][(x + y + m) % 3], 'v', 26); }); }   // voitures garées le long du trottoir ouest de la rue du quai (gris, blanc, noir)
-function portBerthDraw(vr, now) {   // avant le bâti : parcelles libres (marquage au sol), navires à quai ; prépare les portiques et camions du quai pour cette image
+function portBerthDraw(vr, now) {   // avant le bâti : parcelles libres (marquage au sol), parc à conteneurs du quai et camions, navires ; prépare les portiques du quai pour cette image
   PY.ms = PY.cur; const t0 = performance.now(); portAct(); PY.now = now = PY.clock != null ? PY.clock : (now || performance.now()); PY.cr.clear(); PY.tk.clear(); PY.built.clear();
-  // décor d'un bloc effacé dès qu'un bâtiment y est posé (joueur ou rival)
-  { const b = PY_BACK_B, x0 = PORT.x0 + b[0] * GRID + 1, y0 = PORT.y0 + b[1] * GRID + 1; for (let y = y0; y < y0 + GRID - 1; y++) for (let x = x0; x < x0 + GRID - 1; x++) { const c = S.grid[idx(x, y)]; if (c && c.t !== 'road') { PY.built.add(b[0] + ',' + b[1]); break; } } }
-  // parcelles libres : contour en pointillé et équerres aux coins
+  // parcelles libres (les 15 blocs entiers du terre-plein) : contour en pointillé et équerres aux coins
   if (!(PY.dbg & 1) && vr.x1 >= PORT.x0 && vr.x0 <= PORT.x1 && vr.y1 >= PORT.y0 && vr.y0 <= PORT.y1) {
     const lw = Math.max(1.4, 1.1 / z); ctx.save(); ctx.lineCap = 'round';
-    for (let by = 0; by < 5; by++) for (let bx = 0; bx < 3; bx++) { if (bx === PY_BACK_B[0] && by === PY_BACK_B[1] && !PY.built.has(bx + ',' + by)) continue;
-      const x0 = PORT.x0 + bx * GRID + 1, y0 = PORT.y0 + by * GRID + 1, x1 = Math.min(x0 + GRID - 1, PY_BAND_X), y1 = y0 + GRID - 1; if (x1 < vr.x0 || x0 > vr.x1 + 1 || y1 < vr.y0 || y0 > vr.y1 + 1) continue;
+    for (let by = 0; by < 5; by++) for (let bx = 0; bx < 3; bx++) {
+      const x0 = PORT.x0 + bx * GRID + 1, y0 = PORT.y0 + by * GRID + 1, x1 = x0 + GRID - 1, y1 = y0 + GRID - 1; if (x1 < vr.x0 || x0 > vr.x1 + 1 || y1 < vr.y0 || y0 > vr.y1 + 1) continue;
       const m = 0.1, A = iso(x0 + m, y0 + m), B = iso(x1 - m, y0 + m), Cc = iso(x1 - m, y1 - m), D = iso(x0 + m, y1 - m);
       ctx.strokeStyle = 'rgba(92,100,112,.55)'; ctx.lineWidth = lw; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(Cc.x, Cc.y); ctx.lineTo(D.x, D.y); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
       ctx.strokeStyle = 'rgba(214,170,52,.85)'; ctx.lineWidth = lw * 1.4; ctx.beginPath();   // équerres jaunes aux 4 coins de la parcelle
@@ -18886,31 +18869,41 @@ function portBerthDraw(vr, now) {   // avant le bâti : parcelles libres (marqua
       ctx.stroke(); }
     ctx.restore();
   }
-  // front de quai (marquage au sol, avant les navires : le château et les piles du navire passent devant) : liseré de sécurité et bollards
+  // front de quai (marquage au sol) : liseré de sécurité et bollards
   { const xq = coastX(PORT.y0) - 1; if (xq >= vr.x0 - 1 && xq <= vr.x1 + 1) { ctx.strokeStyle = '#e0b23a'; ctx.lineWidth = 2; ctx.fillStyle = '#34383e';
     for (let y = Math.max(PORT.y0, vr.y0 - 1); y <= Math.min(PORT.y1, vr.y1 + 1); y++) { if (portCellKind(xq, y) !== 'quai_bord' || S.grid[idx(xq, y)]) continue;
       const a = iso(xq + 0.86, y), b = iso(xq + 0.86, y + 1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       [0.25, 0.75].forEach(w => { const o = iso(xq + 0.95, y + w); ctx.beginPath(); ctx.ellipse(o.x, o.y - 2, 3.2, 1.8, 0, 0, 7); ctx.fill(); ctx.fillRect(o.x - 3.2, o.y - 2, 6.4, 2); }); } } }
-  // navires (escale, inerte, pétrolier), terminal pétrolier en mer, portiques et camions
+  // portiques et camions du poste d'escale (état de l'image)
   const vE = visibleRangeE(), st = pyCycle(0, now), work = st.ph === 'dechargement' || st.ph === 'chargement', tk = oilState(now);
   PY.st = st; PY.tkS = tk; PY.oilOn = oilFarmOn();
-  if (PY.oilOn && !(PY.dbg & 16)) { const A = iso(OIL_F.x0, OIL_F.y0), B = iso(OIL_F.x1 + 1, OIL_F.y0), C = iso(OIL_F.x1 + 1, OIL_F.y1 + 1), D = iso(OIL_F.x0, OIL_F.y1 + 1); pyPoly(ctx, [[A.x, A.y], [B.x, B.y], [C.x, C.y], [D.x, D.y]], '#b9b6ad', 'rgba(110,106,98,.5)', 1); }   // dalle du dépôt pétrolier
+  const yc = PY_BERTH[0], trucks = [];
+  for (let c = 0; c < PY_SH.CR; c++) { const s = pyCraneState(yc, c, work ? st.cr[c] : null); s.up = st.up; if (s.up > 0.02) { s.tu = 85.4; s.th = PY_CRU.H; s.box = false; }
+    s.col = PY_COL[Math.floor(hash(st.cyc, c, 947) * PY_COL.length)];
+    const ky = Math.floor(s.cw); if (!PY.cr.has(ky)) PY.cr.set(ky, []); PY.cr.get(ky).push(s);
+    if (s.truck) { trucks.push([s.truck[0], s.truck[1], s.col]); const ty = Math.floor(s.truck[0]); if (!PY.tk.has(ty)) PY.tk.set(ty, []); PY.tk.get(ty).push([s.truck[0], s.truck[1], s.col]); } }
+  PY_CR_PARK.forEach(cw => { const ky = Math.floor(cw); if (!PY.cr.has(ky)) PY.cr.set(ky, []); PY.cr.get(ky).push({ cw, tu: 85.4, th: PY_CRU.H, box: false, truck: null, up: 1, park: 1 }); });   // portiques au repos, flèche relevée
+  // parc à conteneurs du quai (passe 4) : dessiné avant les navires (un navire est toujours devant le quai), dans l'ordre de profondeur des cases ;
+  // un camion est dessiné juste avant la case de voie de sa rangée arrière (les piles plus proches de la mer passent devant lui)
+  if (!(PY.dbg & 8)) { const xq = coastX(PORT.y0) - 3, D = [];
+    if (xq + 2 >= vr.x0 - 1 && xq <= vr.x1 + 1) {
+      for (let y = Math.max(PORT.y0, vr.y0 - 1); y <= Math.min(PORT.y1, vr.y1 + 2); y++) for (let x = xq; x <= xq + 2; x++) { const Y = pyYard(x, y); if (!Y || !Y.n) continue; const c = S.grid[idx(x, y)]; if (c && c.t !== 'road') continue; D.push([x + y, x, 0, x, y, Y]); }
+      trucks.forEach(t => { const r = Math.floor(t[0] - 0.33), x = Math.floor(PY_CRU.LANE); D.push([x + r, x, -1, t]); });
+      D.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+      D.forEach(d => { if (d[2] < 0) { pyTruck(d[3][0], d[3][1], d[3][2]); return; } const [, , , x, y, Y] = d, p = iso(x, y), t = pyTile('Y' + Y.col + (Y.br ? 'b' : '') + (Y.ax ? 'x' : ''), Math.floor(hash(x, y, 917) * PY_VAR)); ctx.drawImage(t, p.x - PY.OX, p.y - PY.OY, PY.W, PY.H); });
+    } }
+  // navires (escale, inerte, pétrolier), terminal pétrolier en mer (môle, estacade, île)
   const seen = (u, v, r) => u + r >= vE.x0 - 2 && u - r <= vE.x1 + 2 && v + r >= vE.y0 - 2 && v - r <= vE.y1 + 2;
   const items = [];
   if (!(PY.dbg & 2)) {
     items.push({ u0: PY_SH.X0, u1: PY_SH.X1, v0: PY_INERT - PQ.HL, v1: PY_INERT + PQ.HL, f: () => pyInertDraw() });
     if (st.al > 0 && seen(st.u, st.v, 4)) items.push({ u0: st.u - 1, u1: st.u + 1, v0: st.v - 3.6, v1: st.v + 3.6, f: () => pyShipDraw(0, st.u, st.v, st.th, st.cnt, st.cyc * 7, st.al, st.lat, now) });
   }
-  if (!(PY.dbg & 16) && seen(91, OIL.YJ, 7)) items.push({ u0: OIL.U0, u1: 93.6, v0: OIL.YJ - 0.8, v1: OIL.YJ + 0.8, f: () => oilJettyDraw(tk, now) });
+  if (PY.oilOn && !(PY.dbg & 16) && seen((OIL_F.u0 + OIL_F.u1) / 2, (OIL_F.v0 + OIL_F.v1) / 2, 5)) items.push({ u0: OIL_F.u0, u1: OIL_F.u1, v0: OIL_F.v0, v1: OIL_F.v1, f: () => oilDepotDraw(now) });
+  if (!(PY.dbg & 16) && seen(92, OIL.YJ, 5)) items.push({ u0: OIL.U0, u1: 93.6, v0: OIL.YJ - 0.8, v1: OIL.YJ + 0.8, f: () => oilJettyDraw(tk, now) });
   if (tk.on && tk.al > 0 && seen(OIL.XT, tk.v, 3)) items.push({ u0: OIL.XT - OIL.HB, u1: OIL.XT + OIL.HB, v0: tk.v - OIL.HL, v1: tk.v + OIL.HL, f: () => oilTankerDraw(tk, now) });
   items.sort((p, q) => (p.u1 <= q.u0 ? -1 : q.u1 <= p.u0 ? 1 : p.v1 <= q.v0 ? -1 : q.v1 <= p.v0 ? 1 : (p.u0 + p.u1 + p.v0 + p.v1) - (q.u0 + q.u1 + q.v0 + q.v1)));   // devant = plus grand x quand les emprises se séparent en x, sinon plus grand y
   items.forEach(it => it.f());
-  const yc = PY_BERTH[0];
-  for (let c = 0; c < PY_SH.CR; c++) { const s = pyCraneState(yc, c, work ? st.cr[c] : null); s.up = st.up; if (s.up > 0.02) { s.tu = 85.4; s.th = PY_CRU.H; s.box = false; }
-    s.col = PY_COL[Math.floor(hash(st.cyc, c, 947) * PY_COL.length)];
-    const ky = Math.floor(s.cw); if (!PY.cr.has(ky)) PY.cr.set(ky, []); PY.cr.get(ky).push(s);
-    if (s.truck) { const ty = Math.floor(s.truck[0]); if (!PY.tk.has(ty)) PY.tk.set(ty, []); PY.tk.get(ty).push([s.truck[0], s.truck[1], s.col]); } }
-  PY_CR_PARK.forEach(cw => { const ky = Math.floor(cw); if (!PY.cr.has(ky)) PY.cr.set(ky, []); PY.cr.get(ky).push({ cw, tu: 85.4, th: PY_CRU.H, box: false, truck: null, up: 1, park: 1 }); });   // portiques au repos, flèche relevée
   PY.cur = performance.now() - t0;
 }
 function drawQuayDecor(p, x, y, now) { const t0 = performance.now(); drawQuayDecor0(p, x, y, now); PY.cur += performance.now() - t0; }
@@ -18918,29 +18911,17 @@ function pyTruck(ty, full, col) {   // camion du quai (sens +y : proue vers le b
   const q = iso(PY_CRU.LANE, ty); if (vvOk('camion_ville')) pySpr('camion_ville', q.x, q.y + 2, 34, false); else pyBox(ctx, PY_CRU.LANE - 0.13, ty - 0.3, PY_CRU.LANE + 0.13, ty + 0.3, 0, 8, '#dfe3e8');
   if (full) pyBox(ctx, PY_CRU.LANE - 0.17, ty - 0.33, PY_CRU.LANE + 0.17, ty + 0.23, 12, 12 + PY_LVH - 0.6, col, true);
 }
-function drawQuayDecor0(p, x, y, now) {
-  const k = portCellKind(x, y), q = (u, w) => iso(x + u, y + w);
+function drawQuayDecor0(p, x, y, now) {   // avec le bâti : phare ; portiques dont l'axe tombe dans cette rangée (après les navires : la flèche passe au-dessus du pont)
+  const k = portCellKind(x, y);
   if (k === 'phare') { if (vvOk('port_phare')) pySpr('port_phare', p.x, p.y + TH / 2 + 14, 34, false); return; }
-  if (k === 'quai_parc') { const t = pyTile('Q', Math.floor(hash(x, y, 917) * PY_VAR)); ctx.drawImage(t, p.x - PY.OX, p.y - PY.OY, PY.W, PY.H); return; }
-  if (k === 'quai_voie') {   // voie du quai (sens unique +y) : marquage et camions sous les portiques
-    const a = q(0.5, 0), b = q(0.5, 1); ctx.strokeStyle = 'rgba(250,250,245,.7)'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
-    (PY.tk.get(y) || []).forEach(t => pyTruck(t[0], t[1], t[2])); return; }
-  if (k === 'quai_bord') {   // portiques dont l'axe tombe dans cette rangée (liseré et bollards : marquage au sol, dessinés avant les navires dans portBerthDraw)
-    if (!(PY.dbg & 4)) (PY.cr.get(y) || []).forEach(s => {
-      pyCraneDraw(s.cw, s.up);
-      const C = PY_CRU, tr = pyP(s.tu, s.cw, C.HB - 1), hk = pyP(s.tu, s.cw, s.th + PY_LVH + 2);
-      pyBox(ctx, s.tu - 0.14, s.cw - 0.2, s.tu + 0.14, s.cw + 0.2, C.HB - 7, C.HB - 1, '#3a4048');   // chariot
-      ctx.strokeStyle = 'rgba(40,44,50,.9)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(tr[0] - 2, tr[1] + 4); ctx.lineTo(hk[0] - 2, hk[1]); ctx.moveTo(tr[0] + 2, tr[1] + 4); ctx.lineTo(hk[0] + 2, hk[1]); ctx.stroke();   // câbles de levage
-      pyBox(ctx, s.tu - 0.18, s.cw - 0.3, s.tu + 0.18, s.cw + 0.3, s.th + PY_LVH - 0.4, s.th + PY_LVH + 1.4, '#e0b23a');   // palonnier
-      if (s.box) pyBox(ctx, s.tu - 0.17, s.cw - 0.28, s.tu + 0.17, s.cw + 0.28, s.th, s.th + PY_LVH - 0.6, s.col, true);
-    });
-  }
-}
-function portYardDraw(p, x, y) { const t0 = performance.now(); portYardDraw0(p, x, y); PY.cur += performance.now() - t0; }
-function portYardDraw0(p, x, y) {   // case libre de la zone portuaire (2) : bande de conteneurs, objets du fond (dessinés à leur case avant)
-  const k = portCellKind(x, y); if (!k) return;
-  if (k === 'bande') { if (PY.dbg & 8) return; const t = pyTile('B', Math.floor(hash(x, y, 917) * PY_VAR)); ctx.drawImage(t, p.x - PY.OX, p.y - PY.OY, PY.W, PY.H); return; }
-  if (k.startsWith('fond:') && !PY.built.has(PY_BACK_B[0] + ',' + PY_BACK_B[1])) { const n = k.slice(5), c = pyPre('obj_' + n, PY_OBJ_B, n === 'silos' ? pySilos : pyHangar), o = iso(x - 1, y - 1); pyBlit(c, o.x, o.y); }
+  if (k === 'quai_bord' && !(PY.dbg & 4)) (PY.cr.get(y) || []).forEach(s => {
+    pyCraneDraw(s.cw, s.up);
+    const C = PY_CRU, tr = pyP(s.tu, s.cw, C.HB - 1), hk = pyP(s.tu, s.cw, s.th + PY_LVH + 2);
+    pyBox(ctx, s.tu - 0.14, s.cw - 0.2, s.tu + 0.14, s.cw + 0.2, C.HB - 7, C.HB - 1, '#3a4048');   // chariot
+    ctx.strokeStyle = 'rgba(40,44,50,.9)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(tr[0] - 2, tr[1] + 4); ctx.lineTo(hk[0] - 2, hk[1]); ctx.moveTo(tr[0] + 2, tr[1] + 4); ctx.lineTo(hk[0] + 2, hk[1]); ctx.stroke();   // câbles de levage
+    pyBox(ctx, s.tu - 0.18, s.cw - 0.3, s.tu + 0.18, s.cw + 0.3, s.th + PY_LVH - 0.4, s.th + PY_LVH + 1.4, '#e0b23a');   // palonnier
+    if (s.box) pyBox(ctx, s.tu - 0.17, s.cw - 0.28, s.tu + 0.17, s.cw + 0.28, s.th, s.th + PY_LVH - 0.6, s.col, true);
+  });
 }
 /* ---------- Sol texturé et routes en sprites (losanges 396x198 de assets/phase2_hd) ----------
    Chaque case reçoit une tuile choisie par un aléa déterministe hash(x, y) : herbe (4 variantes) en campagne avec des clairières de terre,
@@ -20908,8 +20889,8 @@ function richTxt(d) { const q = d.r / Math.max(1, DEPOSITS[d.k].res); return d.r
 function mapLabel(x, y) {   // { t: 1re ligne, s: 2e ligne (facultative), open: bâtiment qui a une fenêtre }
   if (S && !inb(x, y) && seaExt(x, y)) return { t: 'Mer', s: 'Large · non constructible' };   // Port v3 : mer prolongée au-delà du bord de la carte
   if (!S || !inb(x, y)) return null; const i = idx(x, y), zn = ZONE[i], c = cell(x, y), d = S.dep[i];
-  if (!c && oilIn(x, y) && oilFarmOn()) return { t: 'Terminal pétrolier', s: 'Réservoirs et raffinerie · constructible (le décor s\'efface)' };
-  if (zn === 3 && x >= 87 && x <= 94 && y >= 85 && y <= 92) { const tk = PY.tkS || oilState(PY.now || 0); return { t: 'Poste pétrolier · ' + (tk.on && tk.ph === 'amarre' ? 'occupé' : 'libre'), s: 'Estacade et île de chargement · mer' }; }
+  if (!c && oilIn(x, y) && oilFarmOn()) return { t: 'Terminal pétrolier', s: 'Réservoirs et raffinerie sur môle · mer' };
+  if (zn === 3 && x >= 91 && x <= 94 && y >= 85 && y <= 92) { const tk = PY.tkS || oilState(PY.now || 0); return { t: 'Poste pétrolier · ' + (tk.on && tk.ph === 'amarre' ? 'occupé' : 'libre'), s: 'Estacade et île de chargement · mer' }; }
   if (c && c.t !== 'road' && c.t !== 'part') {
     if (isMall(c)) return { t: 'Mall central', s: 'Centre commercial de la ville', open: 1 };
     if (isAir(c)) return { t: 'Aéroport', s: 'Équipement de la ville', open: 1 };
@@ -20930,11 +20911,11 @@ function mapLabel(x, y) {   // { t: 1re ligne, s: 2e ligne (facultative), open: 
     return { t: 'Terre agricole · ' + DEPOSITS[d.k].name, s: 'Libre · fertilité ' + Math.round(f * 100) + ' %' };
   }
   if (d && DEPOSITS[d.k]) return { t: capFr(DEPOSITS[d.k].name) + ' · ' + qtyTxt(d.k, d.r), s: 'Gisement ' + richTxt(d) + (GRADE_K[d.k] ? ' · teneur ' + Math.round(gradeOf(x, y, d.k) * 100) + ' %' : '') + (d.own ? ' · site acquis' : '') };
-  if (zn === 4) return { t: 'Quai du port' };
+  if (zn === 4) return pyYard(x, y) ? { t: 'Parc à conteneurs', s: 'Quai du port · terminaux portuaires' } : { t: 'Quai du port' };
   if (zn === 2 && inPort(x, y)) {   // terminal portuaire : parcelles libres, subvention de zone au survol (pas de pop-up)
     if (isRoadPos(x, y)) return { t: 'Route', s: 'Voie du port' };
-    const k = portCellKind(x, y), r = Math.round(znRate('indus') * 100);
-    return { t: 'Terrain portuaire · subvention ' + r + ' %', s: k === 'bande' ? 'Parc à conteneurs · constructible' : k ? 'Silos et hangars du port · constructible' : 'Parcelle libre · usines, hangars, entrepôts' };
+    const r = Math.round(znRate('indus') * 100);
+    return { t: 'Terrain portuaire · subvention ' + r + ' %', s: 'Parcelle libre · usines, hangars, entrepôts' };
   }
   return { t: 'Terrain libre', s: zn === 1 ? 'Ville' : zn === 2 ? 'Zone portuaire' : 'Campagne' };
 }
@@ -21244,9 +21225,7 @@ function frame(now) {
       } else if (ZONE[i] === 4) {
         drawQuayDecor(p, x, y, now);
       } else if (ZONE[i] === 2) {
-        portYardDraw(p, x, y);   // terminal portuaire : parc à conteneurs, fond du port
-      } else if (PY.oilOn && oilIn(x, y)) {
-        oilCellDraw(p, x, y, now);   // Port v3 : dépôt pétrolier (réservoirs, raffinerie), décor effacé dès qu'on y bâtit
+        // terre-plein du port : parcelles libres, aucun décor (marquage au sol dans portBerthDraw)
       } else if (ZONE[i] === 0 && vvFuelMap().has(i) && vvOk(vvFuelMap().get(i))) {
         vvDraw(vvFuelMap().get(i), p, 1, null, [1, 1]);   // urbanisme : station-service ou de recharge au bord d'une route d'accès, hors de la ville
       } else if (S.dep[i] && S.dep[i].k === 'wood') {
@@ -25321,7 +25300,7 @@ window.WSE.fdm = { FDM, FDM_C, FDM_LOTS, FDM_PROM, FDM_NPC, pole: fdmPole, trf: 
 window.WSE.traffic = { cars: () => cars, reset: () => { cars = []; }, update: updateCars, refresh: refreshRoadList, pos: carPos, close: carsClose, geom: carGeom, rec: VEH_REC, own: () => carOwn, dec: i => !!decor[i], meta: () => VEH_META, ok: () => VEH_OK, img: () => VEH_IMG, pick: vehPick, gap: carGapOf };
 window.WSE.nav = { NAV_T, NAV_SHIPS, BAY, BAY_X, TOWN_MAR, S: () => navS(), bom: navBom, worldPx: navWorldPx, share: navShare, act: navAct, step: navStep, waterDir: navWaterDir, yards: navYards, marinas: navMarinas, cyc: navCyc, hh: navHH, portK: navPortK, loops: navLoops, loopAt: navLoop, svc: c => navSvc(c, c.t, { util: 0, kpi: [], inH: '', outH: '' }, (b, t) => b + ' ' + t, (t, d, sev) => ({ t, d, sev })) };   // Responsable Nautisme : tests (t124)
 window.WSE.ori = { ORI, VV_HD, ships: () => ships, SHIP_SPR, SHIP_BOW, path: airPathC, pose: airPose, park: AIR_PARK, stand: { u: AIR_SU, v: AIR_ST, h: AIR_SH }, scr: scrToMap, herd: (a, now) => herdList(a, now) };   // Responsable Mouvements : audit d'orientation (tools/audit_orientation.js)   // passe 99 : espacement des voitures (tools/voitures_espacement.js, t99)
-window.WSE.port = { kind: portCellKind, act: portAct, berths: () => (portAct(), PY.berths.slice()), tiles: () => PY.tiles.size, tile: pyTile, ms: () => PY.ms, VAR: PY_VAR, BERTH: PY_BERTH, SHIP_T: PY_SHIP_T, BAND_X: PY_BAND_X, BAND_U: PY_BAND_U, BAND_W: PY_BAND_W, BACK: PY_BACK, BACK_B: PY_BACK_B, SH: PY_SH, CRU: PY_CRU, blocks: portBlocks, cycle: (i, t) => (portAct(), pyCycle(i, t)), crane: pyCraneState, cargo: () => (portAct(), pyCargo()), cells: PY_CELLS, cellUW: pyCellUW, dim: n => P2DIM[n], OBJ_B: PY_OBJ_B, CR_B: PY_CR_B, SHIP_B: PY_SHIP_B, pre: pyPre, hangar: pyHangar, silos: pySilos, craneImg: pyCraneImg, shipImg: pyShipImg, iso: (x, y) => iso(x, y), setClock: t => { PY.clock = t; }, dbg: v => { PY.dbg = v; }, built: () => [...PY.built], cr: () => [...PY.cr.entries()].map(([k, v]) => [k, v.map(s => [s.cw, s.tu, s.th, s.box, s.up, s.park ? 1 : 0])]), tk: () => [...PY.tk.entries()],
+window.WSE.port = { kind: portCellKind, act: portAct, berths: () => (portAct(), PY.berths.slice()), tiles: () => PY.tiles.size, tile: pyTile, ms: () => PY.ms, VAR: PY_VAR, BERTH: PY_BERTH, SHIP_T: PY_SHIP_T, YU: PY_YU, YU_B: PY_YU_B, YW: PY_YW, APRON: PY_APRON, yard: pyYard, slots: pySlots, SH: PY_SH, CRU: PY_CRU, blocks: portBlocks, cycle: (i, t) => (portAct(), pyCycle(i, t)), crane: pyCraneState, cargo: () => (portAct(), pyCargo()), cells: PY_CELLS, cellUW: pyCellUW, dim: n => P2DIM[n], CR_B: PY_CR_B, SHIP_B: PY_SHIP_B, pre: pyPre, craneImg: pyCraneImg, shipImg: pyShipImg, iso: (x, y) => iso(x, y), setClock: t => { PY.clock = t; }, dbg: v => { PY.dbg = v; }, built: () => [...PY.built], cr: () => [...PY.cr.entries()].map(([k, v]) => [k, v.map(s => [s.cw, s.tu, s.th, s.box, s.up, s.park ? 1 : 0])]), tk: () => [...PY.tk.entries()],
   PL: PQ, PL_T, PH: PY_PH, INERT: PY_INERT, CR_PARK: PY_CR_PARK, SEA, seaExt, fleet: seaFleet, obstacles: seaObstacles, OIL, OIL_F, OIL_OBJ, oilAct, oilState, oilOn: oilFarmOn, oilVis: OIL_VIS, shipsAt, SHIP_FP, hull: PY_HULL, arr: PL_ARR, dep: PL_DEP, coast: coastX, zone: (x, y) => inb(x, y) ? ZONE[idx(x, y)] : (seaExt(x, y) ? 3 : -1), st: () => PY.st, tkS: () => PY.tkS };   // Port v3 (t126, tools/audit_navires.js)   // terminal portuaire (t119)
 window.WSE.bsh = { T: BSH_T, K: { BSH_K, BSH_E, BSH_R, BSH_HUR, BSH_REV, BSH_SVC }, shops: bshShops, at: bshShopAt, maxPx: bshMaxPx, open: bshOpen, pks: bshPks, carried: bshCarried, dem: bshDem, zone: bshZone, inc: bshInc, rayon: bshRayon, eval: bshEval, est: bshEst, propose: bshPropose, withdraw: bshWithdraw, set: bshSet, review: bshReview, step: bshStep, cut: bshCut, ar: bshAr, hover: bshHoverTxt, get st() { return S.bsh; }, get v() { return bshV; } };   // vente aux commerces de la ville
 window.WSE.vv = { fuel: () => (vvFuelMap(), VVF.list.slice()), SPR: VV_SVC_SPR, dcVec, svc: vvSvcMap, list: () => VV.list, name: vvSvcName, ok: vvOk, SVC: VV_SVC, MON: VV_MON, CARS: VV_CARS, GOODS: VV_GOODS, FARM: VV_FARM, LVL: VV_LVL, lvl: vvLvl, hq: vvHq, p2name: vvP2Name, html: vvSvcHTML, draws: () => VV.n };   // ville vivante (intégrateur n° 9)
