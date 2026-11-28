@@ -301,7 +301,7 @@ P2_NAMES += ['caserne_pompiers', 'commissariat', 'banque', 'data_center_campus',
              'port_navire_cargo_ne', 'port_navire_cargo_se', 'port_navire_petrolier', 'port_navire_vraquier', 'port_ferry', 'port_remorqueur_ne', 'port_voilier', 'port_bateau_peche', 'port_phare',
              'port_portique_quai', 'port_piles_conteneurs_a', 'port_piles_conteneurs_b', 'port_reach_stacker', 'port_cavalier_straddle', 'port_reservoirs', 'port_terminal_vrac', 'port_entrepot_a']
 P2_POSES = ['poses/ouvrier_%s_%s' % (w, p) for w in ('h1', 'h2', 'h3', 'f1', 'f2', 'f3') for p in ('marche', 'debout')]
-P2_NAMES += P2_POSES
+# Abords du Mall : les ouvriers en gilet de chantier (poses/ouvrier_*) ne servent plus au mall : remplacés par l'atlas de la foule (foule_atlas, ci-dessous) ; non embarqués.
 # Responsable Mouvements : vues de dos des véhicules (commande n° 17 bis / n° 19) : branchées automatiquement dès que le PNG est déposé dans assets/factory_hd
 # (<modèle>_ar : avant vers le haut à gauche ; voiture_dos / voiture_face génériques ; avion_ligne, bus_navette, taxi) ; sans fichier, le jeu garde son dessin vectoriel
 P2_NAMES += [_n + '_ar' for _n in ('veh_argent', 'veh_blanc', 'veh_bleu', 'veh_camionnette', 'veh_jaune', 'veh_noir', 'veh_orange', 'veh_pickup', 'veh_rouge', 'veh_vert', 'voiture_ville_a', 'voiture_ville_b', 'camion_ville')]
@@ -464,6 +464,16 @@ for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', '
                 _bf = io.BytesIO(); _ground_tile(_n, _im, _f).save(_bf, 'JPEG', quality=88, optimize=True, subsampling=0); p2hd[_n] = 'data:image/jpeg;base64,' + base64.b64encode(_bf.getvalue()).decode(); continue
             p2hd[_n] = _p2enc(_n, _im, p2dim[_n])
         except Exception as _e: print('phase2 ignoré', _n, _e)
+# Abords du Mall central : atlas unique des passants, commerçants, étals, terrasses et jardinières (rendu 3D procédural, tools/sprites_procedural/render_foule.js) ;
+# table des cellules [x, y, w, h, ancre x, ancre y] et px par mètre dans foule_meta.json. Pleine définition ; alpha un peu compressé dans la version publiable.
+foule = None
+_fa, _fm = os.path.join(ROOT, '..', 'assets', 'phase2_hd', 'foule_atlas.png'), os.path.join(ROOT, 'tools', 'sprites_procedural', 'foule_meta.json')
+if os.path.exists(_fa) and os.path.exists(_fm):
+    import io
+    _im = Image.open(_fa).convert('RGBA'); _bf = io.BytesIO(); _q = int(os.environ.get('WSE_P2_Q', '90'))
+    _im.save(_bf, 'WEBP', quality=max(_q, 60), alpha_quality=100 if _q >= 80 else 70, method=6)
+    p2hd['foule_atlas'] = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); p2dim['foule_atlas'] = [_im.width, _im.height, 0, 0, _im.width, _im.height]
+    foule = json.load(open(_fm)); print('foule du mall :', len(foule['pos']), 'cellules', len(_bf.getvalue()) // 1024, 'Ko')
 for _n in CITY_DEFRINGE:
     try:
         import io
@@ -473,7 +483,7 @@ for _n in CITY_DEFRINGE:
 print('liseré sombre corrigé :', sum(1 for v in P2_DEFRINGE.values() if v), 'sprites,', sum(P2_DEFRINGE.values()), 'px')
 print('sprites phase 2 :', len(p2hd), ' poids', sum(len(v) for v in p2hd.values()) // 1024, 'Ko')
 print('sprites usine :', len(fac), 'sur', len(FAC_NAMES) + len(facextra), '(dont HD :', len(_hd['png']), ')', '(repli vectoriel pour les autres)')
-out = tpl.replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
+out = tpl.replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
 # Multijoueur (phase 1) : module client inséré dans la portée du jeu à la place du marqueur (fichier facultatif : sans lui, le jeu reste solo)
 _mpf = os.path.join(ROOT, 'multiplayer.js')
 if os.path.exists(_mpf) and '/*__MP_JS__*/' in out:
