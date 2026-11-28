@@ -18698,7 +18698,7 @@ function pyInertDraw() {   // porte-conteneurs complètement chargé, amarré sa
    + export du surplus, au cours du pétrole, lus dans S.flow et S._xs) ; sans activité, le poste reste vide. Rien de sauvegardé, aucun tirage rnd(). */
 // Passe 4 (Rémy : « tu as PRIS DE LA PLACE SUR LES USINES ») : le dépôt quitte la bande de campagne x 76-87, y 85-87 (36 cases constructibles) pour un môle en mer
 // (OIL_F, eau au pied du rivage, hors des couloirs) ; compacté : 4 réservoirs de Ø 0,9 case serrés dans deux cuvettes, raffinerie réduite (× 0,78), collecteur vers l'estacade.
-const OIL_F = { u0: 88.95, u1: 91.35, v0: 85.3, v1: 91.7 }, OIL_OBJ = [[89.6, 85.95, 'tank'], [90.75, 85.95, 'tank'], [89.6, 87.12, 'tank'], [90.75, 87.12, 'tank'], [89.0, 89.05, 'raff']], OIL_RK = 0.78, OIL_TR = 0.44, OIL_TH = 27;
+const OIL_F = { u0: 88.95, u1: 91.35, v0: 85.3, v1: 91.7 }, OIL_F2 = { u0: 88.03, u1: 88.95, v0: 85.3, v1: 88.97 }, OIL_OBJ = [[89.6, 85.95, 'tank'], [90.75, 85.95, 'tank'], [89.6, 87.12, 'tank'], [90.75, 87.12, 'tank'], [89.0, 89.05, 'raff']], OIL_RK = 0.78, OIL_TR = 0.44, OIL_TH = 27;
 const OIL = { XT: 94.45, HB: 0.52, HL: 2.4, YT: 88.5, YJ: 88.5, U0: OIL_F.u1, PU: [92.5, 93.55], PV: [87.7, 89.3], T: 5000, A0: PL_T.push[0] - 20, DZ: 7, W: 330, SX: 1, SY: 97, WL: 20 };
 const OIL_ARR = pyProf(OIL.YT - PQ.YIN, PQ.V0, PQ.D, 'in'), OIL_DEP = pyProf(PQ.YOUT - OIL.YT, PQ.V0, PQ.D, 'out');
 const OIL_TM = { arr: OIL_ARR.T, end: PL_T.dep[0] + 40 - OIL.A0 };   // fin de l'escale du pétrolier : le cargo d'escale a quitté la zone
@@ -18706,9 +18706,9 @@ function oilAct() {   // activité pétrolière réelle du jour ($) : pétrole i
   if (!S) return { v: 0, imp: 0, exp: 0, px: 0 }; const f = S.flow || {}, w = (f.want && f.want.oil) || 0, m = (f.made && f.made.oil) || 0, px = (S.price && S.price.oil) || 0, xq = (S._xs && S._xs.oil) || 0;
   const imp = Math.max(0, w - m) * px, exp = Math.max(0, xq) * px; return { v: imp + exp, imp, exp, px };
 }
-const oilIn = (x, y) => x + 1 > OIL_F.u0 && x < OIL_F.u1 && y + 1 > OIL_F.v0 && y < OIL_F.v1 && inb(x, y) && ZONE[idx(x, y)] === 3;   // cases d'eau couvertes par le môle
+const oilIn = (x, y) => [OIL_F, OIL_F2].some(F => x + 1 > F.u0 && x < F.u1 && y + 1 > F.v0 && y < F.v1) && inb(x, y) && ZONE[idx(x, y)] === 3;   // cases d'eau couvertes par le môle
 function oilFarmOn() {   // môle dessiné tant qu'aucun ouvrage n'est posé sur ses cases d'eau
-  if (!S || !S.grid) return false; for (let y = Math.floor(OIL_F.v0); y < OIL_F.v1; y++) for (let x = Math.floor(OIL_F.u0); x < OIL_F.u1; x++) if (oilIn(x, y) && S.grid[idx(x, y)]) return false; return true;
+  if (!S || !S.grid) return false; for (let y = Math.floor(OIL_F.v0); y < OIL_F.v1; y++) for (let x = Math.floor(OIL_F2.u0); x < OIL_F.u1; x++) if (oilIn(x, y) && S.grid[idx(x, y)]) return false; return true;
 }
 const OIL_VIS = new Map();
 function oilState(t) {   // pétrolier à l'instant t (ms) : { on, ph, v, al, lvl (enfoncement 0-1), k (bras connectés 0-1), mode 'U' déchargement | 'L' chargement }
@@ -18759,18 +18759,18 @@ function oilRaffImg(g) {   // petite unité de raffinage : sphère de gaz, four 
 function oilDepotImg(g) {   // môle du dépôt (coordonnées absolues de la carte) : perré et dalle, deux cuvettes de 2 réservoirs, collecteur vers l'estacade, raffinerie réduite
   const F = OIL_F, Z = 3, cuv = (u0, u1, v0, v1) => { pyPoly(g, [pyP(u0, v0, Z), pyP(u1, v0, Z), pyP(u1, v1, Z), pyP(u0, v1, Z)], '#a7a398');
     pyBox(g, u0, v0, u1, v0 + 0.05, Z, Z + 3, '#c9c5bb'); pyBox(g, u0, v0, u0 + 0.05, v1, Z, Z + 3, '#c9c5bb'); };   // fond de cuvette et merlons du fond
-  pyBox(g, F.u0, F.v0, F.u1, F.v1, -12, -6, '#77715f');   // enrochement au pied du perré
-  pyBox(g, F.u0 + 0.04, F.v0 + 0.04, F.u1 - 0.02, F.v1 - 0.02, -6, Z, '#b9b5aa');   // perré et dalle de béton
-  pyPoly(g, [pyP(F.u0 + 0.06, F.v0 + 0.06, Z), pyP(F.u1 - 0.04, F.v0 + 0.06, Z), pyP(F.u1 - 0.04, F.v1 - 0.04, Z), pyP(F.u0 + 0.06, F.v1 - 0.04, Z)], null, 'rgba(232,190,64,.7)', 0.8);   // liseré de sécurité
+  [OIL_F2, F].forEach(R => { pyBox(g, R.u0, R.v0, R.u1, R.v1, -12, -6, '#77715f'); pyBox(g, R.u0 + 0.02, R.v0 + 0.04, R.u1 - 0.02, R.v1 - 0.02, -6, Z, '#b9b5aa'); });   // racine du môle (accolée au rivage) puis môle : enrochement, perré et dalle de béton
+  pyPoly(g, [pyP(OIL_F2.u0 + 0.06, F.v0 + 0.06, Z), pyP(F.u1 - 0.04, F.v0 + 0.06, Z), pyP(F.u1 - 0.04, F.v1 - 0.04, Z), pyP(F.u0 + 0.06, F.v1 - 0.04, Z), pyP(F.u0 + 0.06, OIL_F2.v1 - 0.04, Z), pyP(OIL_F2.u0 + 0.06, OIL_F2.v1 - 0.04, Z)], null, 'rgba(232,190,64,.7)', 0.8);   // liseré de sécurité
+  pyBox(g, 88.25, 85.6, 88.7, 86.2, Z, Z + 14, '#e8e6df'); pyBox(g, 88.23, 85.58, 88.72, 86.22, Z + 14, Z + 16, '#4f5f73');   // salle de contrôle du dépôt
   [[85.42, 86.6], [86.6, 87.78]].forEach(([v0, v1]) => cuv(89.08, 91.28, v0, v1));
   const T = OIL_OBJ.filter(o => o[2] === 'tank').sort((a, b) => (a[0] + a[1]) - (b[0] + b[1]));
   T.forEach(([u, w]) => { oilTank(g, u, w, OIL_TR, OIL_TH, Z); pyBox(g, u + 0.3, w + 0.38, u + 0.5, w + 0.46, Z, Z + 3, '#7d8286'); });   // réservoir et sa conduite vers le collecteur
   [[85.42, 86.6], [86.6, 87.78]].forEach(([v0, v1]) => { pyBox(g, 91.23, v0, 91.28, v1, Z, Z + 3, '#c9c5bb'); pyBox(g, 89.08, v1 - 0.05, 91.28, v1, Z, Z + 3, '#c9c5bb'); });   // merlons avant
-  pyBox(g, 89.1, 88.36, F.u1, 88.44, Z, Z + 4, '#c9c3b4'); pyBox(g, 89.1, 88.52, F.u1, 88.6, Z, Z + 4, '#7c8e68');   // collecteur : deux conduites jusqu'à l'estacade
-  [89.5, 90.3].forEach(u => pyBox(g, u, 88.0, u + 0.3, 88.3, Z, Z + 9, '#8a9096'));   // pompes
+  [88.2, 88.6].forEach(u => pyBox(g, u, 87.95, u + 0.28, 88.28, Z, Z + 9, '#8a9096'));   // pompes (racine du môle)
+  pyBox(g, 88.2, 88.36, F.u1, 88.44, Z, Z + 4, '#c9c3b4'); pyBox(g, 88.2, 88.52, F.u1, 88.6, Z, Z + 4, '#7c8e68');   // collecteur : deux conduites des pompes à l'estacade
   g.save(); const o = iso(OIL_OBJ[4][0], OIL_OBJ[4][1]); g.translate(o.x, o.y - Z); g.scale(OIL_RK, OIL_RK); oilRaffImg(g); g.restore();   // raffinerie réduite
 }
-const OIL_DB = (() => { const P2 = [[OIL_F.u0, OIL_F.v0], [OIL_F.u1, OIL_F.v0], [OIL_F.u1, OIL_F.v1], [OIL_F.u0, OIL_F.v1]].map(q => iso(q[0], q[1])); return [Math.min(...P2.map(q => q.x)) - 10, Math.min(...P2.map(q => q.y)) - 150, Math.max(...P2.map(q => q.x)) + 10, Math.max(...P2.map(q => q.y)) + 20]; })();
+const OIL_DB = (() => { const P2 = [[OIL_F2.u0, OIL_F2.v0], [OIL_F.u0, OIL_F.v0], [OIL_F.u1, OIL_F.v0], [OIL_F.u1, OIL_F.v1], [OIL_F.u0, OIL_F.v1]].map(q => iso(q[0], q[1])); return [Math.min(...P2.map(q => q.x)) - 10, Math.min(...P2.map(q => q.y)) - 150, Math.max(...P2.map(q => q.x)) + 10, Math.max(...P2.map(q => q.y)) + 20]; })();
 function oilDepotDraw(now) {   // môle pré-rendu ; flamme de la torchère (animée)
   if (!pyOnScr(OIL_DB[0], OIL_DB[1], OIL_DB[2], OIL_DB[3])) return; pyBlit(pyPre('oil_depot', OIL_DB, oilDepotImg), 0, 0);
   const [x0, y0] = OIL_OBJ[4], q = pyP(x0 + 0.35 * OIL_RK, y0 + 0.35 * OIL_RK, 152 * OIL_RK + 3), f = 0.75 + 0.25 * Math.sin(now / 130) * Math.sin(now / 370 + 1), s = OIL_RK;
@@ -18829,7 +18829,7 @@ function seaFleet(tms) {
   return o;
 }
 function seaObstacles(tms) {   // ouvrages fixes en mer (estacade, île, ducs-d'albe) et flèches abaissées des portiques ; { id, u0, u1, v0, v1 }
-  const o = [{ id: 'estacade', u0: OIL.U0, u1: OIL.PU[0], v0: OIL.YJ - 0.15, v1: OIL.YJ + 0.15 }, { id: 'ile', u0: OIL.PU[0], u1: OIL.PU[1], v0: OIL.PV[0], v1: OIL.PV[1] }, { id: 'mole', u0: OIL_F.u0, u1: OIL_F.u1, v0: OIL_F.v0, v1: OIL_F.v1 }];   // passe 4 : môle du dépôt pétrolier
+  const o = [{ id: 'estacade', u0: OIL.U0, u1: OIL.PU[0], v0: OIL.YJ - 0.15, v1: OIL.YJ + 0.15 }, { id: 'ile', u0: OIL.PU[0], u1: OIL.PU[1], v0: OIL.PV[0], v1: OIL.PV[1] }, { id: 'mole', u0: OIL_F.u0, u1: OIL_F.u1, v0: OIL_F.v0, v1: OIL_F.v1 }, { id: 'mole_racine', u0: OIL_F2.u0, u1: OIL_F2.u1, v0: OIL_F2.v0, v1: OIL_F2.v1 }];   // passe 4 : môle du dépôt pétrolier
   [[93.32, 85.75, 0.14], [93.42, 86.7, 0.18], [93.42, 90.3, 0.18], [93.32, 91.45, 0.16]].forEach(([u, v, s], i) => o.push({ id: 'duc' + i, u0: u - s, u1: u + s, v0: v - s, v1: v + s }));
   const st = pyCycle(0, tms); if (st.up < 0.98) { const work = st.ph === 'dechargement' || st.ph === 'chargement'; for (let c = 0; c < PY_SH.CR; c++) { const s = pyCraneState(PY_BERTH[0], c, work ? st.cr[c] : null); o.push({ id: 'fleche' + c, u0: 88, u1: PY_CRU.B1, v0: s.cw - 0.2, v1: s.cw + 0.2, boom: 1 }); } }
   return o;
@@ -18899,7 +18899,7 @@ function portBerthDraw(vr, now) {   // avant le bâti : parcelles libres (marqua
     items.push({ u0: PY_SH.X0, u1: PY_SH.X1, v0: PY_INERT - PQ.HL, v1: PY_INERT + PQ.HL, f: () => pyInertDraw() });
     if (st.al > 0 && seen(st.u, st.v, 4)) items.push({ u0: st.u - 1, u1: st.u + 1, v0: st.v - 3.6, v1: st.v + 3.6, f: () => pyShipDraw(0, st.u, st.v, st.th, st.cnt, st.cyc * 7, st.al, st.lat, now) });
   }
-  if (PY.oilOn && !(PY.dbg & 16) && seen((OIL_F.u0 + OIL_F.u1) / 2, (OIL_F.v0 + OIL_F.v1) / 2, 5)) items.push({ u0: OIL_F.u0, u1: OIL_F.u1, v0: OIL_F.v0, v1: OIL_F.v1, f: () => oilDepotDraw(now) });
+  if (PY.oilOn && !(PY.dbg & 16) && seen((OIL_F.u0 + OIL_F.u1) / 2, (OIL_F.v0 + OIL_F.v1) / 2, 5)) items.push({ u0: OIL_F2.u0, u1: OIL_F.u1, v0: OIL_F.v0, v1: OIL_F.v1, f: () => oilDepotDraw(now) });
   if (!(PY.dbg & 16) && seen(92, OIL.YJ, 5)) items.push({ u0: OIL.U0, u1: 93.6, v0: OIL.YJ - 0.8, v1: OIL.YJ + 0.8, f: () => oilJettyDraw(tk, now) });
   if (tk.on && tk.al > 0 && seen(OIL.XT, tk.v, 3)) items.push({ u0: OIL.XT - OIL.HB, u1: OIL.XT + OIL.HB, v0: tk.v - OIL.HL, v1: tk.v + OIL.HL, f: () => oilTankerDraw(tk, now) });
   items.sort((p, q) => (p.u1 <= q.u0 ? -1 : q.u1 <= p.u0 ? 1 : p.v1 <= q.v0 ? -1 : q.v1 <= p.v0 ? 1 : (p.u0 + p.u1 + p.v0 + p.v1) - (q.u0 + q.u1 + q.v0 + q.v1)));   // devant = plus grand x quand les emprises se séparent en x, sinon plus grand y
@@ -25301,7 +25301,7 @@ window.WSE.traffic = { cars: () => cars, reset: () => { cars = []; }, update: up
 window.WSE.nav = { NAV_T, NAV_SHIPS, BAY, BAY_X, TOWN_MAR, S: () => navS(), bom: navBom, worldPx: navWorldPx, share: navShare, act: navAct, step: navStep, waterDir: navWaterDir, yards: navYards, marinas: navMarinas, cyc: navCyc, hh: navHH, portK: navPortK, loops: navLoops, loopAt: navLoop, svc: c => navSvc(c, c.t, { util: 0, kpi: [], inH: '', outH: '' }, (b, t) => b + ' ' + t, (t, d, sev) => ({ t, d, sev })) };   // Responsable Nautisme : tests (t124)
 window.WSE.ori = { ORI, VV_HD, ships: () => ships, SHIP_SPR, SHIP_BOW, path: airPathC, pose: airPose, park: AIR_PARK, stand: { u: AIR_SU, v: AIR_ST, h: AIR_SH }, scr: scrToMap, herd: (a, now) => herdList(a, now) };   // Responsable Mouvements : audit d'orientation (tools/audit_orientation.js)   // passe 99 : espacement des voitures (tools/voitures_espacement.js, t99)
 window.WSE.port = { kind: portCellKind, act: portAct, berths: () => (portAct(), PY.berths.slice()), tiles: () => PY.tiles.size, tile: pyTile, ms: () => PY.ms, VAR: PY_VAR, BERTH: PY_BERTH, SHIP_T: PY_SHIP_T, YU: PY_YU, YU_B: PY_YU_B, YW: PY_YW, APRON: PY_APRON, yard: pyYard, slots: pySlots, SH: PY_SH, CRU: PY_CRU, blocks: portBlocks, cycle: (i, t) => (portAct(), pyCycle(i, t)), crane: pyCraneState, cargo: () => (portAct(), pyCargo()), cells: PY_CELLS, cellUW: pyCellUW, dim: n => P2DIM[n], CR_B: PY_CR_B, SHIP_B: PY_SHIP_B, pre: pyPre, craneImg: pyCraneImg, shipImg: pyShipImg, iso: (x, y) => iso(x, y), setClock: t => { PY.clock = t; }, dbg: v => { PY.dbg = v; }, built: () => [...PY.built], cr: () => [...PY.cr.entries()].map(([k, v]) => [k, v.map(s => [s.cw, s.tu, s.th, s.box, s.up, s.park ? 1 : 0])]), tk: () => [...PY.tk.entries()],
-  PL: PQ, PL_T, PH: PY_PH, INERT: PY_INERT, CR_PARK: PY_CR_PARK, SEA, seaExt, fleet: seaFleet, obstacles: seaObstacles, OIL, OIL_F, OIL_OBJ, oilAct, oilState, oilOn: oilFarmOn, oilIn, oilVis: OIL_VIS, shipsAt, SHIP_FP, hull: PY_HULL, arr: PL_ARR, dep: PL_DEP, coast: coastX, zone: (x, y) => inb(x, y) ? ZONE[idx(x, y)] : (seaExt(x, y) ? 3 : -1), st: () => PY.st, tkS: () => PY.tkS };   // Port v3 (t126, tools/audit_navires.js)   // terminal portuaire (t119)
+  PL: PQ, PL_T, PH: PY_PH, INERT: PY_INERT, CR_PARK: PY_CR_PARK, SEA, seaExt, fleet: seaFleet, obstacles: seaObstacles, OIL, OIL_F, OIL_F2, OIL_OBJ, oilAct, oilState, oilOn: oilFarmOn, oilIn, oilVis: OIL_VIS, shipsAt, SHIP_FP, hull: PY_HULL, arr: PL_ARR, dep: PL_DEP, coast: coastX, zone: (x, y) => inb(x, y) ? ZONE[idx(x, y)] : (seaExt(x, y) ? 3 : -1), st: () => PY.st, tkS: () => PY.tkS };   // Port v3 (t126, tools/audit_navires.js)   // terminal portuaire (t119)
 window.WSE.bsh = { T: BSH_T, K: { BSH_K, BSH_E, BSH_R, BSH_HUR, BSH_REV, BSH_SVC }, shops: bshShops, at: bshShopAt, maxPx: bshMaxPx, open: bshOpen, pks: bshPks, carried: bshCarried, dem: bshDem, zone: bshZone, inc: bshInc, rayon: bshRayon, eval: bshEval, est: bshEst, propose: bshPropose, withdraw: bshWithdraw, set: bshSet, review: bshReview, step: bshStep, cut: bshCut, ar: bshAr, hover: bshHoverTxt, get st() { return S.bsh; }, get v() { return bshV; } };   // vente aux commerces de la ville
 window.WSE.vv = { fuel: () => (vvFuelMap(), VVF.list.slice()), SPR: VV_SVC_SPR, dcVec, svc: vvSvcMap, list: () => VV.list, name: vvSvcName, ok: vvOk, SVC: VV_SVC, MON: VV_MON, CARS: VV_CARS, GOODS: VV_GOODS, FARM: VV_FARM, LVL: VV_LVL, lvl: vvLvl, hq: vvHq, p2name: vvP2Name, html: vvSvcHTML, draws: () => VV.n };   // ville vivante (intégrateur n° 9)
 window.WSE.brand.setStrat = setBrandStrat;
