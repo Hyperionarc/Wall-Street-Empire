@@ -22,6 +22,9 @@ exports.run = async (t, L) => {
   t.check('plus de champs peints sans bâtiment pour les nouvelles fermes ; production réelle', a.painted === 0 && a.out > 0, `parcelles peintes ${a.painted}, récolte ${Math.round(a.out)} u/j`);
   t.check('survol : propriétaire, type, activité en une ligne', a.lab && /^Ferme de .+ · Rival IA$/.test(a.lab.t) && /ha · [\d,]+ u\/j/.test(a.lab.s) && a.lab.open, JSON.stringify(a.lab));
   if (!a.n) return;
+  // élevage d'un producteur local (lait) : vrai bâtiment fcattle, sur une prairie libre, propriétaire « Producteur local », production réelle
+  const lv = await pg.evaluate(() => { const W = window.WSE, c = W.rvis.live('milk'); if (!c) return { ok: false }; W.rvis.step(); return { ok: true, t: c.t, owner: c.owner, w: c.w, h: c.h, out: c.out, lab: W.mapLabel(c.x, c.y), dep: !!W.S.dep[c.y * W.N + c.x] }; });
+  t.check('éleveur local : vrai élevage (fcattle) avec propriétaire, sur une prairie libre, production réelle', lv.ok && lv.t === 'fcattle' && lv.owner === 'lc:milk' && !lv.dep && lv.out > 0 && /· Producteur local$/.test(lv.lab.t), JSON.stringify(lv));
   await pg.evaluate(p => { window.WSE.centerOn(p.x + 1, p.y + 1); }, a); await pg.waitForTimeout(700); await shot(pg, '1_carte');
   // ---- 2. Ouvrir : même fenêtre que les fermes du joueur, lecture seule
   await pg.evaluate(p => window.WSE.rvis.open(p.x, p.y), a); await pg.waitForTimeout(700);
