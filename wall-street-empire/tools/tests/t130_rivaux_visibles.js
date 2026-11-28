@@ -8,7 +8,7 @@ const OUT = process.env.WSE_SHOTS || '';
 exports.run = async (t, L) => {
   if (OUT) require('fs').mkdirSync(OUT, { recursive: true });
   const b = await L.browser(), ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: OUT ? 2 : 1 });
-  const shot = async (pg, n) => { if (OUT) await pg.screenshot({ path: OUT + '/rivaux_' + n + '.jpg', type: 'jpeg', quality: 80 }); };
+  const shot = async (pg, n) => { if (OUT) await pg.screenshot({ path: OUT + '/rivaux_' + n + '.jpg', type: 'jpeg', quality: 70 }); };
   const pg = await L.newPage({ ctx, wait: 900 }); await L.setup(pg, { cash: 5e8 }); await L.inject(pg);
   await pg.addStyleTag({ content: '#modesel{display:none !important}' });
   // ---- 1. Après N jours, le rival agriculteur possède de vrais bâtiments de ferme
@@ -23,8 +23,9 @@ exports.run = async (t, L) => {
   t.check('survol : propriétaire, type, activité en une ligne', a.lab && /^Ferme de .+ · Rival IA$/.test(a.lab.t) && /ha · [\d,]+ u\/j/.test(a.lab.s) && a.lab.open, JSON.stringify(a.lab));
   if (!a.n) return;
   // élevage d'un producteur local (lait) : vrai bâtiment fcattle, sur une prairie libre, propriétaire « Producteur local », production réelle
-  const lv = await pg.evaluate(() => { const W = window.WSE, c = W.rvis.live('milk'); if (!c) return { ok: false }; W.rvis.step(); return { ok: true, t: c.t, owner: c.owner, w: c.w, h: c.h, out: c.out, lab: W.mapLabel(c.x, c.y), dep: !!W.S.dep[c.y * W.N + c.x] }; });
+  const lv = await pg.evaluate(() => { const W = window.WSE, c = W.rvis.live('milk'); if (!c) return { ok: false }; W.rvis.step(); return { ok: true, x: c.x, y: c.y, t: c.t, owner: c.owner, w: c.w, h: c.h, out: c.out, lab: W.mapLabel(c.x, c.y), dep: !!W.S.dep[c.y * W.N + c.x] }; });
   t.check('éleveur local : vrai élevage (fcattle) avec propriétaire, sur une prairie libre, production réelle', lv.ok && lv.t === 'fcattle' && lv.owner === 'lc:milk' && !lv.dep && lv.out > 0 && /· Producteur local$/.test(lv.lab.t), JSON.stringify(lv));
+  if (OUT && lv.ok) { await pg.evaluate(p => { window.WSE.centerOn(p.x + 1, p.y + 1); }, lv); await pg.waitForTimeout(700); await shot(pg, '6_elevage'); }
   await pg.evaluate(p => { window.WSE.centerOn(p.x + 1, p.y + 1); }, a); await pg.waitForTimeout(700); await shot(pg, '1_carte');
   // ---- 2. Ouvrir : même fenêtre que les fermes du joueur, lecture seule
   await pg.evaluate(p => window.WSE.rvis.open(p.x, p.y), a); await pg.waitForTimeout(700);

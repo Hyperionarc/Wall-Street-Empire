@@ -2836,7 +2836,7 @@ function rvfPut(x, y, key, id) {   // pose physique sur la grille de la partie
 function rvfPlace(id, g) {   // nouvelle ferme d'un rival ou d'un producteur local : le site le plus riche en terre de sa culture, près de ses autres fermes (déterministe)
   const lv = !CROPS[g] && !!LIVE[g], key = CROPS[g] || LIVE[g]; if (!key || !TYPES[key] || rvbAll().length >= RVB_CAP) return null;
   const own = rvbOf(id); let best = null;
-  for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (lv ? (d || S.grid[i] || ZONE[i] !== 0) : (!d || d.k !== g || S.grid[i])) continue; const x = i % N, y = (i / N) | 0; if (lv && (x % 2 || y % 2)) continue; if (!rvfSiteOk(x, y, key, g)) continue;
+  for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (lv ? (d || S.grid[i] || ZONE[i] !== 0) : (!d || d.k !== g || S.grid[i])) continue; const x = i % N, y = (i / N) | 0; if (lv && (x % 2 || y % 2 || x < 6 || y < 6 || x > N - 9 || y > N - 9)) continue; if (!rvfSiteOk(x, y, key, g)) continue;
     let n = 0; if (lv) { const cd = cityDist(x, y); n = cd < 6 ? -2 : -Math.abs(cd - 16) / 4; } else for (let oy = 0; oy < 3; oy++) for (let ox = 0; ox < 3; ox++) { const q = inb(x + ox, y + oy) && S.dep[idx(x + ox, y + oy)]; if (q && q.k === g) n++; }   // élevage : pas de gisement, une prairie libre à bonne distance de la ville
     const dn = own.length ? Math.min(...own.map(c => Math.abs(c.x - x) + Math.abs(c.y - y))) : 0, sc = 10 * n - 0.4 * dn + 4 * hash(x, y, 141 + String(id).length);
     if (!best || sc > best[1]) best = [i, sc]; }
