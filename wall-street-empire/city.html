@@ -4060,6 +4060,21 @@ const SECTOR_REF = {
 let CALREF = null;
 const RETAIL_MK = { basic: 1.76, std: 1.82, lux: 2.3, estate: 1 }, retailMk = cls => (RETAIL_MK[cls] || 1.4) * rvCartelK(cls) * rtPow(cls);   // passe 46 : × pouvoir de marché du rayon (rtPow)   // prix de rayon = prix de gros × marge (distribution : marge brute 28-45 %, luxe plus haut ; Walmart ≈ 24 %, Costco ≈ 12 %, luxe ≈ 60 %)
 const SECT_WAGE = { bank: 2, tech: 2, rd: 1.6, dc: 1.3 }, PH_W = 1.8;   // salaires sectoriels : banque, tech et pharma paient ≈ 2× la moyenne
+// ===== Volumes de vente des magasins (docs/journal/volumes_magasins.md) : le volume d'un magasin DÉCOULE de ce qu'il est, sans plafond ni constante par type.
+// Principe (études de commerce, modèle gravitaire) : un ménage fait deux sortes de courses. Le DÉPANNAGE (part VOL_MU du panier d'un généraliste) se fait à pied
+// au plus près : la surface y compte peu (élasticité VOL_AP) et c'est le PASSAGE de la rue qui amène les clients. Le PLEIN DE COURSES se fait en voiture : la surface
+// (nombre de rayons et de références, caisses : élasticité VOL_AS) et le PARKING (m2 / (m2 + VOL_PARK)) attirent, et la clientèle vient de toute la ZONE DE
+// CHALANDISE en voiture (rayon VOL_RHO cases). Clientèle nominale (unités de panier par jour, emplacement et service de référence) :
+//   N0 = VOL_K × [ VOL_MU × (m2/VOL_MREF)^VOL_AP + (1 − VOL_MU) × (m2/VOL_MREF)^VOL_AS × parking(m2)/parking(VOL_MREF) ]
+// (= VOL_K pour le supermarché de référence de VOL_MREF m²) ; la capacité du magasin (caisses, rayons, personnel : ret.cap) est dimensionnée pour N0 (× VOL_HEAD).
+// Surfaces de vente du barème (docs/BAREME_TAILLES.md) : petit marché 300 m², supermarché 2 500 m², hypermarché 10 000 m², méga-centre 25 000 m² (galerie sur plusieurs
+// niveaux). Il en sort, à conditions identiques : supermarché ≈ 5,5 petits marchés, hypermarché ≈ 6 supermarchés, méga-centre ≈ 3,2 hypermarchés, et la part
+// « destination » (clientèle venue en voiture) : petit marché 6 %, supermarché 65 %, hypermarché 91 %, méga-centre 96 %. Les spécialistes ont la clientèle de leur
+// catégorie : N0 = SPEC_N0 × capacité, dont la part « zone » (destination) de leur famille. Voir volDraw (clientèle du jour selon l'emplacement et le service).
+const VOL_M2 = { s1: 300, s2: 2500, s3: 10000, s4: 25000 }, VOL_MREF = 2500, VOL_MU = 0.35, VOL_AP = 0.35, VOL_AS = 1.2, VOL_PARK = 2500, VOL_K = 600, VOL_HEAD = 2 / 3, VOL_RHO = 25, SPEC_N0 = 0.55;
+const VOL_L0 = 0.2, VOL_L1 = 1.2;   // emplacement : 0,2 + 1,2 × indice (0 à 1) de passage ou de zone de chalandise ; ≈ 1,3 au meilleur endroit de la ville, 0,2 au plus mauvais
+function volParts(m2) { const r = m2 / VOL_MREF, pk = m2 / (m2 + VOL_PARK), pk0 = VOL_MREF / (VOL_MREF + VOL_PARK); return { p: VOL_MU * Math.pow(r, VOL_AP), s: (1 - VOL_MU) * Math.pow(r, VOL_AS) * pk / pk0 }; }
+const volN0 = m2 => { const A = volParts(m2); return VOL_K * (A.p + A.s); };
 (function applyScale() {
   const R2 = o => { Object.keys(o).forEach(g => { o[g] *= K_IND; }); };
   Object.keys(RECIPES).forEach(k => { R2(RECIPES[k].in); RECIPES[k].out *= K_IND; });
@@ -4073,7 +4088,7 @@ const SECT_WAGE = { bank: 2, tech: 2, rd: 1.6, dc: 1.3 }, PH_W = 1.8;   // salai
   TYPES.f4 = Object.assign({}, TYPES.f3, { name: 'Méga-usine', sub: 'Électronique de masse, ×3', cost: TYPES.f3.cost * 3.2, upkeep: TYPES.f3.upkeep * 3, jobs: TYPES.f3.jobs * 2.4, jobs0: (TYPES.f3.jobs0 || TYPES.f3.jobs) * 2.4, w: 3, h: 3, tier: 3, capK: 3, color: '#ff7ad0', rec: { in: Object.assign({}, TYPES.f3.rec.in), out: Object.assign({}, TYPES.f3.rec.out) } });
   // Commerces : un supermarché ≈ 3,8 M$ de CA/an, 13 employés (≈ 290 k$ par employé, comme Walmart), 2-3 fois plus grand qu'avant
   setC('s1', 110000, 50); setC('s2', 700000, 240); setC('s3', 4400000, 1150);   // barème des tailles : hypermarché 3×3 (9 cases au lieu de 4) → capex +10 % (bâtiment et parking plus grands, le terrain suit l'emprise), capacité et effectif ci-dessous   // retour sur capex 3-5 ans pour s1/s2 (EBITDA 9-12 %), s3 ≈ 3,5 ans ; entretien du supermarché 300 → 240 $/j après le « Round honnête » (le plus exposé à la baisse d'humeur et de population : EBITDA du banc 4,8 % → 6,5 %)
-  TYPES.s1.ret.cap = 110; TYPES.s2.ret.cap = 400; TYPES.s3.ret.cap = 2200;   /* retour de Rémy : un hypermarché vend 4 à 10 fois un supermarché (400 → 2 200, ×5,5) */ TYPES.s1.jobs = 1; TYPES.s2.jobs = 5; TYPES.s3.jobs = 30;   // hypermarché : capacité 540 → 720 et 16 → 20 employés (1,8 fois le supermarché 2×2, pour 2,25 fois sa surface)
+  ['s1', 's2', 's3'].forEach(k => { const R = TYPES[k].ret; R.m2 = VOL_M2[k]; R.cap = Math.round(VOL_HEAD * volN0(R.m2)); delete R.dest; });   /* volumes de vente : capacité dérivée de la surface de vente (volN0) : 71, 400, 2 424 (avant : 110, 400, 2 200 posés à la main) */ TYPES.s1.jobs = 1; TYPES.s2.jobs = 5; TYPES.s3.jobs = 30;   // hypermarché : capacité 540 → 720 et 16 → 20 employés (1,8 fois le supermarché 2×2, pour 2,25 fois sa surface)
   ['res', 'wh', 'hq', 'btp', 'immo', 'port'].forEach(k => { TYPES[k].cost *= 30 * K_SIZE; TYPES[k].upkeep *= 30 * K_SIZE; });
   TYPES.res.upkeep = 1;   // passe 34 : les logements rapportent des loyers ; entretien = 1 $ + 4,6 $ par étage et par jour (resUpk), plus la taxe foncière
   ['plant', 'solar', 'wind', 'nuclear'].forEach(k => { TYPES[k].cost *= K_SIZE; TYPES[k].upkeep *= K_SIZE; });
@@ -4127,7 +4142,7 @@ const SECT_WAGE = { bank: 2, tech: 2, rd: 1.6, dc: 1.3 }, PH_W = 1.8;   // salai
   // chaque case annexée coûte FARM_CELL_K de l'ancien prix par case (clôtures, drainage, plantation ou cheptel), plus le terrain. Élevage : prix du corps inchangé.
   Object.keys(EXT_CAPEX).forEach(k => { const T = TYPES[k]; if (!T || !T.ext || !isFarmK(T.ext)) return; const old = T.cost; if (CROPS[T.ext] === k) T.cost = Math.round(old * FARM_CORPS_K / 10000) * 10000; T.cellCost = Math.round(old / farmBaseA(T) * FARM_CELL_K / 1000) * 1000; });   // passe 85 : cultures 3×3, prix d'entrée au prorata de la surface (2×2 -> 3×3)
   // Méga-centre commercial (s4, 3×3) : mêmes rayons que s3, capacité ×4, capex et effectifs en proportion (la méga-usine f4 est définie plus haut)
-  TYPES.s4 = Object.assign({}, TYPES.s3, { name: 'Méga-centre commercial', sub: 'Base + manufact. + luxe, ×4 · périphérie', cost: TYPES.s3.cost * 4, upkeep: TYPES.s3.upkeep * 4, jobs: TYPES.s3.jobs * 4, w: 3, h: 3, tier: 3, color: '#ff7ad0', ret: { cap: TYPES.s3.ret.cap * 4, dest: 1, sells: TYPES.s3.ret.sells.slice() } });
+  { const k4 = volN0(VOL_M2.s4) / volN0(VOL_M2.s3); TYPES.s4 = Object.assign({}, TYPES.s3, { name: 'Méga-centre commercial', sub: 'Base + manufact. + luxe, ×3 · périphérie', cost: Math.round(TYPES.s3.cost * k4 / 1e5) * 1e5, upkeep: Math.round(TYPES.s3.upkeep * k4), jobs: Math.round(TYPES.s3.jobs * k4), w: 3, h: 3, tier: 3, color: '#ff7ad0', ret: { m2: VOL_M2.s4, cap: Math.round(VOL_HEAD * volN0(VOL_M2.s4)), sells: TYPES.s3.ret.sells.slice() } }); }   // volumes de vente : capex, entretien et effectif au prorata de la clientèle nominale (≈ ×3,2 l'hypermarché ; avant : ×4 posé à la main)
   TIERS.forEach(x => { x.at *= SCALE_M; });
 })();
 // ===== Passe 46 : magasins spécialisés (valeurs finales, après l'échelle des commerces). ret.fam : famille vendue (PRODUCT_FAMILY) ; ret.sells : classes de cette famille.
@@ -6191,7 +6206,8 @@ function pkDemDay(dMul, HD) {
   Object.keys(ART).forEach(k => { if (!isArt(k)) return; const e = 0.04 + 0.2 * (1 - (NECESS[k] == null ? 85 : NECESS[k]) / 100);   // élasticité-revenu faible : on continue de manger du pain et du poulet en récession (cohérent avec la saturation physique du basique)
     const d = pe * ART[k][2] * dMul * ichHome(k) * affordOf(k) * recF(k) * eduDemM(k) * mpVol(k) * outMul(k) * Math.pow(b, e); D[k] = d; val += d * PRODUCTS[k].ref * RETAIL_MK.basic * (1 + USM.salesTax) * cpi(); });
   const Y = Math.max(1, prosp().Y), cap = ART_MAXSH * Y, sc = val > cap ? cap / val : 1; if (sc < 1) Object.keys(D).forEach(k => { D[k] *= sc; });
-  S._nd = { d: S.day, g: S.grid, D, val: val * sc, sh: {}, inc: Y, clo: sc };
+  let Ds = 0; const DsF = {}; Object.keys(D).forEach(k => { const u = D[k] / artK(k), f = pFamOf(k) || 'other'; Ds += u; DsF[f] = (DsF[f] || 0) + u; });   // volumes de vente : panier des ménages en unités (poids de chaque produit dans la clientèle d'un magasin) ; par famille pour les spécialistes
+  S._nd = { d: S.day, g: S.grid, D, val: val * sc, sh: {}, inc: Y, clo: sc, Ds, DsF };
   return S._nd;
 }
 function pkDem(pk) {   // demande de la ville pour ce produit, en articles par jour (tous vendeurs confondus)
@@ -6319,8 +6335,12 @@ function b2bStep(pk) {
 }
 function pkShare(pk, attr, car, axm, cls, attrRaw) {   // attrRaw : attrait de ton offre hors publicité moyenne des magasins (elle compte déjà dans c.adF)
   const D = pkDem(pk), Db = D / artK(pk), na = pkNpcA(pk), al = alphaOf(cls), rA = (attrRaw == null ? attr : attrRaw) / na;
-  let wp = 0; car.forEach((c, j) => { const lc = (c._lcI && c._lcI[cls]) || 0; if (lc <= 0.01) return; const cp = lc * attr / ((c._sa && c._sa[cls]) || 1) * axm[j];
-    wp += cp * c.adF * c.pw / Math.max(0.05, deptMult(c).sell) * Math.pow(Math.max(1e-6, c._pwr || 1), al - 1.6) * specW(c) / PW_REF * rA; });   // le service Vente borne la capacité (cp), pas l'attrait
+  // Volumes de vente : le poids d'un magasin pour CE produit = sa clientèle du rayon (c._lcD : surface, emplacement, service, avant la limite de capacité) × la part du produit
+  // dans le panier des ménages (Db / Ds). Avant : la capacité du rayon divisée entre les références en rayon (attr / c._sa) : plus un magasin avait de références, moins
+  // chacune vendait (un supermarché vendait 4 fois plus de pain avec le pain seul qu'avec six produits ; un hypermarché à douze références vendait quelques dizaines de baguettes).
+  const fam = pFamOf(pk), phiOf = c => { const sp = specOf(c), N = S._nd || {}, ds = sp && sp.fam === fam && N.DsF ? N.DsF[fam] : N.Ds; return Db / Math.max(Db, ds || Db); };   // spécialiste de la famille : panier de sa catégorie (la clientèle d'une pharmacie vient pour la santé)
+  let wp = 0; car.forEach((c, j) => { const ld = (c._lcD && c._lcD[cls]) || 0; if (ld <= 0.01 || !((c._lcI && c._lcI[cls]) > 0.01)) return;
+    wp += ld * phiOf(c) * axm[j] * Math.pow(Math.max(1e-6, c._pwr || 1), al - 1.6) * specW(c) / PW_REF * rA; });   // notoriété et attrait du magasin : déjà dans sa clientèle (volDraw)
   const wn = NPC_SL * Db, wr = Db * RIV_W * rivalAttr(cls), s = wp / Math.max(1e-9, wp + wn + wr);
   if (S._nd) S._nd.sh[pk] = { s, me: wp / Math.max(1e-9, wp + wn + wr), npc: wn / Math.max(1e-9, wp + wn + wr), riv: wr / Math.max(1e-9, wp + wn + wr), D, rA };
   return { D, s };
@@ -7806,14 +7826,15 @@ function custIndex(c) {
   const T = TYPES[c.t], sl = Math.max(1, slotsN(c)), kn = shelfKeys(c).length;
   const happy = (S.stats && S.stats.happy) || 60;
   const parts = [
-    { n: 'Emplacement', w: 38, v: specOf(c) ? 1 - (1 - (c.traffic == null ? 0.5 : c.traffic)) * (1 - specOf(c).zone) : c.traffic == null ? 0.5 : c.traffic, tip: specOf(c) ? `Zone de chalandise du spécialiste : ${Math.round(specOf(c).zone * 100)} % de l'emplacement ne dépend plus du passage (on vient de plus loin)` : 'Habitants à proximité, routes, services publics, concurrence voisine' },
+    (() => { let V = null; try { V = c._vol || (TYPES[c.t] && TYPES[c.t].ret && S && S.grid ? volDraw(c) : null); } catch (e) { V = null; } const dp = V ? Math.round(V.dst * 100) : null;   // volumes de vente : passage de la rue (dépannage) et zone de chalandise en voiture (plein de courses), pondérés par le format
+      return { n: 'Emplacement', w: 38, loc: 1, v: V ? clamp((V.L - VOL_L0) / VOL_L1, 0, 1) : specOf(c) ? 1 - (1 - (c.traffic == null ? 0.5 : c.traffic)) * (1 - specOf(c).zone) : c.traffic == null ? 0.5 : c.traffic, tip: V ? `Passage de la rue ${Math.round(V.P * 100)} / 100 · zone de chalandise en voiture ${Math.round(V.C * 100)} / 100 · ${dp} % de la clientèle de ce format vient en voiture (destination)` : 'Habitants à proximité, routes, services publics, concurrence voisine' }; })(),
     { n: 'Notoriété (publicité)', w: 19, v: clamp((c.aw || 0) / 100, 0, 1), tip: 'Télé, radio, internet' },
     { n: 'Qualité & personnel', w: 19, v: clamp(0.45 + 0.08 * (c.qual || 0), 0, 1) * 0.6 + 0.4 * clamp(fillOf(c), 0, 1), tip: 'Niveau de service et effectifs' },
     { n: 'Assortiment', w: 12, v: clamp(kn / sl, 0, 1), tip: 'Rayons remplis sur les emplacements disponibles' },
     { n: 'Humeur de la ville', w: 12, v: clamp(0.4 + (happy - 32) / 90 + 0.1 * Math.min(3, pubNear(c.x, c.y)), 0, 1), tip: 'Ville heureuse = dépenses plus généreuses' }   // pivot 32 (et non 55) : l'humeur composite du module macro vit autour de 55-65, l'ancienne autour de 80
   ];
-  const idx = parts.reduce((a, q) => a + q.w * q.v, 0) / 100;
-  return { idx, parts };
+  const idx = parts.reduce((a, q) => a + q.w * q.v, 0) / 100, nl = parts.filter(q => !q.loc), idxQ = nl.reduce((a, q) => a + q.w * q.v, 0) / Math.max(1e-9, nl.reduce((a, q) => a + q.w, 0));
+  return { idx, idxQ, parts };   // idxQ : indice hors emplacement (le lieu compte une seule fois, dans la clientèle du magasin : volDraw)
 }
 function ciHTML(c) {
   const r = custIndex(c), n = Math.round(r.idx * 100), cl = n >= 66 ? 'pos' : n < 40 ? 'neg' : '';
@@ -8441,7 +8462,7 @@ function unitAcq(c) { const T = TYPES[c.t], base = c.acq || (landCostFor(c.x, c.
 function siteInfo(x, y, key) {
   const T = TYPES[key]; if (!T || key === 'road') return null;
   const land = landCostFor(x, y, key), info = { key, land, build: T.cost, total: T.cost + land };
-  if (T.ret) { info.kind = 'ret'; info.traffic = trafficAt(x, y); info.pub = pubNear(x, y); info.comp = competitionAt(x, y); info.res = residentsNear(x, y, 8); info.cust = Math.round(T.ret.cap * (0.65 + 0.7 * info.traffic)); }
+  if (T.ret) { info.kind = 'ret'; info.traffic = trafficAt(x, y); info.pub = pubNear(x, y); info.comp = competitionAt(x, y); info.res = residentsNear(x, y, 8); info.cust = (() => { try { return Math.round(Math.min(T.ret.cap, volDraw({ x, y, t: key }).V)); } catch (e) { return Math.round(T.ret.cap * (0.65 + 0.7 * info.traffic)); } })(); }   // volumes de vente : clientèle prévue du format à cet endroit (passage et zone de chalandise), dans la limite de sa capacité
   else if (FLEVEL[key] || key === 'foundry') {
     const rec = T.rec, haul = facHaul(x, y, rec), loss = clamp(0.0035 * haul, 0, 0.25), outU = Object.values(rec.out)[0], price = S.price[Object.keys(rec.out)[0]] || 20;
     const inU = Object.values(rec.in).reduce((a, b) => a + b, 0), transport = (inU + outU) * haul * TRANS * cpi(), lossV = outU * price * loss;
@@ -9066,18 +9087,19 @@ function step() {
   S._dw = { dMul, gD, rwS, happy: happyPrev, gMul: Object.assign({}, gMul), dem: Object.assign({}, dem), pop: S.pop, bs: bassin(), cls: {}, pd: {}, pc: {}, bud: HD, pxT: pxTTC, pfC: pfCls };   // pd : demande adressée à chaque produit lancé (lue par le bureau de l'usine, aucun effet) ; pc : capacité des rayons pour ce produit (passe 43, lecture seule)
   let retUnits = 0;
   const nCls = {}; buildings.forEach(c => { const R = TYPES[c.t].ret; if (R) R.sells.forEach(k => { nCls[k] = (nCls[k] || 0) + 1; }); });
-  buildings.forEach(c => { const R = TYPES[c.t].ret; if (R) { const u = unitsOf(c); c._capNom = R.cap * u * (0.4 + 0.6 * fillOf(c)) * deptMult(c).sell * (1 + DEP_SELL_K * trLv(c, 'sell')) * TM.retail;   /* passe 102 ter : capacité du RAYON = service Ventes (avant : service Stock, qui borne maintenant l'arrière-boutique) */ c._cap = c._capNom; retUnits += R.cap * u; const df = clamp(((R.dest ? 0.85 : 0.45) + (R.dest ? 0.35 : 0.9) * (c.ci == null ? 0.5 : c.ci)) * 0.8 * retReach(c), 0.02, 1);   /* destination : l'hypermarché attire de loin, le trafic de passage compte moins */ c._cap *= df; c._df = df;   /* liberté de construire : hors de la ville, peu de clients font le trajet (retReach ; 1 en ville, plancher technique inchangé là) */
+  buildings.forEach(c => { const R = TYPES[c.t].ret; if (R) { const u = unitsOf(c); c._capNom = R.cap * u * (0.4 + 0.6 * fillOf(c)) * deptMult(c).sell * (1 + DEP_SELL_K * trLv(c, 'sell')) * TM.retail;   /* passe 102 ter : capacité du RAYON = service Ventes (avant : service Stock, qui borne maintenant l'arrière-boutique) */ retUnits += R.cap * u; const VD = volDraw(c); c._vol = VD; c._V = VD.V; c._cap = Math.min(c._capNom, c._V); c._df = c._capNom > 0 ? c._cap / c._capNom : 0;   /* volumes de vente : clientèle du jour (volDraw : surface, emplacement, service) bornée par la capacité (caisses, rayons, personnel) ; avant : capacité posée à la main × un facteur de destination qui recomptait le lieu */
     const pf0 = pfOf(c); if (c._pfP == null) { c._pfP = pf0; c._pfd = 99; } else if (Math.abs(c._pfP - pf0) > 1e-3) { c._pfP = pf0; c._pfd = 0; } else c._pfd = Math.min(999, (c._pfd || 0) + 1);   // jours depuis le dernier changement de prix de rayon
-    if (R.fam) c._cap *= SPEC_PASS;   // passe 46 : spécialiste, moins de clients de passage
+    // passe 46 : spécialiste, moins de clients de passage : SPEC_PASS s'applique maintenant à sa clientèle de passage dans volDraw
     const SH = { s1: { basic: 1 }, s2: { basic: 0.62, std: 0.38 }, s3: { basic: 0.45, std: 0.35, lux: 0.2 }, s4: { basic: 0.45, std: 0.35, lux: 0.2 }, immo: { estate: 1 } }[c.t] || (R.fam ? specTab().mix[R.fam] : null) || null; c._lc = {};
     R.sells.forEach(k2 => { c._lc[k2] = c._cap * (SH ? (SH[k2] || 0) : 1 / R.sells.length) * (k2 === 'estate' ? 1 : clamp(elF(k2, pf0, c._pfd, (nCls[k2] || 1) <= 1), 0.05, 1.15)); });   // le prix de rayon agit une fois sur le volume du magasin (court/long terme)
     { const fp = fdmPole(c.x, c.y); if (fp > 0.01 && c._lc.lux != null && R.sells.length > 1) { c._lc.lux *= 1 + FDM_LUX * fp; if (c._lc.basic != null) c._lc.basic *= 1 - 0.4 * fp; } }   // front de mer : clientèle aisée, plus de luxe, moins de basique
     c._xc = null; if (c.t !== 'immo') { const ks = shelfKeys(c), Nn = slotsN(c); ks.forEach(k3 => { const P3 = PRODUCTS[k3]; if (P3 && P3.cls !== 'estate' && R.sells.indexOf(P3.cls) < 0) { (c._xc || (c._xc = {}))[P3.cls] = (c._xc[P3.cls] || 0) + 1; } });   // passe 102 (chaîne et commerce) : un magasin vend tout produit mis en rayon, même hors de son type ; capacité au prorata des emplacements
       if (c._xc) Object.keys(c._xc).forEach(k3 => { c._lc[k3] = c._cap * c._xc[k3] / Nn * clamp(elF(k3, pf0, c._pfd, (nCls[k3] || 1) <= 1), 0.05, 1.15); }); }
-    c._lcI = Object.assign({}, c._lc);
+    c._lcI = Object.assign({}, c._lc); c._dmdP = c._dmdT || null; c._dmdT = {};
+    { const kD = c._cap > 0 ? c._V / c._cap : 0; c._lcD = {}; Object.keys(c._lc).forEach(k4 => { c._lcD[k4] = c._lc[k4] * kD; }); }   // volumes de vente : clientèle du rayon AVANT la limite de capacité (poids du magasin dans le partage de la demande, pkShare)
     c._left = c._cap; c._lostU = 0; c._sold = 0; c._rev = 0; c._cogs = 0; c._cl = 0; c._imp = 0; c.sales = {}; } });
   let pfMean = 0, pfW = 0; buildings.forEach(c => { if (TYPES[c.t].ret) { pfMean += (c._cap || 1) * pfOf(c); pfW += c._cap || 1; } }); pfMean = pfW > 0 ? pfMean / pfW : 1;   // le prix de rayon agit une seule fois sur la demande totale (élasticité), ici seul l'écart relatif entre magasins compte
-  buildings.forEach(c => { if (TYPES[c.t].ret) { c._pwr = (1 + 0.002 * (c.rt || 0)) / (pfOf(c) / pfMean); c.pw = Math.pow(c._pwr, 1.6) * (1 + 0.06 * (c.qual || 0)) * deptMult(c).sell * TM.attract * (c.ci = custIndex(c).idx, 0.6 + 0.9 * c.ci) * retReach(c); const st = brandStrat(); c.aw = clamp((c.aw || 0) + (adTarget(c) * (st === 'corp' ? 1.15 : st === 'unique' ? 0.9 : 1) - (c.aw || 0)) * 0.07, 0, 100); c.adF = adFactor(c);
+  buildings.forEach(c => { if (TYPES[c.t].ret) { c._pwr = (1 + 0.002 * (c.rt || 0)) / (pfOf(c) / pfMean); c.pw = Math.pow(c._pwr, 1.6) * (1 + 0.06 * (c.qual || 0)) * deptMult(c).sell * TM.attract * (0.6 + 0.9 * (c._ciR = custIndex(c), c.ci = c._ciR.idx, c._ciR.idxQ)); const st = brandStrat(); c.aw = clamp((c.aw || 0) + (adTarget(c) * (st === 'corp' ? 1.15 : st === 'unique' ? 0.9 : 1) - (c.aw || 0)) * 0.07, 0, 100); c.adF = adFactor(c);
     const rtT = clamp(0.5 * 100 * clamp(adRt(c) / 1.2, 0, 1) + 0.5 * (prodQualityScore() + 8 * (c.qual || 0)), 0, 100) * (st === 'unique' ? 1.15 : 1);
     c.rt = clamp((c.rt == null ? 30 : c.rt) + (rtT - (c.rt == null ? 30 : c.rt)) * (adOf(c).press > 0 ? 0.045 : 0.03), 0, 100);
     c.loy = clamp((c.loy == null ? 20 : c.loy) + ((0.5 * c.rt + 0.3 * 100 * clamp(fillOf(c), 0, 1) + 0.2 * clamp(120 - 100 * pfOf(c), 0, 100)) - (c.loy == null ? 20 : c.loy)) * 0.012, 0, 100);
@@ -9122,15 +9144,15 @@ function step() {
       const axm = car.map(c => adxMult(c, key)), axOn = axm.some(v => v !== 1);   // publicité par produit (fiche magasin) : 1 sans campagne
       let shK = 0; if (art) { const M = pkShare(it.k, it.attr, car, axm, cls, it.attr / Math.max(1e-6, adC)); wi = M.D * M.s / AK; shK = M.s; }   // lot 2-3 : besoin de la ville pour CE produit, partagé entre tes magasins, les concurrents et les commerces de la ville (Mall compris)
       let need = wi * clamp(shEl(elF(cls, pfk / Math.max(0.5, car.length ? car.reduce((a, c) => a + pfOf(c), 0) / car.length : 1), dAvg, soleAll, nec, !gen && isPh(it.k)), bsh), gen || !isPh(it.k) ? 0.3 : 0.02, 1.8), got = 0, stockLeft = it.stock / AK, fromStock = 0;
-      if (axOn && !art) { let w0 = 0, w1 = 0; car.forEach((c, j) => { const w = (c._cap || 0) * c.adF * c.pw * specW(c); w0 += w; w1 += w * axm[j]; }); if (w0 > 0) need *= w1 / w0; }
+      if (axOn && !art) { let w0 = 0, w1 = 0; car.forEach((c, j) => { const w = ((c._lcD && c._lcD[cls]) || 0) * specW(c); w0 += w; w1 += w * axm[j]; }); if (w0 > 0) need *= w1 / w0; }
       if (!gen) S._dw.pd[it.k] = need * AK;   // en articles
       let pcap = 0; const pool = {}; if (gen) Object.keys(SPX).forEach(f => { pool[f] = need * specShare(f, cls); });   // passe 46 : un spécialiste ne vend du panier de classe que la part de sa famille
       for (let pass = 0; pass < 2 && need > 1e-6; pass++) {
-        const pwK = c => c.pw * Math.pow(Math.max(1e-6, c._pwr || 1), alphaOf(cls) - 1.6), ws = car.reduce((a, c, j) => a + ((c._lc[cls] || 0) > 0.01 ? c._cap * c.adF * pwK(c) * specW(c) * axm[j] : 0), 0); if (ws <= 0) break;
+        const pwK = c => ((c._lcD && c._lcD[cls]) || 0) * Math.pow(Math.max(1e-6, c._pwr || 1), alphaOf(cls) - 1.6), ws = car.reduce((a, c, j) => a + ((c._lc[cls] || 0) > 0.01 ? pwK(c) * specW(c) * axm[j] : 0), 0); if (ws <= 0) break;   // volumes de vente : partage entre tes magasins au prorata de leur clientèle du rayon (surface, lieu, service)
         const n0 = need;
         car.forEach((c, j) => {
           if ((c._lc[cls] || 0) <= 0.01) return;
-          const share = n0 * c._cap * c.adF * pwK(c) * specW(c) * axm[j] / ws, capItem = (c._lcI[cls] || 0) * (it.attr / ((c._sa && c._sa[cls]) || 1)) * axm[j] * shEl(elF(cls, Math.max(0.4, pkOf(c, key)), c.pkd[key].d, ((c._na && c._na[cls]) || 1) <= 1, nec, !gen && isPh(it.k)), bsh) - (c.sales[key] || 0) / AK; if (pass === 0 && !gen) pcap += Math.max(0, Math.min(capItem, c._lcI[cls] || 0)); let q = Math.max(0, Math.min(share, c._lc[cls] || 0, capItem)); const sD = gen ? specOf(c) : null; if (sD) q = Math.min(q, Math.max(0, pool[sD.fam] || 0));
+          const share = n0 * pwK(c) * specW(c) * axm[j] / ws, capItem = art ? share * ((c._dmdP && c._dmdP[cls] > (c._lcI[cls] || 0)) ? (c._lcI[cls] || 0) / c._dmdP[cls] : 1) : gen ? (c._lc[cls] || 0) : (c._lcI[cls] || 0) * (it.attr / ((c._sa && c._sa[cls]) || 1)) * axm[j] * shEl(elF(cls, Math.max(0.4, pkOf(c, key)), c.pkd[key].d, ((c._na && c._na[cls]) || 1) <= 1, nec, !gen && isPh(it.k)), bsh) - (c.sales[key] || 0) / AK; if (pass === 0 && !gen) pcap += Math.max(0, Math.min(capItem, c._lcI[cls] || 0)); if (pass === 0 && art) { const dt = c._dmdT || (c._dmdT = {}); dt[cls] = (dt[cls] || 0) + share; }   /* volumes de vente : demande adressée au rayon (avant la capacité) ; le lendemain, chaque produit est rationné au prorata si les caisses saturent */ let q = Math.max(0, Math.min(share, c._lc[cls] || 0, capItem)); const sD = gen ? specOf(c) : null; if (sD) q = Math.min(q, Math.max(0, pool[sD.fam] || 0));
           const fs = Math.min(q, stockLeft), rest = q - fs;
           const sm = (c.src && c.src[cls]) || 'auto'; if (rest > 1e-9) { if (gen && c.imp !== false && sm !== 'local') { c._imp += rest; importUnits += rest; const so = sm.indexOf('co:') === 0 ? supOffer(cls, sm.slice(3), c.haul) : (sm === 'import' || sm === 'port') ? supOffer(cls, 'import', c.haul) : sm.indexOf('grp:') === 0 ? grpOffer(c, cls, +sm.slice(4)) : null; const ic = so ? rest * so.total / deptMult(c).buy * TM.buy * modOf('buy') : rest * it.price * PNJ_MK / deptMult(c).buy * TM.buy * modOf('buy'); importCost += ic; c.inCost = (c.inCost || 0) + ic; } else q = fs; }
           if (!gen && q > fs) { c._lostU = (c._lostU || 0) + (q - fs); q = fs; }   // passe 102 ter : vente perdue faute de stock (le client va chez un concurrent)   // audit (stock négatif du dentifrice) : un reliquat sous 1e-9 était compté vendu sans stock ; un produit de marque ne se vend que sur son stock
@@ -9157,7 +9179,7 @@ function step() {
     c._inImpR = c.inCost || 0; c.inCost = c._inImpR + c._cl; c._cogs = c.inCost;   // coût des marchandises vendues = import (décaissé) + stock local au prix de gros (transfert interne)
     { const pot = c._sold + (c._lostU || 0); c._av = c._av == null ? 1 : 0.9 * c._av + 0.1 * (pot > 0.01 ? c._sold / pot : 1); c._cust = 0.998 * (c._cust || 0) + c._sold; }   // passe 102 ter : disponibilité en rayon lissée, clientèle servie (bouche-à-oreille)
     c.out = c._sold; c.sm = c.sm || {}; Object.keys(c.sm).forEach(k => { c.sm[k] *= 29 / 30; }); Object.keys(c.sales || {}).forEach(k => { c.sm[k] = (c.sm[k] || 0) + c.sales[k]; }); c.util = c._capNom > 0 ? clamp(c._sold / c._capNom, 0, 1) : 0;   // utilisation nominale : _cap est déjà réduit par la demande (c._df), donc 100 % ne voudrait rien dire
-    if (c.out > 0.01) c.limit = c._sold >= 0.96 * c._capNom ? 'capacity' : fillOf(c) < 0.97 ? 'staff' : 'demand';
+    if (c.out > 0.01) c.limit = c._sold >= 0.96 * c._capNom || (c._V > c._capNom && c._sold >= 0.9 * Object.keys(c._lcI || {}).reduce((a, k) => a + (c._lcI[k] || 0), 0)) ? 'capacity' : fillOf(c) < 0.97 ? 'staff' : 'demand';
     else {
       let on = 0, avail = false;
       R.sells.forEach(cls => {
@@ -9603,6 +9625,30 @@ const remWm = c => { const d = remDist(c); return d > 0 ? 1 + REM_WAGE * Math.mi
 const remTal = c => { const d = remDist(c); return d > 0 ? 1 / (1 + d / REM_TAL) : 1; };
 // clientèle d'un commerce hors de la ville : les ménages vivent en ville ; la part qui fait le trajet décroît avec la distance (un spécialiste attire de plus loin : sa zone de chalandise)
 const REM_RET = 4;
+// Volumes de vente : ZONE DE CHALANDISE en voiture. Indice 0 à 1 = habitants et emplois pondérés par exp(−distance / VOL_RHO), rapporté au meilleur point de la ville.
+// Mêmes sources que le trafic de passage (rebuildTraffic : logements, maisons, bureaux), regroupées par blocs de 3 × 3 cases ; recalculé quand le trafic l'est (trfGen).
+let VOL_CA = null;
+function volCatchSrc() {
+  if (trfDirty || !trf) rebuildTraffic(); if (VOL_CA && VOL_CA.g === trfGen && VOL_CA.grid === S.grid) return VOL_CA;
+  const B = {}; eachBuilding(b => { let w = 0; if (b.t === 'npc') w = b.k === 'res' ? 5 * b.floors : b.k === 'house' ? 5 : b.k === 'mon' ? 0 : 1.5 * b.floors; else if (b.t === 'res') w = 6 + 4 * b.floors; else if (b.t === 'tech' || b.t === 'bank' || b.t === 'hq') w = 4 * (b.floors || 1); if (!(w > 0)) return; const k = ((b.y / 3) | 0) * 64 + ((b.x / 3) | 0), q = B[k] || (B[k] = [0, 0, 0]); q[0] += w * b.x; q[1] += w * b.y; q[2] += w; });
+  const src = Object.keys(B).map(k => { const q = B[k]; return [q[0] / q[2], q[1] / q[2], q[2]]; }), raw = (x, y) => { let s = 0; for (let i = 0; i < src.length; i++) { const q = src[i], dx = q[0] - x, dy = q[1] - y; s += q[2] * Math.exp(-Math.sqrt(dx * dx + dy * dy) / VOL_RHO); } return s; };
+  let mx = 1e-9; for (let y = CITY.y0; y <= CITY.y1; y += 3) for (let x = CITY.x0; x <= CITY.x1; x += 3) mx = Math.max(mx, raw(x, y));
+  return (VOL_CA = { g: trfGen, grid: S.grid, src, raw, mx });
+}
+const volCatch = (x, y) => { const V = volCatchSrc(); return clamp(V.raw(x, y) / V.mx, 0, 1); };
+// Clientèle du jour d'un magasin (unités de panier par jour, avant la limite de sa capacité) : clientèle nominale de son format (volN0, ou celle de sa catégorie pour un
+// spécialiste) × agrandissements (capOf) × emplacement × service. Emplacement : dépannage = passage de la rue (moyenne de trafficAt sur l'emprise, × l'éloignement de la
+// ville pour qui vient à pied : 1 en ville) ; plein de courses = zone de chalandise en voiture (volCatch, qui décroît d'elle-même hors de la ville). Service : notoriété
+// (adFactor) × attrait du magasin (c.pw : prix de rayon, qualité, personnel, assortiment, marque ; de la veille). Le lieu ne compte qu'UNE fois (ni c.pw ni la part de
+// marché ne le recomptent). Le partage avec les commerces de la ville et les concurrents se fait ensuite produit par produit (pkShare), au prorata du panier des ménages.
+function volDraw(c) {
+  const T = TYPES[c.t], R = T.ret, sp = specOf(c), w = T.w || 1, h = T.h || 1; let P = 0;
+  for (let oy = 0; oy < h; oy++) for (let ox = 0; ox < w; ox++) P += inb(c.x + ox, c.y + oy) ? trafficAt(c.x + ox, c.y + oy) : 0; P /= w * h;
+  const C = volCatch(c.x + (w - 1) / 2, c.y + (h - 1) / 2), d = cityDist(c.x, c.y), rr = (ZONE[idx(c.x, c.y)] === 1 || !(d > 0)) ? 1 : Math.max(1 / (1 + d / REM_RET), fdmReach(c));
+  let np, ns; if (R.m2 && !sp) { const A = volParts(R.m2); np = VOL_K * A.p; ns = VOL_K * A.s; } else { const n0 = SPEC_N0 * R.cap, z = sp ? sp.zone : 0; np = n0 * (1 - z) * (sp ? SPEC_PASS : 1); ns = n0 * z; }   // spécialiste : moins de clients de passage (SPEC_PASS), la part « zone » vient de plus loin
+  const lP = (VOL_L0 + VOL_L1 * P) * rr, lC = VOL_L0 + VOL_L1 * C, lv = capOf(c), Q = (c.adF || 1) * (c.pw || 1), n = np + ns;
+  return { V: lv * (np * lP + ns * lC) * Q, n0: lv * n, P, C, lP, lC, dst: n > 0 ? ns / n : 0, L: n > 0 ? (np * lP + ns * lC) / n : 0, Q };
+}
 function retReach(c) { if (!c || ZONE[idx(c.x, c.y)] === 1) return 1; const d = cityDist(c.x, c.y); if (!(d > 0)) return 1; const sp = specOf(c), k = 1 / (1 + d / REM_RET); return Math.max(sp ? Math.pow(k, 1 - sp.zone) : k, fdmReach(c)); }   // front de mer : la clientèle du port vient au quai
 /* ---------- Stations au bord de la route : flux de passage, concurrence, marge ----------
    Flux d'une route (véhicules par jour, part de la population du bassin) : axe ville-port FL_HW, départementales FL_DEP (moins loin de la ville), avenues de la ville
@@ -25294,6 +25340,7 @@ Object.assign(window.WSE, { levelMult, pal: { DEF: PAL_DEF, POP: PAL_POP, popReq
 Object.assign(window.WSE, { farmx: { FXV, FX_CAP, ask: a => buyoutCost(a), FARM_MAX, FARM_COST, FCLEAR, WOOD_SELL, HA_CASE, costs: (t, w, h) => farmCosts(TYPES[t], w, h), jobsK: farmJobsK, plan: (c, n, m, b) => farmPlanRaw(c, n == null ? 1 : n, m || 'free', b), exec: (c, n, m, o) => farmGrowExec(c, n, m, o), qopen: (c, m) => farmQOpen(c, m), qok: () => farmQOk(), hl: () => FARM_HL, setRows: v => { fgN = v; }, FARM_CORPS_K, FARM_CELL_K, FARM_ANNEX, areaK: farmAreaK, costK: farmCostK, costKA: (t, A) => farmCostKA(TYPES[t], A), quote: (c, o) => farmGrowQuote(c, o), grow: (c, o) => farmGrow(c, o), act: c => farmGrowAct(c), econ: c => farmEcon(c), html: c => farmSizeHTML(c), ext: a => farmExt(a), probe: (a, n, zz) => farmProbe(a, n, zz), npcGrow: o => growNpcFarm(o) } });   // passe 87 : surface variable des fermes (t87)
 Object.assign(window.WSE, { farm3: { CROP_AREA, CROP_UPK, cropAreaK, plan: c => farmPlan(c), html: c => farmPlanHTML(c), fertBuy: (q, w) => fertBuy(q, w), cooFarm: () => cooFarm(), calNext: g => calNext(g), fpMigrate: (g, d, n) => fpMigrate(g, d, n), FARM_ZONE3 } });   // passe 85 : cultures 3×3, bloc « ce que tu optimises » (t86)
 Object.assign(window.WSE, { lib: { X: LIBX, fabDbg: pk => ({ sp: stdPrice(pk), kin: fabKin(pk), fill: fabFill(pk), rd: rivDiff(), mr: (S.rivals || []).map(rivMr), dk: difK(), cmp: compNow(), w: S.stats && [S.stats.worth, S.stats.raw, S.stats.iv, S.stats.fv], rv: (S.rivals || []).map(rivalValue) }), USM: US_MACRO_CONFIG, bnd, check: libCheck, PX_LO, PX_HI, why: demandWhyCls, whyRaw: demandWhyRaw, mb: marketBounds, hh: () => prosp(), season: seasonMult, perish: stepPerish, PERISH, slm: stepLocalMarket, popE, get B() { return S._bnd || {}; } } });   // économie libérale (t97, tools/bnd_report.js)
+Object.assign(window.WSE, { vol: { draw: volDraw, catch: volCatch, parts: volParts, n0: volN0, M2: VOL_M2, periDist, PERI_R, K: { VOL_MREF, VOL_MU, VOL_AP, VOL_AS, VOL_PARK, VOL_K, VOL_HEAD, VOL_RHO, SPEC_N0, VOL_L0, VOL_L1 } } });   // volumes de vente des magasins (banc tools/bench_magasins.js, t111)
 Object.assign(window.WSE, { eco: { dash: ecoDashHTML, cyc: { phase: cycPhase, dev: cycDev, shape: cycShape, W: CYC_W }, hold: holdStep, bfr: bfrTotal, ar: arTotal, insolv: { levers: insolvLevers, step: insolvStep, END: INS_END, raise: f => vcRaise(f) }, attractiveness, ich: { L: ICH_L, SHELF: ICH_SHELF, COMMIT: ICH_COMMIT, step: ichStep, shock: ichShock, bw: ichBullwhip, raw: ichRaw, rawOf: ichRawOf, plan: ichPlanStep, ordF: ichOrdF }, role: rivRole, hawk: rivHawk, K: { HAWK_TH, DOVE_CR, NPC_SL, RIV_W, PW_REF, ART_MAXSH, B2B_MAX, B2B_RES }, ART, artK, artName, isArt, dem: pkDem, demDay: pkDemDay, npcA: pkNpcA, b2b: b2bStep, pack: { MAT: PACK_MAT, NAT: PACK_NAT, SH: PACK_SH, nat: packNat, mat: packMat, inp: packIn, attr: packAttrOf, core: prodCore } } });   // économie de marché (lots 1 à 5)
 Object.assign(window.WSE, { farmFx: { FARM_FX, FARM_ZONE, HERD, zone: farmZone, inPoly, herd: herdList, probe: farmProbe, debug: v => { FX_DEBUG.on = !!v; } } });   // passe 59 : fermes vivantes (t59, tools/capture_fermes.js)
 Object.assign(window.WSE, { imgAudit: { guide: k => !!GUIDEHD[k], hero: k => !!PRODHD[k], photo: k => GUIDEHD[k] || null, productSVG0, compIcon, compIconVec } });   // passe 59 : audit des images de produits (tools/audit_produits.js, t59)
