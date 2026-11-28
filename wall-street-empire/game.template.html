@@ -18838,7 +18838,8 @@ function spSign(u, v, z, txt, fg, bg, fs) {   // enseigne texte sobre (bandeau s
   ctx.fillStyle = fg || '#e8ecf0'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, q[0], q[1] + 0.5);
 }
 function spCar(name, u, v, z, wpx, fb) {   // voiture HD (assets) posée par le milieu de ses roues ; repli : petite boîte
-  const e = P2_IMG[name], d = P2DIM[name], q = PP(u, v, z || 0.5);
+  const e = P2_IMG[name], d = P2DIM[name], q = PP(u, v, z || 0.5), nv = VEH_OF[name];
+  if (nv && VEH_OK) { vehDraw(nv[0], nv[1], hash(Math.round(u * 7), Math.round(v * 7), 5) < 0.5 ? 0 : Math.PI / 2, q[0], q[1], wpx / 34, 'expo'); return; }   // Responsable Véhicules : voiture exposée ou garée devant la boutique (atlas 3D)
   if (e && e.ok && d) { const h = wpx * d[1] / d[0]; ctx.drawImage(e.im, q[0] - wpx / 2, q[1] - h * 0.78, wpx, h); return; }
   pPrism(u - 0.13, v - 0.07, 0.26, 0.14, 0, 7, fb || '#5a6470');
 }
@@ -19582,7 +19583,7 @@ function airCurb(X0, Y0, T, items) {   // voie de dépose : taxis, navettes et v
     else if (tt < run + dw + 1.2) { const f = (tt - run - dw) / 1.2, ph = 1.5 * Math.PI - Math.PI * f; u = uS + rr * Math.cos(ph); v = vin + rr + rr * Math.sin(ph); h = Math.PI - Math.PI * f; }
     else { u = uS + sp * (tt - run - dw - 1.2); v = vout; h = 0; }
     const al = clamp((6.1 - u) / 0.3, 0, 1); if (al <= 0) continue; const m = VV_CARS.find(q => q[0] === nm) || VV_CARS[0];
-    items.push([u + v, () => { const q = PP(X0 + u, Y0 + v, 0.6); ctx.save(); ctx.globalAlpha *= al; const hd = m[2] && !vvOk(m[0]) ? null : vvVeh(m, vvDirOf(h), q[0], q[1] + 3, m[2] ? 38 : 31); if (hd == null) pPrism(X0 + u - 0.12, Y0 + v - 0.06, 0.24, 0.12, 0, 8, nm === 'veh_jaune' ? '#e8c23a' : '#e9ecef'); ctx.restore();
+    items.push([u + v, () => { const q = PP(X0 + u, Y0 + v, 0.6); ctx.save(); ctx.globalAlpha *= al; const hd = m[2] && !vvOk(m[0]) && !VEH_OK ? null : vvVeh(m, vvDirOf(h), q[0], q[1] + 3, m[2] ? 38 : 31); if (hd == null) pPrism(X0 + u - 0.12, Y0 + v - 0.06, 0.24, 0.12, 0, 8, nm === 'veh_jaune' ? '#e8c23a' : '#e9ecef'); ctx.restore();
       oriRec('aéroport : voie de dépose', 'curb' + cc + '_' + i, X0 + u, Y0 + v, hd == null ? h : hd, { mv: 1, hdTrue: h }); }]);
     if (tt >= run && tt < run + dw) for (let k = 0; k < 3; k++) { const pu = uS - 0.25 - 0.12 * k + 0.05 * Math.sin(T * 1.7 + k), pq = PP(X0 + pu, Y0 + D.v0 - 0.04, 0.6); items.push([pu + D.v0, () => { ctx.fillStyle = ['#3d5a80', '#b5483a', '#2b2d33'][k]; ctx.fillRect(pq[0] - 1.5, pq[1] - 9, 3, 7); ctx.fillStyle = '#e8c9a8'; ctx.fillRect(pq[0] - 1.2, pq[1] - 11.5, 2.4, 2.4); ctx.fillStyle = '#555'; ctx.fillRect(pq[0] + 1.8, pq[1] - 4, 3, 4); }]); }   // voyageurs et valises
   }
@@ -19967,11 +19968,12 @@ function mbPerson(q, who, pose, fl, h) {   // personnage HD debout en q (pieds),
   if (fl) { ctx.save(); ctx.translate(q[0], q[1]); ctx.scale(-1, 1); ctx.drawImage(e.im, -ax * k, -ay * k, d[0] * k, d[1] * k); ctx.restore(); } else ctx.drawImage(e.im, q[0] - ax * k, q[1] - ay * k, d[0] * k, d[1] * k);
   return true;
 }
-const mbCarsOk = () => VV_CARS.slice(0, 10).every(m => vvOk(m[0]));
+const mbCarsOk = () => VEH_OK || VV_CARS.slice(0, 10).every(m => vvOk(m[0]));
 function mbCar(q, seed, ax, w, noSh) {   // voiture HD garée en q (contact au sol), alignée sur l'axe u ou v de la carte, avec son ombre ; false si les sprites manquent
-  const L = VV_CARS.slice(0, 10), m = L[Math.abs(seed | 0) % L.length]; if (!m || !vvOk(m[0])) return false;
+  const L = VV_CARS.slice(0, 10), m = L[Math.abs(seed | 0) % L.length]; if (!m || !(VEH_OK || vvOk(m[0]))) return false;
   if (!noSh) { ctx.fillStyle = 'rgba(20,22,30,.3)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 2, w * 0.5, w * 0.24, 0, 0, 7); ctx.fill(); }
   if (ORI.on) { const mp = scrToMap(q[0], q[1]); oriRec('mall : voiture garée', 'mb' + seed + ':' + Math.round(q[0]) + ':' + Math.round(q[1]), mp[0], mp[1], ax === 'u' ? 0 : Math.PI / 2, { axis: ax === 'u' ? 0 : Math.PI / 2 }); }   // vue avant dans l'axe de la place (SE pour u, SW pour v)
+  if (VEH_OK) { const p = vehPick(Math.abs(seed | 0) * 13 + 5), mm = /^(citadine|berline|suv)$/.test(p[0]) ? p : ['citadine', p[1] === 'jaune_taxi' ? 'blanc' : p[1]]; return vehDraw(mm[0], mm[1], ax === 'u' ? 0 : Math.PI / 2, q[0], q[1] - 2, w / 36, 'mall') != null; }   // Responsable Véhicules : voitures du parc roulant (même atlas que la rue), avant dans l'axe de la place
   return vvSpr(m[0], q[0], q[1], w, ax === 'u' ? m[1] === 1 : m[1] === 0) != null;   // ax = axe de la carte le long duquel la voiture est garée
 }
 function mbRoofPark(o, Q, H) {   // deux rangées de places le long de u (voitures dans l'axe v), lignes blanches, voitures dessinées de l'arrière vers l'avant
@@ -20257,6 +20259,9 @@ const CAR_GAP = 0.56, CAR_HOLD = 0.8, CAR_EXIT = 0.32, CAR_WAIT = 6, CAR_SEED0 =
 let carSeed = CAR_SEED0;
 const carRnd = () => { carSeed = (Math.imul(carSeed, 1664525) + 1013904223) >>> 0; return carSeed / 4294967296; };
 const carEdgeK = (x, y, nx, ny) => (y * N + x) * N * N + ny * N + nx, carEdge = c => carEdgeK(c.x, c.y, c.nx, c.ny), carNode = (x, y) => y * N + x;
+/* Responsable Véhicules : longueurs réelles (c.len, en cases : citadine 0,4, bus 1,06). Distance entre deux véhicules d'une même voie = demi-longueurs + 0,12 case
+   (jamais moins que CAR_GAP) ; un long véhicule s'arrête plus tôt avant le carrefour (son avant ne doit pas y entrer) et le libère plus tard (son arrière doit en être sorti). */
+const carGapOf = (a, b) => Math.max(CAR_GAP, ((a.len || 0.45) + (b.len || 0.45)) / 2 + 0.12), carHoldOf = c => (c.len || 0.45) <= 0.5 ? CAR_HOLD : 1 - c.len / 2 - 0.08, carExitOf = c => Math.max(CAR_EXIT, (c.len || 0.45) / 2 + 0.1);
 function carFree(x, y) { for (const o of cars) if ((o.x === x && o.y === y && (o.t < CAR_GAP || (o.x === o.nx && o.y === o.ny))) || (o.nx === x && o.ny === y && o.t > 1 - CAR_GAP)) return false; return true; }
 function carPlace(c) {   // pose la voiture, à l'arrêt, sur une case de route libre (au plus 12 essais) ; false si aucune
   const src = urbanRoads.length ? urbanRoads : roadList; if (!src.length) return false;
@@ -20268,10 +20273,11 @@ function carNext(fx, fy, x, y) {   // rue suivante depuis (x, y) quand on arrive
   const fwd = opts.filter(a => !(a[0] === fx && a[1] === fy)), L = fwd.length ? fwd : opts; return L.length ? L[Math.floor(carRnd() * L.length)] : null;
 }
 function spawnCars() {
-  if (!cars.length) carSeed = CAR_SEED0;   // nouvelle ville (ou remise à zéro) : même circulation à chaque fois
+  if (!cars.length) { carSeed = CAR_SEED0; vvCarN = 0; }   // nouvelle ville (ou remise à zéro) : même circulation à chaque fois
   const want = Math.min(150, Math.floor(urbanRoads.length * 0.12));
   for (let k = 0; cars.length < want && roadList.length && k < 20; k++) {
-    const c = { x: 0, y: 0, nx: 0, ny: 0, px: -1, py: -1, t: 0, sp: 0.5 + carRnd() * 0.6, m: CAR_MODELS[Math.floor(carRnd() * CAR_MODELS.length)], q: null, wait: 0 };
+    const c = { x: 0, y: 0, nx: 0, ny: 0, px: -1, py: -1, t: 0, sp: 0.5 + carRnd() * 0.6, m: CAR_MODELS[Math.floor(carRnd() * CAR_MODELS.length)], q: null, wait: 0, vs: vvCarN++ };
+    c.vm = vehPick(c.vs); c.len = vehLen(c.vm[0]); if (c.len > 0.6) c.sp = Math.min(c.sp, 0.62);   // modèle du parc roulant (atlas 3D) ; poids lourds et bus plus lents
     if (!carPlace(c)) break; cars.push(c);
   }
   if (cars.length > want) cars.length = want;
@@ -20281,24 +20287,24 @@ function updateCars(dt) {
   if (!S) return;
   spawnCars(); const sf = speedFactor(); if (!sf) return;
   const lane = new Map(), node = new Map(), add = c => { const k = carEdge(c); (lane.get(k) || lane.set(k, []).get(k)).push(c); };
-  cars.forEach((c, i) => { c._i = i; if (c.x === c.nx && c.y === c.ny) return; add(c); if (c.t >= CAR_HOLD) node.set(carNode(c.nx, c.ny), c); });
-  for (const c of cars) if ((c.x !== c.nx || c.y !== c.ny) && c.t < CAR_EXIT) { const n = carNode(c.x, c.y); if (!node.has(n)) node.set(n, c); }
+  cars.forEach((c, i) => { c._i = i; if (c.x === c.nx && c.y === c.ny) return; add(c); if (c.t >= carHoldOf(c)) node.set(carNode(c.nx, c.ny), c); });
+  for (const c of cars) if ((c.x !== c.nx || c.y !== c.ny) && c.t < carExitOf(c)) { const n = carNode(c.x, c.y); if (!node.has(n)) node.set(n, c); }
   for (const c of cars) {
     if (!isRoad(c.x, c.y) || !isRoad(c.nx, c.ny)) { if (!carPlace(c)) continue; }
     const adv = c.sp * dt * sf;
     if (c.x === c.nx && c.y === c.ny) {   // à l'arrêt (vient d'apparaître) : part dans une rue dont le début et le carrefour sont libres
       const q = carNext(-9, -9, c.x, c.y), n = carNode(c.x, c.y);
-      if (q && !(lane.get(carEdgeK(c.x, c.y, q[0], q[1])) || []).some(o => o.t < CAR_GAP) && !node.has(n)) { c.nx = q[0]; c.ny = q[1]; c.t = 0; add(c); node.set(n, c); }
+      if (q && !(lane.get(carEdgeK(c.x, c.y, q[0], q[1])) || []).some(o => o.t < carGapOf(o, c)) && !node.has(n)) { c.nx = q[0]; c.ny = q[1]; c.t = 0; add(c); node.set(n, c); }
       continue;
     }
     let lim = 1;
-    for (const o of lane.get(carEdge(c)) || []) if (o !== c && (o.t > c.t || (o.t === c.t && o._i < c._i))) lim = Math.min(lim, o.t - CAR_GAP);   // file : jamais plus près que CAR_GAP de la voiture de devant
-    const nd = carNode(c.nx, c.ny), h = node.get(nd);
-    if (c.t < CAR_HOLD && h && h !== c) lim = Math.min(lim, CAR_HOLD - 1e-3);   // carrefour occupé : arrêt à la ligne
-    else if (c.t + adv >= CAR_HOLD) {   // s'engage : choisit la rue suivante ; attend au carrefour si son début est encombré
+    for (const o of lane.get(carEdge(c)) || []) if (o !== c && (o.t > c.t || (o.t === c.t && o._i < c._i))) lim = Math.min(lim, o.t - carGapOf(o, c));   // file : jamais plus près que CAR_GAP de la voiture de devant
+    const nd = carNode(c.nx, c.ny), h = node.get(nd), hold = carHoldOf(c);
+    if (c.t < hold && h && h !== c) lim = Math.min(lim, hold - 1e-3);   // carrefour occupé : arrêt à la ligne
+    else if (c.t + adv >= hold) {   // s'engage : choisit la rue suivante ; attend au carrefour si son début est encombré
       if (!c.q) c.q = carNext(c.x, c.y, c.nx, c.ny);
-      if (c.q && (lane.get(carEdgeK(c.nx, c.ny, c.q[0], c.q[1])) || []).some(o => o.t < CAR_GAP)) lim = Math.min(lim, Math.max(c.t, CAR_HOLD + 0.1));
-      if (lim >= CAR_HOLD) node.set(nd, c);   // carrefour réservé
+      if (c.q && (lane.get(carEdgeK(c.nx, c.ny, c.q[0], c.q[1])) || []).some(o => o.t < carGapOf(o, c))) lim = Math.min(lim, Math.max(c.t, hold + 0.1));
+      if (lim >= hold) node.set(nd, c);   // carrefour réservé
     }
     let nt = Math.max(c.t, Math.min(c.t + adv, lim));
     c.wait = nt - c.t < adv * 0.05 ? (c.wait || 0) + dt * sf : 0;
@@ -20344,16 +20350,33 @@ function carGeom(c) {   // { px, py (monde), dir (vue dessinée), hd (cap, radia
   return { px, py, dir: vvDirOf(hd), hd, straight: false };
 }
 const CAR_LANE = { SE: [-9, 4], NW: [9, -4], SW: [9, 4], NE: [-9, -4] };
+/* Responsable Véhicules : ordre de profondeur des voitures. Avant, toutes les voitures étaient dessinées d'un coup AVANT le bâti : un immeuble situé derrière la rue
+   (en haut de l'écran) recouvrait le haut de la voiture (voiture « coupée en deux »), et un immeuble devant ne la masquait pas toujours. Maintenant chaque voiture visible
+   est insérée dans la file de profondeur de la passe 2 : après la diagonale de la case qui porte son centre (et après tout grand bâtiment situé derrière elle,
+   case de gauche ou du haut de sa caisse), avant tout grand bâtiment situé devant (case de droite ou du bas). Une voiture = un élément = un dessin par image. */
+function carDepthItems(PB, bKey) {
+  const big = (x, y) => { if (!inb(x, y)) return null; const rc = S.grid[idx(x, y)]; if (!rc || rc.t === 'road') return null; const a = monMulti(rc) ? monV(rc) : anchorOf(rc); return a && a.w * a.h > 1 ? a : null; };
+  const x0 = -vx / z + cam.x - 140, x1 = (W - vx) / z + cam.x + 140, y0 = -vy / z + cam.y - 140, y1 = (H - vy) / z + cam.y + 140;
+  for (const c of cars) {
+    const g = carGeom(c); if (g.px < x0 || g.px > x1 || g.py < y0 || g.py > y1) continue;
+    const m = scrToMap(g.px, g.py), tx = Math.floor(m[0]), ty = Math.floor(m[1]), hl = (c.len || 0.45) / 2, cu = Math.cos(g.hd) * hl, cv = Math.sin(g.hd) * hl;
+    let kb = tx + ty + 0.5, kf = 1e9;
+    [[m[0], m[1]], [m[0] + cu, m[1] + cv], [m[0] - cu, m[1] - cv]].forEach(q => { const X = Math.floor(q[0]), Y = Math.floor(q[1]);
+      [[X - 1, Y], [X, Y - 1], [X - 1, Y - 1]].forEach(n => { const a = big(n[0], n[1]); if (a) kb = Math.max(kb, bKey(a) + 0.001); });
+      for (let d = 1; d <= 3; d++) [[X + d, Y], [X, Y + d], [X + d, Y + d]].forEach(n => { const a = big(n[0], n[1]); if (a) kf = Math.min(kf, bKey(a) - 0.001); }); });   // grand bâtiment devant (jusqu'à 3 cases : parvis, trottoir)
+    PB.push({ car: c, g, k: kf < kb ? kf : kb });
+  }
+}
 function carsClose(dmin) {   // paires de voitures dont les positions dessinées sont à moins de dmin px monde (superposées à l'écran)
   const P = cars.map(carPos), G = new Map(), cs = 40; let n = 0;
   P.forEach((p, i) => { const k = Math.floor(p[0] / cs) + ',' + Math.floor(p[1] / cs); (G.get(k) || G.set(k, []).get(k)).push(i); });
   P.forEach((p, i) => { const gx = Math.floor(p[0] / cs), gy = Math.floor(p[1] / cs); for (let ax = -1; ax <= 1; ax++) for (let ay = -1; ay <= 1; ay++) (G.get((gx + ax) + ',' + (gy + ay)) || []).forEach(j => { if (j > i && Math.hypot(P[j][0] - p[0], (P[j][1] - p[1]) * 2) < dmin) n++; }); });
   return n;
 }
-function drawCar(c) {
-  const g = carGeom(c), px = g.px, py = g.py, dir = g.dir;
+function drawCar(c, g) {
+  g = g || carGeom(c); const px = g.px, py = g.py, dir = g.dir;
   if (ORI.on) { const m = scrToMap(px, py); oriRec('voiture', c, m[0], m[1], VV_HD[dir], { mv: 1, hdTrue: g.hd }); }
-  if (vvCar(c, dir, px, py)) return;   // ville vivante : voitures, utilitaires et camions HD
+  if (vvCar(c, dir, px, py, g.hd)) return;   // Responsable Véhicules : atlas 3D, sens choisi par la tangente de la trajectoire
   const s = SP['veh_' + c.m + '_' + dir];
   if (s) ctx.drawImage(ATLAS, s[0], s[1], s[2], s[3], px - s[2] / 2, py - s[3] + 6, s[2], s[3]);
 }
@@ -20679,12 +20702,7 @@ function frame(now) {
       else if (rc && rc.t !== 'road' && !rc.conn) { ctx.setLineDash([8, 6]); ctx.lineWidth = 3; poly(tilePts(p, 0.86), null, 'rgba(255,90,95,' + (0.6 + 0.35 * pulse) + ')'); ctx.setLineDash([]); }
     });
     if (xDrag) xDrawDrag();   // passe 95 : sélection glisser-poser de l'outil Extraction
-    // voitures visibles
-    for (const car of cars) {
-      const a = iso(car.x, car.y), sx = (a.x - cam.x) * z + vx, sy = (a.y - cam.y) * z + vy;
-      if (sx < -80 || sx > W + 80 || sy < -80 || sy > H + 80) continue;
-      drawCar(car);
-    }
+    // voitures visibles : dessinées en passe 2, triées en profondeur avec le bâti (carDepthItems)
 
     { const zk = znToolZone(); if (zk) { const rt = znRate(zk), s0 = rt / ZN_MAX; eachVisible(vr, (x, y) => { if (ZONE[idx(x, y)] !== ZSUB[zk].z || S.grid[idx(x, y)] || isRoadPos(x, y)) return; poly(tilePts(iso(x, y), 0.96), rt > 0 ? `rgba(70,211,154,${(0.10 + 0.2 * s0).toFixed(2)})` : 'rgba(255,90,95,.10)', null); }); } }   // passe 34 : surbrillance de la zone subventionnée
     // calques : fréquentation, valeur du terrain, logistique
@@ -20750,9 +20768,10 @@ function frame(now) {
       if (fr) { if (SG.cur) SG.cur.a = a; drawOverlay(a, o); if (POLE_SHOPS[a.t]) poleBadge(a, now, pulse); signCollect(a, o); }   // passe 54 : enseigne
     };
     const PB = [], PBs = new Set(), bKey = a => a.x + a.y + (a.w + a.h) / 2 - 1;
+    carDepthItems(PB, bKey);   // Responsable Véhicules : chaque voiture visible, une fois, à sa place dans l'ordre de profondeur
     const bFlush = dmax => {   // dessine les grands bâtiments en attente dont le centre est atteint (dans l'ordre de leur centre)
-      if (!PB.length) return; PB.sort((p, q) => p.k - q.k || p.a.x - q.a.x);
-      while (PB.length && PB[0].k - 0.5 <= dmax) { const a = PB.shift().a, vis = [];
+      if (!PB.length) return; PB.sort((p, q) => p.k - q.k || (p.a ? p.a.x : 1e9) - (q.a ? q.a.x : 1e9));
+      while (PB.length && PB[0].k - 0.5 <= dmax) { if (PB[0].car) { const it = PB.shift(); drawCar(it.car, it.g); continue; } const a = PB.shift().a, vis = [];
         for (let d = a.x + a.y; d <= a.x + a.y + a.w + a.h - 2; d++) for (let x = Math.max(a.x, d - (a.y + a.h - 1)); x <= Math.min(a.x + a.w - 1, d - a.y); x++) { const y = d - x; if (x >= vr.x0 && x <= vr.x1 && y >= vr.y0 && y <= vr.y1) vis.push(x, y); }
         const L = vis.length, fv = L && vis[L - 2] === a.x + a.w - 1 && vis[L - 1] === a.y + a.h - 1; a._frv = !fv && L && a.w * a.h > 9 && farmOn(a) ? [vis[L - 2], vis[L - 1]] : null;
         occDraw(a, () => { for (let i = 0; i < L; i += 2) bTile(a, vis[i], vis[i + 1]); }); a._frv = null; }   // passe 100 : masquant d'une cible → semi-transparent
@@ -23999,12 +24018,36 @@ function fxClipPath(a, P) { ctx.beginPath(); P.forEach((q, i) => { const s = iso
 function vvFarm(a) { const L = VV_FARM[a.t]; if (!L || a.w < 2 || a.h < 2) return; const k = a.w / 2; L.forEach((it, i) => { if (!it) return; const s = VV_SPOT[i], q = iso(a.x + s[0] * k, a.y + s[1] * k); vvSpr(it[0], q.x, q.y, it[1], hash(a.x + i, a.y, 83) < 0.5); }); }
 // Circulation : [sprite, avant vers le bas à gauche (1) ou à droite (0), utilitaire]
 const VV_CARS = [['veh_argent', 0], ['veh_blanc', 0], ['veh_bleu', 0], ['veh_jaune', 0], ['veh_noir', 0], ['veh_orange', 1], ['veh_rouge', 1], ['veh_vert', 0], ['voiture_ville_a', 1], ['voiture_ville_b', 1], ['veh_pickup', 0], ['veh_camionnette', 0, 1], ['camion_ville', 1, 1]];
-let vvCarN = 0;
-function vvCar(c, dir, px, py) {   // ville vivante : vue avant (trois quarts) quand la voiture vient vers la caméra, vue arrière quand elle s'éloigne (vvVeh)
-  if (c.hv == null) c.hv = Math.floor(hash(vvCarN++, 3, 91) * VV_CARS.length);
-  const m = VV_CARS[c.hv]; if (!m || !vvOk(m[0])) return false;
-  return vvVeh(m, dir, px, py + 3, m[2] ? 44 : 36) != null;
+/* ---------- Responsable Véhicules : jeu de véhicules unifié (docs/journal/vehicules.md) ----------
+   Rémy : « des voitures dégueulasses […] en CARTON […] qui roulent SUR LE CÔTÉ, ou en MARCHE ARRIÈRE, ou avec DEUX MOITIÉS DE VOITURE ». Avant : sprites HD de trois quarts AVANT
+   seulement (vus de dos : petit modèle vectoriel en facettes, la « boîte en carton ») avec miroir horizontal pour l'autre axe ; voitures dessinées toutes ensemble AVANT le bâti
+   (un immeuble situé derrière la rue recouvrait le haut de la voiture, d'où les voitures coupées). Désormais : un seul atlas (tools/sprites_procedural/render_vehicules.js,
+   rendu 3D, même caméra et même soleil que les bâtiments) : 12 modèles × teintes réalistes × 4 sens (SE, SW, NW, NE ; jamais de miroir), dessinés à l'échelle réelle
+   (1 case = 10 m), ancrés au centre du véhicule au sol, une fois par image, triés en profondeur avec le bâti. VEH_META.frames[modèle_teinte_sens] = [x, y, w, h, ancre x, ancre y]. */
+const VEH_META = __VEHMETA_JSON__, VEH_IMG = new Image(); let VEH_OK = false;
+if (VEH_META && VEH_META.frames) { VEH_IMG.onload = () => { VEH_OK = true; }; VEH_IMG.src = '__VEHATLAS_DATA__'; }
+const VEH_REC = { on: false, list: [] };   // relevé des véhicules dessinés (audit visuel, t127) : rempli seulement quand l'audit l'active
+// parc roulant de la ville : [modèle, poids] ; la teinte est tirée parmi celles du modèle (hash, déterministe)
+const VEH_MIX = [['citadine', 26], ['berline', 24], ['suv', 16], ['taxi', 4], ['pickup', 5], ['camionnette', 9], ['fourgon', 6], ['camion', 4], ['bus', 3], ['police', 1.2], ['ambulance', 0.9], ['pompiers', 0.6]];
+const VEH_OF = { veh_argent: ['berline', 'argent'], veh_blanc: ['citadine', 'blanc'], veh_bleu: ['suv', 'bleu'], veh_jaune: ['taxi', 'jaune_taxi'], veh_noir: ['berline', 'noir'], veh_orange: ['citadine', 'beige'], veh_rouge: ['citadine', 'rouge'],
+  veh_vert: ['suv', 'vert'], voiture_ville_a: ['berline', 'rouge'], voiture_ville_b: ['citadine', 'bleugris'], veh_pickup: ['pickup', 'argent'], veh_camionnette: ['camionnette', 'blanc'], camion_ville: ['camion', 'blanc'] };   // anciens noms (aéroport, mall, concession) -> nouveau modèle
+function vehPick(seed) {   // [modèle, teinte] du parc roulant pour une graine entière
+  const T = VEH_MIX.reduce((s, q) => s + q[1], 0); let r = hash(seed, 7, 93) * T, m = VEH_MIX[0][0]; for (const q of VEH_MIX) { if ((r -= q[1]) < 0) { m = q[0]; break; } }
+  const ts = (VEH_META && VEH_META.teintes && VEH_META.teintes[m]) || ['blanc']; return [m, ts[Math.floor(hash(seed, 11, 97) * ts.length) % ts.length]];
 }
+const vehLen = m => ((VEH_META && VEH_META.dim && VEH_META.dim[m]) || [4.5])[0] / 10;   // longueur en cases (1 case = 10 m)
+function vehDraw(m, t, hd, px, py, k, tag) {   // véhicule m de teinte t, cap hd (radians, plan u, v), centre au sol en (px, py) monde ; k : échelle (1 = réelle) ; renvoie le cap dessiné ou null
+  if (!VEH_OK) return null; const dir = vvDirOf(hd), f = VEH_META.frames[m + '_' + t + '_' + dir] || VEH_META.frames[m + '_' + VEH_META.teintes[m][0] + '_' + dir]; if (!f) return null;
+  const s = (k || 1) / VEH_META.s, x = px - f[4] * s, y = py - f[5] * s;
+  ctx.drawImage(VEH_IMG, f[0], f[1], f[2], f[3], x, y, f[2] * s, f[3] * s); VV.n++;
+  if (VEH_REC.on) VEH_REC.list.push({ tag: tag || '', m, t, dir, hd, px, py, x, y, w: f[2] * s, h: f[3] * s, M: ctx.getTransform() });
+  return VV_HD[dir];
+}
+function vvCar(c, dir, px, py, hd) {   // circulation : modèle tiré une fois par voiture (hash), cap = tangente de la trajectoire
+  if (!VEH_OK) return false; if (!c.vm) { c.vm = vehPick(c.vs != null ? c.vs : (c.vs = vvCarN++)); c.len = vehLen(c.vm[0]); }
+  return vehDraw(c.vm[0], c.vm[1], hd != null ? hd : VV_HD[dir], px, py, 1, c) != null;
+}
+let vvCarN = 0;
 /* Responsable Mouvements : dessin d'un véhicule de la ville vivante selon sa direction (SE, SW : vers la caméra, vue avant ; NW, NE : s'éloigne, vue arrière).
    Vue arrière : sprite propre au modèle « <modèle>_ar » s'il est livré, sinon « voiture_dos » (voitures, pas les utilitaires), sinon dessin vectoriel teinté
    (vvRear). Convention de la commande n° 17 bis : les sprites de dos ont l'avant vers le HAUT À GAUCHE (sens NW) ; miroir pour NE. Vue avant : sprite du
@@ -24015,6 +24058,7 @@ function oriRec(kind, id, u, v, hd, o) { if (!ORI.on || ORI.list.length >= 40000
 const VV_DIRS = ['SE', 'SW', 'NW', 'NE'], VV_HD = { SE: 0, SW: Math.PI / 2, NW: Math.PI, NE: -Math.PI / 2 };
 const vvDirOf = h => VV_DIRS[((Math.round(h / (Math.PI / 2)) % 4) + 4) % 4];
 function vvVeh(m, dir, px, py, w) {
+  const nv = VEH_OF[m[0]]; if (nv && VEH_OK) return vehDraw(nv[0], nv[1], VV_HD[dir], px, py - 3, Math.min(1, (w || 36) / 36), m[0]);   // Responsable Véhicules : atlas 3D (4 sens), ancré au sol
   if (dir === 'NW' || dir === 'NE') {
     const rn = [m[0] + '_ar', m[2] ? null : 'voiture_dos'].find(n => n && vvOk(n));
     if (!(rn && vvSpr(rn, px, py, w, dir === 'NE') != null)) vvRear(m, px, py, dir === 'NW');
