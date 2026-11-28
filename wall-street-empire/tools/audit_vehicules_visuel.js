@@ -46,7 +46,7 @@ const PAGE = async (o) => {
   let AL = null; if (isNew && T.ok()) { const im = T.img(), c3 = document.createElement('canvas'); c3.width = im.width; c3.height = im.height; const x3 = c3.getContext('2d'); x3.drawImage(im, 0, 0); AL = { w: im.width, d: x3.getImageData(0, 0, im.width, im.height).data }; }
   const MD2 = isNew ? T.meta() : null;
   const image = async (si) => {
-    ORI.list = []; ORI.frame = si; await raf();
+    await new Promise(r => requestAnimationFrame(r)); ORI.list = []; ORI.frame = si; await new Promise(r => requestAnimationFrame(r));   // relevé de la DERNIÈRE image seulement
     const snap = document.createElement('canvas'); snap.width = cv.width; snap.height = cv.height; snap.getContext('2d').drawImage(cv, 0, 0); SNAP = snap;
     const A = g.getImageData(0, 0, cv.width, cv.height).data, rec = isNew ? T.rec.list.slice() : [], oriL = ORI.list.filter(r => r.kind === 'voiture');
     const cars = T.cars(), saved = cars.map(c => [c.x, c.y, c.nx, c.ny, c.px, c.py]); cars.forEach(c => { c.x = c.nx = c.px = -4000; c.y = c.ny = c.py = -4000; });
@@ -55,6 +55,7 @@ const PAGE = async (o) => {
     // doublons de dessin
     const cnt = new Map(); (isNew ? rec.filter(r => r.tag && typeof r.tag === 'object') .map(r => r.tag) : oriL.map(r => r.id)).forEach(k => cnt.set(k, (cnt.get(k) || 0) + 1));
     for (const v of cnt.values()) if (v > 1) { R.img.dup++; if (R.ex.dup.length < 4) R.ex.dup.push(v); }
+    if (isNew) rec.forEach(r => { if (!r.tag || typeof r.tag !== 'object') return; R.img.drawn = (R.img.drawn || 0) + 1; if (r.dir !== geom(r.tag).dir) { R.img.dirBad = (R.img.dirBad || 0) + 1; } });   // sprite dessiné = sens de la tangente
     const Wd = cv.width, Hd = cv.height, V = [];
     cars.forEach(c => { const q = geom(c), p = toDev(q.px, q.py), rr = (lenOf(c) * 66 + 8) * W.zoomZ * dpr; if (p[0] < rr || p[1] < rr * 1.4 || p[0] > Wd - rr || p[1] > Hd - rr * 0.5) return; V.push({ c, q, p, rr, pix: [] }); });
     if (!V.length) return;
@@ -88,7 +89,7 @@ const PAGE = async (o) => {
         // feux arrière rouges du côté de l'avant ?
         let rn = 0, rx = 0, ry = 0, ext = 0; const ml = Math.hypot(mv[0], mv[1]), ux = mv[0] / ml, uy = mv[1] / ml;
         for (let i = 0; i < P.length; i += 5) { const r = P[i + 2], gg = P[i + 3], b = P[i + 4]; const pr = (P[i] - cx) * ux + (P[i + 1] - cy) * uy; ext = Math.max(ext, Math.abs(pr)); if (r > 150 && r > 2.3 * gg && r > 2.3 * b) { rn++; rx += P[i]; ry += P[i + 1]; } }
-        if (rn >= 3 && rn < n * 0.2 && W.zoomZ > 0.6) { const pr = ((rx / rn - cx) * ux + (ry / rn - cy) * uy) / Math.max(1, ext); smp.red = +pr.toFixed(2); if (pr > 0.25) { R.img.revBad++; smp.rev = 1; if (R.crops.length < 24) R.crops.push(['recul', v.c.x + '_' + v.c.y + '_' + v.q.dir, crop(v)]); if (R.ex.rev.length < 6) R.ex.rev.push({ x: v.c.x, y: v.c.y, dir: v.q.dir, pr: +pr.toFixed(2) }); } } }
+        if (rn >= 3 && rn < n * 0.2 && W.zoomZ > 0.6 && !smp.fr) { const pr = ((rx / rn - cx) * ux + (ry / rn - cy) * uy) / Math.max(1, ext); smp.red = +pr.toFixed(2); if (pr > 0.25) { R.img.revBad++; smp.rev = 1; if (R.crops.length < 24) R.crops.push(['recul', v.c.x + '_' + v.c.y + '_' + v.q.dir, crop(v)]); if (R.ex.rev.length < 6) R.ex.rev.push({ x: v.c.x, y: v.c.y, dir: v.q.dir, pr: +pr.toFixed(2) }); } } }
       // morceaux disjoints (grille de 3 px)
       const cell = 3 * dpr, gx = new Map(); for (let i = 0; i < P.length; i += 5) gx.set(Math.floor(P[i] / cell) + ',' + Math.floor(P[i + 1] / cell), 1);
       const keys = [...gx.keys()], vis = new Set(); let comps = []; for (const k0 of keys) { if (vis.has(k0)) continue; let sz = 0; const st = [k0]; vis.add(k0); while (st.length) { const k = st.pop(); sz++; const [a, b] = k.split(',').map(Number); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const kk = (a + i) + ',' + (b + j); if (gx.has(kk) && !vis.has(kk)) { vis.add(kk); st.push(kk); } } } comps.push(sz); }
