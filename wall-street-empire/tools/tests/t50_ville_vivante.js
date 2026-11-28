@@ -6,7 +6,7 @@ exports.name = 'Ville vivante : services, véhicules, port, fermes, niveaux (int
 const fs = require('fs'), path = require('path');
 // cohérence esthétique (docs/STYLE_BATIMENTS.md) : boulangerie, boutique, café, restaurant, écoles, hôpital, pharmacie et mairie remplacés par leurs rendus européens (les anciens ne sont plus embarqués)
 const VV_NAMES = ['boulangerie_quartier', 'boutique_quartier', 'cafe_quartier', 'restaurant_quartier', 'lycee', 'college', 'ecole_maternelle', 'creche', 'hopital_ville', 'gare_ferroviaire', 'eglise_de_village', 'station_service', 'station_recharge_electrique', 'pharmacie_quartier', 'barre_hlm', 'immeuble_en_construction', 'hotel_de_ville',
-  'veh_argent', 'veh_blanc', 'veh_bleu', 'veh_camionnette', 'veh_jaune', 'veh_noir', 'veh_orange', 'veh_pickup', 'veh_rouge', 'veh_vert', 'voiture_ville_a', 'voiture_ville_b', 'camion_ville', 'navire_cargo', 'grue_portique', 'conteneur_bleu', 'conteneur_rouge', 'conteneur_pile',
+  'navire_cargo',   // Responsable Véhicules : veh_*, voiture_ville_*, camion_ville remplacés par l'atlas 3D des véhicules (t127) 'grue_portique', 'conteneur_bleu', 'conteneur_rouge', 'conteneur_pile',
   'animal_vache', 'animal_mouton', 'animal_poule', 'animal_cochon', 'auge_foin', 'balles_foin', 'meule_foin', 'fermier_seau', 'vendangeur', 'vigneron_hotte', 'champ_ble_vert', 'champ_ble_mur',
   'maison_n1', 'maison_n2', 'maison_n3', 'immeuble_n1', 'immeuble_n2', 'tour_bureaux', 'tour_logements', 'tour_tech', 'tour_pnj_a', 'tour_pnj_b', 'siege_hq_n1', 'siege_hq_n2', 'siege_hq_n3', 'supermarche_n2', 'supermarche_n3', 'hypermarche_n2', 'hypermarche_n3',
   'parc_urbain', 'rochers_a', 'rochers_b', 'gisement_or', 'batiment_abandonne', 'chantier_petit'];
@@ -25,7 +25,7 @@ const start = async pg => pg.evaluate(async () => {
 exports.run = async (t, L) => {
   const pg = await L.newPage({ wait: 3000, w: 1280, h: 800 }); await L.inject(pg); await start(pg);
   // ---- 1. Sprites chargés
-  const ld = await pg.evaluate(n => { const I = window.WSE.p2.img, D = window.WSE.p2.dim; return { miss: n.filter(k => !(I[k] && I[k].ok && D[k])), anc: ['veh_rouge', 'navire_cargo', 'animal_vache', 'grue_portique'].map(k => D[k] && D[k][10] >= 0 && D[k][11] >= 0) }; }, VV_NAMES);
+  const ld = await pg.evaluate(n => { const I = window.WSE.p2.img, D = window.WSE.p2.dim; return { miss: n.filter(k => !(I[k] && I[k].ok && D[k])), anc: [null, 'navire_cargo', 'animal_vache', 'grue_portique'].map(k => k === null ? window.WSE.traffic.ok() : D[k] && D[k][10] >= 0 && D[k][11] >= 0) }; }, VV_NAMES);   // véhicules : atlas 3D chargé (ancre au centre au sol dans vehicules.json)
   t.check(`les ${VV_NAMES.length} sprites de la ville vivante sont embarqués et chargés`, ld.miss.length === 0, ld.miss.join(', '));
   t.check('ancres d\'ancres.json transmises au jeu (véhicules, navire, animaux, grue)', ld.anc.every(Boolean), JSON.stringify(ld.anc));
 
@@ -54,8 +54,8 @@ exports.run = async (t, L) => {
 
   // ---- 4. Véhicules et navires en HD, port
   await pg.evaluate(() => { window.WSE.setSpeed(1); window.WSE.centerOn(30, 36); }); await pg.waitForTimeout(2500);
-  const v = await pg.evaluate(() => { const W = window.WSE, V = W.vv; return { n: V.draws(), cars: V.CARS.length, side: V.CARS.every(m => m[1] === 0 || m[1] === 1), ok: V.CARS.every(m => V.ok(m[0])), ship: V.ok('navire_cargo'), goods: V.GOODS.every(n => V.ok(n)) }; });
-  t.check('circulation : 13 modèles HD (voitures, utilitaires, camion), sens de l\'avant renseigné pour le miroir, objets HD dessinés à l\'écran', v.cars === 13 && v.side && v.ok && v.n > 20, JSON.stringify(v));
+  const v = await pg.evaluate(() => { const W = window.WSE, V = W.vv; return { n: V.draws(), cars: V.CARS.length, side: V.CARS.every(m => m[1] === 0 || m[1] === 1), ok: W.traffic.ok() && V.CARS.every(m => W.traffic.meta().teintes), ship: V.ok('navire_cargo'), goods: V.GOODS.every(n => V.ok(n)) }; });
+  t.check('circulation : 13 anciens modèles tous redirigés vers l\'atlas 3D des véhicules (t127), objets HD dessinés à l\'écran', v.cars === 13 && v.side && v.ok && v.n > 20, JSON.stringify(v));
   t.check('port : porte-conteneurs, grue, conteneurs et marchandises (bacs, lingots, sacs, barres) en HD', v.ship && v.goods, JSON.stringify({ ship: v.ship, goods: v.goods }));
 
   // ---- 5. Niveaux des bâtiments du joueur et fermes

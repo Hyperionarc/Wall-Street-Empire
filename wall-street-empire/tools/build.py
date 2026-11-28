@@ -315,6 +315,8 @@ P2_NAMES += ['ecole_maternelle', 'creche', 'college', 'lycee', 'pharmacie_quarti
 # Les images remplacées ne sont plus embarquées (budget de la version publiable < 16 Mo) dès que leur remplaçant existe : le jeu garde le repli dans son code (VV_MON_ALT, VV_SVC_SPR)
 # mais il ne sert plus. Rendre une image : la retirer de P2_REPLACED.
 P2_REPLACED = {'ecole': 'lycee', 'mairie': 'hotel_de_ville', 'hopital': 'hopital_ville', 'commissariat': 'commissariat_ville', 'pharmacie': 'pharmacie_quartier', 'drugstore': 'pharmacie_quartier',
+               'veh_argent': 'vehicules_atlas', 'veh_blanc': 'vehicules_atlas', 'veh_bleu': 'vehicules_atlas', 'veh_camionnette': 'vehicules_atlas', 'veh_jaune': 'vehicules_atlas', 'veh_noir': 'vehicules_atlas',
+               'veh_orange': 'vehicules_atlas', 'veh_pickup': 'vehicules_atlas', 'veh_rouge': 'vehicules_atlas', 'veh_vert': 'vehicules_atlas', 'voiture_ville_a': 'vehicules_atlas', 'voiture_ville_b': 'vehicules_atlas', 'camion_ville': 'vehicules_atlas',   # Responsable Véhicules : atlas 3D unifié
                'cafe_de_quartier': 'cafe_quartier', 'restaurant_terrasse': 'restaurant_quartier', 'boulangerie': 'boulangerie_quartier', 'boutique_mode': 'boutique_quartier'}   # boutique_mode : la boutique du joueur dessine boutique_mode_luxe
 _p2d = os.path.join(ROOT, '..', 'assets', 'phase2_hd')
 P2_NAMES = [_n for _n in P2_NAMES if not (_n in P2_REPLACED and os.path.exists(os.path.join(_p2d, P2_REPLACED[_n] + '.png')))]
@@ -488,6 +490,16 @@ for _n in CITY_DEFRINGE:
 print('liseré sombre corrigé :', sum(1 for v in P2_DEFRINGE.values() if v), 'sprites,', sum(P2_DEFRINGE.values()), 'px')
 print('sprites phase 2 :', len(p2hd), ' poids', sum(len(v) for v in p2hd.values()) // 1024, 'Ko')
 print('sprites usine :', len(fac), 'sur', len(FAC_NAMES) + len(facextra), '(dont HD :', len(_hd['png']), ')', '(repli vectoriel pour les autres)')
+# Responsable Véhicules : atlas des véhicules rendu en 3D (tools/sprites_procedural/render_vehicules.js) : 12 modèles × teintes × 4 sens, un seul WebP ; cadres et ancres dans vehicules.json.
+# Remplace les anciens sprites de voitures (veh_*, voiture_ville_*, camion_ville : P2_REPLACED) ; sans atlas, le jeu garde l'ancien dessin.
+_va, _vm = os.path.join(_p2d, 'vehicules_atlas.png'), os.path.join(ROOT, 'tools', 'sprites_procedural', 'vehicules.json')
+veh_uri, veh_meta = '', 'null'
+if os.path.exists(_va) and os.path.exists(_vm):
+    import io
+    _bf = io.BytesIO(); Image.open(_va).convert('RGBA').save(_bf, 'WEBP', quality=int(os.environ.get('WSE_VEH_Q', '70')), alpha_quality=100, method=6)
+    veh_uri = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); veh_meta = open(_vm, encoding='utf-8').read().strip()
+    print('véhicules :', len(json.loads(veh_meta)['frames']), 'vues', len(veh_uri) // 1024, 'Ko')
+tpl = tpl.replace('__VEHMETA_JSON__', veh_meta).replace('__VEHATLAS_DATA__', veh_uri)
 out = tpl.replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
 # Multijoueur (phase 1) : module client inséré dans la portée du jeu à la place du marqueur (fichier facultatif : sans lui, le jeu reste solo)
 _mpf = os.path.join(ROOT, 'multiplayer.js')

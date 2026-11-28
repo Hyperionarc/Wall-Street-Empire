@@ -13,6 +13,7 @@ const PAGE = () => {
   Object.keys(G.CITY_IMG).forEach(n => nm.set(G.CITY_IMG[n].im, n));
   Object.keys(G.FAC_IMG || {}).forEach(n => { const e = G.FAC_IMG[n]; if (e && e.im) nm.set(e.im, n); });
   Object.keys(G.HQ_IMG || {}).forEach(n => { const e = G.HQ_IMG[n]; if (e && e.img) nm.set(e.img, 'hq_' + n); });
+  if (W.traffic && W.traffic.img && W.traffic.ok && W.traffic.ok()) nm.set(W.traffic.img(), 'vehicules_atlas');   // Responsable Véhicules : atlas 3D des véhicules (4 sens)
   const P = CanvasRenderingContext2D.prototype;
   function trace(fn) {   // rend fn dans un canevas hors écran ; renvoie les noms des images dessinées et le nombre d'opérations vectorielles
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), st = { names: {}, ops: 0, atlas: 0, other: 0 };
@@ -51,7 +52,9 @@ const PAGE = () => {
       push('Ville (PNJ)', key + '#' + seen[key], key, trace(drawCell(c, c.w || 1, c.h || 1))); } }
   // 5. décor, véhicules, navires, animaux, personnages
   { const p = G.iso(20, 80);
-    G.VV_CARS.forEach((m, i) => push('Véhicules de la ville', 'car:' + m[0], m[0], trace(() => G.car({ x: 20, y: 80, nx: 21, ny: 80, t: 0.5, m: 'Red-Sedan1', hv: i }))));
+    const VM = W.traffic && W.traffic.meta && W.traffic.meta();
+    if (VM && VM.teintes) Object.keys(VM.teintes).forEach(m => ['SE', 'NW'].forEach(d => push('Véhicules de la ville', 'car:' + m + ':' + d, m + ' (' + d + ')', trace(() => G.car(d === 'SE' ? { x: 20, y: 80, nx: 21, ny: 80, t: 0.5, px: -1, py: -1, vm: [m, VM.teintes[m][0]], len: 0.4 } : { x: 21, y: 80, nx: 20, ny: 80, t: 0.5, px: -1, py: -1, vm: [m, VM.teintes[m][0]], len: 0.4 })))));
+    else G.VV_CARS.forEach((m, i) => push('Véhicules de la ville', 'car:' + m[0], m[0], trace(() => G.car({ x: 20, y: 80, nx: 21, ny: 80, t: 0.5, m: 'Red-Sedan1', hv: i }))));
     for (let i = 0; i < 7; i++) push('Port et mer', 'navire:' + i, 'navire n° ' + (i + 1), trace(() => G.ship(p.x, p.y + 45, i)));
     push('Port et mer', 'grue', 'grue portique', trace(() => G.crane(p.x, p.y + 40, 3, now)));
     push('Port et mer', 'conteneurs', 'conteneurs', trace(() => G.containers(p, 7, false)));
@@ -85,6 +88,8 @@ const NON_CARTE = {
   station_recharge_rapide_autoroute: 'pas d\'autoroute sur la carte', boutique_high_tech_n2: 'niveau 2 de la boutique high-tech (pas de niveaux pour les spécialistes)', concession_auto_n2: 'niveau 2 de la concession (pas de niveaux pour les spécialistes)',
   foule_atlas: 'atlas de la foule du mall (131 vignettes de personnages rendus en 3D procédural), découpé par le dessin de l\'esplanade : pas un type de carte',
   eglise_de_village: 'retirée du jeu à la demande de Rémy : plus d\'églises ni de lieux de culte',
+  // Responsable Véhicules (docs/journal/vehicules.md) : vues avant seulement, miroir pour l'autre axe, dos en facettes « carton » : remplacées par l'atlas 3D à 4 sens (vehicules_atlas)
+  ...Object.fromEntries(['veh_argent', 'veh_blanc', 'veh_bleu', 'veh_camionnette', 'veh_jaune', 'veh_noir', 'veh_orange', 'veh_pickup', 'veh_rouge', 'veh_vert', 'voiture_ville_a', 'voiture_ville_b', 'camion_ville'].map(n => [n, 'vue avant seule (miroir, dos en facettes) : remplacée par l\'atlas 3D des véhicules à 4 sens (vehicules_atlas, tools/sprites_procedural/render_vehicules.js)'])),
   // cohérence esthétique (docs/STYLE_BATIMENTS.md) : remplacés par des rendus 3D procéduraux (tools/sprites_procedural), gardés en repli (VV_MON_ALT, VV_SVC_SPR)
   ecole: 'style jouet (cahier géant sur toit bleu, fenêtres multicolores), partagé par les 4 écoles : remplacé par ecole_maternelle, creche, college, lycee (repli seulement)',
   mairie: 'toit bleu vif à pictogramme de document, 160 px par case : remplacée par hotel_de_ville (repli seulement)', hopital: 'textes HOSPITAL / EMERGENCY dans l\'image, 260 px par case : remplacé par hopital_ville (repli seulement)',
