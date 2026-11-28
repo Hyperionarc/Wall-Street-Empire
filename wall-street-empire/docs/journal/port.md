@@ -221,3 +221,64 @@ cache) · t01 7 · t05 6 · t44 45 · t49 8 · t53 26 · t120 20 · t121 12 (non
 - Le pétrolier utilise le sprite HD existant (`port_navire_petrolier`), plus petit que le cargo ; le dépôt est vectoriel (pré-rendu), sans sprite 3D dédié.
 - La mer prolongée n'est pas dans la mini-carte (grille N × N).
 - L'horloge du port est celle de l'animation (temps réel), pas la vitesse de jeu.
+
+
+---
+
+# Passe 4 : espace réparti, conteneurs sur tout le quai, terre-plein rendu aux usines (branche `port-espace-5`, depuis `port-espace`)
+
+## Retour de Rémy
+« MAUVAISE OPTIMISATION DE L'ESPACE : tu as laissé VIDE là où doivent se trouver des CONTAINERS et tu as PRIS DE LA PLACE SUR LES USINES. » Constat (`captures/port4_avant_port_entier.jpg`) :
+le béton du quai (x 85-87, entre l'avenue du quai et le bord d'eau) ne portait qu'une rangée basse de 2 conteneurs ; la bande x 83 prenait une colonne de parcelle ; un bloc
+entier (x 67-71, y 79-83) portait silos et hangars ; le dépôt pétrolier (raffinerie + 3 grands réservoirs) couvrait la bande de campagne x 76-87, y 85-87 (36 cases constructibles).
+
+## Livré
+- **Parc à conteneurs sur tout le quai** (`pyYard`, `pyTile('Y…')`) : les 3 colonnes du quai, de y 54 à y 84, en rangées parallèles au quai : **20 conteneurs de large**
+  (7 + 7 + 6), deux conteneurs de 40 pieds par case dans le sens du quai, 2 à 4 niveaux réguliers par rangée (parfois une pile entamée), liserés d'allée blancs de part et
+  d'autre de chaque bloc, ombre portée ; face à chaque avenue, une **allée transversale** (axe en tirets jaunes, conteneurs de 20 pieds). Seules exceptions : au poste
+  d'escale (y 76-84) les piles s'arrêtent entre les rails des portiques et la voie des camions (4 + 4 de large, 2 à 3 niveaux) et le bord de quai reste dégagé sous les
+  flèches (9 cases) ; la case du phare. Dessiné avant les navires, au sol, dans l'ordre de profondeur ; les camions sous les portiques sont intercalés à leur rangée.
+- **Terre-plein entièrement libre** : plus de colonne de bande (x 83), plus de bloc silos/hangars : les **15 blocs** de 5 × 5 cases sont des parcelles marquées
+  (pointillé, équerres jaunes), survol « Terrain portuaire · subvention 40 % / Parcelle libre · usines, hangars, entrepôts » ; le quai se dit « Parc à conteneurs ».
+- **Dépôt pétrolier compacté sur un môle en mer** (`OIL_F`, `OIL_F2`, x 88-91,35, y 85,3-91,7, eau au pied du rivage, hors des couloirs) : 4 réservoirs à toit flottant
+  (Ø 0,9 case) dans deux cuvettes, raffinerie réduite (× 0,78) avec torchère animée, pompes et salle de contrôle à la racine accolée au rivage, collecteur vers l'estacade
+  existante. Il ne couvre **aucune case de terre** : la bande de campagne x 76-87, y 85-87 redevient constructible sans décor. Môle déclaré comme obstacle pour l'audit des navires.
+- Inchangés : escale unique et navire inerte HD, 3 portiques devant le cargo d'escale, animation de chargement (ralentie × 3), mer élargie, couloirs, `EXP_PORT`, chaînes
+  d'import / export, sauvegarde `wse-city-v8` (rien de nouveau n'est sauvegardé : décor pur), règles de pose libre (un bâtiment posé sur le quai efface le décor de sa case).
+
+## Mesures (t119, avant = 8cf71dc)
+| | Avant | Après |
+|---|---|---|
+| Cases du quai portant des conteneurs | 55 (30 rangée basse + 25 bande) | 83 (93 cases de quai − 9 bord dégagé sous les portiques − phare), **0 trou** de y 54 à 84 |
+| Conteneurs au sol (emprises) | 245 | **1 010** |
+| Largeur du parc | 2 (quai) / 5 (bande) | **20** (poste d'escale : 8) |
+| Blocs du terre-plein libres et entiers | 14 / 15 (bloc du bord à 4 colonnes) | **15 / 15** (5 × 5) |
+| Cases constructibles sans décor (x 66-88, y 54-88) | 386 | **463** (+77 : bande x 83, bloc des hangars, bande du dépôt pétrolier) |
+| Décor sur une case constructible | bande, silos/hangars, dépôt | **0** |
+
+## Captures (deviceScaleFactor 2, 1280 × 900, menu « Nouvelle partie » masqué, horloge figée en plein déchargement)
+- `captures/port4_avant_port_entier.jpg` / `port4_apres_port_entier.jpg` (zoom 0,3) : avant, quai presque nu, bande maigre en x 83, silos et hangars sur un bloc, dépôt sur
+  la campagne au sud ; après, le quai est un tapis continu de piles du phare au poste d'escale, les 15 blocs sont vides et marqués, le dépôt est sur son môle en mer.
+- `port4_avant_bande_nord.jpg` / `port4_apres_bande_nord.jpg` (zoom 0,75, nord) : après, les piles vont jusqu'au phare, allées transversales visibles face aux avenues,
+  navire inerte HD à quai devant ; l'avenue du quai reste en bitume.
+- `port4_avant_bande_sud.jpg` / `port4_apres_bande_sud.jpg` (zoom 0,75, poste d'escale) : les piles s'arrêtent entre les jambes des portiques, voie des camions libre,
+  bord de quai dégagé sous les flèches.
+- `port4_avant_sud_petrolier.jpg` / `port4_apres_sud_petrolier.jpg` (zoom 0,6) : la campagne au sud du port redevient libre ; môle, estacade et île de chargement en mer.
+Jugé à l'œil : plus aucun vide sur le quai ; aucune pile ne déborde sur l'avenue ni sur une parcelle ; le môle se lit comme un ouvrage portuaire, à l'écart des couloirs.
+
+## Tests (lancés un par un)
+t119 21 PASS (adapté : parc plein de bout en bout, aucune case vide hors portiques et phare, 18 à 22 de large, ≥ 3 × plus de conteneurs, 15 blocs entiers libres,
+aucun décor sur une case constructible, cases constructibles ≥ avant et en hausse, entrepôt posé sur l'ancienne bande, l'ancien bloc des hangars et l'ancienne bande
+du dépôt) · t126 16 (adapté : le môle est en mer) · t01 7 · t05 6 · t44 45 · t49 8 · t53 26 · t120 20 · t121 12 · t124 16 · t129 14 : 0 FAIL.
+Audit `node tools/audit_navires.js --heures=6` : 86 401 pas, 5 142 578 paires : recouvrements 0, terre 0, ouvrages 0, flèches 0, sauts 0, disparitions 0, marche arrière 0.
+Version publiable (`WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64`) : **16 438 736 octets** (< 16 777 216 ; aucune image ajoutée, tout est vectoriel pré-rendu).
+Décor du port : 1,0 / 19,0 / 25,2 ms par image aux 3 zooms (logiciel sans GPU), cache 284 images.
+
+## Emprunté (principe) / conçu
+Principe réel : parc à conteneurs sur le terre-plein immédiatement derrière le quai, allées de desserte, dépôt pétrolier sur un appontement / môle séparé.
+Conçu pour le jeu : quai = stockage, terre-plein = parcelles 100 % libres, môle en mer qui ne consomme aucune case de terre.
+
+## Reste imparfait
+- Au poste d'escale le parc est plus étroit (8 de large) et le bord de quai vide sous les flèches : volontaire (emprise des portiques, voie des camions).
+- Le môle pétrolier est sur des cases d'eau : un ouvrage nautique du joueur posé dessus le fait disparaître (comme tout décor).
+- Pas de cavaliers ni de chariots circulant dans les allées du parc (seuls les camions sous les portiques bougent).
