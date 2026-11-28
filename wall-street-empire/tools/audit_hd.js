@@ -110,6 +110,7 @@ function report(r, before) {
   all.filter(([d, n]) => !drawn.has(n)).forEach(([d, n]) => {
     const why = NON_CARTE[n] || (/^bat_(ferme|chai)_/.test(n) ? 'annexe des fermes agrandies (dessinée quand une ferme grandit, passe 87 ; l\'inventaire rend les fermes à leur taille de départ)'
       : /^port_/.test(n) ? 'décor du port tiré par case de quai ou navire (hors échantillon de l\'inventaire) ; vérifié sur capture du port'
+      : /^(fdm_|yacht_club$)/.test(n) ? 'front de mer de luxe : quai, kiosque, façades de quai, hôtel, yacht-club et promeneurs, dessinés sur le quai de la baie (hors échantillon de l\'inventaire) ; vérifié sur capture (docs/journal/front_de_mer.md)'
       : n === 'gare_ferroviaire' ? 'plus de gare pour l\'instant (consigne de Rémy)'
       : /^(gratte_ciel|tour_|immeuble|maison|brownstone|pavillon|chalet|villa|hotel|chantier_petit|petit_marche_n2)/.test(n) ? 'bâtiment de la ville ou niveau, choisi par graine, étages ou niveau (hors échantillon de l\'inventaire)'
       : /^(route_|herbe|terre|sol_|eau_|rivage|gisement|foret|arbre|buisson|rochers|champ_|meule|concasseur)/.test(n) ? 'sol, végétation, gisement ou état particulier (rendus par la carte, hors inventaire des bâtiments)'

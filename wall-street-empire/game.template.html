@@ -4382,7 +4382,7 @@ const navCellSan = o => { const nv = { px: clamp(+o.px || 1, 0.3, 5), rf: clamp(
    (std et luxe ; jamais les biens de base), dépenses des visiteurs (plaisanciers de passage, touristes) ajoutées à la demande, valeur du terrain (lmCalc). */
 const FDM_R = 3.2, FDM_TAU = 20, FDM_TRF = 1.2, FDM_REACH = 1.6, FDM_LUX = 1, FDM_PREM = 0.25, FDM_VIS = 0.3, FDM_BOAT = 220, FDM_TOUR = 8, FDM_TSP = 35;
 const FDM_KIND = { hotel: ['Hôtel de luxe', 'fdm_hotel', 'HÔTEL DU PORT'], cafe: ['Café du port', 'fdm_facade_cafe', 'CAFÉ DU PORT', 'cafe_de_quartier'], club: ['Yacht-club', 'yacht_club', 'YACHT-CLUB'],
-  resto: ['Restaurant de la marina', 'fdm_facade_cafe', 'RESTAURANT', 'restaurant_terrasse'], galerie: ['Galerie d\'art', 'fdm_facade_boutique', 'GALERIE'], lux: ['Joaillier', 'fdm_facade_boutique', 'JOAILLIER', 'boutique_mode'], mode: ['Boutique de mode', 'fdm_facade_boutique', 'BOUTIQUE', 'boutique_mode'] };
+  resto: ['Restaurant de la marina', 'fdm_facade_cafe', 'RESTAURANT', 'restaurant_terrasse'], galerie: ['Galerie d\'art', 'fdm_facade_boutique', 'GALERIE'], lux: ['Joaillier', 'fdm_facade_boutique', 'JOAILLIER', 'boutique_mode'], mode: ['Boutique du port', 'fdm_facade_boutique', 'BOUTIQUE', 'boutique_mode'] };
 const fdmKind = c => FDM_NPC[c.x + ',' + c.y] || 'galerie';
 function fdmGen(grid, dep) {   // nouvelle partie : quai, rue et lots dégagés (bois retirés), commerces de la ville sur une partie des lots
   for (let i = 0; i < N * N; i++) if (FDM_C[i] || fdmStreet(i % N, (i / N) | 0)) dep[i] = null;
@@ -6073,8 +6073,8 @@ function evaluate() {
   for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'road') { roads++; if (c.own) ownRoads++; } }
   const lm = linkedMask(), pm = pipeMask(), gm = gridMask(), HK = hkOn(); let hF = 0, oF = 0;   // passe 87 : bourg (S.cg.hk) : logements et emplois de la ville comptés au facteur hkOf
   eachBuilding(c => {
-    if (c.t === 'npc' && HK) { c.conn = true; if (c.k === 'res') hF += c.floors; else if (c.k === 'house') hF++; else if (c.k !== 'park' && c.k !== 'mon') oF += c.floors; return; }
-    if (c.t === 'npc') { c.conn = true; if (c.k === 'res') cap += 5 * K_POP * c.floors; else if (c.k === 'house') cap += 5 * K_POP; else if (c.k !== 'park' && c.k !== 'mon') npcJobs += c.floors * S.jpf; return; }
+    if (c.t === 'npc' && HK) { c.conn = true; if (c.k === 'res') hF += c.floors; else if (c.k === 'house') hF++; else if (c.k !== 'park' && c.k !== 'mon' && c.k !== 'fdm') oF += c.floors; return; }
+    if (c.t === 'npc') { c.conn = true; if (c.k === 'res') cap += 5 * K_POP * c.floors; else if (c.k === 'house') cap += 5 * K_POP; else if (c.k !== 'park' && c.k !== 'mon' && c.k !== 'fdm') npcJobs += c.floors * S.jpf; return; }   /* front de mer : commerces de quai hors des emplois de bureau de la ville */
     const T = TYPES[c.t], m = levelMult(c);
     if (T.ext) { c.piped = (T.ext === 'oil' || T.ext === 'coal' || T.ext === 'gas') && pipeAdj(c, pm); c.linked = extLinked(c, lm) || c.piped; c.conn = true; } else if (c.t === 'pipeline' || c.t === 'pylon' || c.t === 'cable') { c.conn = true; } else c.conn = footConn(c);
     if (isPlant(c.t)) gridEval(c, gm);
