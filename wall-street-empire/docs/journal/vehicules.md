@@ -60,9 +60,22 @@ Commande : `cd wall-street-empire/tools/sprites_procedural && npm install` puis 
 | Après (cette version) | 1, 2, 3 | 288 images, 7278 véhicules vus | 0 | 0 | 0 | 0 | 0 | 0 (0 pas) | 0 / 0 / 0 / 0 | 0 |
 <!-- APRES:fin -->
 
+Captures après, même cadrage que avant : `docs/journal/captures/vehicules/apres_*.jpg` ; vignettes des défauts mesurés sur l'ancienne version : `avant_vignettes_sur_le_cote.jpg`, `avant_vignettes_morceaux.jpg` ; qualité à côté du toit-parking du Mall et d'une tour HD : `apres_qualite_parking_mall_tour.jpg`.
+
+Version publiable (`WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64 tools/build_pub.sh`) : 16 705 041 octets (limite 16 777 216 ; avant cette passe : 16 647 769).
+
+Tests : t127 14/14 ; t121 12/12 ; t80 7/7 ; t99 10/10 (audit_hd : l'atlas compte comme sprite HD, les 13 anciens PNG ont leur raison) ; t94 24/24 ; t50 20/20 (adapté : les anciens sprites de voitures ne sont plus attendus) ; t01 7/7 ; t05 6/6 ; t44 45/45 ; t100 24/24 ; t125 18/18. t48 : 2 échecs déjà présents sur la version d'avant (valeur résidentielle vue mer, noms de quartiers), sans rapport avec les véhicules.
+
 ## 5. Ce qui reste imparfait
 
-(complété en fin de passe)
+- **Quatre sens** : dans un virage, la vue passe d'un sens à l'autre au milieu de l'arc (quart de tour d'un coup, au bon moment). Huit sens (`render_vehicules.js --dirs 8`) adouciraient le virage mais coûtent ≈ 180 Ko de plus dans la version publiable, dont la marge n'est que de 72 Ko.
+- **Définition** : 2,3 px d'atlas par px monde ; au zoom maximal sur écran Retina (2,6 px physiques par px monde) l'image est agrandie de 1,13. Modèles propres mais simples (pas de poignées ni de joints de portes, jantes à cinq branches).
+- **Engins des vues intérieures** (camions à quai des usines, tracteurs des fermes, engins du port, avions) : non remplacés ; ils gardent leurs sprites et dessins propres (domaine des vues intérieures et du port).
+- **Blocage en boucle** : très rare (aucun sur 6 min d'audit) ; s'il arrive, le véhicule bloqué quitte la circulation et réapparaît ailleurs, uniquement hors de la vue du joueur.
+- **Fluidité** : les véhicules attendent plus loin du carrefour (ligne d'arrêt hors des voies transversales) : ≈ 8 % de déplacements en moins à densité égale.
+- **Audit** : les zooms « 2 et 3 » n'existent pas (zoom maximal du jeu 1,3) : l'audit prend les trois paliers les plus proches (1,3, 0,68, 0,36). Les bâtiments, arbres et étiquettes d'enseigne sont les seuls masquants admis pour une voiture partiellement cachée.
+- Les anciens replis (`vvRear`, `vvMeshDraw`, sprites `veh_*` dans `assets/factory_hd`) restent dans le code et le dépôt pour le cas où l'atlas manque ; ils ne sont plus embarqués ni dessinés.
+- Le journal `mouvements.md` (Responsable Mouvements) n'a pas été régénéré ; `audit_orientation.js` passe (t121) avec les nouvelles voies.
 
 ## Emprunté comme principe, conçu de manière originale
 Principe emprunté aux jeux de gestion urbaine isométriques : véhicules pré-rendus en 3D sous plusieurs angles, réservation des carrefours. Conçu pour ce jeu : modèles et teintes européens rendus avec la lumière exacte de nos bâtiments, tri de profondeur des véhicules dans la file des grands bâtiments, propriété persistante des carrefours avec ligne d'arrêt et libération calculées sur la longueur réelle, audit qui juge l'IMAGE (silhouette, feux, morceaux) et non le cap déclaré par le code.
