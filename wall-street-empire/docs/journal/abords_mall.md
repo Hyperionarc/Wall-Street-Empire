@@ -49,8 +49,10 @@ Comparaison de style : étals et terrasse ont la lumière, la saturation et la d
 
 ## Tests
 - Nouveau `t128_abords_mall.js` (20 contrôles) : anneau v2 ; aucun carré 2 × 2 de chaussée autour du mall ; sur chacun des quatre côtés une seule avenue, jamais deux chaussées côte à côte ; lots de la bande desservis ; panneau P sur la façade côté avenue et hors de toute place du toit ; toutes les voitures du mall dans la tour (relevé du dessin réel) ; ni voiture, ni scooter, ni tuk-tuk, ni parasol de l'ancien marché ; étals avec commerçants ; arbres dans l'emprise et hors des itinéraires ; aucune silhouette « ouvrier », toutes dans l'atlas ; sorties avec sacs ; passants jamais en crabe (audit d'orientation activé pendant 3,5 s) ; palette de la foule sans fluo (0 pixel sur 139 576) ; sauvegarde (v2 conservé, sauvegarde sans `mrg` = anneau d'avant) ; 0 erreur de page.
-- Adapté : `t44_mall` (l'anneau contrôlé est `W.mall.ring()` : avenues 24 et 36 dans les nouvelles parties ; la case libre proposée doit toucher une route de cet anneau).
-- Résultats : voir la section « Résultats » en bas.
+- Adaptés (changement voulu de la voirie) : `t44_mall` (l'anneau contrôlé est `W.mall.ring()` : avenues 24 et 36 dans les nouvelles parties ; la case libre proposée doit toucher une route de cet anneau) ; `t53_aeroport` (la route de l'aéroport doit rejoindre le coin de cet anneau).
+- Lancés un par un après le dernier lot : t128 20/20, t44 45/45, t01 7/7, t05 6/6, t50 20/20, t96 19/19, t98 30/30, t100 24/24, t122 20/20, t121 12/12, t53 26/26, t52 20/20, t49 8/8, t118 10/10, t123 22/22, t58 28/28, t125 18/18.
+- t57 : 15/16, échec étranger aux abords (« data_center_campus » mord 9,9 % sur une case voisine) : le même échec existe sur la branche de départ (city.html d'origine lancé avec `WSE_URL`).
+- Version publiable (`WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64 tools/build_pub.sh`) : 16 719 599 octets (avant : 16 649 244), sous la limite de 16 777 216.
 
 ## Emprunts et conception propre
 Principes empruntés à l'urbanisme réel : parvis piétons dégagés devant les entrées, marché de plein air sur une place, alignements d'arbres en fosses sur trottoir, signalétique de parking sur la façade au-dessus de l'entrée, voirie hiérarchisée (pas de contre-allée qui double une avenue). Conçus pour ce jeu : agencement, itinéraires, règle de densité, modèles 3D, atlas.
