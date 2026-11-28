@@ -40,7 +40,7 @@ window.T = (function () {
   const frz = () => { const m = S().macro; if (m) { m.phase = Math.PI; m.boom = 0; } };
   const stepN = (n, freeze) => { for (let i = 0; i < n; i++) { if (freeze) frz(); W.step(); } };
   const scan = () => { const bad = [], seen = new Set(); (function walk(o, p, d) { if (d > 8 || bad.length > 30) return; if (typeof o === 'number') { if (!isFinite(o)) bad.push(p + '=' + o); return; } if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); for (const k in o) walk(o[k], p + '.' + k, d + 1); })(S(), 'S', 0); return bad; };
-  const bldgs = () => { const o = []; for (let i = 0; i < N * N; i++) { const c = S().grid[i]; if (c && c.x + c.y * N === i && c.t !== 'npc' && c.t !== 'road' && c.t !== 'part' && c.t !== 'pylon' && c.t !== 'cable' && c.t !== 'pipeline') o.push(c); } return o; };
+  const bldgs = () => { const o = []; for (let i = 0; i < N * N; i++) { const c = S().grid[i]; if (c && c.x + c.y * N === i && c.t !== 'npc' && c.t !== 'road' && c.t !== 'part' && c.t !== 'pylon' && c.t !== 'cable' && c.t !== 'pipeline' && !(c.owner && c.owner !== 'me')) o.push(c); } return o; };
   // Bot aléatoire déterministe (graine fixe) : placement n'importe où dans une zone, gisements
   let seed = 12345; const R = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const zones = { city: [14, 44, 14, 44], port: [66, 84, 54, 84], all: [0, N, 0, N] };
@@ -49,7 +49,7 @@ window.T = (function () {
   const build = key => { const sp = findSpot(key, ZK[key] || 'all'); if (!sp) return null; if (!W.place(sp[0], sp[1], key)) return null; return S().grid[sp[1] * N + sp[0]]; };
   const EXT = { well: 'oil', miron: 'iron', mcoal: 'coal', mcopper: 'copper', mgold: 'gold', fwheat: 'wheat', fsugar: 'sugar', fcotton: 'cotton', frubber: 'rubber', fcorn: 'corn', frapeseed: 'rapeseed', logging: 'wood', qgravel: 'gravel', qlime: 'limestone', mnicr: 'nickel', mbauxite: 'bauxite', mlithium: 'lithium', qsilica: 'silica', qsalt: 'salt', mphos: 'phosphate', gwell: 'gas', mzinc: 'zinc', qclay: 'clay', mpotash: 'potash', mgraphite: 'graphite' };
   const depBuild = (key, k) => { const c = []; for (let i = 0; i < N * N; i++) { const d = S().dep[i]; if (d && d.k === k && !S().grid[i] && d.r > 0) c.push(i); } if (!c.length) return null; for (let t = 0; t < 30; t++) { const i = c[Math.floor(R() * c.length)]; const x = i % N, y = (i / N) | 0; if (!W.footprintError(x, y, key) && W.place(x, y, key)) { try { W.autoConnect(x, y); } catch (e) {} return S().grid[i]; } } return null; };
-  const owned = () => { const o = []; for (let i = 0; i < N * N; i++) { const c = S().grid[i]; if (c && c.t !== 'npc' && c.t !== 'road' && c.t !== 'part') o.push(c); } return o; };
+  const owned = () => { const o = []; for (let i = 0; i < N * N; i++) { const c = S().grid[i]; if (c && c.t !== 'npc' && c.t !== 'road' && c.t !== 'part' && !(c.owner && c.owner !== 'me')) o.push(c); } return o; };   // rivaux visibles : les fermes des rivaux ne sont pas au joueur
   return { put, onDep, inP, inC, frz, stepN, scan, bldgs, R, build, depBuild, EXT, owned };
 })();`;
 async function inject(pg) { await pg.evaluate(HELP); }
