@@ -18,7 +18,7 @@ exports.run = async (t, L) => {
     const M = W.mall.pos(), toMall = seen[(M.y - 1) * N + M.x - 1] === 1;
     return { P, n, dep, city, road: !!r0, toMall, pax: W.air.pax(), popE: W.mall.popE(), mon: cells.length }; });
   t.check('un seul aéroport de 6×4 cases (24 cases), hors de la ville, sur aucun gisement', st.P && st.P.w === 6 && st.P.h === 4 && st.n === 24 && st.city === 0 && st.dep === 0, JSON.stringify(st.P) + ` cases ${st.n} · en ville ${st.city} · gisements ${st.dep}`);
-  t.check('en périphérie (au sud de la zone d\'extension de la ville) et relié par route au mall', st.P.y >= 56 && st.road && st.toMall, JSON.stringify({ y: st.P.y, road: st.road, mall: st.toMall }));
+  t.check('dans l\'angle du haut de la carte (loin de la ville) ou, à défaut, en périphérie sud, et relié par route au mall', ((st.P.x <= 20 && st.P.y <= 12) || st.P.y >= 56) && st.road && st.toMall, JSON.stringify({ y: st.P.y, road: st.road, mall: st.toMall }));
   t.range('trafic de départ (passagers par jour)', st.pax, 3000, 7000, '', 0);
   const pax2 = await pg.evaluate(() => { const S = window.WSE.S, p0 = S.pop, b0 = S.bx; S.pop *= 2; S.bx = (S.bx || 0) * 2; const v = window.WSE.air.pax(); S.pop = p0; S.bx = b0; return v; });
   t.check('le trafic croît avec la région (habitants ×2 : passagers ×1,8 au moins)', pax2 > 1.8 * st.pax, `${Math.round(st.pax)} → ${Math.round(pax2)}`);

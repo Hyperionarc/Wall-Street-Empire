@@ -4839,15 +4839,15 @@ const DEP_NEW = [
   ['silica', 57, 50, 'd', 3, 1], ['silica', 22, 56, 'd', 3, 1], ['silica', 70, 12, 'd', 2, 1.2],
   ['salt', 70, 92, 'd', 2, 1], ['salt', 52, 53, 'd', 2, 1], ['salt', 4, 42, 'd', 3, 1.2],
   ['clay', 42, 58, 'd', 3, 1], ['clay', 57, 4, 'd', 2, 1], ['clay', 5, 62, 'd', 3, 1],
-  ['bauxite', 62, 88, 'd', 2, 1.1], ['bauxite', 10, 38, 'd', 2, 0.9], ['bauxite', 46, 2, 'w', 6, 0.8],
+  ['bauxite', 62, 88, 'd', 2, 1.1], ['bauxite', 8, 18, 'd', 2, 0.9, 'f'], ['bauxite', 46, 2, 'w', 6, 0.8],
   ['phosphate', 32, 62, 'w', 6, 1], ['phosphate', 46, 4, 'w', 5, 1.2], ['phosphate', 8, 90, 'w', 6, 1],
   ['gas', 74, 36, 'w', 5, 1], ['gas', 34, 87, 'w', 5, 1.1], ['gas', 60, 93, 'w', 4, 0.9],
   ['potash', 38, 89, 'w', 5, 1], ['potash', 5, 30, 'w', 5, 1.2], ['potash', 72, 6, 'w', 3, 0.8],
-  ['zinc', 54, 58, 'w', 5, 1], ['zinc', 24, 4, 'w', 6, 1.2], ['zinc', 76, 91, 'w', 4, 0.9],
+  ['zinc', 60, 80, 'w', 5, 1, 'f'], ['zinc', 24, 4, 'w', 6, 1.2], ['zinc', 76, 91, 'w', 4, 0.9],
   ['graphite', 56, 90, 'w', 4, 1], ['graphite', 2, 52, 'w', 4, 1.2], ['graphite', 14, 94, 'w', 3, 1.3],
-  ['nickel', 53, 31, 'w', 6, 1], ['nickel', 3, 46, 'w', 7, 1.3], ['nickel', 38, 94, 'w', 5, 0.9],
+  ['nickel', 56, 64, 'w', 6, 1, 'f'], ['nickel', 3, 46, 'w', 7, 1.3], ['nickel', 38, 94, 'w', 5, 0.9],
   ['nickel', 64, 3, 'w', 5, 1],
-  ['lithium', 5, 36, 'w', 4, 1.5], ['lithium', 50, 80, 'w', 3, 0.7]
+  ['lithium', 6, 74, 'w', 4, 1.5, 'f'], ['lithium', 50, 80, 'w', 3, 0.7]
 ];
 const NEW_DEP_KINDS = DEP_NEW.map(a => a[0]).filter((k, i, a) => a.indexOf(k) === i);
 const GRADE_K = {}; NEW_DEP_KINDS.forEach(k => { GRADE_K[k] = 1; }); delete GRADE_K.gas;   // le gaz, comme le pétrole, n'a pas de teneur
@@ -4857,7 +4857,7 @@ function genExtraDeposits(dep, grid, only) {
   DEP_NEW.forEach((a, si) => {
     const k = a[0]; if (only && !only[k]) return;
     const kc = k.charCodeAt(0) * 7 + k.length * 13 + si * 101; let n = 0;
-    const put = (x, y) => { if (!inb(x, y)) return; const id = idx(x, y); if (ZONE[id] !== 0 || isRoadPos(x, y) || dep[id] || (grid && grid[id])) return; dep[id] = { k, r: Math.round(DEPOSITS[k].res * a[5]) }; n++; };
+    const put = (x, y) => { if (!inb(x, y)) return; const id = idx(x, y); if (ZONE[id] !== 0 || isRoadPos(x, y) || (dep[id] && !(a[6] === 'f' && !only && dep[id].k === 'wood')) || (grid && grid[id])) return;   /* retour de Rémy : les métaux rares loin de la ville, au cœur de la forêt (le filon remplace les arbres) */ dep[id] = { k, r: Math.round(DEPOSITS[k].res * a[5]) }; n++; };
     if (a[3] === 'd') { for (let dx = -a[4]; dx <= a[4]; dx++) for (let dy = -a[4]; dy <= a[4]; dy++) if (Math.hypot(dx, dy) <= a[4] * (0.72 + 0.5 * hash(a[1] + dx, a[2] + dy, kc))) put(a[1] + dx, a[2] + dy); }
     else { let x = a[1], y = a[2]; for (let i = 0; i < a[4] * 4 && n < a[4]; i++) { put(x, y); const d = Math.floor(hash(i, kc, si + 5) * 4); x += [1, -1, 0, 0][d]; y += [0, 0, 1, -1][d]; } }
   });
@@ -5157,8 +5157,23 @@ function airFree(grid, dep, x, y) {
   for (let k = 0; k < AIR_W; k++) if (rd(x + k, y - 1) || rd(x + k, y + AIR_H)) return true;
   return false;
 }
+function airRoadPath(grid, dep, x, y) {   // route d'accès d'un aéroport d'angle : de sa face est, vers l'est, jusqu'à la route du nord (x 30) ; null si un bâtiment, un gisement ou la mer barre le chemin
+  const ry = y + AIR_H - 1, path = [];
+  for (let X = x + AIR_W; X < N; X++) { const id = idx(X, ry); if (grid[id] && grid[id].t === 'road') return path; if ((grid[id] && !(grid[id].t === 'road')) || (dep && dep[id]) || ZONE[id] !== 0) return null; path.push([X, ry]); }
+  return null;
+}
+function airRoadBuild(grid, dep, x, y) {   // idempotent : les routes PNJ hors grille ne sont pas sauvegardées, on les repose à chaque chargement
+  const P = airRoadPath(grid, dep, x, y); if (P) P.forEach(q => { const id = idx(q[0], q[1]); if (!grid[id]) grid[id] = { t: 'road', x: q[0], y: q[1] }; });
+}
 function airEnsure(grid, dep) {   // renvoie la position de l'aéroport ({x, y, w, h}) ou null ; ne déplace ni ne détruit rien
-  const f = airFind(grid); if (f) { _airG = grid; _airP = f; return f; }
+  const f = airFind(grid); if (f) { if (f.x <= 20 && f.y <= 12) airRoadBuild(grid, dep, f.x, f.y); _airG = grid; _airP = f; return f; }
+  // retour de Rémy : l'aéroport dans un ANGLE de la carte (le coin du haut du losange), loin de la ville, relié par une route à la route du nord (x 30)
+  { const free = (x, y) => { for (let oy = -1; oy <= AIR_H; oy++) for (let ox = -1; ox <= AIR_W; ox++) { const X = x + ox, Y = y + oy; if (!inb(X, Y)) return false; const id = idx(X, Y); if (grid[id] || (dep && dep[id]) || ZONE[id] !== 0) return false; } return !!airRoadPath(grid, dep, x, y); };
+    let cb = null, cd = 1e9;
+    for (let y = 2; y + AIR_H <= 11; y++) for (let x = 2; x + AIR_W <= 20; x++) { const d = x + y + 0.01 * hash(x, y, 463); if (d < cd && free(x, y)) { cd = d; cb = [x, y]; } }
+    if (cb) { airRoadBuild(grid, dep, cb[0], cb[1]);
+      for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const c = npcCellOf(cb[0] + ox, cb[1] + oy, 'mon', 1); c.m = 'air'; grid[idx(cb[0] + ox, cb[1] + oy)] = c; }
+      _airG = grid; return (_airP = { x: cb[0], y: cb[1], w: AIR_W, h: AIR_H }); } }
   let best = null, bd = 1e9;
   for (let y = AIR_Y0; y + AIR_H < N; y++) for (let x = 1; x + AIR_W < N; x++) { const d = Math.abs(x - AIR_AT.x) + Math.abs(y - AIR_AT.y) + 0.01 * hash(x, y, 461); if (d < bd && airFree(grid, dep, x, y)) { bd = d; best = [x, y]; } }
   _airG = grid; if (!best) { _airP = null; return null; }
