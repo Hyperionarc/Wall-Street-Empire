@@ -111,3 +111,9 @@ location, dernière livraison). Ancienne sauvegarde : relue intacte, sans baie n
 ## Tests (lancés un par un, branche `nautisme`, build du 28 nov.)
 t124 16 PASS · t01 7 · t05 6 · t44 45 · t94 24 · t120 20 · t121 12 · t119 (port) 9 · t49 (sol et routes) 8 · t97 (économie libérale) 12 — 0 FAIL.
 Corrigé en route : t01 refusait un montant « $ /jour » dans la fiche du port de plaisance (les loyers sont maintenant affichés par mois).
+
+
+## Note du Responsable Port (passe 3, branche `port-navires`)
+Pour qu'aucun bateau ne croise les nouveaux couloirs du large (pétrolier x 94,45, cargo d'escale x 97,05, transit x 102-110) : la boucle de la baie (`navLoops`, id `baie`)
+passe de 10,5 à 8,6 cases (elle reste à l'ouest de x 92,4) ; les boucles des ports de plaisance du joueur s'arrêtent à x 91 et évitent le bassin du terminal
+(x ≥ 87, y 50-95 : postes, estacade pétrolière). Vérifié par `tools/audit_navires.js` (plaisance comprise) et t124.

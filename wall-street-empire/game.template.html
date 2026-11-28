@@ -18905,7 +18905,8 @@ function gtKind(x, y) {   // [nom du sprite, tourné de 180°] de la case
   return [GT_GRASS[Math.floor(hash(x, y, 77) * 4)], false];
 }
 function gtTile(g, x, y, o, flat) {   // dessine la case (x, y) dans g (repère monde) ; o = recouvrement en px monde
-  if (!inb(x, y)) { const p = iso(x, y), t = gtWaterTex('eau_calme', false, clamp(x - coastX0(clamp(y, 0, N - 1)), 0, 7)); if (t && !flat) g.drawImage(t, p.x - 66 - o, p.y - o / 2, 132 + 2 * o, 66 + o); else { g.fillStyle = t ? t.avg : GT_FLAT.eau_calme; gtDia(g, p, o); g.fill(); } return; }   // Port v3 : mer prolongée hors de la grille (eau du large)
+  // Port v3 : au-delà des bords nord et sud, l'eau fonce vite (pas de haut-fond sans rivage)
+  if (!inb(x, y)) { const p = iso(x, y), t = gtWaterTex('eau_calme', false, clamp(x - coastX0(clamp(y, 0, N - 1)) + 2 * (y < 0 ? -y : y >= N ? y - N + 1 : 0), 0, 7)); if (t && !flat) g.drawImage(t, p.x - 66 - o, p.y - o / 2, 132 + 2 * o, 66 + o); else { g.fillStyle = t ? t.avg : GT_FLAT.eau_calme; gtDia(g, p, o); g.fill(); } return; }   // Port v3 : mer prolongée hors de la grille (eau du large)
   const p = iso(x, y), kd = gtKind(x, y), n = kd[0], road = n.startsWith('route_'), wat = n === 'eau_calme' || n === 'eau_rivage_quai', t = wat ? gtWaterTex(n, kd[1], x - coastX(y)) : gtTex(n, kd[1]);
   if (road) { g.fillStyle = '#50545b'; gtDia(g, p, o); g.fill(); }   // sous-couche d'asphalte : jamais de trou sous la chaussée
   if (t && !flat) g.drawImage(t, p.x - 66 - o, p.y - o / 2, 132 + 2 * o, 66 + o);

@@ -62,3 +62,12 @@ Verdict : **aucune marche arrière, aucun véhicule garé de travers**.
 - Troupeaux : 0 pas mesurés sur 0 élevage(s), 0 à reculons, 0 de profil en s'éloignant (une seule vue de trois quarts avant : 90° au plus).
 - Erreurs de page : 0.
 <!-- AUDIT:fin -->
+
+
+## Note du Responsable Port (passe 3, branche `port-navires`)
+Les navires de passage (`ships`, `SHIP_SPR` inchangés) changent de couloirs : la mer est prolongée en décor jusqu'à x 112 ; couloirs x 102 (sens +y : porte-conteneurs,
+pétrolier, vraquier), x 106 (sens −y : ferry, remorqueur), x 110,2 (sens +y : voilier). Leur position est désormais une fonction pure de l'horloge d'animation du port
+(`shipsAt`, fondu aux bouts de la mer au lieu d'un saut de N + 6 à −6), indépendante de la vitesse de jeu. Proue toujours à l'avant (même sens par sprite) ; l'étiquette
+« couloir ouest / est » d'`audit_orientation.js` (seuil x 92,5) vaut donc « est » pour tous. Le cargo d'escale tourne désormais (S de deux arcs) : il est dessiné
+à son cap (`pyShipImgH`) ; ses manœuvres latérales à quai (propulseurs d'étrave et de poupe, 2 cases en 14 s) sont la seule exception assumée au « proue en avant ».
+Audit dédié : `tools/audit_navires.js` (recouvrements, terre, ouvrages, sauts, disparitions, marche arrière).
