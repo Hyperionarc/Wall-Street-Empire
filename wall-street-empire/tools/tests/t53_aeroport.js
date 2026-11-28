@@ -15,7 +15,7 @@ exports.run = async (t, L) => {
     for (let k = -1; k <= P.w; k++) ring.push([P.x + k, P.y - 1], [P.x + k, P.y + P.h]); for (let k = 0; k < P.h; k++) ring.push([P.x - 1, P.y + k], [P.x + P.w, P.y + k]);
     const r0 = ring.find(r => isR(r[0], r[1])), seen = new Uint8Array(N * N), q = r0 ? [r0] : []; if (r0) seen[r0[1] * N + r0[0]] = 1;
     while (q.length) { const [x, y] = q.pop(); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(d => { const X = x + d[0], Y = y + d[1]; if (!isR(X, Y) || seen[Y * N + X]) return; seen[Y * N + X] = 1; q.push([X, Y]); }); }
-    const M = W.mall.pos(), toMall = seen[(M.y - 1) * N + M.x - 1] === 1;
+    const M = W.mall.pos(), RB = W.mall.ring ? W.mall.ring() : null, toMall = RB ? seen[RB.y0 * N + RB.x0] === 1 : seen[(M.y - 1) * N + M.x - 1] === 1;   // coin de l'anneau du mall (abords : anneau v2 sur les avenues 24 et 36)
     return { P, n, dep, city, road: !!r0, toMall, pax: W.air.pax(), popE: W.mall.popE(), mon: cells.length }; });
   t.check('un seul aéroport de 6×4 cases (24 cases), hors de la ville, sur aucun gisement', st.P && st.P.w === 6 && st.P.h === 4 && st.n === 24 && st.city === 0 && st.dep === 0, JSON.stringify(st.P) + ` cases ${st.n} · en ville ${st.city} · gisements ${st.dep}`);
   t.check('dans l\'angle du haut de la carte (loin de la ville) ou, à défaut, en périphérie sud, et relié par route au mall', ((st.P.x <= 20 && st.P.y <= 12) || st.P.y >= 56) && st.road && st.toMall, JSON.stringify({ y: st.P.y, road: st.road, mall: st.toMall }));

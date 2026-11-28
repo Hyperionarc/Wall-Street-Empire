@@ -4674,9 +4674,17 @@ const ruralRoadAt = (x, y) => RURAL_ROADS.some(s => x >= s[0] && x <= s[2] && y 
 const MALL_BIG = { x0: 26, y0: 26, w: 10 };
 let MALLB = null;
 const inMallB = (x, y) => !!MALLB && x >= MALLB.x0 && x <= MALLB.x1 && y >= MALLB.y0 && y <= MALLB.y1;
-const mallRingAt = (x, y) => !!MALLB && x >= MALLB.x0 - 1 && x <= MALLB.x1 + 1 && y >= MALLB.y0 - 1 && y <= MALLB.y1 + 1 && !inMallB(x, y);
+/* Responsable Abords du Mall (Rémy : « à gauche du mall, deux routes côte à côte avec des carrés de carrefour qui n'ont aucun sens ») : l'anneau de la passe 45
+   collait au mall (voies 25 et 36) ; à l'est et au sud il tombe sur les avenues 36, mais à l'ouest et au nord il doublait les avenues 24 (deux chaussées côte à côte,
+   carrefours en damier 2×2). Version 2 de l'anneau (MRING.v = 2, nouvelles parties ; champ facultatif « mrg » de la sauvegarde) : chaque côté de l'anneau EST
+   l'avenue la plus proche (24 à l'ouest et au nord, 36 à l'est et au sud) ; les avenues 30 s'arrêtent en T sur l'anneau ; la bande d'une case entre l'avenue 24
+   et le mall (colonne 25, ligne 25) devient une rangée de lots desservis par l'avenue. Une ancienne sauvegarde (sans « mrg ») garde exactement l'anneau d'avant. */
+const MRING = { v: 1 };
+const mallRingBox = () => { if (!MALLB) return null; if (MRING.v !== 2) return { x0: MALLB.x0 - 1, y0: MALLB.y0 - 1, x1: MALLB.x1 + 1, y1: MALLB.y1 + 1 };
+  const lo = a => a - 1 - (((a - 1 - CITY0.x0) % GRID) + GRID) % GRID, hi = b => b + 1 + ((GRID - ((b + 1 - CITY0.x0) % GRID)) % GRID); return { x0: lo(MALLB.x0), y0: lo(MALLB.y0), x1: hi(MALLB.x1), y1: hi(MALLB.y1) }; };
+const mallRingAt = (x, y) => { const R = mallRingBox(); return !!R && x >= R.x0 && x <= R.x1 && y >= R.y0 && y <= R.y1 && !inMallB(x, y) && (MRING.v !== 2 || x === R.x0 || x === R.x1 || y === R.y0 || y === R.y1); };
 function mallBSet(on) { MALLB = on ? { x0: MALL_BIG.x0, y0: MALL_BIG.y0, x1: MALL_BIG.x0 + MALL_BIG.w - 1, y1: MALL_BIG.y0 + MALL_BIG.w - 1, w: MALL_BIG.w } : null; return MALLB; }
-const isRoadPos = (x, y) => MALLB && x >= MALLB.x0 - 1 && x <= MALLB.x1 + 1 && y >= MALLB.y0 - 1 && y <= MALLB.y1 + 1 ? !inMallB(x, y) : isRoadPos0(x, y);
+const isRoadPos = (x, y) => { const R = MALLB && mallRingBox(); return R && x >= R.x0 && x <= R.x1 && y >= R.y0 && y <= R.y1 ? mallRingAt(x, y) : isRoadPos0(x, y); };
 const isRoadPos0 = (x, y) => ((inCity(x, y) || extU(x, y)) && ((x - CITY0.x0) % GRID === 0 || (y - CITY0.y0) % GRID === 0)) || (inPort(x, y) && ((x - PORT.x0) % GRID === 0 || (y - PORT.y0) % GRID === 0)) || ruralRoadAt(x, y);
 const UNLINKED_EFF = 0.65;   // rendement d'une installation d'extraction sans route jusqu'au réseau
 
@@ -5424,7 +5432,7 @@ function extLinked(c, lm) {
 
 function newCity(start) {
   const sk = start === 'zero' || start === 'petite' || start === 'moyenne' ? start : 'ville';   // passe 87 : départ (absent = 'ville') ; passe 88 : 'moyenne' (ville de 100 000 habitants)
-  BAY.on = 1; cityReset(); mallBSet(sk === 'ville' || sk === 'moyenne');   // Nautisme : baie de plaisance (nouvelles parties seulement, avant les zones, les routes et les gisements)   // zone urbaine d'origine (une partie précédente a pu l'étendre) ; passe 45 : emprise du grand mall (avant les routes) ; passe 87 : le bourg a une halle 2×2
+  BAY.on = 1; cityReset(); mallBSet(sk === 'ville' || sk === 'moyenne'); MRING.v = 2;   // Nautisme : baie de plaisance (nouvelles parties seulement, avant les zones, les routes et les gisements)   // zone urbaine d'origine (une partie précédente a pu l'étendre) ; passe 45 : emprise du grand mall (avant les routes) ; passe 87 : le bourg a une halle 2×2
   const grid = new Array(N * N).fill(null);
   const S0 = {
     cash: 40000, pop: 40, day: 0, grid, dep: genDeposits(), hist: [], boomUntil: -1, milestone: 99, lastWarn: -99,
@@ -5499,7 +5507,7 @@ function save() {
   try {
     const g = S.grid.map(c => !c || c.t === 'npc' || (c.t === 'road' && !c.own) ? 0 : c.t === 'road' ? ['road', 1] : c.t === 'part' ? ['part', c.ai, c.ox, c.oy] : [c.t, +c.seed.toFixed(4), c.lvl | 0, c.floors | 0, c.prod || 0, c.crew || 1, c.wage == null ? 1 : c.wage, c.qual | 0, c.eff | 0, Math.round(investOf(c)), c.days | 0, (c.cm || []).map(v => Math.round(v)), [c.ad ? c.ad.tv | 0 : 0, c.ad ? c.ad.radio | 0 : 0, c.ad ? c.ad.net | 0 : 0, Math.round(c.aw || 0)], [c.imp === false ? 0 : 1, c.pf || 1, c.shelf ? Object.keys(c.shelf).filter(k => c.shelf[k] === false) : []], c.dept ? DEPTS.map(([k]) => Math.round(c.dept[k] * 100)) : 0, DEPTS.map(([k]) => (c.train && c.train[k]) | 0), c.slots ? c.slots.map(x => x || '') : 0, c.cfg || 0, c.irr | 0, c.src || 0, cellExtra(c)]);
     const dep = []; S.dep.forEach((d, i) => { if (d) dep.push(d.pm || d.own ? [i, d.k, Math.round(d.r), +(d.pm || 1).toFixed(3), d.own ? 1 : 0] : [i, d.k, Math.round(d.r)]); });
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 8, cv: S.cityV | 0, bs: S.cityV ? S.bassin : undefined, bx: S.cityV && S.bx > 0 ? S.bx : undefined, cext: S.cityV ? (S.cityExt || []) : undefined, cg: S.cityV ? S.cg : undefined, cty: S.cityV ? ctyPack() : undefined, capAdj: Math.round(S.capAdj || 0), fix1: S.fix1 || 0, rmb: S.rmb != null ? S.rmb : undefined, md: S.mode || null, xm: S.xm || [], xs: S.xsum || {}, lossC: Math.round(S.lossC || 0), jpf: S.jpf || 0, wind: S.wind == null ? null : +S.wind.toFixed(4), pSup: Math.round(S._pSup || 0), pDraw: Math.round(S._pDraw || 0), st: S.stats ? { happy: S.stats.happy, unemp: S.stats.unemp, worth: S.stats.worth, raw: S.stats.raw } : null, locSold: S.locSold || null, flots: S.flots && Object.keys(S.flots).length ? flotsSan(S.flots) : undefined, lq: S.locQ || undefined, brandAvg: S._brandAvg || null, m30: (S.m30 || []).map(r => r.map(Math.round)), forces: S.forces || null, boomUntil: S.boomUntil == null ? -1 : S.boomUntil, storm: S.storm || 0, event: S.event || null, evr: S.evR || undefined, evmd: S.evMd != null ? S.evMd : undefined, x11: S.x11 || null, cch: S.coach || null, tmx: S.tierMax | 0, cash: S.cash, pop: S.pop, day: S.day, hist: S.hist, milestone: S.milestone, tax: S.tax, stock: S.stock, price: S.price, ph: S.ph, sold: S.sold, made: S.made, cm: S.cm, contracts: S.contracts, jr: (S.jr && S.jr.length) ? S.jr.slice(-200) : undefined, houses: S.houses, built: S.built, loan: S.loan || 0, macro: S.macro || null, cpi: S.cpi || 1, plv: S.pland && S.plv ? S.plv : undefined, patents: 0, pat: S.pat && Object.keys(S.pat).length ? patSave() : undefined, rdx: S.rdx || undefined, caste: S.caste || '', bk: S.bk || null, mc: S.mc || null, npcMods: dedupMods(S.npcMods), nown: (S.npcOwn && Object.keys(S.npcOwn).length) ? S.npcOwn : null, neg: S.neg && Object.keys(S.neg).length ? S.neg : null, reqs: (S.reqs || []).slice(-30), rid: S.rid || 0, npcGrow: S.npcGrow || null, kp: S.kp || 0, skills: S.skills || {}, goal: S.goal || 'sandbox', goalDone: S.goalDone || null, streak: S.streak || 0, tutoDone: S.tutoDone ? 1 : 0, diff: S.diff || 0, rs: S.rs == null ? null : S.rs, unlockAll: S.unlockAll ? 1 : 0, npcFarm: S.npcFarm || null, brandStrat: S.brandStrat || 'range', rdf: S.rdFocus || undefined, deals: S.deals || null, rel: S.rel || null, cx: S.cx || null, talent: S.talent || null, opt: S.opt || null, npcSup: S.npcSup || null, foreign: S.foreign || null, pol: S.pol || null, noEv: S.noEv ? 1 : 0, tech: S.tech || {}, zn: znSave(), rub: rubSave(), agg: 1, research: S.research || null, mods: (S.mods || []).filter(x => x.until >= S.day), nextEv: S.nextEv || 0, gtiH: (S.gtiH || []).slice(-240), port: S.port || {}, subs: S.subs || [], firms: (S.firms && S.firms.length) ? firmsSave() : undefined, grp: S.grp ? grpSave() : undefined, exec: S.exec || { cfo: 0, ir: 0 }, pb: S.pb || 0, mood: S.mood || 0, mev: +(S.moodEv || 0).toFixed(2), irCd: S.irCd || {}, vc: S.vc || undefined, inv: (S.inv || []).length ? S.inv : undefined, float: S.float || 0, prem: S.prem || 1.1, payout: S.payout || 0, sp: S.sp || [], rivals: S.rivals, rv: S.rv || null, seats: seatsSync(), cid: S.cid, cdone: S.cdone, pro: S.pro || null, pland: S.pland || null, pzn: S.pzn || null, pzm: S.pzm || null, lots: S.lots, done: S.done, won: S.won, prod: S.prod, cprod: S.cprod || [], rw: +(S.rw || 1).toFixed(4), exp: S.exp || {}, mat: S.mat | 0, matPop: S.matPop || 0, trials: S.trials || [], tid: S.tid || 0, mkv: [Math.round(S.mkBuy || 0), Math.round(S.mkRoy || 0), Math.round(S.mkTrialCost || 0)], net: S.net ? netSave() : undefined, edu: S.edu ? eduSave() : undefined, ecom: S.ecom ? ecSave() : undefined, air: S.air ? airSan(S.air) : undefined, rk: S.rk ? rkSave() : undefined, ent: S.ent ? entSan(S.ent) : undefined, ry: S.ry ? rySan(S.ry) : undefined, scm: S.scm ? scmSan(S.scm) : undefined, syn: S.syn ? synSan(S.syn) : undefined, ar: S.ar && S.ar.q && S.ar.q.length ? { q: S.ar.q.map(Math.round) } : undefined, bsh: S.bsh ? bshSave() : undefined, chip: S.chip ? chipSan(S.chip) : undefined, aib: S.aib ? aibSan(S.aib) : undefined, rp: rpSan(S._rp), bay: S.bay ? 1 : undefined, nav: S.nav ? navSave(S.nav) : undefined, g, dep }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 8, cv: S.cityV | 0, bs: S.cityV ? S.bassin : undefined, bx: S.cityV && S.bx > 0 ? S.bx : undefined, cext: S.cityV ? (S.cityExt || []) : undefined, cg: S.cityV ? S.cg : undefined, cty: S.cityV ? ctyPack() : undefined, capAdj: Math.round(S.capAdj || 0), fix1: S.fix1 || 0, rmb: S.rmb != null ? S.rmb : undefined, md: S.mode || null, xm: S.xm || [], xs: S.xsum || {}, lossC: Math.round(S.lossC || 0), jpf: S.jpf || 0, wind: S.wind == null ? null : +S.wind.toFixed(4), pSup: Math.round(S._pSup || 0), pDraw: Math.round(S._pDraw || 0), st: S.stats ? { happy: S.stats.happy, unemp: S.stats.unemp, worth: S.stats.worth, raw: S.stats.raw } : null, locSold: S.locSold || null, flots: S.flots && Object.keys(S.flots).length ? flotsSan(S.flots) : undefined, lq: S.locQ || undefined, brandAvg: S._brandAvg || null, m30: (S.m30 || []).map(r => r.map(Math.round)), forces: S.forces || null, boomUntil: S.boomUntil == null ? -1 : S.boomUntil, storm: S.storm || 0, event: S.event || null, evr: S.evR || undefined, evmd: S.evMd != null ? S.evMd : undefined, x11: S.x11 || null, cch: S.coach || null, tmx: S.tierMax | 0, cash: S.cash, pop: S.pop, day: S.day, hist: S.hist, milestone: S.milestone, tax: S.tax, stock: S.stock, price: S.price, ph: S.ph, sold: S.sold, made: S.made, cm: S.cm, contracts: S.contracts, jr: (S.jr && S.jr.length) ? S.jr.slice(-200) : undefined, houses: S.houses, built: S.built, loan: S.loan || 0, macro: S.macro || null, cpi: S.cpi || 1, plv: S.pland && S.plv ? S.plv : undefined, patents: 0, pat: S.pat && Object.keys(S.pat).length ? patSave() : undefined, rdx: S.rdx || undefined, caste: S.caste || '', bk: S.bk || null, mc: S.mc || null, npcMods: dedupMods(S.npcMods), nown: (S.npcOwn && Object.keys(S.npcOwn).length) ? S.npcOwn : null, neg: S.neg && Object.keys(S.neg).length ? S.neg : null, reqs: (S.reqs || []).slice(-30), rid: S.rid || 0, npcGrow: S.npcGrow || null, kp: S.kp || 0, skills: S.skills || {}, goal: S.goal || 'sandbox', goalDone: S.goalDone || null, streak: S.streak || 0, tutoDone: S.tutoDone ? 1 : 0, diff: S.diff || 0, rs: S.rs == null ? null : S.rs, unlockAll: S.unlockAll ? 1 : 0, npcFarm: S.npcFarm || null, brandStrat: S.brandStrat || 'range', rdf: S.rdFocus || undefined, deals: S.deals || null, rel: S.rel || null, cx: S.cx || null, talent: S.talent || null, opt: S.opt || null, npcSup: S.npcSup || null, foreign: S.foreign || null, pol: S.pol || null, noEv: S.noEv ? 1 : 0, tech: S.tech || {}, zn: znSave(), rub: rubSave(), agg: 1, research: S.research || null, mods: (S.mods || []).filter(x => x.until >= S.day), nextEv: S.nextEv || 0, gtiH: (S.gtiH || []).slice(-240), port: S.port || {}, subs: S.subs || [], firms: (S.firms && S.firms.length) ? firmsSave() : undefined, grp: S.grp ? grpSave() : undefined, exec: S.exec || { cfo: 0, ir: 0 }, pb: S.pb || 0, mood: S.mood || 0, mev: +(S.moodEv || 0).toFixed(2), irCd: S.irCd || {}, vc: S.vc || undefined, inv: (S.inv || []).length ? S.inv : undefined, float: S.float || 0, prem: S.prem || 1.1, payout: S.payout || 0, sp: S.sp || [], rivals: S.rivals, rv: S.rv || null, seats: seatsSync(), cid: S.cid, cdone: S.cdone, pro: S.pro || null, pland: S.pland || null, pzn: S.pzn || null, pzm: S.pzm || null, lots: S.lots, done: S.done, won: S.won, prod: S.prod, cprod: S.cprod || [], rw: +(S.rw || 1).toFixed(4), exp: S.exp || {}, mat: S.mat | 0, matPop: S.matPop || 0, trials: S.trials || [], tid: S.tid || 0, mkv: [Math.round(S.mkBuy || 0), Math.round(S.mkRoy || 0), Math.round(S.mkTrialCost || 0)], net: S.net ? netSave() : undefined, edu: S.edu ? eduSave() : undefined, ecom: S.ecom ? ecSave() : undefined, air: S.air ? airSan(S.air) : undefined, rk: S.rk ? rkSave() : undefined, ent: S.ent ? entSan(S.ent) : undefined, ry: S.ry ? rySan(S.ry) : undefined, scm: S.scm ? scmSan(S.scm) : undefined, syn: S.syn ? synSan(S.syn) : undefined, ar: S.ar && S.ar.q && S.ar.q.length ? { q: S.ar.q.map(Math.round) } : undefined, bsh: S.bsh ? bshSave() : undefined, chip: S.chip ? chipSan(S.chip) : undefined, aib: S.aib ? aibSan(S.aib) : undefined, rp: rpSan(S._rp), bay: S.bay ? 1 : undefined, mrg: MRING.v === 2 ? 2 : undefined, nav: S.nav ? navSave(S.nav) : undefined, g, dep }));
     localStorage.setItem(SAVE_KEY + '_gal', JSON.stringify(S.gal || {}));
   } catch (e) { /* stockage indisponible */ }
 }
@@ -5513,6 +5521,7 @@ function load() {
     const d = JSON.parse(raw);
     if (!d || (d.v !== 7 && d.v !== 8) || !Array.isArray(d.g) || d.g.length !== N * N) return null;
     const retired = retiredMigrate(d);   // passe 75 : produits retirés de la gamme (chips de maïs) : stock en trésorerie, usines, rayons, rivaux, brevets, classements nettoyés
+    MRING.v = d.mrg === 2 ? 2 : 1;   // abords du Mall : anneau v2 (fusionné aux avenues) seulement si la sauvegarde le dit
     BAY.on = d.bay ? 1 : 0;   // Nautisme : baie de plaisance seulement si la sauvegarde la contient (champ facultatif)
     applyZm(d.pzm);   // passe 34 : terrains créés (avant les routes et la ville d'origine)
     const cprod = syncCustom(d.cprod);   // passe 25 : produits composés (absents des anciennes sauvegardes), enregistrés avant la grille et les produits
@@ -5630,6 +5639,7 @@ function makeDecor() {
   decor = new Array(N * N);
   for (let i = 0; i < N * N; i++) {
     const r = hash(i, 11, 7), z = ZONE[i];
+    if (MALLB && Math.abs((i % N) - (MALLB.x0 + MALLB.x1) / 2) <= MALLB.w / 2 + 3 && Math.abs(((i / N) | 0) - (MALLB.y0 + MALLB.y1) / 2) <= MALLB.w / 2 + 3) { decor[i] = null; continue; }   // abords du Mall : lots réservés aux boutiques, pas d'arbre posé au hasard (les arbres d'alignement sont dans l'esplanade)
     decor[i] = (z === 0 && r < 0.2) ?   /* retour de Rémy : pas d'arbre au milieu d'une case à construire en ville (les arbres sont dans les parcs et à la campagne) */ { dx: Math.round((hash(i, 2, 3) - 0.5) * 50), dy: Math.round((hash(i, 4, 5) - 0.5) * 20) } : null;
   }
 }
@@ -19641,10 +19651,17 @@ function airTerminal(X0, Y0, zz, ST) {   // aérogare : socle, grande façade vi
    reconstruit seulement si l'échelle (zoom × dpr) ou l'emprise change ; restent animés : passants, liserés lumineux, reflet sur le verre, jets du bassin,
    lueur de l'enseigne. Au pied, le marché de rue de la passe 45 (étals, parasols, scooters, tuk-tuk, arbres, banderoles, passants) et la tour de parking
    à rampes sont conservés. Agencement déterministe (hash) ; tout reste dans l'emprise ; dessiné une seule fois depuis la case avant (x0 + 9, y0 + 9). */
-const MB_NEON = ['#ff3d8b', '#ffcc33', '#33e1ff', '#7dff6a', '#ff7a2b', '#b46bff', '#ff4d4d', '#2bffc8'];   // marchandises du marché de rue
-const MB_AWN = ['#e8394d', '#f4c430', '#2f9be0', '#3fbf6a', '#ff7a2b', '#c04bd8'];   // toiles des étals
-const MB_WALK = ['#3d5a80', '#e9e6df', '#b5483a', '#2b2d33', '#c99a3f', '#6c8ead', '#7d6152', '#4f7a5a', '#d8c7b0'];   // vêtements des passants (sobres)
-const MB = { B: { u0: 1, v0: 1, u1: 7, v1: 7 }, T: { u0: 7.25, v0: 0.35, u1: 9.65, v1: 3.05 }, TL: 6, TZ: 26,
+/* Responsable Abords du Mall (Rémy : « je ne vois que des OUVRIERS qui entrent et sortent ; des parasols et un petit marché à refaire en HD, pas de voitures
+   au milieu, des arbres cohérents ; sur le parking, une voiture en deux bouts et le panneau P au milieu d'une place ») : l'esplanade est réordonnée.
+   - Foule : clients et vendeurs civils (manteaux, vestes, sacs de courses, poussettes, retraités, étudiants), rendus en 3D procédurale en 4 directions
+     (tools/sprites_procedural/foule.js, atlas foule_atlas) ; ils entrent par les deux portes et ressortent avec des sacs ; densité = fréquentation réelle du mall.
+   - Marché : 12 étals de bois à toiles rayées écrues dans le coin avant (sud-est), allées pour les clients, commerçants en tablier ; terrasse de café ;
+     plus aucune voiture, scooter ni fanion sur l'esplanade piétonne.
+   - Arbres : alignements réguliers en fosses le long des bordures (sud et est) et en jardinières le long des faces arrière, jamais dans un passage.
+   - Parking : tour recentrée (dégagée de l'avenue), entrée de rampe sur la face droite (côté avenue), panneau P sur la tranche au-dessus de l'entrée ;
+     voitures du toit alignées sur leurs places ; voitures des niveaux entières dans les ouvertures. Agencement déterministe (hash), tout en cache ou en atlas. */
+const MB_AWN = ['#a9b59a', '#c49a82', '#9aa7b6', '#c9b48c', '#b7a99a', '#8f9c88'];   // repli vectoriel (sans atlas) : teintes naturelles
+const MB = { B: { u0: 1, v0: 1, u1: 7, v1: 7 }, T: { u0: 7.25, v0: 0.35, u1: 9.3, v1: 3.05 }, TL: 6, TZ: 26, TE: { v0: 2.05, v1: 2.85 },
   P1: { u0: 1.75, v0: 8.55, u1: 3.25, v1: 9.7 }, P2: { u0: 8.55, v0: 4.95, u1: 9.7, v1: 6.4 }, SB1: { u0: 2.25, v0: 7, u1: 2.75, v1: 8.55 }, SB2: { u0: 7, v0: 5.45, u1: 8.55, v1: 5.95 },
   ES: { u0: 3.8, u1: 5.4 }, EE: { v0: 3.45, v1: 4.85 } };
 // géométrie du bâtiment principal : socle (superellipse de centre PC, rayon PR, exposant PN), tambour en spirale (centre D, rayon R0 → R1 entre ZP et ZC),
@@ -19832,6 +19849,7 @@ function mbGround(Q, lite) {   // sol de l'emprise : dalle de pierre claire, joi
   for (let k = 1; k < 10; k++) { flat(k - 0.015, 0.06, k + 0.015, 9.94, 1.2, 'rgba(120,112,100,.16)'); flat(0.06, k - 0.015, 9.94, k + 0.015, 1.2, 'rgba(120,112,100,.16)'); }
   for (let v = 7; v < 9.9; v += 0.5) flat(M.ES.u0, v, M.ES.u1, v + 0.5, 1.4, Math.round(v * 2) % 2 ? '#ebe7de' : '#e2ddd2');   // parvis (sud) : granit clair en bandes
   for (let u = 7; u < 9.9; u += 0.5) flat(u, M.EE.v0, u + 0.5, M.EE.v1, 1.4, Math.round(u * 2) % 2 ? '#e6e1d6' : '#ddd7cb');   // parvis (est)
+  flat(6.98, 7.18, 9.48, 9.62, 1.3, 'rgba(150,132,104,.13)'); for (let u = 7.0; u < 9.45; u += 0.25) flat(u, 7.18, u + 0.012, 9.62, 1.35, 'rgba(120,108,90,.12)');   // abords : sol du marché (pavés de grès en bandes)
   flat(M.ES.u0, 7, M.ES.u0 + 0.05, 9.9, 1.6, 'rgba(196,160,92,.5)'); flat(M.ES.u1 - 0.05, 7, M.ES.u1, 9.9, 1.6, 'rgba(196,160,92,.5)'); flat(7, M.EE.v0, 9.9, M.EE.v0 + 0.05, 1.6, 'rgba(196,160,92,.5)'); flat(7, M.EE.v1 - 0.05, 9.9, M.EE.v1, 1.6, 'rgba(196,160,92,.5)');
   const G = mbGeo(), pl = G.pool; if (pl.length > 2) {   // bassin : margelle de pierre blanche, eau sombre qui reflète le ciel
     const out = pl.map(p => Q(p[0] + p[4] * 0.36, p[1] + p[5] * 0.36, 1.5)), inn = pl.map(p => Q(p[0], p[1], 1.5));
@@ -19860,7 +19878,7 @@ function mbTube(Q, pts, hw, z0, z1) {   // passerelle-tube vitrée le long d'un 
 }
 const _mbC = {};
 function mbCache(X0, Y0, lite) {   // rendu statique du mall (sol, arbres de l'arrière, bâtiment, entrées, passerelle du parking) dans un canvas hors écran
-  const sc0 = Math.max(0.05, z * dpr), s = Math.min(2.6, Math.pow(2, Math.ceil(Math.log2(sc0) * 4) / 4)), tr = !!(P2_IMG.arbre_ville && P2_IMG.arbre_ville.ok), key = [X0, Y0, s, tr, lite ? 1 : 0].join();
+  const sc0 = Math.max(0.05, z * dpr), s = Math.min(2.6, Math.pow(2, Math.ceil(Math.log2(sc0) * 4) / 4)), tr = !!(P2_IMG.arbre_ville && P2_IMG.arbre_ville.ok) + 2 * mbAtlasOk(), key = [X0, Y0, s, tr, lite ? 1 : 0].join();
   const fo = !!(document.fonts && document.fonts.check && document.fonts.check('500 46px "IBM Plex Sans"')), old = _mbC[lite ? 1 : 0]; if (old && old.key === key + fo) return old;
   const a = iso(X0, Y0 + 10), b = iso(X0 + 10, Y0), c = iso(X0, Y0), d = iso(X0 + 10, Y0 + 10), wx = a.x - 24, wy = c.y - 300, ww = b.x - a.x + 48, wh = d.y + 16 - wy;
   const cv = (old && old.cv) || document.createElement('canvas'); cv.width = Math.ceil(ww * s); cv.height = Math.ceil(wh * s);
@@ -19875,26 +19893,69 @@ function mbCache(X0, Y0, lite) {   // rendu statique du mall (sol, arbres de l'a
   _mbC.n = (_mbC.n || 0) + 1; return (_mbC[lite ? 1 : 0] = { key: key + fo, cv, wx, wy, ww, wh });
 }
 let _mbL = null;
-function mbLayout() {   // agencement statique du marché de rue (déterministe)
+function mbLayout() {   // agencement statique de l'esplanade (déterministe) : marché, terrasse, arbres d'alignement, bancs, lampadaires, itinéraires des passants
   if (_mbL) return _mbL;
-  const it = [], ov = (a, b) => a.u0 < b.u1 && a.u1 > b.u0 && a.v0 < b.v1 && a.v1 > b.v0, M = MB;
-  const clear = [{ u0: M.ES.u0 - 0.2, v0: 7, u1: M.ES.u1 + 0.2, v1: 10 }, { u0: 7, v0: M.EE.v0 - 0.2, u1: 10, v1: M.EE.v1 + 0.2 }, M.T, M.P1, M.P2, { u0: M.SB1.u0 - 0.15, v0: 7, u1: M.SB1.u1 + 0.15, v1: 8.6 }, { u0: 7, v0: M.SB2.v0 - 0.15, u1: 8.6, v1: M.SB2.v1 + 0.15 }];
-  const put = (u, v, edge, sd) => { const r = { u0: u, v0: v, u1: u + 0.44, v1: v + 0.44 }; if (clear.some(c => ov(c, r))) return; const h = hash(Math.round(u * 10), Math.round(v * 10), sd);
-    const k = edge ? (h < 0.34 ? 'tree' : h < 0.66 ? 'scoot' : h < 0.86 ? 'tuk' : 'stall') : (h < 0.64 ? 'stall' : h < 0.84 ? 'para' : h < 0.92 ? 'scoot' : null);
-    if (k) it.push({ k, u, v, w: 0.44, h: 0.44, s: hash(Math.round(u * 10), Math.round(v * 10), sd + 1) }); };
-  for (let i = 0; i < 4; i++) for (let v = 3.0; v < 9.6; v += 0.6) put(7.35 + i * 0.6, v, i === 3, 301);   // bande est (devant la face droite)
-  for (let j = 0; j < 4; j++) for (let u = 0.25; u < 7.0; u += 0.6) put(u, 7.35 + j * 0.6, j === 3, 302);   // bande sud (devant la face gauche)
-  for (let u = 0.3; u < 9.8; u += 0.9) it.push({ k: 'tree', u, v: 0.2, w: 0.44, h: 0.44, s: hash(u * 10 | 0, 2, 303), back: 1 });   // arrière : arbres en bacs le long de l'anneau
-  for (let v = 1.1; v < 7.0; v += 0.9) it.push({ k: 'tree', u: 0.2, v, w: 0.44, h: 0.44, s: hash(v * 10 | 0, 3, 303), back: 1 });
-  it.push(Object.assign({ k: 'tower' }, M.T), Object.assign({ k: 'pav', s: 0.2, f: 'L' }, M.P1), Object.assign({ k: 'pav', s: 0.7, f: 'R' }, M.P2), Object.assign({ k: 'bridge', f: 'L' }, M.SB1), Object.assign({ k: 'bridge', f: 'R' }, M.SB2), { k: 'pbridge', u0: 6.86, v0: 3.0, u1: 7.95, v1: 3.72 });
-  it.forEach(o => { if (o.u1 == null) { o.u0 = o.u; o.v0 = o.v; o.u1 = o.u + o.w; o.v1 = o.v + o.h; } o.key = (o.u0 + o.u1 + o.v0 + o.v1) / 2; });
-  const walk = [];   // passants : allers-retours sur les parvis et dans les allées
-  for (let i = 0; i < 26; i++) walk.push({ ax: 'v', c: M.ES.u0 + 0.1 + hash(i, 1, 311) * (M.ES.u1 - M.ES.u0 - 0.2), a: 7.25, b: 9.9 });
-  for (let i = 0; i < 22; i++) walk.push({ ax: 'u', c: M.EE.v0 + 0.1 + hash(i, 2, 311) * (M.EE.v1 - M.EE.v0 - 0.2), a: 7.25, b: 9.9 });
-  for (let i = 0; i < 24; i++) { const j = i % 3; walk.push({ ax: 'u', c: 7.86 + j * 0.6, a: 0.25, b: M.ES.u0 - 0.1 }); }
-  for (let i = 0; i < 18; i++) { const j = i % 3; walk.push({ ax: 'v', c: 7.86 + j * 0.6, a: 6.5, b: 9.9 }); }
-  walk.forEach((w, i) => { w.ph = hash(i, 7, 312); w.sp = 9000 + hash(i, 8, 312) * 9000; w.col = MB_WALK[Math.floor(hash(i, 9, 312) * MB_WALK.length)]; w.pp = MB_PPL[Math.floor(hash(i, 10, 312) * MB_PPL.length)]; });
-  return (_mbL = { it, walk });
+  const it = [], M = MB, add = (o, w, h) => { o.u0 = o.u - (w || 0.2) / 2; o.v0 = o.v - (h || 0.2) / 2; o.u1 = o.u + (w || 0.2) / 2; o.v1 = o.v + (h || 0.2) / 2; o.key = o.u + o.v; it.push(o); return o; };
+  // marché (coin avant sud-est) : 3 rangées de 4 étals, front vers le sud (+v), allées devant chaque rangée
+  const stalls = [];
+  MB_MKT.rows.forEach((v, r) => MB_MKT.cols.forEach((u, c) => { const s = Math.floor(hash(c, r, 341) * 4), o = add({ k: 'etal', u, v, s, n: stalls.length }, 0.36, 0.2); o.vend = hash(c, r, 342) < 0.5 ? 'vendeur' : 'vendeuse'; stalls.push(o); }));
+  // terrasse de café entre la porte sud et le marché
+  MB_MKT.cafe.forEach((q, i) => add({ k: 'cafe', u: q[0], v: q[1], s: i % 2 }, 0.3, 0.3));
+  // arbres d'alignement en fosses le long des bordures de l'esplanade (sud et est), en jardinières le long des faces arrière (dans le cache)
+  MB_MKT.treesS.forEach((u, i) => add({ k: 'arbre', u, v: 9.8, s: i % 3, fosse: 1 }, 0.2, 0.2));
+  MB_MKT.treesE.forEach((v, i) => add({ k: 'arbre', u: 9.8, v, s: (i + 1) % 3, fosse: 1 }, 0.2, 0.2));
+  for (let u = 0.6; u < 6.9; u += 0.9) add({ k: 'arbre', u, v: 0.28, s: Math.round(u * 10) % 3, back: 1 });
+  for (let v = 1.5; v < 6.6; v += 0.9) add({ k: 'arbre', u: 0.28, v, s: Math.round(v * 10) % 3, back: 1 });
+  MB_MKT.lamps.forEach(q => add({ k: 'lamp', u: q[0], v: q[1] }, 0.06, 0.06));
+  MB_MKT.benches.forEach(q => add({ k: 'banc', u: q[0], v: q[1], f: q[2] }, 0.24, 0.12));
+  it.push(Object.assign({ k: 'tower', key: (M.T.u0 + M.T.u1 + M.T.v0 + M.T.v1) / 2 }, M.T), Object.assign({ k: 'pav', s: 0.2, f: 'L' }, M.P1), Object.assign({ k: 'pav', s: 0.7, f: 'R' }, M.P2), Object.assign({ k: 'bridge', f: 'L' }, M.SB1), Object.assign({ k: 'bridge', f: 'R' }, M.SB2), { k: 'pbridge', u0: 6.86, v0: 3.0, u1: 7.95, v1: 3.72 });
+  it.forEach(o => { if (o.key == null) o.key = (o.u0 + o.u1 + o.v0 + o.v1) / 2; });
+  // passants : itinéraires à angles droits (aller jusqu'à une porte sans sac, temps d'achat à l'intérieur, retour avec des sacs), sens de marche = vue dessinée
+  const walk = [], W = (pin, pout, o) => { walk.push(Object.assign({ pin, pout, n: walk.length }, o || {})); };
+  const ES = M.ES, EE = M.EE, lane = (a, b, k) => a + (b - a) * k;
+  for (let i = 0; i < 16; i++) { const a = lane(ES.u0 + 0.12, ES.u1 - 0.12, hash(i, 1, 351)), b = lane(ES.u0 + 0.12, ES.u1 - 0.12, hash(i, 2, 351)); W([[a, 9.98], [a, 7.1]], [[b, 7.1], [b, 9.98]]); }   // porte sud, depuis le trottoir
+  for (let i = 0; i < 12; i++) { const a = lane(EE.v0 + 0.12, EE.v1 - 0.12, hash(i, 3, 351)), b = lane(EE.v0 + 0.12, EE.v1 - 0.12, hash(i, 4, 351)); W([[9.98, a], [7.1, a]], [[7.1, b], [9.98, b]]); }   // porte est
+  for (let i = 0; i < 6; i++) { const a = lane(ES.u0 + 0.15, ES.u1 - 0.15, hash(i, 5, 351)), y = 8.28 + 0.1 * hash(i, 6, 351); W([[2.15, 8.5], [2.15, y], [a, y], [a, 7.1]], [[a + 0.1, 7.1], [a + 0.1, y + 0.05], [2.3, y + 0.05], [2.3, 8.5]], { fade0: 1 }); }   // sortie de la station (passerelle sud)
+  for (let i = 0; i < 6; i++) { const y = 7.08 + 0.12 * hash(i, 7, 351), a = lane(ES.u0 + 0.2, ES.u1 - 0.2, hash(i, 8, 351)); W([[9.98, y], [a, y], [a, 7.04]], [[a, 7.04], [a, y + 0.1], [9.98, y + 0.1]]); }   // promenade le long du marché, depuis l'avenue est
+  for (let i = 0; i < 4; i++) { const u = 8.06 + 0.1 * hash(i, 9, 351), b = lane(EE.v0 + 0.15, EE.v1 - 0.15, hash(i, 10, 351)); W([[u, 9.98], [u, b], [7.1, b]], [[7.1, b + 0.1], [u + 0.08, b + 0.1], [u + 0.08, 9.98]]); }   // du marché à la porte est
+  for (let i = 0; i < 6; i++) { const r = MB_MKT.rows[i % 3] + 0.32 + 0.12 * hash(i, 11, 351); W([[6.98, 9.98], [6.98, r], [9.98, r]], null, { sacs: 1 }); }   // clients qui traversent le marché
+  for (let i = 0; i < 3; i++) { const a = lane(ES.u0 + 0.25, ES.u1 - 0.35, hash(i, 12, 351)); W([[a, 9.98], [a, 7.1]], [[a + 0.12, 7.1], [a + 0.12, 9.98]], { fam: 1 }); }   // familles (poussette et enfant)
+  walk.forEach((w, i) => { w.ph = hash(i, 7, 352); w.sp = 0.14 + 0.05 * hash(i, 8, 352); w.pr = hash(i, 13, 352); w.who = MB_WHO[Math.floor(hash(i, 9, 352) * MB_WHO.length)]; w.ins = w.pout ? 6 + 14 * hash(i, 10, 352) : 0;
+    const len = P => { let L = 0; for (let k = 1; k < P.length; k++) L += Math.abs(P[k][0] - P[k - 1][0]) + Math.abs(P[k][1] - P[k - 1][1]); return L; }; w.L0 = len(w.pin); w.L1 = w.pout ? len(w.pout) : 0; w.T = (w.L0 + w.L1) / w.sp + w.ins; });
+  walk.sort((a, b) => a.pr - b.pr);   // ordre d'apparition quand la fréquentation monte
+  return (_mbL = { it, walk, stalls });
+}
+const MB_MKT = { rows: [7.42, 8.27, 9.12], cols: [7.32, 7.87, 8.42, 8.97], cafe: [[5.86, 7.62], [6.56, 7.62], [5.86, 8.42], [6.56, 8.42], [5.86, 9.22], [6.56, 9.22]],
+  treesS: [0.45, 1.35, 3.5, 5.62, 6.52], treesE: [6.88, 8.15, 9.02], lamps: [[3.7, 9.72], [5.5, 9.72], [9.72, 3.36], [9.72, 4.94]], benches: [[0.85, 7.55, 'L'], [0.85, 8.45, 'L'], [3.55, 8.05, 'R']] };
+const MB_WHO = ['homme_manteau', 'femme_manteau', 'homme_veste', 'femme_veste', 'retraite', 'retraitee', 'etudiant', 'etudiante'];
+function mbAct() {   // activité de l'esplanade (0,06 à 1) : fréquentation réelle aux quatre bords du mall × taille de la ville (même règle que le grand hall), recalculée au plus une fois par seconde
+  const t = performance.now(); if (mbAct.t && t - mbAct.t < 1000) return mbAct.v;
+  let v = 0.5; try { v = clamp(mhTraffic() * (0.55 + 0.45 * clamp(popE() / 120000, 0, 1)), 0.06, 1); } catch (e) { /* carte en cours de chargement */ }
+  mbAct.t = t; mbAct.v = v; return v;
+}
+function mbPathAt(P, d) {   // point à la distance d le long d'une ligne brisée à angles droits ; renvoie [u, v, du, dv]
+  for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], l = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]); if (d <= l || k === P.length - 1) { const f = l > 0 ? clamp(d / l, 0, 1) : 0; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])]; } d -= l; }
+  return [P[0][0], P[0][1], 1, 0];
+}
+function mbView(du, dv) { return du > 0 ? ['F', false, 0] : du < 0 ? ['B', false, Math.PI] : dv > 0 ? ['F', true, Math.PI / 2] : ['B', true, -Math.PI / 2]; }   // vue de l'atlas, miroir, cap dessiné (0 = +x)
+function mbFoule(now, X0, Y0) {   // passants, familles et clients des étals à l'instant now (rendu seulement : aucune donnée de partie)
+  const L = mbLayout(), act = mbAct(), out = [], T = now / 1000, nW = Math.round(L.walk.length * (0.22 + 0.78 * act));
+  for (let i = 0; i < nW; i++) { const w = L.walk[i], t = (T + w.ph * w.T) % w.T, d = t * w.sp; let p, sacs = !!w.sacs, alpha = 1;
+    if (d < w.L0) { p = mbPathAt(w.pin, d); alpha = Math.min(1, d / 0.3, (w.pout ? 1 : (w.L0 - d) / 0.3)); if (w.fade0) alpha = Math.min(alpha, d / 0.15); if (w.pout) alpha = Math.min(alpha, (w.L0 - d) / 0.12); }
+    else if (t < w.L0 / w.sp + w.ins) continue;   // dans le mall
+    else { const d2 = (t - w.L0 / w.sp - w.ins) * w.sp; if (!w.pout || d2 >= w.L1) continue; p = mbPathAt(w.pout, d2); sacs = true; alpha = Math.min(1, d2 / 0.12, (w.L1 - d2) / 0.3); if (w.fade0) alpha = Math.min(alpha, (w.L1 - d2) / 0.15); }
+    const [vw, fl, hd] = mbView(p[2], p[3]), st = Math.floor((d + w.ph * 3) / 0.07) % 4, pose = st === 0 ? 'pasA' : st === 2 ? 'pasB' : 'debout';
+    if (w.fam) { const n0 = 'p_parent_poussette_' + vw + '_' + pose; out.push({ k: 'p', u: p[0], v: p[1], key: p[0] + p[1], n: n0, fl, a: alpha, hd, w });
+      const ou = p[3] ? 0.11 * (fl ? 1 : -1) : 0, ov = p[2] ? 0.11 : 0; out.push({ k: 'p', u: p[0] + ou, v: p[1] + ov, key: p[0] + ou + p[1] + ov, n: 'p_enfant_' + vw + '_' + (st === 1 ? 'pasA' : st === 3 ? 'pasB' : 'debout'), fl, a: alpha, hd, w }); }
+    else out.push({ k: 'p', u: p[0], v: p[1], key: p[0] + p[1], n: 'p_' + w.who + (sacs ? '_sacs' : '') + '_' + vw + '_' + pose, fl, a: alpha, hd, w });
+    if (ORI.on) oriRec('passant du mall', w, X0 + p[0], Y0 + p[1], hd, { mv: 1 });
+  }
+  // clients arrêtés devant les étals (face à l'étal : vue de dos, miroir), renouvelés toutes les 9 s ; commerçants derrière leur comptoir
+  const slot = Math.floor(T / 9);
+  L.stalls.forEach(o => { out.push({ k: 'p', u: o.u + 0.02, v: o.v - 0.07, key: o.u + o.v - 0.05, n: 'p_' + o.vend + '_F_debout', fl: true, a: 1, hd: Math.PI / 2 });
+    for (let j = 0; j < 2; j++) if (hash(o.n * 3 + j, slot, 353) < (0.2 + 0.55 * act) * (j ? 0.5 : 1)) { const u = o.u - 0.1 + 0.2 * j + 0.04 * hash(o.n, slot + j, 354), v = o.v + 0.22 + 0.05 * hash(o.n, j, 355);
+      out.push({ k: 'p', u, v, key: u + v, n: 'p_' + MB_WHO[Math.floor(hash(o.n, slot * 2 + j, 356) * MB_WHO.length)] + (hash(o.n, slot, 357) < 0.4 ? '_sacs' : '') + '_B_debout', fl: true, a: 1, hd: -Math.PI / 2 }); } });
+  return out;
 }
 function drawMallBig(a, x, y, now) {
   const P = mallPos(); if (!P) return; a._top = iso(x, y).y - 40; if (x !== P.x + P.w - 1 || y !== P.y + P.w - 1) return;
@@ -19913,12 +19974,9 @@ function drawMallBig(a, x, y, now) {
   mbLive(Q, now);
   // --- éléments de l'avant (marché, tour de parking, stations, passerelles, passants), dans l'ordre de profondeur
   const front = []; L.it.forEach(o => { if (!o.back) front.push(o); });
-  L.walk.forEach(w => { const t = ((now / w.sp + w.ph) % 2), f = t < 1 ? t : 2 - t, p = w.a + (w.b - w.a) * f, u = w.ax === 'u' ? p : w.c, v = w.ax === 'u' ? w.c : p; front.push({ k: 'walk', u, v, key: u + v, w0: w, st: (now / 220 + w.ph * 10) | 0, fl: (w.ax === 'u') === (t < 1) }); if (ORI.on) oriRec('passant du mall', w, X0 + u, Y0 + v, (w.ax === 'u') === (t < 1) ? 0 : Math.PI / 2, { mv: 1, oneView: 1 }); });   // fl : marche vers la droite de l'écran (sprite miroir)
+  mbFoule(now, X0, Y0).forEach(o => front.push(o));
   front.sort((p, q) => p.key - q.key);
   front.forEach(o => mbItem(o, Q, prism, fL, fR, flat, quad, now, blink));
-  // banderoles de fanions au-dessus des allées du marché
-  for (let j = 0; j < 3; j++) { const v = 7.86 + j * 0.6; [[0.3, M.SB1.u0 - 0.2], [M.SB1.u1 + 0.2, M.ES.u0 - 0.2]].forEach(sg => mbBunting(Q(sg[0], v, 36), Q(sg[1], v, 36), j * 7 + sg[0] * 3)); }
-  for (let j = 0; j < 3; j++) { const u = 7.86 + j * 0.6; mbBunting(Q(u, 6.5, 36), Q(u, 9.8, 36), 40 + j); }
   a._top = Q(mbDc(X.ZC)[0], mbDc(X.ZC)[1], X.ZK + X.DH + 14)[1];
 }
 function mbLive(Q, now) {   // animations légères sur le bâtiment : liserés lumineux qui courent le long de la spirale, reflet du ciel sur le verre, jets du bassin
@@ -19960,11 +20018,6 @@ function mbSat(X0, Y0) {   // vue satellite : silhouette simplifiée (socle, tam
   const C = mbCache(X0, Y0, true); ctx.drawImage(C.cv, C.wx, C.wy, C.ww, C.wh);
   pPrism(X0 + MB.T.u0, Y0 + MB.T.v0, MB.T.u1 - MB.T.u0, MB.T.v1 - MB.T.v0, 0, MB.TL * MB.TZ, '#bfc4d0');
 }
-function mbBunting(p0, p1, sd) {
-  ctx.strokeStyle = 'rgba(40,30,30,.7)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.quadraticCurveTo((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 + 12, p1[0], p1[1]); ctx.stroke();
-  const n = Math.max(3, Math.round(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 16));
-  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = p0[0] + (p1[0] - p0[0]) * t, y = p0[1] + (p1[1] - p0[1]) * t + 12 * 2 * t * (1 - t); ctx.fillStyle = MB_AWN[(i + Math.floor(sd)) % MB_AWN.length]; ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 8); ctx.closePath(); ctx.fill(); }
-}
 function mbBlade(q, txt, col, on) {   // petite enseigne verticale (stations) : lettres empilées blanc chaud sur fond graphite
   const n = txt.length, hgt = n * 18 + 10, x = q[0], y = q[1];
   ctx.fillStyle = '#23272f'; ctx.fillRect(x - 11, y - hgt, 22, hgt); ctx.strokeStyle = MB_GD; ctx.lineWidth = 1.5; ctx.strokeRect(x - 11, y - hgt, 22, hgt);
@@ -19974,75 +20027,75 @@ function mbBlade(q, txt, col, on) {   // petite enseigne verticale (stations) : 
 /* Passe 99 (Rémy : « les commerçants et clients qui bougent en bas et le parking, des cubes et des carrés, dégueulasse » ; le bâtiment et l'enseigne ne changent pas) :
    personnages HD (assets/factory_hd/poses : poses de marche et debout, ombre au sol, hauteur fixe MB_PH px monde, miroir selon le sens de marche) et voitures HD (veh_*, voiture_ville_*)
    garées sur des places tracées. Les clients civils, vendeurs en tablier, caddies et voitures vues de face/dos n'existent pas encore : commande n° 17 bis. */
-const MB_PPL = ['h1', 'h2', 'h3', 'f1', 'f2', 'f3'], MB_PH = 21;
-function mbPerson(q, who, pose, fl, h) {   // personnage HD debout en q (pieds), hauteur h px monde ; false si le sprite manque
-  const n = 'poses/ouvrier_' + who + '_' + pose, e = P2_IMG[n], d = P2DIM[n]; if (!e || !e.ok || !d) return false;
-  const k = h / Math.max(1, d[5] - d[3]), ax = (d[2] + d[4]) / 2, ay = d[5];
-  ctx.fillStyle = 'rgba(24,22,30,.26)'; ctx.beginPath(); ctx.ellipse(q[0], q[1], h * 0.24, h * 0.09, 0, 0, 7); ctx.fill();
-  if (fl) { ctx.save(); ctx.translate(q[0], q[1]); ctx.scale(-1, 1); ctx.drawImage(e.im, -ax * k, -ay * k, d[0] * k, d[1] * k); ctx.restore(); } else ctx.drawImage(e.im, q[0] - ax * k, q[1] - ay * k, d[0] * k, d[1] * k);
+const FOULE = __FOULE_JSON__;   // atlas des abords du mall (tools/sprites_procedural/render_foule.js) : cellules [x, y, w, h, ancre x, ancre y], px par mètre ; null si absent
+const MB_WPM = 132 / Math.SQRT2 / 10 * 1.35, MB_PH = 21;   // px monde par mètre (case = 10 m) ; personnages et mobilier grossis 1,35 fois pour rester lisibles
+const mbAtlasOk = () => !!(FOULE && P2_IMG.foule_atlas && P2_IMG.foule_atlas.ok);
+function mbSpr(n, q, fl, kk) {   // cellule n de l'atlas, ancre (pied, centre au sol) en q ; fl : miroir horizontal (échange les axes u et v) ; false si absente
+  const e = P2_IMG.foule_atlas, c = FOULE && FOULE.pos[n]; if (!c || !e || !e.ok) return false;
+  const k = MB_WPM / (n.charCodeAt(0) === 112 && n[1] === '_' ? FOULE.ppm.p : FOULE.ppm.o) * (kk || 1), w = c[2] * k, h = c[3] * k;
+  if (fl) { ctx.save(); ctx.translate(q[0], q[1]); ctx.scale(-1, 1); ctx.drawImage(e.im, c[0], c[1], c[2], c[3], -c[4] * k, -c[5] * k, w, h); ctx.restore(); }
+  else ctx.drawImage(e.im, c[0], c[1], c[2], c[3], q[0] - c[4] * k, q[1] - c[5] * k, w, h);
   return true;
+}
+function mbPerson(q, n, fl, a) {   // passant, client ou commerçant de l'atlas, ombre douce au sol ; repli : petit personnage dessiné (teintes sobres)
+  const ga = ctx.globalAlpha; if (a != null && a < 1) ctx.globalAlpha = ga * Math.max(0, a);
+  ctx.fillStyle = 'rgba(24,22,30,.22)'; ctx.beginPath(); ctx.ellipse(q[0] + 1.5, q[1] - 0.5, 5.2, 2.1, 0, 0, 7); ctx.fill();
+  if (!mbSpr(n, q, fl)) { const s = hash(n.length, n.charCodeAt(3), 5); ctx.fillStyle = '#2a2a2e'; ctx.fillRect(q[0] - 2, q[1] - 6, 1.6, 6); ctx.fillRect(q[0] + 0.4, q[1] - 6, 1.6, 6);
+    ctx.fillStyle = ['#2f3a4f', '#a8835a', '#6d6f70', '#5d6247', '#6b2e36'][Math.floor(s * 5)]; ctx.fillRect(q[0] - 3, q[1] - 15, 6, 9); ctx.fillStyle = '#e0bfa0'; ctx.beginPath(); ctx.arc(q[0], q[1] - 17, 2.4, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = ga;
 }
 const mbCarsOk = () => VV_CARS.slice(0, 10).every(m => vvOk(m[0]));
 function mbCar(q, seed, ax, w, noSh) {   // voiture HD garée en q (contact au sol), alignée sur l'axe u ou v de la carte, avec son ombre ; false si les sprites manquent
   const L = VV_CARS.slice(0, 10), m = L[Math.abs(seed | 0) % L.length]; if (!m || !vvOk(m[0])) return false;
   if (!noSh) { ctx.fillStyle = 'rgba(20,22,30,.3)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 2, w * 0.5, w * 0.24, 0, 0, 7); ctx.fill(); }
   if (ORI.on) { const mp = scrToMap(q[0], q[1]); oriRec('mall : voiture garée', 'mb' + seed + ':' + Math.round(q[0]) + ':' + Math.round(q[1]), mp[0], mp[1], ax === 'u' ? 0 : Math.PI / 2, { axis: ax === 'u' ? 0 : Math.PI / 2 }); }   // vue avant dans l'axe de la place (SE pour u, SW pour v)
+  MB_PARK.calls = (MB_PARK.calls || 0) + 1;
   return vvSpr(m[0], q[0], q[1], w, ax === 'u' ? m[1] === 1 : m[1] === 0) != null;   // ax = axe de la carte le long duquel la voiture est garée
 }
-function mbRoofPark(o, Q, H) {   // deux rangées de places le long de u (voitures dans l'axe v), lignes blanches, voitures dessinées de l'arrière vers l'avant
-  const u0 = o.u0 + 0.22, u1 = o.u1 - 0.62, bw = 0.5, rows = [o.v0 + 0.45, o.v1 - 0.55], nb = Math.floor((u1 - u0) / bw);
+function mbRoofPark(o, Q, H) {   // toit-parking : deux rangées de places le long de v (voitures dans l'axe u), allée centrale, lignes blanches ; une voiture entière par place occupée
+  const rows = [o.u0 + 0.42, o.u1 - 0.42], v0 = o.v0 + 0.18, bw = 0.34, nb = Math.floor((o.v1 - 0.18 - v0) / bw), z = H + 0.6;
   ctx.strokeStyle = 'rgba(245,246,240,.85)'; ctx.lineWidth = 1.2; ctx.beginPath();
-  rows.forEach(vr => { for (let k = 0; k <= nb; k++) { const a = Q(u0 + k * bw, vr - 0.26, H + 0.6), b = Q(u0 + k * bw, vr + 0.26, H + 0.6); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } });
+  rows.forEach(ur => { for (let k = 0; k <= nb; k++) { const a = Q(ur - 0.3, v0 + k * bw, z), b = Q(ur + 0.3, v0 + k * bw, z); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } });
   ctx.stroke();
-  rows.forEach((vr, r) => { for (let k = 0; k < nb; k++) if (hash(k, r, 336) < 0.7) mbCar(Q(u0 + (k + 0.5) * bw, vr + 0.08, H + 0.6), k * 3 + r * 5 + 1, 'v', 26); });
+  const pl = []; rows.forEach((ur, r) => { for (let k = 0; k < nb; k++) pl.push([ur, v0 + (k + 0.5) * bw, r, k]); }); pl.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]));
+  pl.forEach(p => { if (hash(p[3], p[2], 336) < 0.68) { MB_PARK.cars.push([p[0], p[1]]); mbCar(Q(p[0], p[1] + 0.04, z), p[3] * 3 + p[2] * 5 + 1, 'u', 26); } });
+  MB_PARK.roof = { rows, v0, bw, nb };
+}
+const MB_PARK = {};   // relevé du dernier dessin (tests) : places du toit, panneau P
+function mbPSign(Q, o, H) {   // panneau « P » sur la tranche : plaque bleue fixée sur la face droite (côté avenue), au-dessus de l'entrée de la rampe ; lettre écrite par le code
+  const u = o.u1 + 0.012, vm = (MB.TE.v0 + MB.TE.v1) / 2, va = vm - 0.2, vb = vm + 0.2, za = H - 32, zb = H - 5, A = Q(u, vb, zb), B = Q(u, va, zb), C = Q(u, va, za), D = Q(u, vb, za);   // A : coin haut gauche à l'écran (v le plus grand)
+  pQuad([A, B, C, D], '#2a5a9e'); ctx.strokeStyle = '#f2f4f6'; ctx.lineWidth = 1.6; ctx.beginPath(); [A, B, C, D].forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.stroke();
+  ctx.save(); ctx.transform((B[0] - A[0]) / 100, (B[1] - A[1]) / 100, (D[0] - A[0]) / 100, (D[1] - A[1]) / 100, A[0], A[1]);
+  ctx.fillStyle = '#ffffff'; ctx.font = '800 78px "IBM Plex Sans", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('P', 50, 54); ctx.restore();
+  MB_PARK.sign = { u, v0: va, v1: vb, z0: za, z1: zb };
 }
 function mbItem(o, Q, prism, fL, fR, flat, quad, now, blink) {
   const M = MB, s = o.s || 0;
-  if (o.k === 'stall') {   // étal couvert : comptoir, marchandises colorées, toile rayée
-    const c = MB_AWN[Math.floor(s * MB_AWN.length)], sd = Math.round(s * 100);
-    mbPerson(Q(o.u0 + 0.2, o.v0 + 0.12, 0), MB_PPL[Math.floor(hash(sd, 4, 337) * MB_PPL.length)], 'debout', hash(sd, 5, 337) < 0.5, MB_PH);   // passe 99 : commerçant HD derrière son comptoir (le comptoir lui cache les jambes)
-    prism({ u0: o.u0 + 0.04, v0: o.v0 + 0.04, u1: o.u1 - 0.04, v1: o.v1 - 0.04 }, 0, 10, s > 0.5 ? '#b07a4a' : '#8a6a52');
-    for (let i = 0; i < 5; i++) { const q = Q(o.u0 + 0.08 + hash(i, sd, 331) * 0.28, o.v0 + 0.08 + hash(i, sd, 332) * 0.28, 11); ctx.fillStyle = MB_NEON[(i + sd) % MB_NEON.length]; ctx.fillRect(q[0] - 2.5, q[1] - 2.5, 5, 4); }
-    [[o.u0 + 0.04, o.v1 - 0.06], [o.u1 - 0.06, o.v1 - 0.06], [o.u1 - 0.06, o.v0 + 0.04]].forEach(p => { const a = Q(p[0], p[1], 0), b = Q(p[0], p[1], 24); ctx.strokeStyle = '#5b4a3a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
-    for (let k = 0; k < 4; k++) quad([Q(o.u0 - 0.02 + k * 0.12, o.v0 - 0.02, 26), Q(o.u0 + 0.1 + k * 0.12, o.v0 - 0.02, 26), Q(o.u0 + 0.1 + k * 0.12, o.v1 + 0.02, 22), Q(o.u0 - 0.02 + k * 0.12, o.v1 + 0.02, 22)], k % 2 ? c : '#f4efe4');
-    if (s > 0.72) { const q = Q(o.u0 + 0.22, o.v0 + 0.22, 30); ctx.fillStyle = blink(s, 4) ? '#fff3b0' : '#8a7a50'; ctx.beginPath(); ctx.arc(q[0], q[1], 2.2, 0, 7); ctx.fill(); }   // ampoule
-  } else if (o.k === 'para') {   // parasol et petite table
-    const c = MB_AWN[Math.floor(s * MB_AWN.length)], b = Q(o.u0 + 0.22, o.v0 + 0.22, 0), t = Q(o.u0 + 0.22, o.v0 + 0.22, 24);
-    flat(o.u0 + 0.14, o.v0 + 0.14, o.u0 + 0.3, o.v0 + 0.3, 9, '#ddd6c8');
-    ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(t[0], t[1]); ctx.stroke();
-    ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(t[0], t[1], 22, 11, 0, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.moveTo(t[0], t[1] - 4); ctx.lineTo(t[0] - 22, t[1]); ctx.lineTo(t[0] - 11, t[1] + 9); ctx.closePath(); ctx.fill();
-  } else if (o.k === 'scoot') {   // rangée de scooters garés
-    for (let i = 0; i < 3; i++) { const u = o.u0 + 0.06 + i * 0.14, a = Q(u, o.v0 + 0.08, 4), b = Q(u + 0.02, o.v0 + 0.34, 4), col = MB_NEON[Math.floor(hash(i, Math.round(s * 100), 333) * MB_NEON.length)];
-      ctx.fillStyle = '#1a1a22'; ctx.beginPath(); ctx.arc(a[0], a[1] + 2, 2.6, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(b[0], b[1] + 2, 2.6, 0, 7); ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1] - 3); ctx.lineTo(b[0], b[1] - 3); ctx.stroke(); ctx.lineCap = 'butt';
-      ctx.fillStyle = '#222'; ctx.fillRect((a[0] + b[0]) / 2 - 2, (a[1] + b[1]) / 2 - 8, 4, 3); }
-  } else if (o.k === 'tuk' && mbCar(Q(o.u0 + 0.22, o.v0 + 0.26, 0), Math.floor(s * 97), 'v', 30)) {   // passe 99 : petite voiture HD garée (avant : tuk-tuk en cubes)
-  } else if (o.k === 'tuk') {   // tuk-tuk : caisse colorée, toit, roues
-    const col = ['#2fbf71', '#2f9be0', '#f4c430', '#e8394d'][Math.floor(s * 4)], r = { u0: o.u0 + 0.06, v0: o.v0 + 0.1, u1: o.u0 + 0.38, v1: o.v0 + 0.32 };
-    const w1 = Q(r.u0 + 0.04, r.v1, 0), w2 = Q(r.u1 - 0.04, r.v1, 0); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(w1[0], w1[1], 3, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(w2[0], w2[1], 3, 0, 7); ctx.fill();
-    prism(r, 3, 13, col); prism({ u0: r.u0 - 0.02, v0: r.v0 - 0.02, u1: r.u1 + 0.02, v1: r.v1 + 0.02 }, 20, 23, '#222838');
-    [[r.u0, r.v1], [r.u1, r.v1], [r.u1, r.v0]].forEach(p => { const a = Q(p[0], p[1], 13), b = Q(p[0], p[1], 20); ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
-  } else if (o.k === 'tree') {   // arbre en bac
-    prism({ u0: o.u0 + 0.1, v0: o.v0 + 0.1, u1: o.u0 + 0.36, v1: o.v0 + 0.36 }, 0, 7, '#8d8f9c');
-    const te = P2_IMG.arbre_ville && P2_IMG.arbre_ville.ok ? P2_IMG.arbre_ville : P2_IMG.arbre_isole_a, b = Q(o.u0 + 0.23, o.v0 + 0.23, 7);
-    if (te && te.ok) { const hh = 62, ww = hh * te.im.width / te.im.height; ctx.drawImage(te.im, b[0] - ww / 2, b[1] - hh + 4, ww, hh); }
-    else { ctx.fillStyle = '#6b4a2a'; ctx.fillRect(b[0] - 1.5, b[1] - 14, 3, 14); ctx.fillStyle = s > 0.5 ? '#2f7a45' : '#3f9a55'; ctx.beginPath(); ctx.arc(b[0], b[1] - 22, 12, 0, 7); ctx.fill(); }
-  } else if (o.k === 'walk') {   // passant : personnage HD (passe 99), deux poses alternées (marche / debout) et ombre portée ; repli : petit personnage dessiné
-    const q = Q(o.u, o.v, 0), w = o.w0, ph = o.st % 2;
-    if (mbPerson(q, w.pp, ph ? 'marche' : 'debout', o.fl, MB_PH)) return; ctx.fillStyle = '#2a2430'; ctx.fillRect(q[0] - 2 + (ph ? 1 : -1), q[1] - 5, 2, 5); ctx.fillRect(q[0] + (ph ? -1 : 1), q[1] - 5, 2, 5);
-    ctx.fillStyle = w.col; ctx.fillRect(q[0] - 3, q[1] - 13, 6, 8); ctx.fillStyle = '#f0c8a0'; ctx.beginPath(); ctx.arc(q[0], q[1] - 15.5, 2.6, 0, 7); ctx.fill();
-  } else if (o.k === 'tower') {   // tour de parking à rampes accolée
-    const H = M.TL * M.TZ; prism(o, 0, H, '#bfc4d0');
-    for (let l = 0; l < M.TL; l++) { const z = l * M.TZ; fL(o.v1, o.u0 + 0.05, o.u1 - 0.05, z + 6, z + 19, '#2a2f40'); fR(o.u1, o.v0 + 0.05, o.v1 - 0.05, z + 6, z + 19, '#232838');
-      if (mbCarsOk()) { ctx.save(); mbPoly([Q(o.u0 + 0.05, o.v1, z + 19), Q(o.u1 - 0.05, o.v1, z + 19), Q(o.u1 - 0.05, o.v1, z + 6), Q(o.u0 + 0.05, o.v1, z + 6)]); ctx.clip();   // passe 99 : voitures HD garées, vues par l'ouverture du niveau (avant : rectangles de couleur)
-        for (let i = 0; i < 6; i++) if (hash(i, l, 334) < 0.7) mbCar(Q(o.u0 + 0.25 + i * 0.36, o.v1 - 0.12, z + 6), i * 7 + l, 'v', 24, true); ctx.restore(); }
-      else for (let i = 0; i < 6; i++) { const q = Q(o.u0 + 0.25 + i * 0.36, o.v1, z + 10); ctx.fillStyle = MB_AWN[(i + l) % MB_AWN.length]; if (hash(i, l, 334) < 0.7) ctx.fillRect(q[0] - 7, q[1] - 3, 14, 7); }
-      const a = Q(o.u1, o.v1 - 0.1, z + 2), b = Q(o.u1, o.v0 + 0.1, z + M.TZ - 2); ctx.strokeStyle = '#f4c430'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }   // rampes
+  if (o.k === 'p') mbPerson(Q(o.u, o.v, 0), o.n, o.fl, o.a);
+  else if (o.k === 'etal') {   // étal de bois à toile rayée (atlas) ; repli : comptoir et toile sobres
+    const q = Q(o.u, o.v, 0); ctx.fillStyle = 'rgba(30,28,34,.16)'; ctx.beginPath(); ctx.ellipse(q[0] + 8, q[1] - 2, 22, 8, 0, 0, 7); ctx.fill();
+    if (!mbSpr('etal_' + s + '_L', q, false)) { prism({ u0: o.u0, v0: o.v0, u1: o.u1, v1: o.v1 }, 0, 10, '#8a6a4a'); quad([Q(o.u0 - 0.03, o.v0, 26), Q(o.u1 + 0.03, o.v0, 26), Q(o.u1 + 0.03, o.v1 + 0.05, 22), Q(o.u0 - 0.03, o.v1 + 0.05, 22)], MB_AWN[s % MB_AWN.length]); }
+  } else if (o.k === 'cafe') { const q = Q(o.u, o.v, 0); if (!mbSpr('cafe_' + s, q, false)) { flat(o.u - 0.06, o.v - 0.06, o.u + 0.06, o.v + 0.06, 9, '#ddd6c8'); const t = Q(o.u, o.v, 24); ctx.fillStyle = '#e8e1d0'; ctx.beginPath(); ctx.ellipse(t[0], t[1], 20, 10, 0, 0, 7); ctx.fill(); } }
+  else if (o.k === 'arbre') {   // arbre d'alignement : fosse à grille (bordures) ou jardinière de pierre (faces arrière)
+    const q = Q(o.u, o.v, 0); ctx.fillStyle = 'rgba(30,40,30,.18)'; ctx.beginPath(); ctx.ellipse(q[0] + 12, q[1] - 3, 22, 9, 0, 0, 7); ctx.fill();
+    if (!mbSpr((o.fosse ? 'arbre_fosse_' : 'arbre_bac_') + (s % 3), q, false, 0.8)) { const te = P2_IMG.arbre_ville; if (te && te.ok) { const hh = 58, ww = hh * te.im.width / te.im.height; ctx.drawImage(te.im, q[0] - ww / 2, q[1] - hh + 4, ww, hh); } }
+  } else if (o.k === 'lamp') mbSpr('lampadaire', Q(o.u, o.v, 0), false);
+  else if (o.k === 'banc') mbSpr('banc_' + o.f, Q(o.u, o.v, 0), false);
+  else if (o.k === 'tower') {   // tour de parking à niveaux ouverts : voitures garées perpendiculaires à la façade (entières dans les ouvertures), rampe et entrée côté avenue
+    const H = M.TL * M.TZ, TE = M.TE; MB_PARK.cars = []; MB_PARK.calls = 0; prism(o, 0, H, '#c3c7cf');
+    for (let l = 0; l < M.TL; l++) { const z = l * M.TZ, za = z + 5, zb = z + 21;
+      fL(o.v1, o.u0 + 0.05, o.u1 - 0.05, za, zb, '#2b3040'); fR(o.u1, o.v0 + 0.05, o.v1 - 0.05, za, zb, '#262b38');
+      if (l === 0) fR(o.u1, TE.v0, TE.v1, 0, zb, '#1d212b');   // bouche de la rampe d'entrée au rez-de-chaussée
+      if (mbCarsOk()) { ctx.save(); mbPoly([Q(o.u0 + 0.05, o.v1, zb), Q(o.u1 - 0.05, o.v1, zb), Q(o.u1 - 0.05, o.v1, za), Q(o.u0 + 0.05, o.v1, za)]); ctx.clip();
+        for (let i = 0; i < 5; i++) if (hash(i, l, 334) < 0.7) { MB_PARK.cars.push([o.u0 + 0.3 + i * 0.37, o.v1 - 0.16]); mbCar(Q(o.u0 + 0.3 + i * 0.37, o.v1 - 0.16, za + 0.5), i * 7 + l, 'v', 19, true); } ctx.restore(); }
+      const a = Q(o.u1, o.v1 - 0.12, za + 1), b = Q(o.u1, o.v0 + 0.12, zb - 1); ctx.strokeStyle = 'rgba(214,190,120,.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }   // rampes intérieures
     flat(o.u0 + 0.05, o.v0 + 0.05, o.u1 - 0.05, o.v1 - 0.05, H + 0.5, '#9aa0ae');
-    if (mbCarsOk()) mbRoofPark(o, Q, H);   // passe 99 : toit-parking : places tracées, une voiture HD par place occupée (jamais deux sur une place), ombres
-    else for (let i = 0; i < 5; i++) { const u = o.u0 + 0.3 + hash(i, 1, 335) * (o.u1 - o.u0 - 0.7), v = o.v0 + 0.3 + hash(i, 2, 335) * (o.v1 - o.v0 - 0.6); prism({ u0: u, v0: v, u1: u + 0.3, v1: v + 0.16 }, H, H + 8, MB_AWN[i % MB_AWN.length]); }
-    const q = Q(o.u1 - 0.3, o.v1 - 0.3, H); ctx.fillStyle = '#1f5fd0'; ctx.fillRect(q[0] - 15, q[1] - 46, 30, 30); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(q[0] - 15, q[1] - 46, 30, 30); ctx.fillRect(q[0] - 1, q[1] - 16, 2, 16);
-    ctx.fillStyle = '#fff'; ctx.font = '900 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('P', q[0], q[1] - 30);
+    if (mbCarsOk()) mbRoofPark(o, Q, H);
+    // entrée : chaussée d'accès depuis l'avenue, barrière levante, panneau P sur la tranche
+    flat(o.u1, TE.v0, 10, TE.v1, 0.8, '#5d626b'); flat(o.u1 + 0.05, (TE.v0 + TE.v1) / 2 - 0.012, 9.95, (TE.v0 + TE.v1) / 2 + 0.012, 1, 'rgba(240,240,232,.8)');
+    { const b0 = Q(o.u1 + 0.12, TE.v1 - 0.04, 0), b1 = Q(o.u1 + 0.12, TE.v1 - 0.04, 9), b2 = Q(o.u1 + 0.12, TE.v0 + 0.1, 9); ctx.strokeStyle = '#3a3e44'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.stroke();
+      ctx.lineWidth = 2.2; ctx.setLineDash([5, 5]); ctx.strokeStyle = '#e9e6df'; ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke(); ctx.strokeStyle = '#b5483a'; ctx.lineDashOffset = 5; ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; }
+    mbPSign(Q, o, H);
   } else if (o.k === 'pav') {   // pavillon d'arrivée des passerelles (station) : verre bleu-gris et titane, petite enseigne blanc chaud
     const cu = (o.u0 + o.u1) / 2, cv = (o.v0 + o.v1) / 2, ru = (o.u1 - o.u0) / 2 - 0.04, rv = (o.v1 - o.v0) / 2 - 0.04, H = 104;
     const Pb = mbRing(cu, cv, ru, rv, 3.2, 0, 0, 64), Pg = mbRing(cu, cv, ru - 0.06, rv - 0.06, 3.2, 0, 0, 64), Pl = mbRing(cu, cv, ru * 0.55, rv * 0.55, 2, 0, 0, 40);
@@ -24826,7 +24879,7 @@ Object.assign(window.WSE, { ground: { GT, ROAD_SPR, GT_NAMES, kind: gtKind, acti
 Object.assign(window.WSE.fac, { book: facBook, carnet: carnetHTML, advice: facAdvice, officeHit: planOfficeHit, openBook: () => { immPanel = 'carnet'; alMenu = null; planSel = -1; bvHtml = ''; renderBuilding(true); } });   // bureau de l'usine (carnet de commandes)
 window.WSE.spec = { T: SPEC_T, KEYS: SPEC_KEYS, FAM: SPEC_FAM, PF: PRODUCT_FAMILY, famOf: pFamOf, byFam: SPEC_BY_FAM, of: specOf, tab: specTab, share: specShare, famShare: specFamShare, mk: specMk, known: specKnown, locked: specLocked, need: specNeedTxt, shelfOk: specShelfOk, bcT: specBcT, stats: specStats, card: specCard, mall: specMallLine, edu: eduSpecHTML, PASS: SPEC_PASS, PRI: SPEC_PRI, day: () => S._spec || {} };   // passe 46 : magasins spécialisés
 window.WSE.air = { timeline: airTimeline, state: airState, anim: t => { AIRANIM.t = t == null ? null : +t; return AIRANIM.t; }, drawn: () => AIRANIM.drawn || null, cycle: airCycle, lvl: airLvl, slots: airVendorsLite, L: AIR_L, pos: airPos, ensure: airEnsure, pax: airPax, data: airData, html: airHTML, open: airOpen, close: airClose, isOpen: () => airOn, show: airShow, act: airAct, openShop: airOpenShop, closeShop: airCloseShop, shelf: airShelf, price: airPrice, step: airStep, san: airSan, K: { AIR_W, AIR_H, AIR_PAX0, AIR_BUY, AIR_MK, AIR_TAX, AIR_ENTRY, AIR_RENT, AIR_L } };   // passe 49 : aéroport et duty free
-window.WSE.mall = { hall: { cells: () => MH.cells, pts: () => { const cv = el('mhcv'); if (!cv) return []; const r = cv.getBoundingClientRect(); return MH.cells.map(c => { const [z0, z1] = MH_ZW(c.s.lvl), m = mhW(c.s, (c.s.a0 + c.s.a1) / 2, (z0 + z1) / 2); return { i: c.i, st: c.st, lvl: c.s.lvl, x: r.left + MH.tx + m[0] * MH.s, y: r.top + MH.ty + m[1] * MH.s, tile: c.tile || null, b: c.b ? { x: c.b.x, y: c.b.y, t: c.b.t } : null, riv: c.r ? c.r.id : null }; }); },
+window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { layout: () => mbLayout(), foule: now => mbFoule(now == null ? performance.now() : now, 0, 0), act: () => mbAct(), park: () => MB_PARK, MB, MKT: MB_MKT, atlas: () => mbAtlasOk(), cells: () => FOULE && Object.keys(FOULE.pos), cell: n => FOULE && FOULE.pos[n] }, hall: { cells: () => MH.cells, pts: () => { const cv = el('mhcv'); if (!cv) return []; const r = cv.getBoundingClientRect(); return MH.cells.map(c => { const [z0, z1] = MH_ZW(c.s.lvl), m = mhW(c.s, (c.s.a0 + c.s.a1) / 2, (z0 + z1) / 2); return { i: c.i, st: c.st, lvl: c.s.lvl, x: r.left + MH.tx + m[0] * MH.s, y: r.top + MH.ty + m[1] * MH.s, tile: c.tile || null, b: c.b ? { x: c.b.x, y: c.b.y, t: c.b.t } : null, riv: c.r ? c.r.id : null }; }); },
   sel: () => MH.sel, select: i => mhSelect(i), install: k => mhInstall(k), act: () => MH.act, people: () => MH.ppl.length, traffic: mhTraffic, view: () => ({ s: MH.s, tx: MH.tx, ty: MH.ty, z: MH.z }), frame: dt => mhFrame(dt || 0.03), tip: i => mhTip(MH.cells[i]) },
   tool: () => tool, pos: mallPos, open: mallOpen, close: mallClose, isOpen: () => mallOn, data: mallData, html: mallHTML, act: mallAct, spot: mallSpot, bonus: mallBonus, pole: poleAt, dist: mallDist, traffic: trafficAt, trafficBase, upkOf, poleUm, ensure: mallEnsure, rect: mallRect, popE, render: { cache: () => _mbC[0], builds: () => _mbC.n | 0, geo: mbGeo, MBX, draw: drawMallBig }, K: { MALL_R, MALL_TRF, POLE_N, POLE_TRF, POLE_UPK, CITY_D0, POPE_REF, MALL_SH, MB_H: MB.H, BIG: MALL_BIG } };   // passe 44 : Mall central et pôle commercial
 window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAudit, spr: fpSprCheck, city: fpTestCity, snap: snapAt, periOk, periDist, migrate: fpMigrate, monLink, monMulti, monFront };   // barème des tailles et grille stricte
