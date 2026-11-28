@@ -448,7 +448,7 @@ def _p2enc(name, im, dim):
     if name in PROC_META and pc > P2_PXCASE_PROC: k = P2_PXCASE_PROC / pc   # rendus procéduraux : nets et sans bruit, 300 px par case suffisent (budget de la version publiable < 16 Mio)
     if name in P2_FDM and pc > P2_PXCASE_FDM: k = P2_PXCASE_FDM / pc   # front de mer : 230 px par case (agrandissement ≤ 1,6 à zoom 1,4 et dpr 2, sous le seuil de 1,7 de la charte), budget de la version publiable
     sm = im if k > 0.97 else im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-    bf = io.BytesIO(); sm.save(bf, 'WEBP', quality=(int(os.environ.get('WSE_P2_Q', '90')) if sm.width * sm.height > 60000 else 92), alpha_quality=100, method=4); return 'data:image/webp;base64,' + base64.b64encode(bf.getvalue()).decode()   # les petits sprites (véhicules, personnages, objets) gardent la haute qualité : la compression forte y crée des halos
+    bf = io.BytesIO(); sm.save(bf, 'WEBP', quality=(int(os.environ.get('WSE_P2_Q', '90')) if sm.width * sm.height > 60000 else 92), alpha_quality=100, method=6 if name in P2_FDM else 4); return 'data:image/webp;base64,' + base64.b64encode(bf.getvalue()).decode()   # les petits sprites (véhicules, personnages, objets) gardent la haute qualité : la compression forte y crée des halos
 for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'factory_hd')):
     _aj = os.path.join(_d, 'ancres.json'); _anc = json.load(open(_aj)) if os.path.exists(_aj) else {}
     for _n in P2_NAMES:

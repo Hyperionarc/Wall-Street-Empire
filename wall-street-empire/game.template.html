@@ -4375,11 +4375,8 @@ function navSan(d) {
 }
 const navCellSave = nv => { const o = { px: +(nv.px || 1).toFixed(2) }; if (nv.rf > 0) o.rf = nv.rf | 0; if (Array.isArray(nv.last)) o.l = nv.last.map(v => v | 0); return o; };
 const navCellSan = o => { const nv = { px: clamp(+o.px || 1, 0.3, 5), rf: clamp(o.rf | 0, 0, 999) }; if (Array.isArray(o.l) && o.l.length === 2) nv.last = [o.l[0] | 0, o.l[1] | 0]; return nv; };
-/* ---------- Front de mer : pôle nautique (fréquentation, clientèle aisée, valeur du sol), sans aléa ----------
-   Sources : le port de plaisance municipal (pontons et quai) et chacun de tes ports de plaisance. Force d'une source = places louées / places × richesse de la clientèle
-   (loyer de marché des places ÷ loyer de référence : revenu, humeur, rareté) × taille (places ÷ 90), lissée sur FDM_TAU jours (S.fdmP, sauvegardé). Intensité d'une case :
-   1 − Π(1 − force × exp(−distance / FDM_R)). Effets : fréquentation (trafficAt), clientèle qui fait le trajet (retReach), part du luxe dans les rayons, panier moyen
-   (std et luxe ; jamais les biens de base), dépenses des visiteurs (plaisanciers de passage, touristes) ajoutées à la demande, valeur du terrain (lmCalc). */
+/* Front de mer : pôle nautique (docs/journal/front_de_mer.md). Force d'une source (port municipal, tes ports) = occupation × richesse de la clientèle, lissée (S.fdmP) ;
+   intensité = 1 − Π(1 − force × exp(−d / FDM_R)) ; effets : fréquentation, clientèle, luxe, panier moyen (jamais le basique), visiteurs, valeur du sol. */
 const FDM_R = 3.2, FDM_TAU = 20, FDM_TRF = 1.2, FDM_REACH = 1.6, FDM_LUX = 1, FDM_PREM = 0.25, FDM_VIS = 0.3, FDM_BOAT = 220, FDM_TOUR = 8, FDM_TSP = 35;
 const FDM_KIND = { hotel: ['Hôtel de luxe', 'fdm_hotel', 'HÔTEL DU PORT'], cafe: ['Café du port', 'fdm_facade_cafe', 'CAFÉ DU PORT', 'cafe_de_quartier'], club: ['Yacht-club', 'yacht_club', 'YACHT-CLUB'],
   resto: ['Restaurant de la marina', 'fdm_facade_cafe', 'RESTAURANT', 'restaurant_terrasse'], galerie: ['Galerie d\'art', 'fdm_facade_boutique', 'GALERIE'], lux: ['Joaillier', 'fdm_facade_boutique', 'JOAILLIER', 'boutique_mode'], mode: ['Boutique du port', 'fdm_facade_boutique', 'BOUTIQUE', 'boutique_mode'] };
@@ -4664,8 +4661,7 @@ const BAY_ROADS = [[72, 23, 72, 27], [73, 23, 78, 23]];   // chemin d'accès à 
 const TOWN_MAR = { x0: 79, x1: 81, y: 23 };   // port de plaisance municipal (capitainerie et terre-plein sur la rive sud, pontons au nord)
 const coastX = y => { const c = coastX0(y); return BAY.on && BAY_X[y] != null ? Math.min(c, BAY_X[y]) : c; };
 const inTownMar = (x, y) => BAY.on && y === TOWN_MAR.y && x >= TOWN_MAR.x0 && x <= TOWN_MAR.x1;
-// Front de mer de luxe (docs/journal/front_de_mer.md) : quai piéton sur la rive ouest de la baie (façades tournées vers l'eau, visibles), lots de quai et de la rue derrière,
-// rue de desserte x = 74 raccordée au chemin de la baie. Nouvelles parties seulement (S.fdmV = 1, champ facultatif) : FDM.on est réglé avec BAY.on (newCity, load).
+// Front de mer de luxe : quai piéton (rive ouest de la baie), lots, rue x = 74 ; nouvelles parties seulement (S.fdmV = 1), réglé avec BAY.on (newCity, load).
 const FDM = { on: 0 }, FDM_C = new Uint8Array(N * N);   // 1 quai piéton, 2 lot
 const FDM_PROM = [[76, 19], [76, 20], [76, 21], [76, 22], [77, 19], [77, 22]], FDM_KIOSK = [77, 19];
 const FDM_LOTS = [[75, 18], [75, 19], [75, 20], [75, 21], [75, 22], [73, 18], [73, 19], [73, 20], [73, 21], [73, 22], [73, 24], [74, 24], [75, 24], [76, 24], [77, 24], [78, 24]];
@@ -18602,7 +18598,6 @@ function navTownDraw(p, x, y, now) {
   else if (x === TOWN_MAR.x0) { pPrism(x + 0.25, y + 0.55, 0.1, 0.1, 0, 6, '#5a6478'); pPrism(x + 0.65, y + 0.55, 0.1, 0.1, 0, 6, '#5a6478'); for (let i = 0; i < 2; i++) navBoat(x + 0.3 + 0.4 * i, y + 0.6, -Math.PI / 2, i ? 'yacht' : 'sail', 0.32, { furl: 1, k: 0.6, z: 6, dry: 1 }); }
   else { pPrism(x + 0.15, y + 0.4, 0.62, 0.45, 0, 12, '#dccfb3'); pPrism(x + 0.13, y + 0.38, 0.66, 0.49, 12, 14, '#a6553f'); }
 }
-// Front de mer : quai piéton (sprite de dallage avec palmier en fosse, lampadaire, bancs ; kiosque à la pointe nord), promeneurs, lots libres marqués au sol, voitures garées
 const FDM_WALK = [['a', 0.38, 0, 0.18], ['b', 0.62, 1.7, 0.14], ['c', 0.5, 3.1, 0.2], ['b', 0.3, 2.4, 0.16], ['a', 0.7, 0.9, 0.12]];   // [personne, position en travers du quai, phase, vitesse (cases/s)]
 function fdmPromDraw(p, x, y, now) {
   const k = x === FDM_KIOSK[0] && y === FDM_KIOSK[1] ? 'fdm_kiosque' : 'fdm_promenade'; if (vvOk(k)) vvDraw(k, p, 1, null, [1, 1]); else pQuad([PP(x, y, 0), PP(x + 1, y, 0), PP(x + 1, y + 1, 0), PP(x, y + 1, 0)], '#ddd3bf');
