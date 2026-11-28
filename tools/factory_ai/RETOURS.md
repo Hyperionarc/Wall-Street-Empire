@@ -213,3 +213,9 @@ Livrés, sans texte, marge 6 px, QA asset_qa : pente 0,50, débordement 0 % (mé
 - Solaire : `bat_centrale_solaire_12x12_c` (rangées espacées, panneaux inclinés orientés vers la droite/sud-est, conteneur blanc à éclair bleu).
 - Station : `bat_station_jaune_v8` (pictogramme pompe net, guérite vitrée avec caissier assis).
 - Grand cru : boîte ouverte, sceau de cire rouge, étiquette « CHÂTEAU VALMERAIE / GRAND CRU / 2018 » (nom inventé, non vérifié comme marque ; texte posé en post-traitement).
+
+## Lot 40 (28 nov.)
+- `bat_centrale_solaire_12x12_d` (procédural, `solaire_proc.py`) remplace `_c` : panneaux plans et identiques, rangées inclinées plein est, conteneur blanc avec éclair bleu.
+- `bat_supermarche_4x4_i` et `bat_hypermarche_14x14_b` : caddies en petits abris emboîtés (~3 m, 2 places de long), plus aucun caddie libre ni aligné comme des voitures. Camions à une seule cabine.
+- `guide_hd/grandcru` : « Château Pyrrhus » remplace Valmeraie ; coffret en pin ouvert, droit, sans charnière, à droite de la bouteille ; sceau de cire rouge sur le col.
+- Réserve : l'échelle réelle (supermarché 2 000–5 000 m², hypermarché 10 000 m²) n'est pas encore traitée ; quelques voitures fusionnées subsistent sur l'hypermarché.
