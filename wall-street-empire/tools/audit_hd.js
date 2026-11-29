@@ -119,6 +119,7 @@ function report(r, before) {
   all.filter(([d, n]) => !drawn.has(n)).forEach(([d, n]) => {
     const why = NON_CARTE[n] || (/^bat_(ferme|chai)_/.test(n) ? 'annexe des fermes agrandies (dessinée quand une ferme grandit, passe 87 ; l\'inventaire rend les fermes à leur taille de départ)'
       : /^port_/.test(n) ? 'décor du port tiré par case de quai ou navire (hors échantillon de l\'inventaire) ; vérifié sur capture du port'
+      : /^(coque_|chantier_(portique|ponton|stock|bloc|travelift)$)/.test(n) ? 'chantier naval HD : coques par étape de construction, portique, ponton d\'armement et aires de stockage de la zone, dessinés selon le carnet de commandes et la zone du chantier (hors échantillon de l\'inventaire) ; vérifié par t137 et sur capture (docs/journal/chantier_naval_hd.md)'
       : /^plage_/.test(n) ? 'marina et plage : objets de plage (parasols, transats, baigneurs, poste de secours, volley, paillote) tirés par case de sable ou d\'eau du bord (hors échantillon de l\'inventaire) ; vérifié sur capture (docs/journal/marina_plage.md)'
       : /^(fdm_|yacht_club$)/.test(n) ? 'front de mer de luxe : quai, kiosque, façades de quai, hôtel, yacht-club et promeneurs, dessinés sur le quai de la baie (hors échantillon de l\'inventaire) ; vérifié sur capture (docs/journal/front_de_mer.md)'
       : n === 'gare_ferroviaire' ? 'plus de gare pour l\'instant (consigne de Rémy)'

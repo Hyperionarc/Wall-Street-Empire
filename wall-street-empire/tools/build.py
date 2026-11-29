@@ -172,6 +172,14 @@ for _n in list(_base['png']) + [k for k in _hd['png'] if k not in _base['png']]:
         fac[_n] = _uri(_base['png'][_n]); facanch[_n + '.png'] = _base['anch'].get(_n + '.png')
         if _n in _base['sh']: facsh[_n] = _uri(_base['sh'][_n])
 facanch = {k: v for k, v in facanch.items() if v}
+# Économie de poids (chantier naval HD) : les emplacements du lot 2 sans usage dans le jeu (aucun nom cité par game.template.html : bras de robot, ouvriers, cuves,
+# machines d'injection et de découpe, bobines couchées, murs et coins…) ne sont plus embarqués ; leur nom reste connu (FAC_X) : un usage futur les réembarque.
+def _fac_used(n):
+    return ("'" + n + "'") in tpl or n in FAC_NAMES or (n.startswith('camion_') and n.endswith('_face')) or n.startswith('convoyeur_vide_coin_')
+_fac_drop = [n for n in fac if not _fac_used(n)]
+for _n in _fac_drop:
+    fac.pop(_n, None); facsh.pop(_n, None); facbase.pop(_n, None); facanch.pop(_n + '.png', None)
+print('sprites usine non embarqués (inutilisés) :', len(_fac_drop))
 # Visuels HD des produits (révélation cinéma) : assets/products_hd/<clé produit>.jpg ; aucun poids tant que le dossier est vide, repli sur la vignette SVG
 prodhd = {}
 _phd = os.path.join(ROOT, 'assets', 'products_hd')
@@ -328,6 +336,10 @@ P2_NAMES += ['ecole_maternelle', 'creche', 'college', 'lycee', 'pharmacie_quarti
 # Front de mer de luxe (docs/journal/front_de_mer.md) : quai piéton, kiosque, façades de quai, hôtel de luxe, yacht-club et promeneurs, rendus en 3D procédurale
 P2_FDM = ['fdm_promenade', 'fdm_kiosque', 'fdm_facade_cafe', 'fdm_facade_boutique', 'fdm_hotel', 'yacht_club', 'plage_parasols', 'plage_serviettes', 'plage_poste', 'plage_volley', 'plage_paillote', 'plage_promeneurs', 'plage_bain']   # marina et plage : objets de plage (docs/journal/marina_plage.md)
 P2_NAMES += P2_FDM + ['fdm_pieton_%s%s' % (k, s) for k in 'abc' for s in ('', '_dos')]
+# Chantier naval HD (docs/journal/chantier_naval_hd.md) : chantier 3 × 3, portique, ponton d'armement, décor de zone, coques en 4 étapes (3D procédurale, tools/sprites_procedural/chantier.js)
+P2_CN = ['chantier_naval', 'chantier_portique', 'chantier_ponton', 'chantier_stock', 'chantier_bloc', 'chantier_travelift'] + ['coque_%s_%d' % (k, s) for k in ('cargo', 'petrolier', 'yacht', 'voilier') for s in (1, 2, 3, 4)]
+P2_NAMES += P2_CN
+P2_PXCASE_CN = int(os.environ.get('WSE_CN_PXCASE', '230'))   # comme le front de mer : 230 px par case (zoom 1,4 en dpr 2 : agrandissement ≤ 1,6)
 P2_PXCASE_FDM = int(os.environ.get('WSE_FDM_PXCASE', '230'))
 # Les images remplacées ne sont plus embarquées (budget de la version publiable < 16 Mo) dès que leur remplaçant existe : le jeu garde le repli dans son code (VV_MON_ALT, VV_SVC_SPR)
 # mais il ne sert plus. Rendre une image : la retirer de P2_REPLACED.
@@ -466,9 +478,11 @@ def _p2enc(name, im, dim):
     pc = dw / P2_FP.get(name, 1); k = 1.0 if pc <= 480 else P2_PXCASE / pc
     if name in P2_PXCASE_OVR and pc > P2_PXCASE_OVR[name]: k = P2_PXCASE_OVR[name] / pc
     elif name in PROC_META and pc > P2_PXCASE_PROC: k = P2_PXCASE_PROC / pc   # rendus procéduraux : nets et sans bruit, 300 px par case suffisent (budget de la version publiable < 16 Mio)
+    if name in P2_CN and name in PROC_META: pc = dw / (sum(PROC_META[name]['cases']) / 2)   # emprise rectangulaire : largeur du losange en cases = (largeur + profondeur) / 2
+    if name in P2_CN and pc > P2_PXCASE_CN: k = P2_PXCASE_CN / pc
     if name in P2_FDM and pc > P2_PXCASE_FDM: k = P2_PXCASE_FDM / pc   # front de mer : 230 px par case (agrandissement ≤ 1,6 à zoom 1,4 et dpr 2, sous le seuil de 1,7 de la charte), budget de la version publiable
     sm = im if k > 0.97 else im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-    bf = io.BytesIO(); sm.save(bf, 'WEBP', quality=(int(os.environ.get('WSE_P2_Q', '90')) if sm.width * sm.height > 60000 else 92), alpha_quality=100, method=6 if name in P2_FDM else 4); return 'data:image/webp;base64,' + base64.b64encode(bf.getvalue()).decode()   # les petits sprites (véhicules, personnages, objets) gardent la haute qualité : la compression forte y crée des halos
+    bf = io.BytesIO(); sm.save(bf, 'WEBP', quality=(int(os.environ.get('WSE_P2_Q', '90')) if sm.width * sm.height > 60000 else 92), alpha_quality=100, method=6 if name in P2_FDM or name in P2_CN else 4); return 'data:image/webp;base64,' + base64.b64encode(bf.getvalue()).decode()   # les petits sprites (véhicules, personnages, objets) gardent la haute qualité : la compression forte y crée des halos
 for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'factory_hd')):
     _aj = os.path.join(_d, 'ancres.json'); _anc = json.load(open(_aj)) if os.path.exists(_aj) else {}
     for _n in P2_NAMES:
