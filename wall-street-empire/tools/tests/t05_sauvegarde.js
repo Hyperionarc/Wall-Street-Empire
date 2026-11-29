@@ -33,7 +33,7 @@ function diff(a, b, p, out, tol) {
 }
 
 exports.run = async (t, L) => {
-  const W_N = 96;
+  const W_N = 100;   // carte 100 (docs/journal/carte_100.md)
   // 1. Aller-retour sauvegarde
   const ctx = await (await L.browser()).newContext({ viewport: { width: 1280, height: 900 } });
   let pg = await L.newPage({ ctx, wait: 700 }); await L.setup(pg, { cash: 3e9 }); await L.inject(pg);

@@ -153,13 +153,13 @@ exports.run = async (t, L) => {
 
   // 8. Sauvegarde antérieure (fixture produite par la version d'avant la passe 33) : chargeable, anciens gisements inchangés, nouveaux ajoutés sur cases libres
   { const save = fs.readFileSync(path.join(__dirname, 'fixtures', 'save_v8_avant_passe33.json'), 'utf8'), old = JSON.parse(save);
-    const oldDep = {}; old.dep.forEach(a => { oldDep[a[0]] = a[1]; });
+    const oldDep = {}; old.dep.forEach(a => { oldDep[((a[0] / 96) | 0) * 100 + a[0] % 96] = a[1]; });   // carte 100 : la sauvegarde 96 × 96 est ré-indexée (mêmes coordonnées x, y)
     const b = await L.browser(), ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(s => { try { if (!sessionStorage.getItem('wse_fx')) { localStorage.setItem('wse-city-v8', s); sessionStorage.setItem('wse_fx', '1'); } } catch (e) { } }, save);
     const p5 = await L.newPage({ ctx, wait: 1200 }); await L.inject(p5);
     const r = await p5.evaluate(({ oldDep, MINE }) => {
       const W = window.WSE, S = W.S, N = W.N, T = window.T, o = { day: S.day, nb: T.bldgs().length, cnt: {}, moved: 0, onBld: 0 };
-      Object.keys(oldDep).forEach(i => { const d = S.dep[i]; const want = oldDep[i] === 'sand' ? 'gravel' : oldDep[i]; if (!d || d.k !== want) o.moved++; /* passe 79 : sable → granulats */ });
+      Object.keys(oldDep).forEach(i => { const d = S.dep[i], q = S.grid[i], x = i % N, y = (i / N) | 0; if (!d && (W.ZONE[i] === 3 || (y === 23 && x >= 72 && x <= 81) || (x === 72 && y >= 23 && y <= 27) || (q && (q.t === 'road' || (q.t === 'npc' && q.m === 'air'))))) return;   /* carte 100 : la baie ouverte et l'aéroport d'angle (avec sa route) effacent les gisements qu'ils recouvrent */ const want = oldDep[i] === 'sand' ? 'gravel' : oldDep[i]; if (!d || d.k !== want) o.moved++; /* passe 79 : sable → granulats */ });
       Object.keys(MINE).forEach(k => { o.cnt[k] = 0; for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (d && d.k === k) { o.cnt[k]++; if (S.grid[i]) o.onBld++; } } });
       const d0 = S.day; T.stepN(30, true); o.adv = S.day - d0; o.bad = T.scan(); o.px = ['lithium', 'aluminium', 'stainless'].map(g => S.price[g]);
       W.save(); const s2 = JSON.parse(localStorage.getItem('wse-city-v8')); o.dep2 = s2.dep.length; o.sameNew = s2.dep.filter(a => MINE[a[1]]).length;
