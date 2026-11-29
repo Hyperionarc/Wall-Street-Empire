@@ -5461,12 +5461,17 @@ function airRoadPath(grid, dep, x, y) {   // route d'accès d'un aéroport d'ang
 function airRoadBuild(grid, dep, x, y) {   // idempotent : les routes PNJ hors grille ne sont pas sauvegardées, on les repose à chaque chargement
   const P = airRoadPath(grid, dep, x, y); if (P) P.forEach(q => { const id = idx(q[0], q[1]); if (!grid[id]) grid[id] = { t: 'road', x: q[0], y: q[1] }; });
 }
-function airEnsure(grid, dep) {   // renvoie la position de l'aéroport ({x, y, w, h}) ou null ; ne déplace ni ne détruit rien
-  const f = airFind(grid); if (f) { if (f.x <= 20 && f.y <= 12) airRoadBuild(grid, dep, f.x, f.y); _airG = grid; _airP = f; return f; }
+function airEnsure(grid, dep) {   // renvoie la position de l'aéroport ({x, y, w, h}) ou null ; déplace un aéroport ancien dans l'angle si le coin est libre
+  let f = airFind(grid);
   // retour de Rémy : l'aéroport dans un ANGLE de la carte (le coin du haut du losange), loin de la ville, relié par une route à la route du nord (x 30)
+  // bac à sable : une ancienne sauvegarde dont l'aéroport est resté au sud est déplacé dans l'angle si le coin est libre (sinon il ne bouge pas)
+  const moveOld = !!f && !(f.x <= 20 && f.y <= 12);
+  if (f && !moveOld) { airRoadBuild(grid, dep, f.x, f.y); _airG = grid; _airP = f; return f; }
   { const free = (x, y) => { for (let oy = -1; oy <= AIR_H; oy++) for (let ox = -1; ox <= AIR_W; ox++) { const X = x + ox, Y = y + oy; if (!inb(X, Y)) return false; const id = idx(X, Y); if (grid[id] || (dep && dep[id]) || ZONE[id] !== 0) return false; } return !!airRoadPath(grid, dep, x, y); };
     let cb = null, cd = 1e9;
     for (let y = 2; y + AIR_H <= 11; y++) for (let x = 2; x + AIR_W <= 20; x++) { const d = x + y + 0.01 * hash(x, y, 463); if (d < cd && free(x, y)) { cd = d; cb = [x, y]; } }
+    if (cb && moveOld) { for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const id = idx(f.x + ox, f.y + oy); if (isAir(grid[id])) grid[id] = null; } }
+    if (!cb && moveOld) { _airG = grid; _airP = f; return f; }
     if (cb) { airRoadBuild(grid, dep, cb[0], cb[1]);
       for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const c = npcCellOf(cb[0] + ox, cb[1] + oy, 'mon', 1); c.m = 'air'; grid[idx(cb[0] + ox, cb[1] + oy)] = c; }
       _airG = grid; return (_airP = { x: cb[0], y: cb[1], w: AIR_W, h: AIR_H }); } }
