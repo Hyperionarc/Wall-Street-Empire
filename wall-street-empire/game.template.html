@@ -2859,12 +2859,14 @@ function rvfGrow(id, rows) {   // agrandit la plus petite ferme du propriétaire
 function rvfLinked(c, lm) { for (let oy = -1; oy <= c.h; oy++) for (let ox = -1; ox <= c.w; ox++) { if (ox >= 0 && ox < c.w && oy >= 0 && oy < c.h) continue; const X = c.x + ox, Y = c.y + oy; if (inb(X, Y) && lm[idx(X, Y)]) return true; } return false; }
 function rvfQ(c) { const T = TYPES[c.t], g = T.ext; return T.rate * farmAreaK(c) * fertility(c.x, c.y, g) * gradeOf(c.x, c.y, g) * seasonMult(g) * (1 - 0.35 * droughtNow()) * (c.linked === false ? UNLINKED_EFF : 1); }
 const rvfQual = c => clamp(Math.round(30 + 32 * fertility(c.x, c.y, TYPES[c.t].ext) * gradeOf(c.x, c.y, TYPES[c.t].ext)), 25, 92);
-function rvfOut(id, g) { let q = 0; rvbOf(id).forEach(c => { if (TYPES[c.t] && TYPES[c.t].ext === g) q += c.out > 0 ? c.out : rvfQ(c); }); return q; }
+function rvfOut(id, g) { let q = 0; rvbOf(id).forEach(c => { if (algOn(c)) { q += (c._cq || {})[g] || 0; return; } if (TYPES[c.t] && TYPES[c.t].ext === g) q += c.out > 0 ? c.out : rvfQ(c); }); return q; }
 function rvfStep() {
   const L = rvbAll(); if (!L.length) return; const lm = linkedMask(), B = S._rvfB || {}; S._rvfB = {}; let orph = 0;
   L.forEach(c => { const T = TYPES[c.t]; if (!T || !T.ext) return; const g = T.ext;
     if (!rvIsLc(c.owner) && !(S.rivals || []).some(r => r.id === c.owner)) { c.owner = 'lc:' + g; orph++; }   // propriétaire disparu (rachat, faillite sans repreneur) : un producteur local reprend la ferme
-    c.ownerName = rvNameOf(c.owner); c.linked = rvfLinked(c, lm); const q = rvfQ(c), P = S.price[g] || GOODS[g].base, cp = Math.max(1, cpi());
+    c.ownerName = rvNameOf(c.owner); c.linked = rvfLinked(c, lm);
+    if (T.alg) { const cq = rvaDay(c), mine = (B[c.owner] || {}); let me = 0; Object.keys(cq).forEach(h => { me += Math.min(cq[h], mine[h] || 0) * algPx(h); }); c._rv = { me: 0, meV: me, mkt: c.out, P: algPx(g), q: 70 }; return; }   // ferme d'algues rivale : récolte constante, valorisation la plus rentable au cours
+    const q = rvfQ(c), P = S.price[g] || GOODS[g].base, cp = Math.max(1, cpi());
     const tot = rvfOut(c.owner, g), me = tot > 0 ? Math.min(q, ((B[c.owner] || {})[g] || 0) * q / tot) : 0, wag = jobsOf(c) * WAGE_K * cp, upk = upkOf0(c);
     c.out = q; c.util = clamp(0.55 + 0.45 * seasonMult(g), 0, 1); c.pRev = q * P; c.wages = wag; c.upk = upk; c.inCost = 0; c.cost = wag + upk; c.profit = c.pRev - c.cost; c.days = (c.days | 0) + 1;
     c._rv = { me, mkt: Math.max(0, q - me), P, q: rvfQual(c) }; });
@@ -2880,6 +2882,9 @@ function rvSups(g) {
     Object.keys(own).sort().forEach(id => { const fs = own[id], q = fs.reduce((a, c) => a + (c.out > 0 ? c.out : rvfQ(c)), 0); if (!(q > 0)) return; const r = rivalById(id), c0 = fs.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0], A = fs.reduce((a, c) => a + c.w * c.h, 0);
       const pf = r && r.px && r.px.basic > 0 ? clamp(r.px.basic, 0.8, 1.25) : RVF_PF;
       out.push({ id: 'rf:' + id, name: 'Fermes de ' + rvNameOf(id) + ' · ' + (r ? 'rival' : 'producteur local'), pf: +pf.toFixed(2), q: Math.round(fs.reduce((a, c) => a + rvfQual(c) * c.w * c.h, 0) / Math.max(1, A)), dist: Math.round(6 + cityDist(c0.x, c0.y)), cf: Math.max(1e-6, q / (SUP_CK * supRef(g))), rf: id, rvx: c0.x, rvy: c0.y, rq: q }); }); }
+  if (ALG_G.indexOf(g) >= 0 || g === 'algae') { const own = {}; rvbAll().forEach(c => { if (algOn(c) && ((c._cq || {})[g] || 0) > 0) (own[c.owner] = own[c.owner] || []).push(c); });
+    Object.keys(own).sort().forEach(id => { const fs = own[id], q = fs.reduce((a, c) => a + c._cq[g], 0), r = rivalById(id), c0 = fs[0];
+      out.push({ id: 'rf:' + id, name: 'Bioraffinerie d\'algues de ' + rvNameOf(id) + ' · ' + (r ? 'rival' : 'producteur local'), pf: +(r && r.px && r.px.basic > 0 ? clamp(r.px.basic, 0.8, 1.25) : RVF_PF).toFixed(2), q: 70, dist: Math.round(6 + cityDist(c0.x, c0.y)), cf: Math.max(1e-6, q / (SUP_CK * supRef(g))), rf: id, rvx: c0.x, rvy: c0.y, rq: q }); }); }
   if (RIV_CLS.indexOf(g) >= 0 && g !== 'estate') (S.rivals || []).forEach(r => { const fs = fabOn(r).filter(f => f.cls === g); if (!fs.length || r.sub) return; const ct = fs.reduce((a, f) => a + f.cap, 0), cap = fs.reduce((a, f) => a + f.cap * (f.fill == null ? 1 : f.fill), 0), uc = fs.reduce((a, f) => a + (f.uc || 0.8) * f.cap, 0) / Math.max(1, ct), f0 = fs.find(f => f.x != null) || fs[0];
     out.push({ id: 'rv:' + r.id, name: 'Usines de ' + r.name + ' · rival', pf: +clamp(uc * (1 + rivMr(r)), 0.6, 1.4).toFixed(2), q: rivQ(r), dist: f0.x != null ? Math.round(4 + cityDist(f0.x, f0.y)) : 10, cf: Math.max(1e-6, cap / (SUP_CK * supRef(g))), rvs: r.id, rvx: f0.x, rvy: f0.y, rq: cap }); });
   return (_rvSup.m[g] = out);
@@ -2893,7 +2898,7 @@ function rvfPay(id, g, q, amt) {
 // sauvegarde (champ facultatif rvb) : [x, y, type, w, h, propriétaire, jour de pose]
 const rvbSave = () => { const a = rvbAll().map(c => [c.x, c.y, c.t, c.w, c.h, c.owner, c.bday | 0]); return a.length ? a : undefined; };
 function rvbLoad(grid, a) {
-  if (!Array.isArray(a)) return; a.forEach(q => { if (!Array.isArray(q) || !TYPES[q[2]] || !isFarmT(q[2]) || typeof q[5] !== 'string' || !q[5] || q[5] === 'me') return; const x = q[0] | 0, y = q[1] | 0, T = TYPES[q[2]]; if (!inb(x, y)) return;
+  if (!Array.isArray(a)) return; a.forEach(q => { if (!Array.isArray(q) || !TYPES[q[2]] || !(isFarmT(q[2]) || TYPES[q[2]].alg) || typeof q[5] !== 'string' || !q[5] || q[5] === 'me') return; const x = q[0] | 0, y = q[1] | 0, T = TYPES[q[2]]; if (!inb(x, y)) return;
     const w = clamp(q[3] | 0, T.w || 1, N - x), h = clamp(q[4] | 0, T.h || 1, N - y); for (let oy = 0; oy < h; oy++) for (let ox = 0; ox < w; ox++) if (grid[idx(x + ox, y + oy)] || ZONE[idx(x + ox, y + oy)] !== 0 || inTownMar(x + ox, y + oy)) return;   // carte 100 : une ferme rivale qui serait dans la baie ouverte n'est pas reposée
     const c = mkCell(q[2], +hash(x, y, 5).toFixed(4)); c.x = x; c.y = y; c.w = w; c.h = h; c.born = 0; c.conn = true; c.owner = q[5]; c.bday = q[6] | 0;
     for (let oy = 0; oy < h; oy++) for (let ox = 0; ox < w; ox++) grid[idx(x + ox, y + oy)] = (ox || oy) ? { t: 'part', ai: idx(x, y), ox, oy } : c; });
@@ -3298,6 +3303,8 @@ function rivCasteAct(r) {
   const RV = rvS(), room = cls => r.att[cls] < 0.7 && rivalAttr(cls) < RIV_CAP, tell = (t, kind) => { say(`${r.name} ${t}`, kind || 'info'); rvLog(r, t); }; r.acts = (r.acts || 0) + 1;
   if ((r.caste === 'industriel' || r.caste === 'negociant') && r.acts % 3 === 0 && znRivalSettle(r, bud)) return;   // passe 34 : implantation aidée en zone portuaire / industrielle
   const ks = rivK(r);   // passe 80 : un siège supplémentaire agit selon le métier de sa caste (agriculteur, promoteur, industriel, innovateur)
+  if (ks === 'agriculteur' && r.acts % 4 === 2 && rvaMay(r)) { const c = rvaPlace(r.id); if (c) { void rnd(); r.nb = (r.nb || 0) + 1; r.cash -= bud; r.as += bud; tell('ouvre une ferme d\'algues sur la côte : bioraffinerie (bio-pétrole, bioplastique, chimie biosourcée).'); return; } }   // le tirage de la culture est gardé (flux commun non décalé)
+  if (ks === 'innovateur' && r.acts % 5 === 3 && rvaMay(r) && rvbOf(r.id).filter(algOn).length < 1) { const c = rvaPlace(r.id); if (c) { r.cash -= bud; r.as += bud; r.bk = clamp((r.bk || 0) + 4, 0, 300); tell('ouvre une ferme d\'algues high-tech : chimie biosourcée et molécules pour la pharmacie.'); return; } }
   if (ks === 'agriculteur') { const cs = Object.keys(CROPS), g = cs[Math.floor(rnd() * cs.length)], ok = (r.nb || 0) < 8 && placeNpcFarm(g, r.name), gr = ok ? 0 : (rvfGrow(r.id) || growNpcFarm(r.name)); if (ok) r.nb = (r.nb || 0) + 1; if (room('basic')) r.att.basic += 0.01; r.cash -= bud; r.as += bud; tell(ok ? `met en culture de nouvelles terres (${GOODS[g].name.toLowerCase()}) et pèse sur les prix alimentaires.` : gr ? `agrandit ses exploitations (+${gr} cases, ${Math.round(gr * HA_CASE)} ha) : une ferme rentable se mesure en centaines d'hectares.` : 'modernise ses coopératives agricoles.'); }
   else if (ks === 'promoteur') {
     let c = null; if (r.acts % 2) for (let t = 0; t < 40 && !c; t++) { const x = CITY.x0 + 1 + Math.floor(rnd() * (CITY.x1 - CITY.x0 - 1)), y = CITY.y0 + 1 + Math.floor(rnd() * (CITY.y1 - CITY.y0 - 1)), q = S.grid[idx(x, y)]; if (q && q.t === 'npc' && q.k !== 'mon' && q.k !== 'park' && !q.lm && ownerOf(q) === 'npc' && acqValue(q) <= bud) c = q; }
@@ -3917,11 +3924,13 @@ function rvRender(c) {
     buy = { a: 'rvbuy', t: 'Acheter pour mes magasins', ok: true };
   } else {
     const T = TYPES[c.t], g = T.ext, R = c._rv || { me: 0, mkt: c.out || 0, P: S.price[g], q: rvfQual(c) }, eb = c.profit || 0;
-    kp = [kx('Production', f1(c.out || 0) + ' /j'), kx('Surface', `${fmt(Math.round(c.w * c.h * HA_CASE))} ha`, '', `${c.w}×${c.h} = ${c.w * c.h} cases`), kx('Effectif', fmt(Math.round(jobsOf(c)))), kx('Recettes / mois', mj(c.pRev || 0), 'pos'), kx('Coûts / mois', mj(c.cost || 0), 'neg'), kx('EBE / mois', (eb >= 0 ? '+' : '−') + mj(Math.abs(eb)), eb >= 0 ? 'pos' : 'neg')];
+    kp = [kx('Production', T.alg ? f1(c._ah || 0) + ' u de biomasse/j' : f1(c.out || 0) + ' /j'), kx('Surface', `${fmt(Math.round(c.w * c.h * HA_CASE))} ha`, '', `${c.w}×${c.h} = ${c.w * c.h} cases`), kx('Effectif', fmt(Math.round(jobsOf(c)))), kx('Recettes / mois', mj(c.pRev || 0), 'pos'), kx('Coûts / mois', mj(c.cost || 0), 'neg'), kx('EBE / mois', (eb >= 0 ? '+' : '−') + mj(Math.abs(eb)), eb >= 0 ? 'pos' : 'neg')];
+    if (T.alg) { inH = `<div class="bn"><b>Bassins et photobioréacteurs</b><small>biomasse ${f1(c._ah || 0)} u/j · constante toute l'année · ${ALG_MODE[c._ak || 'bio'].n.toLowerCase()}</small></div><div class="bn"><b>Route</b><small class="${c.linked === false ? 'neg' : 'pos'}">${c.linked === false ? 'non reliée · 65 %' : 'reliée à la ville · 100 %'}</small></div>`; outH = Object.keys(c._cq || {}).map(h => `<div class="bn"><b>${gName(h)}</b><small>${f1(c._cq[h])}/j · ${f1(algPx(h))} $</small></div>`).join('') + `<div class="bn"><b>Clients</b><small>marché local${R.meV > 1 ? ' · toi' : ''}</small></div>`; mid = T.name; cha = 'Amont : eau de mer, nutriments, CO₂ et consommables de raffinage. Aval : marché local, ses usines et les tiennes si tu lui achètes.'; buy = { a: 'rvbuy', t: 'Acheter sa production pour mes usines', ok: true }; }
+    else {
     inH = `<div class="bn"><b>Sol · ${DEPOSITS[g].name}</b><small>fertilité ${Math.round(fertility(c.x, c.y, g) * 100)} % · saison ×${f2s(seasonMult(g))}</small></div><div class="bn"><b>Route</b><small class="${c.linked === false ? 'neg' : 'pos'}">${c.linked === false ? 'non reliée · 65 %' : 'reliée à la ville · 100 %'}</small></div>`;
     outH = `<div class="bn"><b>${gName(g)}</b><small>${f1(c.out || 0)}/j · ${f1(R.P || 0)} $ · qualité ${R.q}</small></div><div class="bn"><b>Clients</b><small>marché local ${f1(R.mkt)}/j${R.me > 0.05 ? ' · toi ' + f1(R.me) + '/j' : ''}</small></div>`;
     mid = T.name; cha = `Amont : aucun intrant acheté (semences, engrais et carburant dans l'entretien). Aval : marché local${r && (r.fab || []).some(f => ((PRODUCTS[f.pk] || {}).in || {})[g]) ? ', ses usines' : ''}${R.me > 0.05 ? ', tes usines' : ''}.`;
-    buy = { a: 'rvbuy', t: 'Acheter sa récolte pour mes usines', ok: true };
+    buy = { a: 'rvbuy', t: 'Acheter sa récolte pour mes usines', ok: true }; }
   }
   const own = r ? `${r.name} · ${CASTES[rivK(r)] ? CASTES[rivK(r)].n : 'rival'} · trésorerie ${money(r.cash)} · dette ${money(r.debt || 0)}` : `${nm} · producteur local de la ville`;
   const line = `<div class="pline"><div class="col"><h4>Intrants</h4>${inH}</div><div class="arr">▶</div><div class="col mid"><h4>Atelier</h4><div class="bn"><b>${mid}</b><div class="bar"><i style="width:${Math.round((c.util || 0) * 100)}%"></i></div><small>activité ${pct(c.util || 0)}</small></div></div><div class="arr">▶</div><div class="col"><h4>Sorties</h4>${outH}</div></div>`;
@@ -4445,6 +4454,22 @@ function rvaPlace(id) {
   if (!best) return null; const c = rvfPut(best[0] % N, (best[0] / N) | 0, key, id); trfDirty = true; if (siteC) siteC.dirty = true; return c;
 }
 const rvaMay = r => !!r && ((S.day | 0) >= ALG_RIV_D || !!(S.tech && S.tech.algae)) && rvbOf(r.id).filter(algOn).length < 2;   // la technologie se diffuse : les rivaux s'y mettent après un temps, ou dès que tu l'as
+// fiche de la ferme d'algues : intrants (eau, nutriments, CO₂, consommables), produits du jour, valorisations comparées au cours du jour
+function algIO(c) {
+  const T = TYPES[c.t], H = c._ah || 0, k = c._ak || algModeOf(c), wk = algWaterK(c.x, c.y), dc = waterDist(c.x, c.y), nut = H * ALG_NUT, cp = Math.max(1, cpi());
+  const inH = `<div class="bn"><b>Eau · ${dc <= ALG_WD0 ? 'eau de mer pompée sur la côte' : 'forage d\'eau saumâtre et conduite (' + dc + ' cases de la mer)'}</b><small>pompage ${wk > 1.001 ? '+' + Math.round((wk - 1) * 100) + ' % d\'entretien' : 'au plus bas'} · bassins renouvelables, aucune saison</small></div>`
+    + `<div class="bn"><b>Nutriments et CO₂</b><small>engrais ${f1(nut)} u/jour (stock ${fmt(S.stock.fert || 0)}, sinon acheté) · CO₂ capté et micronutriments ${money(Math.round(H * ALG_CO2 * cp))}/jour</small></div>`
+    + `<div class="bn"><b>Biomasse récoltée</b><small>${f1(H)} u/jour · coût marginal ≈ ${f1(ALG_NUT * algPx('fert') + ALG_CO2 * cp)} $/u (nutriments, CO₂) · raffinage ${f1(algPc(k) * cp)} $/u</small></div>`
+    + `<div class="bn"><b>Route</b><small class="${c.linked === false ? 'neg' : 'pos'}">${c.linked === false ? 'non reliée · ' + Math.round(UNLINKED_EFF * 100) + ' %' : 'reliée à la ville · 100 %'}</small></div>`;
+  const o = algOut(k), outH = Object.keys(o).map(g => { const q = g === T.ext ? c.out || 0 : (c._cq || {})[g] || 0; return `<div class="bn"><b>${gName(g)}</b><small>${f1(q)} / jour · ${f1(algPx(g))} $ · stock ${fmt(S.stock[g] || 0)}</small><small>Sert à : ${usesTxt(g, 3)}</small></div>`; }).join('');
+  return { inH, outH };
+}
+function algCard(c) {
+  const cur = c.am && ALG_MODE[c.am] ? c.am : 'auto', run = c._ak || algModeOf(c), t2 = algT2(), best = algBest(), n = algPhN();
+  const row = k => { const M = ALG_MODE[k], o = algOut(k), v = algVal(k); return `<button class="chip2 crp" data-act="am:${k}" aria-pressed="${cur === k}"><b>${M.n}${k === best ? ' · la plus rentable' : ''}</b><small>${Object.keys(o).map(g => String(o[g]).replace('.', ',') + ' ' + gName(g).toLowerCase()).join(' + ')} par u · ${f1(v)} $/u net</small></button>`; };
+  return `<div class="lever wide"><h4>Bioraffinerie · valorisation</h4><small>En cours : ${ALG_MODE[run].n.toLowerCase()} (${ALG_MODE[run].s}). Rendements par unité de biomasse sèche (lipides ≈ 30 %, glucides ≈ 25 %, protéines ≈ 35 %). Changer de ligne est gratuit.</small><div class="rlist"><button class="chip2 crp" data-act="am:auto" aria-pressed="${cur === 'auto'}"><b>Automatique</b><small>${ALG_MODE.auto.s} · aujourd'hui : ${ALG_MODE[best].n.toLowerCase()}</small></button>${ALG_KEYS.map(row).join('')}</div>
+    <small>R&D biomédicale : ${t2 ? `chaque ferme en chimie et pharma accélère le développement des médicaments de ${Math.round(ALG_PH * 100)} % (au plus ${Math.round(ALG_PHMAX * 100)} %) · ${n} ferme${n > 1 ? 's' : ''} : +${Math.round((algPhK() - 1) * 100)} %` : 'la recherche « Biomolécules marines » ajoute les principes actifs et accélère tes médicaments'}.${casteIs('agriculteur') ? ' Exploitant agricole : ferme 25 % moins chère, récolte +10 %.' : ''}</small></div>`;
+}
 // ===== Passe 46 : magasins spécialisés (valeurs finales, après l'échelle des commerces). ret.fam : famille vendue (PRODUCT_FAMILY) ; ret.sells : classes de cette famille.
 // att : attrait en plus sur les produits de la famille à pleine couverture de sa demande ; zone : zone de chalandise (part de l'emplacement qui ne dépend plus du passage) ;
 // mk : marge propre à la famille (prix de rayon) ; bc : capital de marque visé par la vitrine (points, quand tout le produit est vendu en spécialiste) ; slots : rayons.
@@ -10560,7 +10585,8 @@ function inspect(x, y) {
     if (T.jobs) parts.push(`${Math.round(T.jobs * levelMult(c))} emplois`);
     if (c.t === 'res') parts.push(`${6 + 4 * c.floors} logements, ${c.floors} étages`);
     else parts.push(`niveau ${(c.lvl || 0) + 1}/${MAX_LVL + 1}`);
-    if (T.ext) { const dd = S.dep[idx(c.x, c.y)]; parts.push(c.t === 'qgravel' ? qgOutTxt(c) + '/jour' : `${c.out.toFixed(1).replace('.', ',')} ${DEPOSITS[T.ext].name}/jour`); if (dd) parts.push(`réserve ${fmt(dd.r)}`); if (c.linked === false) parts.push('hors réseau : rendement ' + Math.round(UNLINKED_EFF * 100) + ' %'); }
+    if (T.alg) parts.push(`${f1(c._ah || 0)} u de biomasse/jour · ${ALG_MODE[c._ak || algModeOf(c)].n.toLowerCase()}`);
+    else if (T.ext) { const dd = S.dep[idx(c.x, c.y)]; parts.push(c.t === 'qgravel' ? qgOutTxt(c) + '/jour' : `${c.out.toFixed(1).replace('.', ',')} ${DEPOSITS[T.ext].name}/jour`); if (dd) parts.push(`réserve ${fmt(dd.r)}`); if (c.linked === false) parts.push('hors réseau : rendement ' + Math.round(UNLINKED_EFF * 100) + ' %'); }
     if (T.rec) { const r0 = recOf(c); parts.push(r0 ? `${c.out.toFixed(1).replace('.', ',')} ${r0.name.toLowerCase()}/jour` : 'usine vide : choisis un produit'); }
     const uc = upgradeCost(c); if (uc) parts.push(`amélioration ${money(uc)}`);
     if (c.prod && recipeOf(c.prod)) parts.push('fabrique : ' + recipeOf(c.prod).name);
@@ -10779,7 +10805,7 @@ function usesTxt(g, n) {
   if (g === 'gold') rec.push('lingots d\'or');
   PKEYS.forEach(pk => { const P = PRODUCTS[pk]; if (!P.custom && fin.length < n && (P.in[g] || (leavesOfProd(pk)[g] && (RAW_SRC[g] || CO_SRC[g])))) fin.push(P.name.toLowerCase()); });
   const a = rec.slice(0, n).join(', '), b = fin.join(', ');
-  return a ? a + (b ? ' · produits : ' + b : '') : b || 'vente directe et export';
+  return a ? a + (b ? ' · produits : ' + b : '') : b || (g === 'algae' ? 'aliment du bétail et des piscicultures, engrais organique (vente au marché local et export)' : 'vente directe et export');
 }
 function gInputs(k) { if (NAV_SHIPS[k]) return Object.assign({}, navBom(k)); if (PRODUCTS[k]) return productInputs(k); if (RECIPES[k]) return RECIPES[k].in; if (k === 'ingot') return Object.assign({}, TYPES.foundry.rec.in); return {}; }
 function gOut(k) { return PRODUCTS[k] ? PRODUCTS[k].out : RECIPES[k] ? RECIPES[k].out : k === 'ingot' ? TYPES.foundry.rec.out.ingot : 1; }
@@ -13971,7 +13997,7 @@ function renderBuilding(force) {
   const profit = c.profit || 0;
   let line = '', inHtml = '', outHtml = '';
   const sv = svcInfo(c), utilV = sv ? sv.util : clamp(c.util || 0, 0, 1);
-  if (sv) { inHtml = sv.inH; outHtml = sv.outH; } else if (T.ext) {
+  if (sv) { inHtml = sv.inH; outHtml = sv.outH; } else if (T.alg) { const A = algIO(c); inHtml = A.inH; outHtml = A.outH; } else if (T.ext) {
     const d = S.dep[idx(c.x, c.y)], full = DEPOSITS[T.ext].res;
     inHtml = isFarmK(T.ext) ? `<div class="bn"><b>${T.live ? 'Pâturage' : 'Sol'} · ${DEPOSITS[T.ext].name}</b><small>fertilité ${Math.round(fertility(c.x, c.y, T.ext) * 100)} % · irrigation ${c.irr | 0}/3 · inépuisable</small></div><div class="bn"><b>Route</b><small class="${c.linked === false ? 'neg' : 'pos'}">${c.linked === false ? 'non reliée · 65 %' : 'reliée à la ville · 100 %'}</small></div>` : `<div class="bn"><b>Gisement · ${DEPOSITS[T.ext].name}</b><div class="bar"><i style="width:${d ? Math.round(clamp(d.r / full, 0, 1) * 100) : 0}%"></i></div><small>${d ? fmt(d.r) : 0} / ${fmt(full)}${T.ext === 'wood' ? ' · repousse +8/jour' : ''}${GRADE_K[T.ext] ? ' · teneur ' + Math.round(gradeOf(c.x, c.y, T.ext) * 100) + ' %' : ''}</small></div>` +
       `<div class="bn"><b>Route</b><small class="${c.linked === false ? 'neg' : 'pos'}">${c.linked === false ? 'non reliée · 65 %' : 'reliée à la ville · 100 %'}</small></div>`;
@@ -14016,7 +14042,7 @@ function renderBuilding(force) {
   const kx = (l, v, cl, tt) => `<div${tt ? ' title="' + tt + '"' : ''}><small>${l}</small><b class="${cl || ''}">${v}</b></div>`;
   const ebeTip = 'EBE (excédent brut d\'exploitation) : recettes moins intrants, salaires, coûts d\'exploitation, transport et publicité, avant amortissement et impôt. Le résultat net est dans Compte de résultat.';
   const kpis = (sv ? sv.kpi.map(k => kx(k[0], k[1], k[2])).concat([kx('Effectif', fmt(jobsOf(c) * fill) + ' / ' + fmt(jobsOf(c)))]) : [
-    kx('Production', c.t === 'qgravel' ? f1((c.out || 0) + Object.keys(c._cq || {}).reduce((a, g) => a + c._cq[g], 0)) + ' /j' : T.ext || T.rec ? f1(c.out) + ' /j' : T.ret ? f1(c.out) + ' ventes/j' : mj(c.pRev || 0) + ' /mois'),
+    kx('Production', T.alg ? f1(c._ah || 0) + ' u de biomasse/j' : c.t === 'qgravel' ? f1((c.out || 0) + Object.keys(c._cq || {}).reduce((a, g) => a + c._cq[g], 0)) + ' /j' : T.ext || T.rec ? f1(c.out) + ' /j' : T.ret ? f1(c.out) + ' ventes/j' : mj(c.pRev || 0) + ' /mois'),
     kx('Utilisation', pct(utilV)),
     kx('Effectif', fmt(jobsOf(c) * fill) + ' / ' + fmt(jobsOf(c))),
     kx('Recettes / mois', mj(c.pRev || 0), 'pos')]).concat([kx('Coûts / mois', mj(c.cost || 0), 'neg'), kx('EBE / mois', (profit >= 0 ? '+' : '−') + mj(Math.abs(profit)), profit >= 0 ? 'pos' : 'neg', ebeTip)]).join('');
@@ -14043,7 +14069,7 @@ function renderBuilding(force) {
     ${RECY_FROM[c.t] ? crCard(c) : ''}
     ${T.ext && c.linked === false ? `<div class="lever"><h4>Logistique</h4><small>Hors réseau : rendement 65 %, transport plus cher.</small><button class="btn" data-act="link">Relier au réseau</button></div>` : ''}
     ${T.ret ? priceCard(c) : ''}
-    ${isFarmK(T.ext) ? farmSizeHTML(c) : ''}${CROPS[T.ext] ? farmCard(c) : T.live ? herdCard(c) : ''}
+    ${isFarmK(T.ext) ? farmSizeHTML(c) : ''}${CROPS[T.ext] ? farmCard(c) : T.live ? herdCard(c) : T.alg ? algCard(c) : ''}
   </div>
   ${firmCard(c)}
   <div class="actions"><button class="btn sec" data-act="bull">Démolir</button></div>`;
@@ -14103,6 +14129,7 @@ function bAct(a) {
   else if (a.indexOf('train:') === 0) { const k = a.slice(6), cst = trainCost(c, k); if (cst && S.cash >= cst) { S.cash -= cst; c.invest = investOf(c) + cst; c.train = c.train || {}; c.train[k] = (c.train[k] | 0) + 1; flyers.push({ x: c.x, y: c.y, text: '-' + fmt(cst), t: performance.now(), col: '#ff8a8e' }); } }
   else if (a.indexOf('crop:') === 0) { const g = a.slice(5), nt = CROPS[g]; if (nt && nt !== c.t && S.cash >= 400) { S.cash -= 400; c.t = nt; c.born = performance.now() - 300; refreshStats(); } }
   else if (a === 'fert') { c.fert = c.fert ? 0 : 1; }
+  else if (a.indexOf('am:') === 0 && algOn(c) && ALG_MODE[a.slice(3)]) { const m = a.slice(3); if (m === 'auto') delete c.am; else c.am = m; }   // ferme d'algues : valorisation (aucun coût de changement : la bioraffinerie a toutes ses lignes)
   else if (a === 'fgrow') farmGrowAct(c);   // passe 87 : agrandir la ferme (annexe une rangée de champs ou de pâturages) ; passe 88 : plusieurs rangées
   else if (a.indexOf('fgn:') === 0) { const v = a.slice(4); fgN = v === 'max' ? 'max' : clamp(+v || 1, 1, 2 * N); bvHtml = ''; }   // passe 88 : nombre de rangées du devis
   else if (a === 'fgrowx') { farmQOpen(c, 'clear'); return; }   // passe 88 : devis avec rachat et défrichage (fenêtre de confirmation)
@@ -18080,6 +18107,7 @@ function lgTab(c) {
   const T = TYPES[c.t], rec = recOf(c), cap = baseCap(), PCAP = 10000, links = b => `<button class="crow" data-open="${b.x},${b.y}" style="grid-template-columns:1fr auto;padding:2px 6px"><span><b style="font-size:11.5px">${TYPES[b.t].name}</b><small>case ${b.x + 1}, ${b.y + 1}</small></span><span class="mg">${f1(b.out)}/j</span></button>`;
   let ins = '', outs = '';
   if (rec) ins = Object.keys(rec.in).map(g => { const need = rec.in[g] * (c._u || 0), st = gStock(g), sup = suppliersOf(g), supply = sup.reduce((a, b) => a + b.out, 0), aut = need > 0.01 ? st / need : null; const mode = (c.src && c.src[g]) || 'auto', sel = `<small>Fournisseur : <b>${supLabel(mode, g)}</b></small><button class="btn sec" data-act="tab:pu" style="min-height:26px;padding:1px 8px;font-size:11px">Changer</button>`; return `<div class="lcol">${silo(gName(g), st, g in GOODS ? capFor(g) : PCAP, GOODS[g] ? GOODS[g].color : '#8f9acb', `<small class="${aut != null && aut < 2 ? 'neg' : 'pos'}">${aut == null ? 'inutilisé' : 'autonomie ' + (aut > 99 ? '99+' : f1(aut)) + ' j'}</small>`)}<div class="lsub">${sel}<small>Besoin ${f1(need)}/j · offre ${f1(supply)}/j${c._impIn > 0.01 ? ' · importé ' + f1(c._impIn) + '/j' : ''} · <b class="${supply >= need ? 'pos' : 'neg'}">${supply >= need ? 'excédent' : 'déficit'}</b></small>${sup.slice(0, 4).map(links).join('') || '<small class="neg">Aucun fournisseur</small>'}</div></div>`; }).join('');
+  else if (T.alg) ins = `<div class="lcol">${silo('Bassins et photobioréacteurs', c._ah || 0, T.rate * unitsOf(c), '#3fbf8a', `<small>biomasse ${f1(c._ah || 0)} u/j · constante toute l'année</small>`)}</div>`;
   else if (T.ext) ins = `<div class="lcol">${(() => { const d = S.dep[idx(c.x, c.y)], full = DEPOSITS[T.ext].res; return silo('Gisement · ' + DEPOSITS[T.ext].name, d ? d.r : 0, full, '#8a6a3a', `<small>${T.ext === 'wood' ? 'repousse +8/j' : 'non renouvelable'}</small>`); })()}</div>`;
   else if (T.ret) ins = shelfItems(c).map(it => `<div class="lcol">${silo(it.name, it.stock, it.gen ? capFor(it.key.slice(2)) : PCAP, '#7f96ff', `<small>${f1(c.sales && c.sales[it.key] || 0)} vendus/j${it.gen ? ' · ' + (c.imp === false ? 'import coupé' : 'import par le port') : ''}</small>`)}</div>`).join('');
   if (rec) { const g = rec.out, st = gStock(g), cons = consumersOf(g), fbk = PRODUCTS[g] ? facBook(c) : null, use = fbk && fbk.dem != null ? fbk.dem : cons.reduce((a, x) => a + x.need, 0); outs = `<div class="lcol">${silo(gName(g), st, g in GOODS ? capFor(g) : PCAP, GOODS[g] ? GOODS[g].color : '#ffd76a', `<small>produit ${f1(c.out)}/j</small>`)}<div class="lsub"><small>Demande ${f1(use)}/j · <b class="${use >= (fbk ? fbk.prodTot : c.out) ? 'pos' : 'neg'}">${use >= (fbk ? fbk.prodTot : c.out) ? 'tout est écoulé' : 'surproduction'}</b>${fbk && fbk.exp > 0.01 ? ' · export ' + f1(fbk.exp) + '/j (−' + money(fbk.xLoss) + '/j)' : ''}</small>${cons.slice(0, 4).map(x => `<button class="crow" data-open="${x.b.x},${x.b.y}" style="grid-template-columns:1fr auto;padding:2px 6px"><span><b style="font-size:11.5px">${TYPES[x.b.t].name}</b><small>case ${x.b.x + 1}, ${x.b.y + 1}</small></span><span class="mg">${f1(x.need)}/j</span></button>`).join('') || '<small>Vendu aux commerces ou exporté par le port</small>'}</div></div>`; }
