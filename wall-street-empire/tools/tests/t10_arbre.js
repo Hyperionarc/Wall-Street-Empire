@@ -66,7 +66,7 @@ exports.run = async (t, L) => {
     o.models = Object.keys(W.CMODELS).map(k => { const M = W.CMODELS[k], e = W.cmpEval(k, M.syn[0].slice(0, 2)); return { k, ok: e.ok, err: e.err, viable: e.ok && e.price > e.cost && e.cost > 0 && e.rnd > 0 && e.days >= 2 && e.mpct > 0.1 && e.mpct < 0.7, mpct: e.ok ? Math.round(e.mpct * 100) : null, q: e.q }; });
     // création et lancement d'un produit composé avec « Tout lancer » (easyLaunch)
     const put = (k, x0, x1, y0, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (!W.footprintError(x, y, k) && W.place(x, y, k)) { try { W.autoConnect(x, y); } catch (e) { } return S.grid[y * N + x]; } };
-    const f = put('f2', 66, 84, 54, 84); put('port', 66, 84, 54, 84);
+    const f = put('f2', 98, 116, 54, 84); put('port', 98, 116, 54, 84);
     const r = W.cmpCreate('garment', ['fabric', 'leather', 'hardware'], 'Veste <b>Test</b>', 5); o.create = r;
     const k = r.key; o.def = JSON.stringify(S.cprod); const P = W.PRODUCTS[k]; o.name = P && P.name; o.cls = P.cls; o.lvl = P.lvl; o.inKeys = Object.keys(P.in);
     o.dup = W.cmpCreate('garment', ['hardware', 'leather', 'fabric'], 'Autre').err || '';

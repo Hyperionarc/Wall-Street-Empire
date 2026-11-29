@@ -10,7 +10,7 @@ exports.run = async (t, L) => {
   const pg = await L.newPage({ wait: 3800 }); await L.inject(pg);
   await pg.evaluate(() => { try { window.WSE.coach.setPanel(true); } catch (e) {} });
   await start(pg, 'promoteur', 'round');
-  const f = await pg.evaluate(() => { const W = window.WSE, c = W.coach.camTile(), o = document.getElementById('objbar').textContent; return { cam: c, near: W.coach.builtNear(Math.round(c.x), Math.round(c.y), 4), panel: !document.getElementById('panel').hidden, obj: o, id: W.S.coach && W.S.coach.id, cityX: c.x > 12 && c.x < 48 && c.y > 12 && c.y < 48 }; });
+  const f = await pg.evaluate(() => { const W = window.WSE, c = W.coach.camTile(), o = document.getElementById('objbar').textContent; return { cam: c, near: W.coach.builtNear(Math.round(c.x), Math.round(c.y), 4), panel: !document.getElementById('panel').hidden, obj: o, id: W.S.coach && W.S.coach.id, cityX: c.x > 44 && c.x < 80 && c.y > 12 && c.y < 48 }; });
   t.check('la caméra initiale est sur du bâti (ville), pas sur le port vide', f.near >= 10 && f.cityX, JSON.stringify({ cam: f.cam, near: f.near }));
   t.check('le panneau « Bureau du PDG » est fermé au lancement', f.panel === false, '');
   t.check('un objectif clair et chiffré, cohérent avec le commerce, est affiché', /Objectif :.*commerce/.test(f.obj) && /coût .*\$/.test(f.obj) && /min/.test(f.obj) && /Phase 1\/4 · Commerce/.test(f.obj), f.obj.slice(-170));

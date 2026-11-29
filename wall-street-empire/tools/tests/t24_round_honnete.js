@@ -4,7 +4,7 @@ exports.run = async (t, L) => {
   // ---- 1. Levée de capital : la valorisation du fondateur (valeur d'entreprise × part) ne monte jamais par une levée
   let pg = await L.newPage({ wait: 600 }); await L.setup(pg, { caste: 'industriel', cash: 5e9 }); await L.inject(pg);
   const c1 = await pg.evaluate(() => {
-    const W = window.WSE, S = W.S; T.put('hq', 14, 44, 14, 44); T.stepN(2); W.refreshStats();
+    const W = window.WSE, S = W.S; T.put('hq', 46, 76, 14, 44); T.stepN(2); W.refreshStats();
     const click = id => { const b = document.createElement('button'); b.id = id; document.getElementById('bourse').appendChild(b); b.click(); b.remove(); W.refreshStats(); };
     S.stats.raw = S.stats.raw;
     const v0 = W.valuation(), cash0 = S.cash; click('ipo'); T.stepN(1); const v1 = W.valuation(), cash1 = S.cash, fl1 = S.float;

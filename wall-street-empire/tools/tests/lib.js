@@ -34,20 +34,20 @@ const HELP = `
 window.T = (function () {
   const W = window.WSE, N = W.N, S = () => W.S;
   const put = (key, x0, x1, y0, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (!W.footprintError(x, y, key) && W.place(x, y, key)) { try { W.autoConnect(x, y); } catch (e) {} return S().grid[y * N + x]; } return null; };
-  const onDep = (key, k, n = 0) => { let m = 0; for (let i = 0; i < N * N; i++) { const d = S().dep[i]; if (d && d.k === k && !S().grid[i] && !W.footprintError(i % N, (i / N | 0), key) && W.place(i % N, (i / N | 0), key)) { if (m++ >= n) { try { W.autoConnect(i % N, i / N | 0); } catch (e) {} return S().grid[i]; } } } return null; };
-  const inP = k => put(k, 66, 84, 54, 84), inC = k => put(k, 14, 44, 14, 44);
+  const onDep = (key, k, n = 0) => { let m = 0; for (let i = 0; i < N * N; i++) { const d = S().dep[i]; if (d && d.k === k && (i % N) >= 32 && (i / N | 0) < 96 && !S().grid[i] && !W.footprintError(i % N, (i / N | 0), key) && W.place(i % N, (i / N | 0), key)) { if (m++ >= n) { try { W.autoConnect(i % N, i / N | 0); } catch (e) {} return S().grid[i]; } } } return null; };
+  const inP = k => put(k, 98, 116, 54, 84), inC = k => put(k, 46, 76, 14, 44);
   const frz = () => { const m = S().macro; if (m) { m.phase = Math.PI; m.boom = 0; } };
   const stepN = (n, freeze) => { for (let i = 0; i < n; i++) { if (freeze) frz(); W.step(); } };
   const scan = () => { const bad = [], seen = new Set(); (function walk(o, p, d) { if (d > 8 || bad.length > 30) return; if (typeof o === 'number') { if (!isFinite(o)) bad.push(p + '=' + o); return; } if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); for (const k in o) walk(o[k], p + '.' + k, d + 1); })(S(), 'S', 0); return bad; };
   const bldgs = () => { const o = []; for (let i = 0; i < N * N; i++) { const c = S().grid[i]; if (c && c.x + c.y * N === i && c.t !== 'npc' && c.t !== 'road' && c.t !== 'part' && c.t !== 'pylon' && c.t !== 'cable' && c.t !== 'pipeline') o.push(c); } return o; };
   // Bot aléatoire déterministe (graine fixe) : placement n'importe où dans une zone, gisements
   let seed = 12345; const R = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const zones = { city: [14, 44, 14, 44], port: [66, 84, 54, 84], all: [0, N, 0, N] };
+  const zones = { city: [14 + 32, 44 + 32, 14, 44], port: [66 + 32, 84 + 32, 54, 84], all: [0, N, 0, N] };   // carte 128 : contenu d'origine décalé de 32 colonnes
   const ZK = { res: 'city', s1: 'city', s2: 'city', s3: 'city', s4: 'city', tech: 'city', bank: 'city', rd: 'city', dc: 'city', hq: 'city', btp: 'city', immo: 'city', f1: 'port', f2: 'port', f3: 'port', f4: 'port', foundry: 'port', wh: 'port', plant: 'port', nuclear: 'port', port: 'port' };
   const findSpot = (key, zone) => { const [x0, x1, y0, y1] = zones[zone] || zones.all; const n = (x1 - x0) * (y1 - y0); const st = Math.floor(R() * n); for (let k = 0; k < n; k++) { const i = (st + k * 7919) % n; const x = x0 + i % (x1 - x0), y = y0 + Math.floor(i / (x1 - x0)); if (!W.footprintError(x, y, key)) return [x, y]; } return null; };
   const build = key => { const sp = findSpot(key, ZK[key] || 'all'); if (!sp) return null; if (!W.place(sp[0], sp[1], key)) return null; return S().grid[sp[1] * N + sp[0]]; };
   const EXT = { well: 'oil', miron: 'iron', mcoal: 'coal', mcopper: 'copper', mgold: 'gold', fwheat: 'wheat', fsugar: 'sugar', fcotton: 'cotton', frubber: 'rubber', logging: 'wood', qgravel: 'gravel', qsand: 'sand', qlime: 'limestone' };
-  const depBuild = (key, k) => { const c = []; for (let i = 0; i < N * N; i++) { const d = S().dep[i]; if (d && d.k === k && !S().grid[i] && d.r > 0) c.push(i); } if (!c.length) return null; for (let t = 0; t < 30; t++) { const i = c[Math.floor(R() * c.length)]; const x = i % N, y = (i / N) | 0; if (!W.footprintError(x, y, key) && W.place(x, y, key)) { try { W.autoConnect(x, y); } catch (e) {} return S().grid[i]; } } return null; };
+  const depBuild = (key, k) => { const c = []; for (let i = 0; i < N * N; i++) { const d = S().dep[i]; if (d && d.k === k && (i % N) >= 32 && (i / N | 0) < 96 && !S().grid[i] && d.r > 0) c.push(i); } if (!c.length) return null; for (let t = 0; t < 30; t++) { const i = c[Math.floor(R() * c.length)]; const x = i % N, y = (i / N) | 0; if (!W.footprintError(x, y, key) && W.place(x, y, key)) { try { W.autoConnect(x, y); } catch (e) {} return S().grid[i]; } } return null; };
   const owned = () => { const o = []; for (let i = 0; i < N * N; i++) { const c = S().grid[i]; if (c && c.t !== 'npc' && c.t !== 'road' && c.t !== 'part') o.push(c); } return o; };
   return { put, onDep, inP, inC, frz, stepN, scan, bldgs, R, build, depBuild, EXT, owned };
 })();`;
@@ -80,7 +80,7 @@ async function isoFactory(key, preSrc) {   // preSrc : code optionnel (W, S) qui
     const W = window.WSE, S = W.S, N = W.N; if (preSrc) key = new Function('W', 'S', preSrc)(W, S); const m = S.macro; m.boom = 0; m.phase = Math.PI; m.gdp = 0.03; m.infl = 0.02; m.rate = 0.04;
     const put = (k, x0, x1, y0, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (!W.footprintError(x, y, k) && W.place(x, y, k)) { try { W.autoConnect(x, y); } catch (e) {} return S.grid[y * N + x]; } };
     const isP = !!W.PRODUCTS[key]; const rec = isP ? W.PRODUCTS[key] : W.RECIPES[key]; const fk = ['', 'f1', 'f2', 'f3', 'f4'][rec.lvl];
-    const f = put(fk, 66, 84, 54, 84); put('port', 66, 84, 54, 84); for (let i = 0; i < 10; i++) put('res', 14, 44, 14, 44); put('s2', 14, 44, 14, 44);
+    const f = put(fk, 98, 116, 54, 84); put('port', 98, 116, 54, 84); for (let i = 0; i < 10; i++) put('res', 46, 76, 14, 44); put('s2', 46, 76, 14, 44);
     if (isP) { W.launchProduct(key); const ps = S.prod[key]; ps.st = 'on'; ps.rnd = 0; ps.pf = 1; ps.A = 0.03; ps.age = 0; ps._q = ps.q; W.assignProduct(key, 1); } else W.assignRecipe(key, 1);
     const ins = Object.keys(isP ? W.productInputs(key) : rec.in); f.src = {}; ins.forEach(g => { f.src[g] = 'local'; });
     const pre = () => { S.macro.phase = Math.PI; S.macro.boom = 0; ins.forEach(g => { S.stock[g] = 1e9; S.price[g] = W.GOODS[g].base * (S.cpi || 1); }); if (!isP) { S.stock[key] = 0; S.price[key] = W.GOODS[key].base * (S.cpi || 1); } else S.prod[key].stock = 0; };
@@ -98,10 +98,10 @@ async function isoExtractor(key, dep, rank = 'near') {
   const pg = await newPage({ wait: 400 }); await setup(pg, { cash: 5e10 });
   const r = await pg.evaluate(({ key, dep, rank }) => {
     const W = window.WSE, S = W.S, N = W.N; const m = S.macro; m.boom = 0; m.phase = Math.PI; m.gdp = 0.03; m.infl = 0.02; m.rate = 0.04;
-    const cands = []; for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (d && d.k === dep && !S.grid[i] && !W.footprintError(i % N, (i / N | 0), key)) cands.push([Math.abs(i % N - 75) + Math.abs((i / N | 0) - 69), i]); }
+    const cands = []; for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (d && d.k === dep && (i % N) >= 32 && (i / N | 0) < 96 && !S.grid[i] && !W.footprintError(i % N, (i / N | 0), key)) cands.push([Math.abs(i % N - 107) + Math.abs((i / N | 0) - 69), i]); }
     cands.sort((a, b) => a[0] - b[0]); const pick = rank === 'near' ? cands[0] : cands[cands.length >> 1]; if (!pick) return null;
     const c = W.place(pick[1] % N, pick[1] / N | 0, key) && S.grid[pick[1]]; try { W.autoConnect(pick[1] % N, pick[1] / N | 0); } catch (e) {}
-    for (let i = 0; i < 12; i++) { for (let y = 14; y < 44; y++) for (let x = 14; x < 44; x++) if (!W.footprintError(x, y, 'res') && W.place(x, y, 'res')) { y = 99; break; } }
+    for (let i = 0; i < 12; i++) { for (let y = 14; y < 44; y++) for (let x = 46; x < 76; x++) if (!W.footprintError(x, y, 'res') && W.place(x, y, 'res')) { y = 99; break; } }
     const pre = () => { S.macro.phase = Math.PI; S.macro.boom = 0; }; for (let i = 0; i < 30; i++) { pre(); W.step(); }
     const A = { pRev: 0, wag: 0, upk: 0, tr: 0, out: 0 }, D = 40;
     for (let i = 0; i < D; i++) { pre(); W.step(); A.pRev += c.pRev || 0; A.wag += c.wages || 0; A.upk += c.upk || 0; A.tr += c.transport || 0; A.out += c.out || 0; }

@@ -3,7 +3,7 @@
 exports.name = 'Scénarios et tutoriel';
 
 const SPOT = `(key) => { const W = window.WSE, N = W.N, S = W.S; const T = W.TYPES[key], w = T.w || 1, h = T.h || 1; const isRoad = (x, y) => { const c = S.grid[y * N + x]; return c && c.t === 'road'; };
- const out = []; for (let y = 12; y <= 50; y++) for (let x = 12; x <= 50; x++) { if (S.grid[y * N + x]) continue; if (W.footprintError(x, y, key)) continue; let adj = false; for (let ox = -1; ox <= w; ox++) for (let oy = -1; oy <= h; oy++) { if ((ox >= 0 && ox < w) && (oy >= 0 && oy < h)) continue; if ((ox < 0 || ox >= w) && (oy < 0 || oy >= h)) continue; if (isRoad(x + ox, y + oy)) adj = true; } if (adj) out.push([x, y, Math.hypot(x - 30, y - 30)]); }
+ const out = []; for (let y = 12; y <= 50; y++) for (let x = 44; x <= 82; x++) { if (S.grid[y * N + x]) continue; if (W.footprintError(x, y, key)) continue; let adj = false; for (let ox = -1; ox <= w; ox++) for (let oy = -1; oy <= h; oy++) { if ((ox >= 0 && ox < w) && (oy >= 0 && oy < h)) continue; if ((ox < 0 || ox >= w) && (oy < 0 || oy >= h)) continue; if (isRoad(x + ox, y + oy)) adj = true; } if (adj) out.push([x, y, Math.hypot(x - 30, y - 30)]); }
  out.sort((a, b) => a[2] - b[2]); return out.slice(0, 40); }`;
 
 exports.run = async (t, L) => {
@@ -34,7 +34,7 @@ exports.run = async (t, L) => {
   await pg.click('.cat[data-c="indus"]'); await pg.click('.tool.fam[data-f="0"]');
   const lk = await ev(() => { const b = document.querySelector('#flyout .tool[data-k="f1"] small'); return b ? b.textContent : null; });
   t.check('usine verrouillée au scénario 1 : étiquette « Scénario 2 »', lk === 'Scénario 2', String(lk));
-  const c0 = await ev(() => window.WSE.S.cash); const placed = await ev(() => window.WSE.place(68, 56, 'f1'));
+  const c0 = await ev(() => window.WSE.S.cash); const placed = await ev(() => window.WSE.place(100, 56, 'f1'));
   t.check('placer une usine au scénario 1 est refusé (pas de débit)', !placed && (await ev(() => window.WSE.S.cash)) >= c0 - 5e5, '');
 
   // 4. Tutoriel du scénario 1 : 5 étapes avec de vrais clics, flèche sur le bon bouton

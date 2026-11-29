@@ -1220,11 +1220,12 @@ body.vopen #feed{z-index:9}
 'use strict';
 
 /* ---------- Constantes ---------- */
-const N = 96, TW = 132, TH = 66, FH = 32, DAY_MS = 2000, START = { x: 74, y: 63 };
+const OX = 32;   // carte 128×128 : l'ancienne carte 96×96 est décalée de 32 colonnes vers l'est (terre ajoutée à l'ouest et au sud)
+const N = 128, TW = 132, TH = 66, FH = 32, DAY_MS = 2000, START = { x: 74 + OX, y: 63 };
 const SAVE_KEY = 'wse-city-v8';
 const SUMMER_TINT = 'rgba(112,188,92,.30)';   // herbe d'été : saison unique
-const ZONE_TINT = ['rgba(112,188,92,.30)', 'rgba(205,208,222,.30)', 'rgba(128,122,130,.45)', '', 'rgba(96,102,118,.55)'];   // campagne, ville, zone portuaire, mer, quai
-const ZONE_COL = [[58, 92, 66], [96, 100, 125], [96, 90, 98], [34, 86, 152], [82, 86, 106]];
+const ZONE_TINT = ['rgba(112,188,92,.30)', 'rgba(205,208,222,.30)', 'rgba(128,122,130,.45)', '', 'rgba(96,102,118,.55)', 'rgba(222,208,170,.40)'];   // campagne, ville, zone portuaire, mer, quai
+const ZONE_COL = [[58, 92, 66], [96, 100, 125], [96, 90, 98], [34, 86, 152], [82, 86, 106], [150, 138, 108]];
 const TIERS = [
   { n: 'Citoyen', at: 0 }, { n: 'Entrepreneur', at: 1250000 }, { n: 'Industriel', at: 3500000 },
   { n: 'Magnat', at: 12500000 }, { n: 'Oligarque', at: 35000000 }
@@ -1353,6 +1354,7 @@ const TYPES = {
   off:     { name: 'Tour de location', sub: 'Bureaux à louer', cost: 60000000, color: '#8fd0ff', jobs: 10, upkeep: 6500, tier: 1 },
   tv:      { name: 'Station média', sub: 'Télé et radio : publicité', cost: 18000000, color: '#ff9bd0', jobs: 30, upkeep: 6000, tier: 1 },
   sport:   { name: 'Équipement sportif', sub: 'Attractivité du quartier', cost: 3000000, color: '#7fe0a0', jobs: 3, upkeep: 2500, tier: 1 },
+  marina:  { name: 'Port de plaisance', sub: 'Anneaux, voiliers et yachts', cost: 25000000, color: '#5fd0e8', jobs: 14, upkeep: 4200, w: 3, h: 2, tier: 2 },
   npc:     { name: 'Immeuble',      sub: 'Ville existante', cost: 0,     color: '#8f9acb', jobs: 0,  upkeep: 0 }
 };
 const INDUSTRIAL = ['well', 'miron', 'mcoal', 'mcopper', 'mgold', 'foundry', 'f1', 'f2', 'f3', 'f4'];
@@ -1985,7 +1987,7 @@ function rvAnswer0(yes) {
     const c = S.grid[idx(o.x, o.y)];
     if (yes && c && c.t === o.t && c.x === o.x && c.y === o.y) {
       for (let ox = 0; ox < c.w; ox++) for (let oy = 0; oy < c.h; oy++) S.grid[idx(c.x + ox, c.y + oy)] = null;
-      if (inCity(c.x, c.y) && !S.dep[idx(c.x, c.y)]) { const seed = hash(c.x, c.y, 91), fl = 3 + Math.floor(seed * 5); S.grid[idx(c.x, c.y)] = { t: 'npc', k: 'off', seed, floors: fl, lvl: 0, w: 1, h: 1, x: c.x, y: c.y, born: performance.now(), alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, lm: false }; S.built.push([c.x, c.y, 'off', fl, +seed.toFixed(4)]); S.npcOwn = S.npcOwn || {}; S.npcOwn[c.x + ',' + c.y] = r.id; }
+      if (inCity(c.x, c.y) && !S.dep[idx(c.x, c.y)]) { const seed = hash(c.x - OX, c.y, 91), fl = 3 + Math.floor(seed * 5); S.grid[idx(c.x, c.y)] = { t: 'npc', k: 'off', seed, floors: fl, lvl: 0, w: 1, h: 1, x: c.x, y: c.y, born: performance.now(), alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, lm: false }; S.built.push([c.x, c.y, 'off', fl, +seed.toFixed(4)]); S.npcOwn = S.npcOwn || {}; S.npcOwn[c.x + ',' + c.y] = r.id; }
       S.cash += o.price; r.cash -= o.price; r.as += o.price * 0.7; const cl = TYPES[o.t].ret ? TYPES[o.t].ret.sells[0] : 'std'; r.att[cl] = Math.min(0.7, r.att[cl] + 0.01); RV.sold = (RV.sold || 0) + 1;
       say(`Tu vends ton ${TYPES[o.t].name.toLowerCase()} à ${r.name} pour ${money(o.price)}.`, 'gold'); rvLog(r, `rachète ton ${TYPES[o.t].name.toLowerCase()} (${money(o.price)})`); trfDirty = true; siteC.dirty = true; refreshStats();
     } else { S.rel = S.rel || {}; S.rel[r.id] = Math.max(0, (S.rel[r.id] || 0) - 3); say(`Tu refuses l'offre de ${r.name}.`, 'info'); rvLog(r, 'offre de rachat refusée'); }
@@ -2376,7 +2378,7 @@ const ICONS = {
   up:   '<path d="M12 20V5M6 11l6-6 6 6"/><path d="M5 20h14"/>',
   bull: '<path d="M5 7h14M10 7V4.5h4V7"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10 11v6M14 11v6"/>'
 };
-const ICON_OF = { tv: 'bank', off: 'tech', sport: 'res', s4: 's3', solar: 'tech', wind: 'f2', nuclear: 'f2', pylon: 'road', cable: 'road', rd: 'tech', dc: 'bank', pipeline: 'road', plant: 'f1', buyout: 'bull', qsand: 'qgravel', qlime: 'qgravel', miron: 'mine', mcoal: 'mine', mcopper: 'mine', mgold: 'mine' };
+const ICON_OF = { marina: 'port', tv: 'bank', off: 'tech', sport: 'res', s4: 's3', solar: 'tech', wind: 'f2', nuclear: 'f2', pylon: 'road', cable: 'road', rd: 'tech', dc: 'bank', pipeline: 'road', plant: 'f1', buyout: 'bull', qsand: 'qgravel', qlime: 'qgravel', miron: 'mine', mcoal: 'mine', mcopper: 'mine', mgold: 'mine' };
 const TOOL_META = {
   view: { name: 'Main', sub: 'Déplacer', color: '#e9edff' },
   link: { name: 'Relier', sub: 'Auto-route', color: '#9aa4d6' },
@@ -2385,7 +2387,7 @@ const TOOL_META = {
   bull: { name: 'Démolir', sub: 'Gratuit', color: '#ff5a5f' }
 };
 const CATS = [
-  { id: 'ville', name: 'Ville',      tools: ['res', 'tech', 'off', 'bank', 'sport', 'tv', 'hq', 'rd', 'dc'] },
+  { id: 'ville', name: 'Ville',      tools: ['res', 'tech', 'off', 'bank', 'sport', 'marina', 'tv', 'hq', 'rd', 'dc'] },
   { id: 'agri',  name: 'Agriculture', tools: ['fwheat', 'fsugar', 'fcotton', 'frubber', 'road', 'link'] },
   { id: 'extr',  name: 'Extraction', tools: ['well', 'miron', 'mcoal', 'mcopper', 'mgold', 'logging', 'road', 'pipeline', 'link'] },
   { id: 'btp',   name: 'BTP',        tools: ['qgravel', 'qsand', 'qlime', 'btp', 'buyout'] },
@@ -2394,7 +2396,7 @@ const CATS = [
 ];
 // Arborescence de construction : catégorie > famille > bâtiment (comme les sous-menus de SimCity 4 et de Capitalism)
 const FAMS = {
-  ville: [['Habitat', ['res', 'sport']], ['Médias', ['tv']], ['Bureaux', ['tech', 'off', 'bank']], ['Direction', ['hq', 'rd', 'dc']]],
+  ville: [['Habitat', ['res', 'sport']], ['Luxe et loisirs', ['marina']], ['Médias', ['tv']], ['Bureaux', ['tech', 'off', 'bank']], ['Direction', ['hq', 'rd', 'dc']]],
   agri: [['Fermes', ['fwheat', 'fsugar', 'fcotton', 'frubber']], ['Accès', ['road', 'link']]],
   extr: [['Énergie', ['well', 'mcoal', 'pipeline']], ['Métaux', ['miron', 'mcopper', 'mgold']], ['Bois', ['logging']], ['Accès', ['road', 'link']]],
   btp: [['Carrières', ['qgravel', 'qsand', 'qlime']], ['Chantiers', ['btp']], ['Acquisition', ['buyout']]],
@@ -2505,22 +2507,34 @@ function mkCell(t, seed) {
 // Gisements : amas fixes près du départ, puis amas aléatoires répartis sur la carte
 // Géographie : ville (avenues aérées), campagne (routes rares), zone portuaire et mer à l'est.
 // Échelle : une case ≈ 150 m. La ville est à 6-9 km du port.
-const CITY = { x0: 12, y0: 12, x1: 48, y1: 48 };
-const PORT = { x0: 66, y0: 54, x1: 84, y1: 84 };
+const CITY = { x0: 12 + OX, y0: 12, x1: 48 + OX, y1: 48 };
+const PORT = { x0: 66 + OX, y0: 54, x1: 84 + OX, y1: 84 };
 const GRID = 6;      // une avenue tous les 6 cases en ville et dans la zone du port
 const REACH = 3;     // une ruelle implicite dessert l'intérieur des blocs (distance max à une avenue)
 const inCity = (x, y) => x >= CITY.x0 && x <= CITY.x1 && y >= CITY.y0 && y <= CITY.y1;
 const inPort = (x, y) => x >= PORT.x0 && x <= PORT.x1 && y >= PORT.y0 && y <= PORT.y1;
-const coastX = y => (y >= PORT.y0 - 4 && y <= PORT.y1 + 4) ? 88 : 88 + Math.round(1.6 * Math.sin(y * 0.31) + (hash(y, 3, 3) - 0.5) * 1.2);
-const ZONE = new Uint8Array(N * N);   // 0 campagne, 1 ville, 2 zone portuaire, 3 mer, 4 quai
+const coastX = y => (y >= PORT.y0 - 4 && y <= PORT.y1 + 4) ? 88 + OX : 88 + OX + Math.round(1.6 * Math.sin(y * 0.31) + (hash(y, 3, 3) - 0.5) * 1.2);
+// Baie du sud : une anse ouverte sur le bord bas de la carte (la mer y reprend là où l'ellipse passe), abritant le port de plaisance
+const BAY = { cx: 64, cy: 128, rx: 25, ry: 15 };
+const bayR = (x, y) => Math.hypot((x - BAY.cx) / BAY.rx, (y - BAY.cy) / BAY.ry) + (hash(x, y, 9) - 0.5) * 0.05;
+const inBay = (x, y) => y >= 96 && bayR(x, y) <= 1;
+const MARINA = { x0: 52, x1: 76, y0: 100, y1: 118 };   // zone du port de plaisance : bande de quai le long de la baie
+const inMarina = (x, y) => x >= MARINA.x0 && x <= MARINA.x1 && y >= MARINA.y0 && y <= MARINA.y1;
+const ZONE = new Uint8Array(N * N);   // 0 campagne, 1 ville, 2 zone portuaire, 3 mer, 4 quai, 5 port de plaisance
 function buildZones() {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const cx = coastX(y);
-    ZONE[idx(x, y)] = x >= cx ? 3 : (x >= cx - 3 && y >= PORT.y0 && y <= PORT.y1) ? 4 : inCity(x, y) ? 1 : inPort(x, y) ? 2 : 0;
+    ZONE[idx(x, y)] = (x >= cx || inBay(x, y)) ? 3 : (x >= cx - 3 && y >= PORT.y0 && y <= PORT.y1) ? 4 : inCity(x, y) ? 1 : inPort(x, y) ? 2 : 0;
+  }
+  // zone 5 : terre à moins de 5 cases de la mer, dans l'emprise du port de plaisance
+  for (let y = MARINA.y0; y <= MARINA.y1; y++) for (let x = MARINA.x0; x <= MARINA.x1; x++) {
+    if (ZONE[idx(x, y)] !== 0) continue;
+    let near = false; for (let dx = -5; dx <= 5 && !near; dx++) for (let dy = -5; dy <= 5 && !near; dy++) if (inb(x + dx, y + dy) && inBay(x + dx, y + dy)) near = true;
+    if (near) ZONE[idx(x, y)] = 5;
   }
 }
 // routes de campagne : autoroute ville-port et quelques départementales (rares)
-const RURAL_ROADS = [[49, 48, 66, 48], [66, 48, 66, 53], [30, 0, 30, 11], [0, 30, 11, 30], [30, 49, 30, 95], [60, 20, 60, 47], [72, 28, 72, 53]];
+const RURAL_ROADS = [[49, 48, 66, 48], [66, 48, 66, 53], [30, 0, 30, 11], [0, 30, 11, 30], [30, 49, 30, 95], [60, 20, 60, 47], [72, 28, 72, 53]].map(r => [r[0] + OX, r[1], r[2] + OX, r[3]]).concat([[62, 96, 62, 118], [0, 62, 61, 62], [0, 100, 61, 100], [63, 100, 127, 100], [14, 0, 14, 95], [100, 62, 100, 100]]);   // + désserte du sud (port de plaisance) et de l'ouest
 const ruralRoadAt = (x, y) => RURAL_ROADS.some(s => x >= s[0] && x <= s[2] && y >= s[1] && y <= s[3]);
 const isRoadPos = (x, y) => (inCity(x, y) && ((x - CITY.x0) % GRID === 0 || (y - CITY.y0) % GRID === 0)) || (inPort(x, y) && ((x - PORT.x0) % GRID === 0 || (y - PORT.y0) % GRID === 0)) || ruralRoadAt(x, y);
 const UNLINKED_EFF = 0.65;   // rendement d'une installation d'extraction sans route jusqu'au réseau
@@ -2528,7 +2542,7 @@ function genRoads(grid) {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (ZONE[idx(x, y)] !== 3 && isRoadPos(x, y) && !grid[idx(x, y)]) grid[idx(x, y)] = { t: 'road', x, y };
 }
 // gisements : très rares, en campagne
-const DEP_SITES = [['oil', 76, 38, 7], ['iron', 64, 34, 7], ['coal', 80, 46, 6], ['oil', 20, 84, 8], ['iron', 10, 66, 8], ['iron', 84, 10, 7], ['coal', 48, 86, 8], ['coal', 6, 22, 7], ['copper', 86, 24, 6], ['copper', 36, 6, 6], ['gold', 8, 8, 5]];
+const DEP_SITES = [['oil', 76, 38, 7], ['iron', 64, 34, 7], ['coal', 80, 46, 6], ['oil', 20, 84, 8], ['iron', 10, 66, 8], ['iron', 84, 10, 7], ['coal', 48, 86, 8], ['coal', 6, 22, 7], ['copper', 86, 24, 6], ['copper', 36, 6, 6], ['gold', 8, 8, 5]].map(a => [a[0], a[1] + OX, a[2], a[3]]).concat([['oil', 12, 70, 8], ['iron', 22, 40, 7], ['coal', 8, 14, 7], ['copper', 20, 100, 6], ['iron', 90, 110, 7], ['coal', 36, 112, 7], ['oil', 104, 118, 6]]);
 function genDeposits() {
   const dep = new Array(N * N).fill(null);
   const R = rng(MAP_SEED);
@@ -2546,53 +2560,63 @@ function genDeposits() {
     for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
       const x = cx + dx, y = cy + dy;
       if (!inb(x, y) || ZONE[idx(x, y)] !== 0 || isRoadPos(x, y) || dep[idx(x, y)]) continue;
-      if (Math.hypot(dx, dy) <= r * (0.72 + 0.5 * hash(x, y, 61))) dep[idx(x, y)] = { k, r: DEPOSITS[k].res };
+      if (Math.hypot(dx, dy) <= r * (0.72 + 0.5 * hash(x - OX, y, 61))) dep[idx(x, y)] = { k, r: DEPOSITS[k].res };
     }
   };
-  [[24, 70, 6], [44, 74, 5], [16, 58, 4], [56, 12, 5], [72, 20, 5], [84, 36, 4], [8, 18, 4], [40, 91, 4], [82, 91, 4], [56, 64, 5], [60, 80, 4], [6, 74, 4]].forEach(f => disc(f[0], f[1], f[2], 'wood'));
-  [[64, 28, 3], [10, 50, 3], [36, 60, 3], [78, 12, 3]].forEach(f => disc(f[0], f[1], f[2], 'gravel'));
-  [[86, 50, 3], [86, 14, 3], [50, 84, 3], [14, 84, 3]].forEach(f => disc(f[0], f[1], f[2], 'sand'));
-  [[52, 22, 3], [20, 6, 3], [70, 8, 3]].forEach(f => disc(f[0], f[1], f[2], 'limestone'));
+  [[24, 70, 6], [44, 74, 5], [16, 58, 4], [56, 12, 5], [72, 20, 5], [84, 36, 4], [8, 18, 4], [40, 91, 4], [82, 91, 4], [56, 64, 5], [60, 80, 4], [6, 74, 4]].forEach(f => disc(f[0] + OX, f[1], f[2], 'wood'));
+  [[64, 28, 3], [10, 50, 3], [36, 60, 3], [78, 12, 3]].forEach(f => disc(f[0] + OX, f[1], f[2], 'gravel'));
+  [[86, 50, 3], [86, 14, 3], [50, 84, 3], [14, 84, 3]].forEach(f => disc(f[0] + OX, f[1], f[2], 'sand'));
+  [[52, 22, 3], [20, 6, 3], [70, 8, 3]].forEach(f => disc(f[0] + OX, f[1], f[2], 'limestone'));
+  // terres ajoutées (ouest et sud de la carte 128×128)
+  [[6, 40, 5], [24, 12, 5], [8, 88, 5], [38, 104, 4], [92, 106, 4], [18, 56, 4], [110, 108, 4]].forEach(f => disc(f[0], f[1], f[2], 'wood'));
+  [[10, 24, 3], [30, 92, 3], [26, 60, 3]].forEach(f => disc(f[0], f[1], f[2], 'gravel'));
+  [[38, 116, 3], [90, 116, 3], [4, 100, 3]].forEach(f => disc(f[0], f[1], f[2], 'sand'));
+  [[6, 6, 3], [16, 104, 3]].forEach(f => disc(f[0], f[1], f[2], 'limestone'));
   genCropFields(dep);
   return dep;
 }
 function genCropFields(dep) {
-  const disc = (cx, cy, r, k) => { for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) { const x = cx + dx, y = cy + dy; if (!inb(x, y) || ZONE[idx(x, y)] !== 0 || isRoadPos(x, y) || dep[idx(x, y)]) continue; if (Math.hypot(dx, dy) <= r * (0.72 + 0.5 * hash(x, y, 63))) dep[idx(x, y)] = { k, r: DEPOSITS[k].res }; } };
-  [[44, 60, 5], [28, 80, 4], [56, 38, 4], [90, 90, 1]].forEach(f => disc(f[0], f[1], f[2], 'wheat'));
-  [[66, 12, 4], [80, 62, 3], [60, 92, 3]].forEach(f => disc(f[0], f[1], f[2], 'sugar'));
-  [[12, 40, 4], [38, 18, 4], [8, 58, 3], [24, 92, 3]].forEach(f => disc(f[0], f[1], f[2], 'cotton'));
-  [[84, 76, 2], [82, 26, 3], [86, 44, 2]].forEach(f => disc(f[0], f[1], f[2], 'rubber'));
+  const disc = (cx, cy, r, k) => { for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) { const x = cx + dx, y = cy + dy; if (!inb(x, y) || ZONE[idx(x, y)] !== 0 || isRoadPos(x, y) || dep[idx(x, y)]) continue; if (Math.hypot(dx, dy) <= r * (0.72 + 0.5 * hash(x - OX, y, 63))) dep[idx(x, y)] = { k, r: DEPOSITS[k].res }; } };
+  [[44, 60, 5], [28, 80, 4], [56, 38, 4], [90, 90, 1]].forEach(f => disc(f[0] + OX, f[1], f[2], 'wheat'));
+  [[66, 12, 4], [80, 62, 3], [60, 92, 3]].forEach(f => disc(f[0] + OX, f[1], f[2], 'sugar'));
+  [[12, 40, 4], [38, 18, 4], [8, 58, 3], [24, 92, 3]].forEach(f => disc(f[0] + OX, f[1], f[2], 'cotton'));
+  [[84, 76, 2], [82, 26, 3], [86, 44, 2]].forEach(f => disc(f[0] + OX, f[1], f[2], 'rubber'));
+  [[10, 50, 5], [30, 34, 5], [24, 80, 4], [84, 98, 4], [46, 108, 3]].forEach(f => disc(f[0], f[1], f[2], 'wheat'));
+  [[18, 72, 3], [100, 106, 3]].forEach(f => disc(f[0], f[1], f[2], 'sugar'));
+  [[6, 66, 3], [28, 96, 3], [76, 108, 3]].forEach(f => disc(f[0], f[1], f[2], 'cotton'));
+  [[14, 90, 2], [22, 112, 2]].forEach(f => disc(f[0], f[1], f[2], 'rubber'));
 }
 // ville existante : gratte-ciel (bureaux et résidences) denses au centre, plus bas en périphérie, avec 2 tours-repères
-const MONU = { '45,21': 'stadium', '21,45': 'stadium2', '33,45': 'hall', '45,45': 'telecom', '45,33': 'hospital', '15,21': 'police', '21,15': 'fire', '39,15': 'lycee', '27,15': 'college', '15,39': 'maternelle', '27,45': 'garderie' };
+const MONU0 = { '45,21': 'stadium', '21,45': 'stadium2', '33,45': 'hall', '45,45': 'telecom', '45,33': 'hospital', '15,21': 'police', '21,15': 'fire', '39,15': 'lycee', '27,15': 'college', '15,39': 'maternelle', '27,45': 'garderie' };
+const MONU = {}; Object.keys(MONU0).forEach(k => { const q = k.split(','); MONU[(+q[0] + OX) + ',' + q[1]] = MONU0[k]; });
 const PUB = { stadium: ['Stade', 'sport', 'Loisirs : +1,5 d\'humeur'], stadium2: ['Stade', 'sport', 'Loisirs'], hall: ['Hôtel de ville', 'admin', 'Administration : +1,5 d\'humeur'], telecom: ['Tour de télécommunications', 'telecom', 'Réseau : +2 d\'humeur'], hospital: ['Hôpital', 'sante', 'Santé : +2,5 d\'humeur'], police: ['Commissariat de police', 'secu', 'Sécurité : +2 d\'humeur'], fire: ['Caserne de pompiers', 'secu2', 'Sécurité : +1,5 d\'humeur'], lycee: ['Lycée', 'edu', 'Éducation : +1,5 d\'humeur'], college: ['Collège', 'edu', 'Éducation : +1,5 d\'humeur'], maternelle: ['École maternelle', 'edu2', 'Familles : +2 d\'humeur'], garderie: ['Crèche et garderie', 'edu2', 'Familles : +2 d\'humeur'] };
 const PUB_BONUS = { sport: 1.5, admin: 1.5, telecom: 1, sante: 2.5, secu: 2, secu2: 1.5, edu: 1.5, edu2: 1 };
 function pubBonus() { const seen = {}; let b = 0; S.grid.forEach(c => { if (c && c.t === 'npc' && c.k === 'mon' && PUB[c.m]) { const g = PUB[c.m][1]; if (!seen[g]) { seen[g] = 1; b += PUB_BONUS[g] || 0; } } }); return b; }
 function genNpc(grid) {
   // Manhattan au centre (très hautes tours), immeubles moyens autour, petits immeubles puis maisons en périphérie
   let cap = 0, offFloors = 0;
-  const lm = { '26,26': 66, '32,26': 54 };
+  const lm = { [(26 + OX) + ',26']: 66, [(32 + OX) + ',26']: 54 };
   const cx = (CITY.x0 + CITY.x1) / 2, cy = (CITY.y0 + CITY.y1) / 2;
   for (let by = 0; by < 6; by++) for (let bx = 0; bx < 6; bx++) {
     const ox = CITY.x0 + 1 + bx * GRID, oy = CITY.y0 + 1 + by * GRID;
     for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
       const x = ox + i, y = oy + j, id = idx(x, y);
       if (grid[id]) continue;
-      const key = x + ',' + y, isLm = lm[key] != null, d = Math.hypot(x - cx, y - cy) + (hash(x, y, 47) - 0.5) * 2.2;
-      if (MONU[key]) { grid[id] = { t: 'npc', k: 'mon', m: MONU[key], seed: hash(x, y, 44), floors: 1, lvl: 0, w: 1, h: 1, x, y, born: 0, alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, lm: false }; continue; }
+      const key = x + ',' + y, isLm = lm[key] != null, d = Math.hypot(x - cx, y - cy) + (hash(x - OX, y, 47) - 0.5) * 2.2;
+      if (MONU[key]) { grid[id] = { t: 'npc', k: 'mon', m: MONU[key], seed: hash(x - OX, y, 44), floors: 1, lvl: 0, w: 1, h: 1, x, y, born: 0, alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, lm: false }; continue; }
       if (!isLm && i >= 3 && j >= 3) continue;                   // coin libre de 2x2 : emplacement pour hypermarché
       const zone = d <= 7.5 ? 0 : d <= 12 ? 1 : d <= 16 ? 2 : 3;
       const p = [0.88, 0.6, 0.5, 0.42][zone];
-      if (!isLm && hash(x, y, 41) >= p) continue;
-      const r1 = hash(x, y, 42), r3 = hash(x, y, 43);
+      if (!isLm && hash(x - OX, y, 41) >= p) continue;
+      const r1 = hash(x - OX, y, 42), r3 = hash(x - OX, y, 43);
       let kind, floors;
-      if (!isLm && zone <= 2 && hash(x, y, 49) < 0.1) { grid[id] = { t: 'npc', k: 'park', seed: hash(x, y, 44), floors: 1, lvl: 0, w: 1, h: 1, x, y, born: 0, alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, lm: false }; continue; }
-      if (isLm) { kind = key === '26,26' ? 'off' : 'res'; floors = lm[key]; }
+      if (!isLm && zone <= 2 && hash(x - OX, y, 49) < 0.1) { grid[id] = { t: 'npc', k: 'park', seed: hash(x - OX, y, 44), floors: 1, lvl: 0, w: 1, h: 1, x, y, born: 0, alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, lm: false }; continue; }
+      if (isLm) { kind = key === (26 + OX) + ',26' ? 'off' : 'res'; floors = lm[key]; }
       else if (zone === 0) { kind = r1 < 0.62 ? 'off' : 'res'; floors = Math.round((24 + 40 * (1 - d / 7.5)) * (0.55 + 0.6 * r3)); floors = clamp(floors, 20, 64); }
       else if (zone === 1) { kind = r1 < 0.45 ? 'off' : 'res'; floors = Math.round(7 + 10 * r3); }
       else if (zone === 2) { kind = r1 < 0.12 ? 'off' : r1 < 0.28 ? 'house' : 'res'; floors = kind === 'house' ? 1 : Math.round(3 + 3 * r3); }
       else { kind = r1 < 0.72 ? 'house' : 'res'; floors = kind === 'house' ? 1 : Math.round(2 + 2 * r3); }
-      grid[id] = { t: 'npc', k: kind, seed: hash(x, y, 44), floors, lvl: 0, w: 1, h: 1, x, y, born: 0, alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, lm: isLm };
+      grid[id] = { t: 'npc', k: kind, seed: hash(x - OX, y, 44), floors, lvl: 0, w: 1, h: 1, x, y, born: 0, alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, lm: isLm };
       if (kind === 'res') cap += 5 * floors; else if (kind === 'house') cap += 5; else offFloors += floors;
     }
   }
@@ -2634,7 +2658,7 @@ function newCity() {
   S0.mat = 0; S0.matPop = 0; S0.trials = []; S0.contracts = []; S0.houses = 0; S0.built = []; S0.cid = 0; S0.cdone = 0; S0.lots = 0;
   S = S0;
   const put = (x, y, t) => {
-    const c = mkCell(t, hash(x, y, 5)); c.born = 0; c.x = x; c.y = y;
+    const c = mkCell(t, hash(x - OX, y, 5)); c.born = 0; c.x = x; c.y = y;
     for (let ox = 0; ox < c.w; ox++) for (let oy = 0; oy < c.h; oy++) grid[idx(x + ox, y + oy)] = (ox || oy) ? { t: 'part', ai: idx(x, y), ox, oy } : c;
   };
   genRoads(grid);
@@ -2924,7 +2948,7 @@ function setCaste(k) {
   S.caste = k; syncRivals(); if (first && S.day < 6) S.cash += CASTES[k].cash;
   TM = techMults(); el('caste').hidden = true; say(`Tu joues : ${CASTES[k].n}.`, 'gold'); refreshStats(); if (first) { setPanel(false); if (S.mode && S.mode.k) { frameCity(); coachReset(); } } updateHUD(); save(); if (first && S.mat && S.day < 6) { try { mkInv(); mkOpen('welcome', ''); } catch (e) {} }
 }
-const CASTE_BLD = { industriel: ['f1', 'f2', 'f3', 'f4', 'foundry', 'port', 'wh'], promoteur: ['res', 'btp', 'immo', 'buyout', 'hq', 'wh', 'off', 'sport'], banquier: ['bank', 'hq', 'tech'], negociant: ['pipeline', 'plant', 'port', 'wh', 'well'], agriculteur: ['fwheat', 'fsugar', 'fcotton', 'frubber', 'f1', 'wh'], innovateur: ['rd', 'dc', 'tech', 'hq'] };
+const CASTE_BLD = { industriel: ['f1', 'f2', 'f3', 'f4', 'foundry', 'port', 'wh'], promoteur: ['res', 'btp', 'immo', 'buyout', 'hq', 'wh', 'off', 'sport', 'marina'], banquier: ['bank', 'hq', 'tech'], negociant: ['pipeline', 'plant', 'port', 'wh', 'well'], agriculteur: ['fwheat', 'fsugar', 'fcotton', 'frubber', 'f1', 'wh'], innovateur: ['rd', 'dc', 'tech', 'hq'] };
 const CASTE_SPEC = { industriel: ['Usines et fonderies −12 % de coût', 'Production +5 %', 'OPA dès 10 % du capital (prime 20 %)', 'Rachat de rivaux −15 %'], promoteur: ['Constructions urbaines −15 %', 'Rachat d\'immeubles −30 %', 'Chantiers BTP payés +25 %', 'Les promoteurs IA te disputent les îlots'], banquier: ['Banque de 100 M$ de ressources propres', 'Levier ×5, ×10 puis ×20', 'Prêts sur collatéral, intérêts −40 %', 'Plafond d\'emprunt ×1,5'], negociant: ['Cartels et embargos −50 %', 'Exports +15 %, intrants −4 %', 'Pipelines −40 %, centrales −20 %', 'Électricité +30 %, pétrole +10 %'], agriculteur: ['Fermes −25 %', 'Cultures +15 %, sols +8 %', 'Irrigation −30 %', 'Sécheresses deux fois moins sévères'], innovateur: ['Recherche −30 % de durée, −20 % de coût', 'R&D et data centers −25 %', 'Brevets +50 %, loyer de calcul +50 %', 'Boost d\'IA jusqu\'à +12 % partout'] };
 function showCasteDetail(k) {
   const C = CASTES[k], img = CASTE_IMG[k] ? `<img alt="${C.n}" src="${CASTE_IMG[k]}">` : casteSVG(k), mine = TECHS.filter(x => x.caste === k), common = TECHS.filter(x => !x.caste);
@@ -3326,7 +3350,7 @@ function showEvent() {
   if (!ev) { box.hidden = true; return; }
   box.innerHTML = `<b>${ev.t}</b><p>${ev.d}</p>${ev.ch.map((c, i) => `<button class="btn ${i ? 'sec' : ''}" data-ev="${i}">${typeof c.l === 'function' ? c.l() : c.l}</button>`).join('')}`; box.hidden = false;
 }
-const PORT_HUB = { x: 75, y: 69 };
+const PORT_HUB = { x: 75 + OX, y: 69 };
 const DEP_DAYS = 1500;
 const SHARES = 10000, RSH = 5000;
 const EXEC = { cfo: { n: 'Directeur financier (CFO)', get wage() { return execPay(65); }, d: 'Pilote les dividendes et les rachats d\'actions par paliers de 5 %, négocie un crédit moins cher (−25 % d\'intérêts) et un plafond d\'emprunt plus haut (+30 %).' }, ir: { n: 'Directeur des relations investisseurs', get wage() { return execPay(55); }, d: 'Débloque les événements boursiers (communiqués, journée investisseurs, plan de rachat) et calme la volatilité du cours.' } };
@@ -3497,8 +3521,9 @@ function deptMult(c) {
   DEPTS.forEach(([k]) => { const r = id[k] > 0.03 ? d[k] / id[k] : 1; m[k] = clamp(1 + 0.45 * (r - 1), 0.55, 1.3) * (1 + 0.06 * (tr[k] || 0)); });
   return m;
 }
-const waterDist = (x, y) => Math.max(0, coastX(y) - x);
-function fertility(x, y, k) { const d = S.dep[idx(x, y)], base = 0.6 + 0.6 * hash(x, y, 71), field = d && CROPS[d.k] ? 0.25 : 0; const dc = waterDist(x, y), aff = k === 'rubber' ? (dc < 16 ? 1.2 : 0.75) : k === 'sugar' ? (dc < 30 ? 1.1 : 0.85) : k === 'cotton' ? (dc > 28 ? 1.12 : 0.85) : 1; return clamp((base + field) * aff, 0.35, 1.6); }
+const bayDist = (x, y) => y < 96 ? 99 : Math.max(0, (bayR(x, y) - 1) * Math.min(BAY.rx, BAY.ry));   // distance approchée à la baie du sud (cases)
+const waterDist = (x, y) => Math.min(Math.max(0, coastX(y) - x), bayDist(x, y));
+function fertility(x, y, k) { const d = S.dep[idx(x, y)], base = 0.6 + 0.6 * hash(x - OX, y, 71), field = d && CROPS[d.k] ? 0.25 : 0; const dc = waterDist(x, y), aff = k === 'rubber' ? (dc < 16 ? 1.2 : 0.75) : k === 'sugar' ? (dc < 30 ? 1.1 : 0.85) : k === 'cotton' ? (dc > 28 ? 1.12 : 0.85) : 1; return clamp((base + field) * aff, 0.35, 1.6); }
 const IRR_COST = [0, 1200, 2600, 4200], irrCost = l => Math.round(IRR_COST[l] * (casteIs('agriculteur') ? 0.7 : 1)), droughtNow = () => Math.max(0, -Math.sin((S.macro ? S.macro.phase : 0) * 1.7 + 1));
 function soilMult(c) { const k = TYPES[c.t].ext, irr = c.irr | 0, dr = droughtNow(); return fertility(c.x, c.y, k) * (casteIs('agriculteur') ? 1.08 : 1) * (1 + 0.1 * irr) * (1 - 0.35 * dr * (casteIs('agriculteur') ? 0.5 : 1) * (1 - irr / 3)); }
 const wasteOf = c => Math.max(0, 0.05 * TM.waste / deptMult(c).stock + fxWaste(c));
@@ -3732,7 +3757,7 @@ const LAYER_N = { auto: 'Auto', traffic: 'Fréquentation', land: 'Terrain', logi
 let layer = 'auto', siteC = { day: -1, dirty: true, ext: {}, stores: [] }, trf = null, trfDirty = true, bestTile = null, siteKey = '';
 function landValue(x, y) {
   const z = ZONE[idx(x, y)]; if (z === 3) return 0;
-  const dc = Math.hypot(x - 30, y - 30), dp = Math.abs(x - PORT_HUB.x) + Math.abs(y - PORT_HUB.y);
+  const dc = Math.hypot(x - 30 - OX, y - 30), dp = Math.abs(x - PORT_HUB.x) + Math.abs(y - PORT_HUB.y);
   return clamp(z === 1 ? 0.5 + 0.5 * Math.max(0, 1 - dc / 22) : (z === 2 || z === 4) ? 0.3 + 0.35 * Math.max(0, 1 - dp / 30) : 0.06 + 0.3 * Math.max(0, 1 - dc / 45), 0, 1);
 }
 const landPrice = (x, y) => Math.round((150 + 1900 * Math.pow(landValue(x, y), 1.6)) * landMult(x, y) * LAND_K / 10) * 10;
@@ -3744,7 +3769,7 @@ function siteIndex() {
   return siteC;
 }
 function nearestOf(list, x, y) { let b = null; (list || []).forEach(q => { const d = Math.abs(q[0] - x) + Math.abs(q[1] - y); if (b == null || d < b) b = d; }); return b; }
-function marketDist(x, y) { const si = siteIndex(), d = nearestOf(si.stores, x, y), dc = Math.abs(x - 30) + Math.abs(y - 30), dp = Math.abs(x - PORT_HUB.x) + Math.abs(y - PORT_HUB.y); return Math.min(d == null ? 99 : d, dc, dp); }
+function marketDist(x, y) { const si = siteIndex(), d = nearestOf(si.stores, x, y), dc = Math.abs(x - 30 - OX) + Math.abs(y - 30), dp = Math.abs(x - PORT_HUB.x) + Math.abs(y - PORT_HUB.y); return Math.min(d == null ? 99 : d, dc, dp); }
 function facHaul(x, y, rec) {
   const si = siteIndex(), dPort = Math.abs(x - PORT_HUB.x) + Math.abs(y - PORT_HUB.y), ins = Object.keys(rec.in || {});
   let s = 0; ins.forEach(g => { const d = nearestOf(si.ext[g], x, y); s += d == null ? dPort : Math.min(d, dPort + 6); });
@@ -4492,6 +4517,7 @@ function step() {
       mwh *= loss; S._pSup += mwh; c.pRev = mwh * (S.power ? S.power.price : ELEC_BASE) * (casteIs('negociant') ? 1.3 : 1); revTech += c.pRev;
     }
     if (c.t === 'off') revTech += stepRent(c);
+    if (c.t === 'marina') revTech += stepMarina(c, fill);
     if (c.t === 'tv') { if (!S._mediaDay || S._mediaDay !== S.day) { S._mediaDay = S.day; stepMedia(buildings.filter(b => b.t === 'tv' && b.conn)); } revTech += c.pRev || 0; importCost += c._mbc || 0; }
     if (c.t === 'tech') { c.pRev = jobsOf(c) * 1650 * (0.3 + 0.7 * fill) * qualMult(c) * mult * cpi() * SAT.tech.m; revTech += c.pRev; }
     if (c.t === 'bank') { c.pRev = (TYPES.bank.jobs * levelMult(c) * crewEff(c) * 1500 + Math.min(Math.max(0, S.cash - (S.loan || 0)), TYPES.bank.jobs * levelMult(c) * crewEff(c) * 4e6) * 0.0001) * qualMult(c) * cpi() * SAT.bank.m; revBank += c.pRev; }   // intérêts sur un encours de prêts plafonné par la taille de la banque (≈ 4 M$ de crédits par employé), pas sur toute la trésorerie
@@ -4683,10 +4709,10 @@ function toolLocked(k) {
   const T = TYPES[k];
   return !!(T && ((T.tier && tierNow() < T.tier) || modeLocked(k)));
 }
-const ZONE_NEED = { tv: 1, off: 1, sport: 1, btp: 1, immo: 1, res: 1, tech: 1, bank: 1, hq: 1, rd: 1, dc: 1, wh: 2, plant: 2, pipeline: 0, s1: 1, s2: 1, s3: 1, foundry: 2, f1: 2, f2: 2, f3: 2, f4: 2, s4: 1, port: 4 };
+const ZONE_NEED = { tv: 1, off: 1, sport: 1, btp: 1, immo: 1, res: 1, tech: 1, bank: 1, hq: 1, rd: 1, dc: 1, wh: 2, plant: 2, pipeline: 0, s1: 1, s2: 1, s3: 1, foundry: 2, f1: 2, f2: 2, f3: 2, f4: 2, s4: 1, port: 4, marina: 5 };
 ZONE_NEED.solar = 0; ZONE_NEED.wind = 0; ZONE_NEED.nuclear = 2; ZONE_NEED.pylon = 0; ZONE_NEED.cable = 0;
 const zoneOk = (key, z) => (key === 'pylon' || key === 'cable') ? (z === 0 || z === 2 || z === 4) : z === ZONE_NEED[key];
-const ZONE_MSG = { 1: 'Zone urbaine uniquement : logements, commerces et tours se construisent en ville.', 2: 'Zone industrielle du port uniquement : usines et fonderie se construisent près du port.', 4: 'Les terminaux portuaires se construisent sur le quai.' };
+const ZONE_MSG = { 1: 'Zone urbaine uniquement : logements, commerces et tours se construisent en ville.', 2: 'Zone industrielle du port uniquement : usines et fonderie se construisent près du port.', 4: 'Les terminaux portuaires se construisent sur le quai.', 5: 'Le port de plaisance se construit sur la bande de quai de la baie, au sud de la carte.' };
 // vérifie si l'emprise est libre ; renvoie un message d'erreur ou ''
 function footprintError(x, y, key, acq) {
   const T = TYPES[key], w = T.w || 1, h = T.h || 1;
@@ -4729,9 +4755,9 @@ function ownerOf(c) {
   if (c.t !== 'npc') return c.owner || 'me';
   const o = S.npcOwn && S.npcOwn[c.x + ',' + c.y];
   if (o) return (o === 'npc' || o === 'me' || isHumanId(o) || rivalById(o)) ? o : 'npc';
-  if (c.k === 'mon' || c.k === 'park' || c.lm || c.floors > 12 || hash(c.x, c.y, 61) >= 0.1) return 'npc';
-  const id6 = hash(c.x, c.y, 63) < 0.45 ? RIV_OWN_ALL[3 + Math.floor(hash(c.x, c.y, 64) * 3)] : null; if (id6 && rivalById(id6)) return id6;   // 45 % du parc aux 3 nouvelles castes ; sinon, et dans les anciennes sauvegardes, les 3 enseignes d'origine
-  const id = RIV_OWN_IDS[Math.floor(hash(c.x, c.y, 62) * 3)];
+  if (c.k === 'mon' || c.k === 'park' || c.lm || c.floors > 12 || hash(c.x - OX, c.y, 61) >= 0.1) return 'npc';
+  const id6 = hash(c.x - OX, c.y, 63) < 0.45 ? RIV_OWN_ALL[3 + Math.floor(hash(c.x - OX, c.y, 64) * 3)] : null; if (id6 && rivalById(id6)) return id6;   // 45 % du parc aux 3 nouvelles castes ; sinon, et dans les anciennes sauvegardes, les 3 enseignes d'origine
+  const id = RIV_OWN_IDS[Math.floor(hash(c.x - OX, c.y, 62) * 3)];
   return rivalById(id) ? id : 'npc';
 }
 const ownerName = id => id === 'me' ? 'toi' : id === 'npc' ? 'la ville' : (rivalById(id) || { name: String(id).replace(/^h:/, '') }).name;
@@ -7359,7 +7385,7 @@ function auditCard(c) {
 }
 /* ---------- Vues dédiées par type de bâtiment (hors extraction, usine, commerce) ---------- */
 /* ---------- Immobilier : indice offre/demande par quartier, CBD, commodités, terrain ---------- */
-const CBD = { x: 30, y: 30 }, RENT_BASE = 640 * K_SIZE,   // loyer de marché par étage et par jour : rendement locatif brut ≈ 10 %/an du capex (EBITDA ≈ 50 %), l'immobilier est un placement lent
+const CBD = { x: 30 + OX, y: 30 }, RENT_BASE = 640 * K_SIZE,   // loyer de marché par étage et par jour : rendement locatif brut ≈ 10 %/an du capex (EBITDA ≈ 50 %), l'immobilier est un placement lent
    LAND_K = 12;
 const reKey = (x, y) => Math.floor((x - CITY.x0) / GRID) + ',' + Math.floor((y - CITY.y0) / GRID);
 function reRefresh() {
@@ -7388,6 +7414,19 @@ function reAmen(x, y) { const R = reRefresh(); let a = 0; R.am.forEach(q => { if
 function reAttr(c) { const dist = Math.hypot(c.x - CBD.x, c.y - CBD.y), cbd = 1 - clamp(dist / 26, 0, 1), am = reAmen(c.x, c.y), tr = clamp(c.traffic != null ? c.traffic : trafficAt(c.x, c.y), 0, 1);
   return { dist, cbd, am, tr, attr: clamp(0.55 + 0.35 * cbd + 0.35 * am + 0.25 * tr, 0.5, 1.5) }; }
 // Loyer : 100 % = loyer du marché ; les locataires réagissent sur plusieurs mois (baux)
+/* ---------- Port de plaisance : loyers d'anneaux ----------
+   60 anneaux (≈ 40 voiliers de 10 m, 20 yachts de 18 m) ; tarif moyen ≈ 120 $/jour et par anneau (≈ 44 k$/an : amarrage d'un yacht de luxe).
+   Taux d'occupation : fonds 0,35, + bonus de conjoncture (PIB), + bonus de richesse (tours de bureaux et de logements de la ville), − pénalité d'un tarif trop haut. */
+const MARINA_SLIPS = 60, MARINA_FEE = 120;
+function stepMarina(c, fill) {
+  const m = S.macro || { gdp: 0.04 }, rich = clamp(S.pop / 300000, 0, 1), r = clamp(c.rent == null ? 1 : c.rent, 0.6, 1.6);
+  c._rEff = c._rEff == null ? r : c._rEff + (r - c._rEff) / 60;
+  const tgt = clamp(0.35 + 5 * (m.gdp || 0) + 0.3 * rich - 0.9 * (c._rEff - 1), 0.05, 0.97);
+  c._occ = c._occ == null ? tgt : c._occ + (tgt - c._occ) / 45;
+  const sl = MARINA_SLIPS * (1 + 0.25 * (c.lvl || 0));
+  c.pRev = sl * MARINA_FEE * cpi() * c._occ * c._rEff * qualMult(c) * (0.5 + 0.5 * fill); c.out = sl * c._occ; c.util = c._occ;
+  return c.pRev;
+}
 function stepRent(c) {
   const A = reAttr(c), idx = reIdxAt(c.x, c.y), r = clamp(c.rent == null ? 1 : c.rent, 0.6, 1.6);
   c._rEff = c._rEff == null ? r : c._rEff + (r - c._rEff) / 60;
@@ -11470,7 +11509,7 @@ function drawShip(px, py, seed) {
   }
 }
 function drawWater(p, now, x, y) {
-  const cx = p.x, cy = p.y + 33 + 12, depth = clamp((x - coastX(y)) / 6, 0, 1);
+  const cx = p.x, cy = p.y + 33 + 12, depth = inBay(x, y) ? clamp((1 - bayR(x, y)) * 8 / 5, 0, 1) : clamp((x - coastX(y)) / 6, 0, 1);
   ctx.fillStyle = mixC('#4a9ad4', '#1e5a98', depth);
   ctx.beginPath(); ctx.moveTo(cx, cy - 35); ctx.lineTo(cx + 68, cy); ctx.lineTo(cx, cy + 35); ctx.lineTo(cx - 68, cy); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
@@ -11488,7 +11527,7 @@ function drawQuayDecor(p, x, y, now) {
   if (y % 6 === 3) drawCrane(p.x + 20, p.y + 40, y, now);
 }
 const ships = [];
-for (let i = 0; i < 5; i++) ships.push({ x: 91 + (i % 2) * 2.4, y: 8 + i * 17, v: (i % 2 ? 1 : -1) * (0.22 + 0.06 * i), seed: i });
+for (let i = 0; i < 5; i++) ships.push({ x: 91 + OX + (i % 2) * 2.4, y: 8 + i * 17, v: (i % 2 ? 1 : -1) * (0.22 + 0.06 * i), seed: i });
 function updateShips(dt) { ships.forEach(s => { s.y += s.v * dt * speedFactor(); if (s.y > N + 6) s.y = -6; if (s.y < -6) s.y = N + 6; }); }
 
 // --- Forêts et camps de bûcherons ---
@@ -11844,6 +11883,26 @@ function drawTileOf(a, x, y, ox, oy, o) {
   }
   ctx.globalAlpha = 1;
 }
+function drawMarina(a, now, conn) {
+  // clubhouse au fond (côté terre), trois pontons vers la baie (+y), voiliers et yachts amarrés
+  const cen = (tx, ty) => { const q = iso(tx, ty); return { x: q.x, y: q.y + 45 }; };
+  const bx = a.x, by = a.y, w = a.w, h = a.h, occ = clamp(a._occ == null ? 0.5 : a._occ, 0, 1);
+  const hullC = [['#f4f6fa', '#d4d9e6', '#aeb4c7'], ['#2c3f6e', '#243459', '#1a2744'], ['#f4f6fa', '#d4d9e6', '#aeb4c7'], ['#8fa6c9', '#7088ad', '#566a8d']];
+  let c0 = cen(bx + 0.9, by + 0.35);
+  isoBox(c0.x, c0.y, 1.5, 0.7, 34, '#e8eaf2', '#cdd1e0', '#9fa5bf');
+  isoBox(c0.x, c0.y - 34, 1.62, 0.82, 4, '#2f7fb8', '#27699b', '#1f557e');
+  const piers = [bx + 0.45, bx + 1.5, bx + 2.55];
+  piers.forEach(tx => { const c1 = cen(tx, by + h * 0.62); isoBox(c1.x, c1.y, 0.1, h * 0.78, 3, '#b08a5a', '#8e6d43', '#6e5333'); });
+  let n = 0;
+  for (let pi = 0; pi < piers.length; pi++) for (let k = 0; k < 4; k++) {
+    const side = k % 2 ? 1 : -1, slot = Math.floor(k / 2), tx = piers[pi] + side * 0.3, ty = by + 0.55 + slot * 0.55;
+    if (hash(bx * 7 + pi, by + k, 17) > 0.25 + 0.75 * occ) continue;
+    const q = cen(tx, ty), hc = hullC[(pi + k + n++) % hullC.length], yacht = (pi + k) % 3 === 0, bob = Math.sin(now / 600 + pi * 2 + k) * 1.2;
+    isoBox(q.x, q.y + bob, 0.16, yacht ? 0.5 : 0.4, yacht ? 9 : 6, hc[0], hc[1], hc[2]);
+    if (yacht) isoBox(q.x, q.y - 9 + bob, 0.12, 0.28, 7, '#ffffff', '#e8ecf5', '#b9c0d6');
+    else { isoBox(q.x, q.y - 6 + bob, 0.02, 0.02, 34, '#eef0f6', '#d9dde9', '#b0b6cb'); isoBox(q.x + 1, q.y - 8 + bob, 0.01, 0.2, 26, '#ffffff', '#f3f5fa', '#d0d5e5'); }
+  }
+}
 function drawOverlay(a, o) {   // dessiné sur la case avant de l'emprise
   const fx = a.x + a.w - 1, fy = a.y + a.h - 1, p = iso(fx, fy), now = o.now;
   const grow = o.born != null ? easeOut(clamp((now - o.born) / 600, 0, 1)) : 1;
@@ -11861,6 +11920,8 @@ function drawOverlay(a, o) {   // dessiné sur la case avant de l'emprise
       ctx.font = '800 20px "Big Shoulders Display", Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(a.t === 'hq' ? 'HQ' : '$', p.x, topY + 22); ctx.shadowBlur = 0;
     }
+  } else if (a.t === 'marina') {
+    drawMarina(a, now, conn); topY = iso(a.x, a.y).y - 70;
   } else if (a.t === 'port') {
     drawCrane(p.x + 28, p.y + 40, a.seed, now); drawCrane(p.x - 40, p.y + 12, a.seed + 1, now);
     drawShip(p.x + 160, p.y + 78, Math.floor(a.seed * 10)); topY = p.y - 120;

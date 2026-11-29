@@ -32,7 +32,7 @@ exports.run = async (t, L) => {
   t.check('PNG du siège : détail conservé (gradient horizontal moyen >= 6)', png && png.grad >= 6, png && png.grad.toFixed(2));
 
   // 2. En jeu : on cherche un emplacement 2x2, on centre, on relève le fond, on construit, on relit
-  const spot = await pg.evaluate(() => { const W = window.WSE, N = W.N; for (let y = 42; y >= 16; y--) for (let x = 42; x >= 16; x--) if (!W.footprintError(x, y, 'hq')) return { x, y }; return null; });
+  const spot = await pg.evaluate(() => { const W = window.WSE, N = W.N; for (let y = 42; y >= 16; y--) for (let x = 74; x >= 48; x--) if (!W.footprintError(x, y, 'hq')) return { x, y }; return null; });
   t.check('un emplacement 2x2 est disponible pour le siège', !!spot);
   await pg.evaluate(s => { window.__hq = s; WSE.centerOn(s.x + 1, s.y + 1); }, spot);
   for (let i = 0; i < 2; i++) { await pg.click('#zin'); await pg.waitForTimeout(450); }

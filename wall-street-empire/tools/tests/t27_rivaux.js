@@ -8,7 +8,7 @@ exports.run = async (t, L) => {
     const W = window.WSE; W.startMode('round'); const S = W.S, N = W.N; const before = S.rivals.map(r => r.caste);
     W.seats.claim(caste, 'me'); W.setSpeed(0); S.noEv = true; if (S.mode) delete S.mode.await;
     ['caste', 'hint', 'endscr', 'modesel'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; });
-    let n = 0; if (shops) { S.cash = 400e6; ['s1', 's2', 's3', 's1', 's2', 's3', 's1', 's2', 's1', 's2', 's3', 's1'].forEach(k => { for (let y = 16; y < 44 && n < 99; y++) { let ok = false; for (let x = 16; x < 44; x++) if (!W.footprintError(x, y, k) && W.place(x, y, k)) { try { W.autoConnect(x, y); } catch (e) {} ok = true; n++; break; } if (ok) break; } }); }
+    let n = 0; if (shops) { S.cash = 400e6; ['s1', 's2', 's3', 's1', 's2', 's3', 's1', 's2', 's1', 's2', 's3', 's1'].forEach(k => { for (let y = 16; y < 44 && n < 99; y++) { let ok = false; for (let x = 48; x < 76; x++) if (!W.footprintError(x, y, k) && W.place(x, y, k)) { try { W.autoConnect(x, y); } catch (e) {} ok = true; n++; break; } if (ok) break; } }); }
     return { before, shops: n, rivals: S.rivals.map(r => ({ id: r.id, caste: r.caste, name: r.name, cash: r.cash, px: r.px, fl: r.fl })), seats: W.seats.list().map(s => [s.caste, s.ctrl, s.pid, !!s.company]), me: S.caste, castes: Object.keys(window.WSE.riv.CASTE) };
   }, { caste, shops });
 

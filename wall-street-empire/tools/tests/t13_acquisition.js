@@ -52,7 +52,7 @@ exports.run = async (t, L) => {
   // 4. Emprise multiple : hypermarché 2x2 sur plusieurs bâtiments
   const M = await pg.evaluate(() => {
     const W = window.WSE, S = W.S, N = W.N, o = {}; const T = W.TYPES.s3, w = T.w || 1, h = T.h || 1; o.size = [w, h]; let best = null;
-    for (let y = 14; y < 44 && !best; y++) for (let x = 14; x < 44 && !best; x++) { const ap = W.acq.plan(x, y, 's3'); if (ap && ap.items.length >= 2 && !Object.keys(ap.groups).length) best = ap; }
+    for (let y = 14; y < 44 && !best; y++) for (let x = 46; x < 76 && !best; x++) { const ap = W.acq.plan(x, y, 's3'); if (ap && ap.items.length >= 2 && !Object.keys(ap.groups).length) best = ap; }
     o.ok = !!best; if (!best) return o; o.n = best.items.length; o.desc = best.desc;
     const cash0 = S.cash, r = W.acq.exec(best.x, best.y, 's3', {}); o.res = r.ok; o.paid = Math.round(cash0 - S.cash); o.exp = best.total; o.after = S.grid[best.y * N + best.x].t;
     return o;
