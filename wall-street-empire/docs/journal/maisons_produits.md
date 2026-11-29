@@ -41,3 +41,5 @@ Environ 1 à 2 minutes par maison sous SwiftShader. `SHOT=guide|hero` limite à 
 - Dans la carte du Guide (288 px embarqués), l'ossature fine reste un peu chargée à 120 px ; lisible à la fiche.
 - Les trois gammes (premier prix, premium, haut de gamme) partagent la même photo ; seul le cadre change (comme pour les autres produits photographiés).
 - Le pictogramme vectoriel `houseSVG` (repli si la photo manque) n'a pas été retravaillé.
+- Déterminisme : la scène (géométrie, textures, hasard à graine fixe) est identique d'un rendu à l'autre ; deux rendus successifs sous SwiftShader diffèrent au plus de 8/255 sur ~10 % des pixels (occlusion ambiante GTAO), invisible. Le jeu, lui, embarque des fichiers figés.
+- Tests liés : t01, t44, t99, t37, t131 au vert ; t29 (exception « click »), t59 (`porkmeat` dans la liste des replis) et t108 (nom des services de quartier) échouent à l'identique sur la version d'avant ce travail (vérifié sur le `city.html` de 6b9fb6e).
