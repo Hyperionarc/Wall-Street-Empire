@@ -16,7 +16,7 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><script type="imp
 <body style="margin:0;background:#888"><script type="module">import * as Mx from '/src/maisons.js'; window.Mx = Mx; window.ready = true;</script></body></html>`;
 // cadrages : carte du Guide (carrée) et révélation 16:9
 const SHOTS = { guide: { w: 512, h: 512, ss: 3, zoom: 1.04 }, hero: { w: 960, h: 540, ss: 3, zoom: 1.06 } };
-const JPG = { guide: 90, hero: 74 };
+const JPG = { guide: 90, hero: 64 };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const pg = await b.newPage(); const errs = [];
