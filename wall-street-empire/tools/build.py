@@ -180,7 +180,12 @@ if os.path.isdir(_phd):
         _b, _e = os.path.splitext(_f)
         if _e.lower() in ('.jpg', '.jpeg', '.png', '.webp'):
             _m = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}[_e.lower()]
-            prodhd[_b] = 'data:' + _m + ';base64,' + base64.b64encode(open(os.path.join(_phd, _f), 'rb').read()).decode()
+            _raw = open(os.path.join(_phd, _f), 'rb').read()
+            if os.environ.get('WSE_PUB_HERO'):   # version publiable : visuels de révélation ramenés à WSE_PUB_HERO px de large (affichés au plus 580 px CSS), compense le poids des nouveaux visuels
+                import io; from PIL import Image as _I
+                _im = _I.open(io.BytesIO(_raw)).convert('RGB'); _w = int(os.environ['WSE_PUB_HERO'])
+                if _im.width > _w: _im.thumbnail((_w, _w), _I.LANCZOS); _bf = io.BytesIO(); _im.save(_bf, 'JPEG', quality=72, optimize=True); _raw = _bf.getvalue(); _m = 'image/jpeg'
+            prodhd[_b] = 'data:' + _m + ';base64,' + base64.b64encode(_raw).decode()
 print('visuels HD produits :', len(prodhd))
 # Photos du Guide du fabricant : assets/guide_hd/<clé de bien ou de produit>.jpg (carte carrée) ; aucun poids tant que le dossier est vide, repli sur la vignette vectorielle
 guidehd = {}
@@ -225,6 +230,13 @@ for _k, _n in GUIDE_COMPOSE.items():
         try: guidehd[_k] = _studio(_p)
         except Exception as _e: print('composition', _k, _e)
 print('photos du guide :', len(guidehd))
+# photos partagées (GUIDE_SUBST, GUIDE_FILL, composition commune) : embarquées une seule fois, alias résolus par le jeu (GUIDE_ALIAS) ; ~45 Ko de moins
+guidealias, _seen = {}, {}
+for _k in sorted(guidehd):
+    _v = guidehd[_k]
+    if _v in _seen: guidealias[_k] = _seen[_v]
+    else: _seen[_v] = _k
+for _k in guidealias: del guidehd[_k]
 
 def _diamond(_im):
     """Losange de la parcelle : (xg, xd, ym) = extrémités gauche/droite de la rangée la plus large (sommets gauche et droit de la dalle), ym = hauteur de cette rangée ; le centre de la case est le centre de cette rangée."""
@@ -505,7 +517,7 @@ if os.path.exists(_va) and os.path.exists(_vm):
     veh_uri = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); veh_meta = open(_vm, encoding='utf-8').read().strip()
     print('véhicules :', len(json.loads(veh_meta)['frames']), 'vues', len(veh_uri) // 1024, 'Ko')
 tpl = tpl.replace('__VEHMETA_JSON__', veh_meta).replace('__VEHATLAS_DATA__', veh_uri)
-out = tpl.replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
+out = tpl.replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__GUIDEALIAS_JSON__', json.dumps(guidealias)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
 # Multijoueur (phase 1) : module client inséré dans la portée du jeu à la place du marqueur (fichier facultatif : sans lui, le jeu reste solo)
 _mpf = os.path.join(ROOT, 'multiplayer.js')
 if os.path.exists(_mpf) and '/*__MP_JS__*/' in out:

@@ -1,8 +1,8 @@
 #!/bin/sh
-# Version publiable (< 16 Mo) : WebP qualité 80 + PNG intégrés recompressés en WebP. Usage : tools/build_pub.sh <sortie.html>
+# Version publiable (< 16 Mo) : WebP qualité 80 + PNG intégrés recompressés en WebP ; visuels de révélation produit ramenés à 960 px (WSE_PUB_HERO). Usage : tools/build_pub.sh <sortie.html>
 set -e
 OUT="$1"; TMP="$(mktemp)"
-WSE_P2_Q=${WSE_PUB_Q:-80} WSE_OUT="$TMP" python3 "$(dirname "$0")/build.py" >/dev/null
+WSE_P2_Q=${WSE_PUB_Q:-80} WSE_PUB_HERO=${WSE_PUB_HERO:-960} WSE_OUT="$TMP" python3 "$(dirname "$0")/build.py" >/dev/null
 python3 - "$TMP" "$OUT" <<'PY'
 import re,base64,io,sys
 from PIL import Image
