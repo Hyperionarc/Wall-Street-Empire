@@ -35,7 +35,7 @@ exports.run = async (t, L) => {
   t.check('ancienne culture 2×2 sans place pour grandir : produit 4/9 d\'une 3×3 (rendement par case inchangé)', Math.abs(A.k2 - 4 / 9) < 1e-9 && Math.abs(A.ratio - 4 / 9) < 0.03, `k ${A.k2 && A.k2.toFixed(3)}, ratio ${A.ratio && A.ratio.toFixed(3)}`);
   const tx = A.txt || '';
   t.check('panneau : bloc « Ce que la ferme gère / ce que tu optimises »', /ce que la ferme g[èe]re/i.test(tx) && /Automatique/.test(tx) && /Tu décides/.test(tx) && A.btn, tx.slice(0, 160));
-  t.check('panneau : dates de semis et de récolte présentées comme imposées (pas de réglage), compte à rebours en jours', /imposées/.test(tx) && /ne se règlent pas/.test(tx) && /(récolte|semis) dans \d+ jours/.test(tx), '');
+  t.check('panneau : calendrier de semis et de récolte de la culture (réglable en manuel, bloc Saison), compte à rebours en jours', /calendrier de la culture/.test(tx) && /bloc « Saison »/.test(tx) && /(récolte|semis) dans \d+ jours/.test(tx), '');
   t.check('panneau : engrais (stock, couverture, quantité jusqu\'à la récolte), irrigation chiffrée, récolte en stock, COO', /Stock d'engrais/.test(tx) && /couvre/.test(tx) && /Irrigation/.test(tx) && /\$\/mois/.test(tx) && /Récolte en stock/.test(tx) && /COO/.test(tx), '');
   t.check('panneau : aucun NaN / undefined', !L.BAD_TXT.test(tx), (tx.match(L.BAD_TXT) || [''])[0]);
   t.check('calendrier cohérent (prochaine étape entre 0 et 360 jours, horizon de l\'engrais ≥ 0)', A.plan && A.plan.cal && A.plan.cal.dn >= 0 && A.plan.cal.dn < 360 && A.plan.horizon >= 0, JSON.stringify(A.plan && A.plan.cal));

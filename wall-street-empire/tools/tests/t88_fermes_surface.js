@@ -55,7 +55,7 @@ exports.run = async (t, L) => {
   t.check('emprises cohérentes après agrandissements (aucun chevauchement)', A.audit.length === 0, A.audit.slice(0, 2).join(' ; '));
   const tx = A.txt;
   t.check('panneau : surface en cases et en hectares, seuil de rentabilité, gain marginal, bouton Agrandir', /64 cases · 144 ha/.test(tx) && /rentable (à partir de \d+ cases \(\d+ ha\)|dès le corps de ferme)/.test(tx) && /Gain marginal|taille maximale/i.test(tx) && /Taille maximale|Agrandir la ferme/.test(tx), tx.slice(0, 200));
-  t.check('panneau : le bloc « ce que tu optimises » (dates imposées) est toujours là', A.plan && /imposées/.test(A.planTxt), '');
+  t.check('panneau : le bloc « ce que tu optimises » (calendrier de la culture) est toujours là', A.plan && /calendrier de la culture/.test(A.planTxt), '');
   t.check('panneau : aucun NaN / undefined', !L.BAD_TXT.test(tx + A.herdTxt), ((tx + A.herdTxt).match(L.BAD_TXT) || [''])[0]);
   t.check('dessin : effets de la ferme agrandie finis et dans la parcelle, annexes HD', A.probe === 0 && A.box.every(Boolean) && A.fe && A.fe.ann.length >= 3 && A.fe.ann.every(n => /^bat_/.test(n)), JSON.stringify({ box: A.box, ann: A.fe && A.fe.ann }));
   t.check('élevage : 8 vaches sur 4 cases, 50 vaches sur 25 cases (têtes ∝ pâturage), annexes et troupeau dessinés', A.cow4 === 8 && A.cowA === 25 && A.cow25 === 50 && A.cowAnn >= 2 && A.cowProbe === 0 && /50 vaches/.test(A.herdTxt), JSON.stringify({ c4: A.cow4, A: A.cowA, c25: A.cow25, ann: A.cowAnn }));

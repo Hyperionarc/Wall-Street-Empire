@@ -5797,6 +5797,7 @@ function cellExtra(c) {
   if (c.dry) o.dry = 1;
   if (c.hd != null) o.hd = Math.round(c.hd * 1000) / 1000; if (c.sickUntil > 0) o.sk = c.sickUntil | 0;
   if (c.fert) o.fe = 1;   // passe 33 : engrais activé sur la ferme
+  if (c.ag) { const ag = agPack(c); if (ag) o.ag = ag; }   // agriculture visible : semis et moisson au choix du joueur (absent = automatique selon la saison)
   if (isFarmT(c.t) && !c.fpOld && (c.w !== (TYPES[c.t].w || 1) || c.h !== (TYPES[c.t].h || 1))) o.fw = [c.w, c.h];   // passe 87 : ferme agrandie (emprise w×h ; absent = corps de ferme seul)
   if (c.firm) o.fm = c.firm | 0; if (c.isale != null) o.is = c.isale ? 1 : 0;   // passe 32 : société propriétaire, vente interne
   if (c.ci != null) o.ci = Math.round(c.ci * 1e4) / 1e4;   // indice de fréquentation : relu par crewEff avant son recalcul
@@ -5903,7 +5904,7 @@ function load() {
       if (r[20] && typeof r[20] === 'object') { const e2 = r[20]; if (e2.bd != null) c.bday = e2.bd | 0; if (e2.fc != null) c.fcap = +e2.fc; if (Array.isArray(e2.wk)) c.works = { k: e2.wk[0] === 2 ? 'prog' : e2.wk[0] ? 'new' : 'up', to: e2.wk[1] | 0, due: e2.wk[2] | 0, cost: +e2.wk[3] || 0, t0: e2.wk[4] | 0 }; if (e2.bn) c.bn = String(e2.bn); if (e2.pg && PROG[e2.pg]) c.prog = e2.pg; }
       if (r[20] && typeof r[20] === 'object' && Array.isArray(r[20].gp) && r[0] === 'dc') { const q = r[20].gp; c.gf = clamp(+q[0] || 0, 0, 1); c.gn = clamp(+q[1] || 0, 0, 5); if (q[2] === 0) c.gpb = 0; }   // passe 73 : GPU du campus (absent = flotte d'origine complète)
       if (r[20] && typeof r[20] === 'object' && Array.isArray(r[20].dcp) && r[0] === 'dc') { const q = r[20].dcp; c.bat = clamp(q[0] | 0, 0, 3); if (q[1] === 0) c.gb = 0; c.soc = Math.max(0, +q[2] || 0); c.ct = clamp(+q[3] || 1, DC_CT_MIN, 1); if (Array.isArray(q[4])) c.uph = q[4].slice(-30).map(v => clamp((+v || 0) / 1000, 0, 1)); if (q[5] === 1) c.tb = 1; }
-      if (r[20] && typeof r[20] === 'object') { if (r[20].fm > 0) c.firm = r[20].fm | 0; if (r[20].is != null) c.isale = r[20].is ? 1 : 0; if (r[20].fe) c.fert = 1; if (Array.isArray(r[20].fw) && isFarmT(r[0])) { const T7 = TYPES[r[0]]; c.w = clamp(r[20].fw[0] | 0, T7.w || 1, N - (i % N)); c.h = clamp(r[20].fw[1] | 0, T7.h || 1, N - ((i / N) | 0)); } if (r[20].hd != null) c.hd = clamp(+r[20].hd || 0.2, 0.2, 1); if (r[20].sk > 0) c.sickUntil = r[20].sk | 0; }
+      if (r[20] && typeof r[20] === 'object') { if (r[20].fm > 0) c.firm = r[20].fm | 0; if (r[20].is != null) c.isale = r[20].is ? 1 : 0; if (r[20].fe) c.fert = 1; if (Array.isArray(r[20].fw) && isFarmT(r[0])) { const T7 = TYPES[r[0]]; c.w = clamp(r[20].fw[0] | 0, T7.w || 1, N - (i % N)); c.h = clamp(r[20].fw[1] | 0, T7.h || 1, N - ((i / N) | 0)); } if (r[20].hd != null) c.hd = clamp(+r[20].hd || 0.2, 0.2, 1); if (r[20].sk > 0) c.sickUntil = r[20].sk | 0; if (r[20].ag) agUnpack(c, r[20].ag); }
       if (Array.isArray(r[15])) { c.train = {}; DEPTS.forEach(([k], i) => { c.train[k] = clamp(r[15][i] | 0, 0, 3); }); }
       if (Array.isArray(r[13])) { if (r[13][0] === 0) c.imp = false; if (r[13][1] > 0) c.pf = pxFree(+r[13][1]); if (Array.isArray(r[13][2]) && r[13][2].length) { c.shelf = {}; r[13][2].forEach(k => { c.shelf[k] = false; }); } } c.born = 0; c.x = i % N; c.y = Math.floor(i / N); return c;
     });
@@ -8257,6 +8258,118 @@ function stepPerish() {   // renvoie { rev, lost } du jour ; appelé après les 
 }
 const flotsSan = o => { if (!o || typeof o !== 'object') return undefined; const r = {}; Object.keys(o).forEach(g => { if (!PERISH[g] || !Array.isArray(o[g])) return; const a = o[g].filter(l => Array.isArray(l) && l[0] > 0 && isFinite(l[0]) && isFinite(l[1])).slice(-200).map(l => [+(+l[0]).toFixed(2), l[1] | 0]); if (a.length) r[g] = a; }); return r; };
 const seasonMult = k => { const a = SEASON[k]; if (!a || !S || (!LIBX.season && CROPS[k] && k !== 'grapes')) return 1; return 1 + a[0] * (CROPS[k] && k !== 'grapes' ? LIBX.sk : 1) * Math.cos(2 * Math.PI * ((((S.day || 0) % 360) / 30) - a[1]) / 12); };
+/* ---- Agriculture visible (saisons) : cycle cultural lisible sur la carte et dans la fenêtre de la ferme, semis et récolte automatiques ou au choix du joueur.
+   Calendrier agronomique par culture (année de 360 jours, mois de 30 jours ; jour optimal = milieu du mois du calendrier FCROPS du Guide de l'agriculteur) :
+   s = semis optimal, h = début de la moisson optimale (elle dure AG_D.hv jours), per = culture pérenne (vigne, hévéa : pas de semis, repos d'hiver).
+   La production quotidienne garde le modèle du lot 4b (seasonMult : même production annuelle, livrée chaque jour) ; ce module n'ajoute que :
+   1) l'ÉTAT VISIBLE du champ (agStage) déduit de la date et de la culture (mode automatique) ou des dates choisies (mode manuel) ;
+   2) un FACTEUR DE RENDEMENT (agYield) : 1 exactement en automatique (les parties existantes ne changent pas) ; en manuel il dépend de l'écart aux dates
+      optimales DE L'ANNÉE (météo de l'année : ±AG_SHIFT jours autour du calendrier moyen, tirage hash déterministe) : jusqu'à +5 % au jour près,
+      pénalité progressive (gaussienne, jamais un tout-ou-rien) quand on sème ou moissonne trop tôt ou trop tard. La récolte vendue jusqu'à la prochaine
+      moisson est celle de la dernière campagne (le facteur s'applique après la moisson). Filet de sécurité : sans décision, le chef de culture sème
+      AG_LATE_SOW jours et moissonne AG_LATE_HV jours après l'optimum (pénalité de retard comprise) : jamais de champ abandonné ni de récolte perdue en entier.
+   Sauvegarde wse-city-v8 : champ facultatif ag = [manuel, semis, début de moisson, rendement de la dernière campagne, fin de la dernière moisson, rendement en cours]
+   (absent = automatique). Déterministe : aucun rnd(). */
+const AGC = { wheat: { s: 255, h: 165 }, corn: { s: 105, h: 285 }, cotton: { s: 75, h: 255 }, rapeseed: { s: 255, h: 195, fl: [95, 140] }, sugar: { s: 15, h: 315 }, rubber: { s: 135, h: 315, per: 1 }, grapes: { s: 45, h: 225, per: 1 } };
+const AG_D = { pl: 24, sw: 10, lv: 28, mt: 32, hv: 12, ch: 24 };   // durées (jours) : labour, semis, levée, maturation (avant la moisson), moisson, chaume
+const AG_BEST = 1.05, AG_SHIFT = 8, AG_LATE_SOW = 30, AG_LATE_HV = 21;
+const agMod = (v, m) => ((v % m) + m) % m;
+const agLen = g => { const A = AGC[g]; return A ? agMod(A.h - A.s, 360) : 0; };   // durée de culture, du semis optimal au début de la moisson
+const agShift = (g, yr, k) => Math.round((hash(yr, g.length * 7 + g.charCodeAt(0), 977 + k) - 0.5) * 2 * AG_SHIFT);   // météo de l'année (déterministe)
+function agOptAbs(g, kind, T) { const A = AGC[g], base = kind === 's' ? A.s : A.h, y = Math.floor((T - base) / 360); return y * 360 + base + agShift(g, y, kind === 's' ? 1 : 2); }   // jour optimal de l'année de T (absolu, dans ]T − 360 − 8, T + 8])
+function agNextOpt(g, kind, from) { const A = AGC[g], base = kind === 's' ? A.s : A.h; for (let y = Math.floor((from - base) / 360) - 1; ; y++) { const t = y * 360 + base + agShift(g, y, kind === 's' ? 1 : 2); if (t >= from) return t; } }   // premier jour optimal à partir de from
+const agSq = v => v * v, agLossS = d => 0.6 * (1 - Math.exp(-agSq(d / (d < 0 ? 30 : 40))));   // semis trop tôt (gel, sol froid) ou trop tard (cycle raccourci)
+const agLossH = d => d < 0 ? 0.7 * (1 - Math.exp(-agSq(d / 20))) : 0.5 * (1 - Math.exp(-agSq(d / 35)));   // moisson avant maturité (grain vert) ou trop tard (égrenage, verse)
+const isCropC = c => !!c && !!TYPES[c.t] && CROPS[TYPES[c.t].ext] === c.t;
+const agManual = c => !!(c && c.ag && c.ag.m);
+const agDate = T => { const d = agMod(Math.round(T), 360); return (d % 30 + 1) + (d % 30 ? ' ' : 'er ') + MOIS[Math.floor(d / 30)]; };
+function agDayF() { try { return (S.day || 0) + (speed ? clamp((frame.acc || 0) / dayMs(), 0, 0.999) : 0); } catch (e) { return S ? S.day || 0 : 0; } }   // jour de jeu avec sa fraction (affichage seulement)
+// état visible du champ : { k, p } ; k = vierge | labour | semis | levee | croissance | fleur | maturation | mur | recolte | chaume | dormance | automne ; p = avancement dans la phase (0 → 1)
+function agStageAt(g, D, st) {
+  const A = AGC[g]; if (!A) return { k: 'croissance', p: 0.5 }; const doy = agMod(D, 360), L = agLen(g);
+  if (A.per) {   // pérenne : repos d'hiver, débourrement, feuillage, véraison, vendange, feuillage d'automne
+    if (st && st.h != null && D >= st.h && D - st.h < AG_D.hv) return { k: 'recolte', p: (D - st.h) / AG_D.hv };
+    const r = agMod(doy - A.s, 360);
+    if (st) { if (st.e != null && D - st.e >= 0 && D - st.e < 60) return { k: 'automne', p: (D - st.e) / 60 }; if (r >= L - AG_D.mt * (1 - AG_MUR) && r < L + AG_LATE_HV + 6 && st.h == null && !(st.e != null && D - st.e < 200)) return { k: 'mur', p: 1 }; }   // manuel : raisin mûr en attente de vendange
+    if (!st && r >= L && r < L + AG_D.hv) return { k: 'recolte', p: (r - L) / AG_D.hv };
+    if (r < 30) return { k: 'levee', p: r / 30 }; if (r < L - AG_D.mt) return { k: 'croissance', p: (r - 30) / Math.max(1, L - AG_D.mt - 30) }; if (r < L) return { k: 'maturation', p: (r - L + AG_D.mt) / AG_D.mt };
+    const ra = r - L - AG_D.hv; if (ra < 60) return { k: 'automne', p: clamp(ra / 60, 0, 1) }; return { k: 'dormance', p: (ra - 60) / Math.max(1, 360 - L - AG_D.hv - 60) };
+  }
+  let rs;   // jours depuis le semis de la campagne en cours
+  if (st) {
+    if (st.h != null && D >= st.h && D - st.h < AG_D.hv) return { k: 'recolte', p: (D - st.h) / AG_D.hv };
+    if (st.s != null) { rs = D - st.s; if (rs < AG_D.sw) return { k: 'semis', p: clamp(rs / AG_D.sw, 0, 1) }; if (rs < AG_D.sw + AG_D.lv) return { k: 'levee', p: (rs - AG_D.sw) / AG_D.lv };
+      if (A.fl && doy >= A.fl[0] && doy < A.fl[1] && rs < L - AG_D.mt) return { k: 'fleur', p: (doy - A.fl[0]) / (A.fl[1] - A.fl[0]) };
+      if (rs < L - AG_D.mt) return { k: 'croissance', p: (rs - AG_D.sw - AG_D.lv) / Math.max(1, L - AG_D.mt - AG_D.sw - AG_D.lv) }; if (rs < L) return { k: 'maturation', p: (rs - L + AG_D.mt) / AG_D.mt }; return { k: 'mur', p: 1 }; }
+    const he = st.e != null ? D - st.e : 999;   // rien en terre : chaume après la moisson, puis prairie, puis labour à l'approche du semis optimal (le sol attend labouré si le semis tarde)
+    if (he >= 0 && he < AG_D.ch) return { k: 'chaume', p: he / AG_D.ch };
+    const dl = agNextOpt(g, 's', D - AG_LATE_SOW) - D;
+    return dl <= AG_D.pl ? { k: 'labour', p: clamp(1 - dl / AG_D.pl, 0, 1) } : { k: 'vierge', p: 0 };
+  }
+  rs = agMod(doy - A.s, 360);   // automatique : calendrier moyen
+  if (rs >= 360 - AG_D.pl) return { k: 'labour', p: (rs - 360 + AG_D.pl) / AG_D.pl };
+  if (rs < AG_D.sw) return { k: 'semis', p: rs / AG_D.sw };
+  if (rs >= L && rs < L + AG_D.hv) return { k: 'recolte', p: (rs - L) / AG_D.hv };
+  if (rs >= L + AG_D.hv) { const he = rs - L - AG_D.hv; return he < AG_D.ch ? { k: 'chaume', p: he / AG_D.ch } : { k: 'vierge', p: 0 }; }
+  if (rs < AG_D.sw + AG_D.lv) return { k: 'levee', p: (rs - AG_D.sw) / AG_D.lv };
+  if (A.fl && doy >= A.fl[0] && doy < A.fl[1] && rs < L - AG_D.mt) return { k: 'fleur', p: (doy - A.fl[0]) / (A.fl[1] - A.fl[0]) };
+  if (rs < L - AG_D.mt) return { k: 'croissance', p: (rs - AG_D.sw - AG_D.lv) / Math.max(1, L - AG_D.mt - AG_D.sw - AG_D.lv) };
+  return { k: 'maturation', p: (rs - L + AG_D.mt) / AG_D.mt };
+}
+const AG_MUR = 0.75;   // la maturation affiche la culture mûre dans son dernier quart (épis dorés une semaine avant la moisson)
+function agStage(c, D) {   // état visible d'une ferme de culture (joueur ou rival) ou d'une parcelle ({ g })
+  const g = c && c.g ? c.g : c && TYPES[c.t] ? TYPES[c.t].ext : 'wheat', st = agStageAt(g, D == null ? agDayF() : D, agManual(c) ? c.ag : null);
+  if (st.k === 'maturation' && st.p >= AG_MUR) return { k: 'mur', p: (st.p - AG_MUR) / (1 - AG_MUR), m: st.p };
+  return st;
+}
+const AG_NAME = { vierge: 'prairie d\'interculture', labour: 'labour', semis: 'semis', levee: 'levée des semis', croissance: 'croissance', fleur: 'floraison', maturation: 'maturation', mur: 'mûr, prêt à récolter', recolte: 'moisson en cours', chaume: 'chaume après la moisson', dormance: 'repos d\'hiver (taille)', automne: 'après la vendange' };
+function agCampaignK(g, sAbs, hAbs) {   // rendement d'une campagne manuelle : écarts au jour optimal le plus proche (année de la décision)
+  const A = AGC[g]; if (!A) return 1; let k = AG_BEST;
+  if (!A.per && sAbs != null) k *= 1 - agLossS(sAbs - agOptAbs(g, 's', sAbs + 180));
+  if (hAbs != null) k *= 1 - agLossH(hAbs - agOptAbs(g, 'h', hAbs + 180));
+  return bnd('ag.k', k, 0.05, AG_BEST);
+}
+function agYield(c) {   // facteur de la récolte en vente : 1 en automatique ; en manuel, celui de la dernière campagne (gardé après un retour en automatique jusqu'à la moisson suivante)
+  const a = c && c.ag; if (!a || a.y == null) return 1; if (!a.m) { if (agStageAt(TYPES[c.t].ext, S.day || 0, null).k === 'recolte') { c.ag = null; return 1; } } return clamp(a.y, 0.05, AG_BEST);
+}
+function agInitManual(c) {   // passage en manuel : l'état reprend le calendrier en cours (rien ne saute à l'écran)
+  const g = TYPES[c.t].ext, A = AGC[g], D = S.day || 0; if (!A) return; const st = agStageAt(g, D, null), L = agLen(g), ag = { m: 1, s: null, h: null, e: null, y: c.ag && c.ag.y != null ? c.ag.y : 1, k: null };
+  const rs = agMod(agMod(D, 360) - A.s, 360);
+  if (st.k === 'recolte') { ag.h = D - (rs - L); if (!A.per) ag.s = D - rs; ag.k = agCampaignK(g, ag.s, ag.h); }
+  else if (A.per) { if (rs >= L + AG_D.hv) ag.e = D - (rs - L - AG_D.hv); else ag.e = D - (rs + 360 - L - AG_D.hv); }
+  else if (st.k === 'labour' || st.k === 'chaume' || st.k === 'vierge') ag.e = D - agMod(rs - L - AG_D.hv, 360);
+  else ag.s = D - rs;
+  c.ag = ag;
+}
+function agSow(c, who) {   // semis manuel : refusé tant qu'une culture est en terre ou que la moisson n'est pas finie
+  if (!agManual(c)) return false; const g = TYPES[c.t].ext, A = AGC[g], D = S.day || 0, ag = c.ag; if (!A || A.per || ag.s != null || ag.h != null) return false;
+  ag.s = D; if (who === 'auto') { const d = D - agOptAbs(g, 's', D + 180); say(`${TYPES[c.t].name} (${c.x + 1}, ${c.y + 1}) : sans décision, le chef de culture a semé ${d} jours après la date optimale (rendement −${Math.round(agLossS(d) * 100)} %).`, 'warn'); }
+  return true;
+}
+function agHarvest(c, who) {   // moisson manuelle : dure AG_D.hv jours ; la récolte remplace la précédente dans les ventes à la fin de la moisson
+  if (!agManual(c)) return false; const g = TYPES[c.t].ext, A = AGC[g], D = S.day || 0, ag = c.ag; if (!A || ag.h != null) return false;
+  if (!A.per && (ag.s == null || D - ag.s < AG_D.sw + AG_D.lv)) return false;   // rien à moissonner avant la levée
+  if (A.per && ag.e != null && D - ag.e < 120) return false;   // une vendange par an
+  ag.h = D; ag.k = agCampaignK(g, A.per ? null : ag.s, D);
+  if (who === 'auto') say(`${TYPES[c.t].name} (${c.x + 1}, ${c.y + 1}) : sans décision, le chef de culture a lancé la moisson ${D - agOptAbs(g, 'h', D + 180)} jours après la date optimale.`, 'warn');
+  return true;
+}
+function agDay(c) {   // un jour de ferme (étape du moteur) : fin de moisson, filet de sécurité du mode manuel
+  if (!agManual(c)) return; const g = TYPES[c.t].ext, A = AGC[g], D = S.day || 0, ag = c.ag; if (!A) return;
+  if (ag.h != null && D >= ag.h + AG_D.hv) { ag.y = ag.k != null ? ag.k : agCampaignK(g, A.per ? null : ag.s, ag.h); ag.k = null; ag.e = ag.h + AG_D.hv; ag.s = null; ag.h = null; }
+  if (!A.per && ag.s == null && ag.h == null && D >= agNextOpt(g, 's', (ag.e != null ? ag.e : D) - 30) + AG_LATE_SOW) agSow(c, 'auto');
+  if (ag.h == null && (A.per || ag.s != null)) { const from = A.per ? (ag.e != null ? ag.e + 60 : D - 200) : ag.s + AG_D.sw + AG_D.lv; if (D >= agNextOpt(g, 'h', from) + AG_LATE_HV) agHarvest(c, 'auto'); }
+}
+function agSetAuto(c, on) { if (!isCropC(c)) return; if (on) { const y = c.ag && c.ag.y; c.ag = y != null && Math.abs(y - 1) > 1e-6 ? { m: 0, s: null, h: null, e: null, y, k: null } : null; } else agInitManual(c); }
+function agPack(c) { const a = c.ag; if (!a) return undefined; const r = v => v == null ? null : Math.round(v); return [a.m ? 1 : 0, r(a.s), r(a.h), a.y == null ? 1 : +(+a.y).toFixed(4), r(a.e), a.k == null ? null : +(+a.k).toFixed(4)]; }
+function agUnpack(c, v) { if (!Array.isArray(v) || !isCropC(c)) return; const n = x => x == null || !isFinite(+x) ? null : Math.round(+x); c.ag = { m: v[0] ? 1 : 0, s: n(v[1]), h: n(v[2]), y: isFinite(+v[3]) ? clamp(+v[3], 0.05, AG_BEST) : 1, e: n(v[4]), k: v[5] == null || !isFinite(+v[5]) ? null : clamp(+v[5], 0.05, AG_BEST) }; }
+function agPlan(c) {   // fiche de la ferme (et tests) : état, fenêtres optimales de l'année, décisions possibles et leur effet
+  const g = TYPES[c.t].ext, A = AGC[g], D = S.day || 0; if (!A) return null; const man = agManual(c), ag = c.ag || {}, st = agStage(c, D);
+  const sOpt = A.per ? null : agNextOpt(g, 's', D - 20), hOpt = agNextOpt(g, 'h', man && !A.per && ag.s != null ? ag.s + AG_D.sw + AG_D.lv : D - 20);
+  const canSow = man && !A.per && ag.s == null && ag.h == null, canHv = man && ag.h == null && (A.per ? !(ag.e != null && D - ag.e < 120) : ag.s != null && D - ag.s >= AG_D.sw + AG_D.lv);
+  const kSow = canSow ? 1 - agLossS(D - agOptAbs(g, 's', D + 180)) : null, kHv = canHv ? agCampaignK(g, A.per ? null : ag.s, D) : null, kSown = man && !A.per && ag.s != null ? AG_BEST * (1 - agLossS(ag.s - agOptAbs(g, 's', ag.s + 180))) : null;
+  return { g, man, per: !!A.per, st, sOpt, hOpt, canSow, canHv, kSow, kHv, kSown, kRun: ag.k != null ? ag.k : null, y: agYield(c), D };
+}
 function soilMult(c) { const k = TYPES[c.t].ext, irr = c.irr | 0, dr = droughtNow(); return fertility(c.x, c.y, k) * (casteIs('agriculteur') ? 1.08 : 1) * (1 + 0.1 * irr) * (1 - 0.35 * dr * (casteIs('agriculteur') ? 0.5 : 1) * (1 - irr / 3)); }
 const wasteOf = c => Math.max(0, 0.05 * TM.waste / deptMult(c).stock + fxWaste(c));
 const FAC_U = 3.2 * K_SIZE;   // une usine traite FAC_U cycles de recette par jour
@@ -9304,8 +9417,9 @@ function step() {
   buildings.forEach(c => {
     const T = TYPES[c.t];
     if (!T.ext) return;
-    const d = S.dep[idx(c.x, c.y)], fill = fillOf(c), nominal = T.rate * unitsOf(c) * farmAreaK(c);
-    let out = nominal * fill * (S.day <= c.alertUntil ? 0.75 : 1) * (c.linked === false ? UNLINKED_EFF : 1) * (isFarmK(T.ext) ? TM.crop * soilMult(c) * seasonMult(T.ext) : T.ext === 'wood' ? TM.wood : (T.ext === 'oil' || T.ext === 'gas') ? TM.oil : TM.ore) * gradeOf(c.x, c.y, T.ext);
+    const d = S.dep[idx(c.x, c.y)], fill = fillOf(c), nominal = T.rate * unitsOf(c) * farmAreaK(c), crp = CROPS[T.ext] === c.t;
+    if (crp) agDay(c);   // agriculture visible : fin de moisson et filet de sécurité du mode manuel
+    let out = nominal * fill * (S.day <= c.alertUntil ? 0.75 : 1) * (c.linked === false ? UNLINKED_EFF : 1) * (isFarmK(T.ext) ? TM.crop * soilMult(c) * seasonMult(T.ext) * (crp ? agYield(c) : 1) : T.ext === 'wood' ? TM.wood : (T.ext === 'oil' || T.ext === 'gas') ? TM.oil : TM.ore) * gradeOf(c.x, c.y, T.ext);
     if (isFarmK(T.ext)) { /* sol renouvelable */ } else if (!d || d.k !== T.ext) out = 0; else if (unlimitedRes() && MINE_K[T.ext]) { const dk = depK(T), rem = Math.min(out, d.r / dk); d.r -= rem * dk; c._xcost = (out - rem) * unitAcq(c); indImport += c._xcost; c.inCost = c._xcost; c.dry = false; } else { const dk = depK(T); out = Math.min(out, d.r / dk); d.r -= out * dk; if (d.r < 1 && !c.dry) { c.dry = true; say(`Gisement épuisé : ${T.name.toLowerCase()} (${c.x + 1}, ${c.y + 1}) à l'arrêt.${c.t === 'qgravel' && crLv(c) ? ' Son concasseur continue de produire des granulats recyclés à partir des gravats de la ville.' : RECY_FROM[c.t] ? ' Ouvre la fiche : investis dans un concasseur (recyclage des gravats de démolition) pour continuer à produire, ou démolis-la avec remboursement partiel.' : ' Ouvre une nouvelle mine ailleurs.'}`, 'bad'); c._dryA = S.day; } else if (c.dry && RECY_FROM[c.t] && !crLv(c) && !c.crb && S.day - (c._dryA || 0) >= 60) { c._dryA = S.day; say(`Rappel : ${T.name.toLowerCase()} (${c.x + 1}, ${c.y + 1}) est épuisée et coûte encore son entretien. Investis dans un concasseur (gravats de démolition) ou démolis-la.`, 'warn'); } }
     if (CROPS[T.ext] && c.fert) { const fq = out * FERT_USE, have = Math.min(1, (S.stock.fert || 0) / Math.max(1e-9, fq)); out *= 1 + FERT_GAIN * have; S.stock.fert = Math.max(0, (S.stock.fert || 0) - fq * have); c.inCost = fq * have * (S.price.fert || GOODS.fert.base); c._fu = have; } else c._fu = 0;   // passe 33 : engrais (optionnel) = +20 % de récolte, 6 % du volume en engrais pris dans ton stock
     if (T.live) { out = liveStep(c, T, out, cn, TM); indImport += c._fimp || 0; }
@@ -14022,8 +14136,11 @@ function bAct(a) {
   else if (a === 'studio') { setPview(true); return; }
   else if (a.indexOf('launch:') === 0) { const k = a.slice(7); if (launchProduct(k)) { c.prod = k; c.src = {}; if (prodOn(k)) autoSource(c); } }
   else if (a.indexOf('train:') === 0) { const k = a.slice(6), cst = trainCost(c, k); if (cst && S.cash >= cst) { S.cash -= cst; c.invest = investOf(c) + cst; c.train = c.train || {}; c.train[k] = (c.train[k] | 0) + 1; flyers.push({ x: c.x, y: c.y, text: '-' + fmt(cst), t: performance.now(), col: '#ff8a8e' }); } }
-  else if (a.indexOf('crop:') === 0) { const g = a.slice(5), nt = CROPS[g]; if (nt && nt !== c.t && S.cash >= 400) { S.cash -= 400; c.t = nt; c.born = performance.now() - 300; refreshStats(); } }
+  else if (a.indexOf('crop:') === 0) { const g = a.slice(5), nt = CROPS[g]; if (nt && nt !== c.t && S.cash >= 400) { S.cash -= 400; c.t = nt; c.born = performance.now() - 300; if (agManual(c)) agInitManual(c); else c.ag = null; refreshStats(); } }
   else if (a === 'fert') { c.fert = c.fert ? 0 : 1; }
+  else if (a === 'agauto') { agSetAuto(c, agManual(c)); }   // agriculture visible : semis et récolte automatiques selon la saison (activés par défaut) ou au choix du joueur
+  else if (a === 'agsow') { if (agSow(c)) say(`${TYPES[c.t].name} : semis lancé.`, 'info'); }
+  else if (a === 'agharv') { if (agHarvest(c)) say(`${TYPES[c.t].name} : moisson lancée (${AG_D.hv} jours).`, 'info'); }
   else if (a === 'fgrow') farmGrowAct(c);   // passe 87 : agrandir la ferme (annexe une rangée de champs ou de pâturages) ; passe 88 : plusieurs rangées
   else if (a.indexOf('fgn:') === 0) { const v = a.slice(4); fgN = v === 'max' ? 'max' : clamp(+v || 1, 1, 2 * N); bvHtml = ''; }   // passe 88 : nombre de rangées du devis
   else if (a === 'fgrowx') { farmQOpen(c, 'clear'); return; }   // passe 88 : devis avec rachat et défrichage (fenêtre de confirmation)
@@ -17370,7 +17487,22 @@ function farmCard(c) {
     <div class="kpis" style="margin-top:8px"><div><small>Fertilité</small><b class="${f > 0.95 ? 'pos' : f < 0.65 ? 'neg' : ''}">${Math.round(f * 100)} %</b></div><div><small>Eau (distance à la mer)</small><b>${dc} cases</b></div><div><small>Irrigation</small><b>${'●'.repeat(irr)}${'○'.repeat(3 - irr)}</b></div><div><small>Sécheresse en cours</small><b class="${dr > 0.3 ? 'neg' : 'pos'}">${Math.round(dr * 100)} %</b></div><div><small>Rendement</small><b>${Math.round(soilMult(c) * 100)} %</b></div></div>
     <div class="seg2" style="margin-top:6px"><button class="btn" data-act="irr" ${cost && S.cash >= cost ? '' : 'disabled'}>${cost ? 'Irriguer · ' + money(cost) : 'Irrigation maximale'}</button><button class="btn ${c.fert ? '' : 'sec'}" data-act="fert" aria-pressed="${!!c.fert}">Engrais : ${c.fert ? 'activé' : 'désactivé'}</button></div>
     <small>Engrais (phosphate, potasse, gaz → usine d'engrais) : +${Math.round(FERT_GAIN * 100)} % de récolte, ${Math.round(FERT_USE * 100)} % du volume en engrais pris dans ton stock (${fmt(S.stock.fert || 0)} u)${c.fert ? ' · ' + ((c._fu || 0) >= 0.99 ? 'appliqué' : (c._fu || 0) > 0 ? 'stock insuffisant, effet partiel' : 'stock vide, aucun effet') : ''}.</small>
-    <small>${irr === 0 && dr > 0.2 ? 'Conseil : une sécheresse te coûte jusqu\'à ' + Math.round(35 * dr) + ' % de récolte, irrigue.' : f < 0.65 ? 'Conseil : sol pauvre pour cette culture, essaie une autre culture.' : 'Parcelle bien exploitée.'}</small></div>` + farmPlanHTML(c);
+    <small>${irr === 0 && dr > 0.2 ? 'Conseil : une sécheresse te coûte jusqu\'à ' + Math.round(35 * dr) + ' % de récolte, irrigue.' : f < 0.65 ? 'Conseil : sol pauvre pour cette culture, essaie une autre culture.' : 'Parcelle bien exploitée.'}</small></div>` + agHTML(c) + farmPlanHTML(c);
+}
+// Agriculture visible : bloc « Saison » de la fiche (état du champ, fenêtres optimales de l'année, automatique ou manuel). Pas de fenêtre surgissante : boutons dans la fiche.
+function agHTML(c) {
+  const A = agPlan(c); if (!A) return ''; const pc = k => Math.round(k * 100) + ' %', dd = T => `${agDate(T)}${T > A.D ? ` (dans ${Math.round(T - A.D)} j)` : T < A.D ? ` (il y a ${Math.round(A.D - T)} j)` : ' (aujourd\'hui)'}`;
+  const hvW = A.per ? 'vendange' : 'moisson', win = (A.per ? '' : `Semis optimal cette année : <b>${dd(A.sOpt)}</b> · `) + `${hvW} optimale : <b>${dd(A.hOpt)}</b>.`;
+  const auto = `<button class="btn ${A.man ? 'sec' : ''}" data-act="agauto" aria-pressed="${!A.man}">Semis et récolte automatiques selon la saison : ${A.man ? 'désactivés' : 'activés'}</button>`;
+  const yTxt = Math.abs(A.y - 1) > 0.004 ? ` · récolte en vente : <b class="${A.y >= 1 ? 'pos' : 'neg'}">${pc(A.y)}</b> du rendement de référence (dernière ${hvW})` : '';
+  let man = '';
+  if (A.man) {
+    const sow = A.per ? '' : `<button class="btn" data-act="agsow" ${A.canSow ? '' : 'disabled'}>Semer maintenant${A.kSow != null ? ' · rendement ' + pc(A.kSow * AG_BEST) : ''}</button>`;
+    const hv = `<button class="btn" data-act="agharv" ${A.canHv ? '' : 'disabled'}>${A.per ? 'Vendanger' : 'Moissonner'} maintenant${A.kHv != null ? ' · campagne à ' + pc(A.kHv) : ''}</button>`;
+    const cur = A.kRun != null ? `${hvW} en cours : campagne à <b>${pc(A.kRun)}</b>` : A.kSown != null ? `semé : campagne à <b>${pc(A.kSown)}</b> si la ${hvW} tombe au bon jour` : A.per ? '' : 'rien en terre';
+    man = `<div class="seg2" style="margin-top:4px">${sow}${hv}</div><small>Mode manuel : ${cur}. Au jour optimal de l'année : ${pc(AG_BEST)} ; trop tôt ou trop tard, le rendement baisse progressivement. Sans décision, le chef de culture sème ${AG_LATE_SOW} j et moissonne ${AG_LATE_HV} j après l'optimum.</small>`;
+  }
+  return `<div class="lever wide agbox" data-ag="${A.st.k}"><h4>Saison · ${AG_NAME[A.st.k]}</h4><div class="seg2">${auto}</div><small>${win}${yTxt}</small>${man}${A.man ? '' : `<small>Automatique : la ferme suit le calendrier moyen de la culture (rendement de référence, 100 %). En manuel, semer et moissonner au jour optimal de l'année rapporte jusqu'à ${pc(AG_BEST)}.</small>`}</div>`;
 }
 // ---- Passe 85 : « Ce que la ferme gère / ce que tu optimises » (retour de Rémy). Bloc honnête, calculé sur l'état réel du moteur :
 // les dates de semis et de récolte sont IMPOSÉES par la culture (calendrier FCROPS) et ne se règlent pas ; le moteur lisse la récolte (livraison quotidienne, sauf la vigne
@@ -17408,7 +17540,7 @@ function farmPlan(c) {   // données du bloc (aussi utilisées par les tests)
 }
 function farmPlanHTML(c) {
   const F = farmPlan(c), g = GOODS[F.k].name.toLowerCase(), M = m => MOIS[m], j = n => n === Infinity ? '∞' : n < 1 ? 'moins d\'un jour' : fmt(Math.round(n)) + ' j';
-  const cal = F.cal ? `Semis en <b>${M(F.cal.sow)}</b>, récolte en <b>${M(F.cal.harv)}</b> : dates imposées par la culture et la saison, elles ne se règlent pas. ${F.cal.grow ? `Culture en terre : <b>récolte dans ${F.cal.dH} jours</b>` : `<b>Prochain semis dans ${F.cal.dS} jours</b>`}.` : '';
+  const cal = F.cal ? `Semis en <b>${M(F.cal.sow)}</b>, récolte en <b>${M(F.cal.harv)}</b> (calendrier de la culture ; en manuel, c'est toi qui choisis le jour, bloc « Saison »). ${F.cal.grow ? `Culture en terre : <b>récolte dans ${F.cal.dH} jours</b>` : `<b>Prochain semis dans ${F.cal.dS} jours</b>`}.` : '';
   const prep = F.cal ? `D'ici là : ${F.fertOn ? (F.cover >= F.horizon ? 'engrais couvert jusqu\'à la récolte' : `il manque ${fmt(Math.ceil(F.toBuy))} u d'engrais pour tenir ${F.horizon} jours`) : 'engrais désactivé'}${F.irr < 3 && F.dr > 0.15 ? ', irrigue (sécheresse en cours)' : ''}.` : '';
   const auto = [`récolte livrée chaque jour dans ton stock (le moteur lisse la récolte sur l'année${F.season ? ', sauf la vigne : pic aux vendanges en ' + M(Math.round(F.season[1]) % 12) + ', ±' + Math.round(F.season[0] * 100) + ' %' : ''}) : pas de trou de trésorerie entre semis et récolte`,
     `vente automatique : tes usines puis le marché local au cours du jour ; au-delà de ${fmt(F.thr)} u en stock, le surplus part à l'export (environ 80 % du cours)`,
@@ -25629,6 +25761,7 @@ Object.assign(window.WSE, { levelMult, pal: { DEF: PAL_DEF, POP: PAL_POP, popReq
 Object.assign(window.WSE, { rvis: { live: g => rvfLive(g), all: () => rvbAll(), of: id => rvbOf(id), place: (id, g) => rvfPlace(id, g), grow: (id, n) => rvfGrow(id, n), step: () => rvfStep(), sups: g => supplierList(g).filter(s => s.rf || s.rvs), chain: id => { const r = rivalById(id), o = rvChOpen[id]; rvChOpen[id] = true; try { return r ? rvChainHTML(r) : ''; } finally { rvChOpen[id] = o; } }, lc: () => lcChainHTML(),
   open: (x, y) => rvFabOpen(x, y) || (openBuilding(x, y), true), label: (x, y) => mapLabel(x, y), migrate: () => rvbMigrate(), fabAt: rvFabAt, owned: rvOwned, CAP: RVB_CAP, AMAX: RVB_AMAX, buyHere: c => rvAct(c, 'rvbuy'), proxy: rvFabProxy, cards: (x, y, g) => supCards(cell(x, y), g), openSup: (x, y, g) => openSup(cell(x, y), g), mine: () => { const a = []; eachBiz(c => a.push(c)); return a; }, cam: () => ({ x: cam.x, y: cam.y }) } });
 Object.assign(window.WSE, { farmx: { FXV, FX_CAP, ask: a => buyoutCost(a), FARM_MAX, FARM_COST, FCLEAR, WOOD_SELL, HA_CASE, costs: (t, w, h) => farmCosts(TYPES[t], w, h), jobsK: farmJobsK, plan: (c, n, m, b) => farmPlanRaw(c, n == null ? 1 : n, m || 'free', b), exec: (c, n, m, o) => farmGrowExec(c, n, m, o), qopen: (c, m) => farmQOpen(c, m), qok: () => farmQOk(), hl: () => FARM_HL, setRows: v => { fgN = v; }, FARM_CORPS_K, FARM_CELL_K, FARM_ANNEX, areaK: farmAreaK, costK: farmCostK, costKA: (t, A) => farmCostKA(TYPES[t], A), quote: (c, o) => farmGrowQuote(c, o), grow: (c, o) => farmGrow(c, o), act: c => farmGrowAct(c), econ: c => farmEcon(c), html: c => farmSizeHTML(c), ext: a => farmExt(a), probe: (a, n, zz) => farmProbe(a, n, zz), npcGrow: o => growNpcFarm(o) } });   // passe 87 : surface variable des fermes (t87)
+Object.assign(window.WSE, { ag: { AGC, AG_D, AG_BEST, AG_NAME, stage: (c, D) => agStage(c, D), stageAt: agStageAt, plan: agPlan, sow: agSow, harvest: agHarvest, setAuto: agSetAuto, yield: agYield, campaignK: agCampaignK, optAbs: agOptAbs, lossS: agLossS, lossH: agLossH, pack: agPack, unpack: agUnpack, html: agHTML, day: agDay } });   // agriculture visible (t133)
 Object.assign(window.WSE, { farm3: { CROP_AREA, CROP_UPK, cropAreaK, plan: c => farmPlan(c), html: c => farmPlanHTML(c), fertBuy: (q, w) => fertBuy(q, w), cooFarm: () => cooFarm(), calNext: g => calNext(g), fpMigrate: (g, d, n) => fpMigrate(g, d, n), FARM_ZONE3 } });   // passe 85 : cultures 3×3, bloc « ce que tu optimises » (t86)
 Object.assign(window.WSE, { lib: { X: LIBX, fabDbg: pk => ({ sp: stdPrice(pk), kin: fabKin(pk), fill: fabFill(pk), rd: rivDiff(), mr: (S.rivals || []).map(rivMr), dk: difK(), cmp: compNow(), w: S.stats && [S.stats.worth, S.stats.raw, S.stats.iv, S.stats.fv], rv: (S.rivals || []).map(rivalValue) }), USM: US_MACRO_CONFIG, bnd, check: libCheck, PX_LO, PX_HI, why: demandWhyCls, whyRaw: demandWhyRaw, mb: marketBounds, hh: () => prosp(), season: seasonMult, perish: stepPerish, PERISH, slm: stepLocalMarket, popE, get B() { return S._bnd || {}; } } });   // économie libérale (t97, tools/bnd_report.js)
 Object.assign(window.WSE, { vol: { draw: volDraw, catch: volCatch, parts: volParts, n0: volN0, M2: VOL_M2, periDist, PERI_R, K: { VOL_MREF, VOL_MU, VOL_AP, VOL_AS, VOL_PARK, VOL_K, VOL_HEAD, VOL_RHO, SPEC_N0, VOL_L0, VOL_L1 } } });   // volumes de vente des magasins (banc tools/bench_magasins.js, t111)
