@@ -63,11 +63,11 @@ exports.run = async (t, L) => {
     const o = { n: A.ord.length, del: A.del.length, br: +A.br.toFixed(2), m: A.m.voilier.st, px: M && M.nv && M.nv.px, bay: S.bay, day: S.day, sea: W.ZONE[20 * N + 80], yard: !!(S.grid[27 * N + 86] && S.grid[27 * N + 86].t === 'shipyd') };
     for (let d = 0; d < 3; d++) W.step(); o.after = S.day; return o; });
   t.check('sauvegarde wse-city-v8 : baie, carnet de commandes, livraisons, marque, modèles, ports et chantier relus à l\'identique', re.n === a.sv.n && re.del === a.sv.del && re.br === a.sv.br && re.m === a.sv.m && re.bay === 1 && re.sea === 3 && re.yard && Math.abs(re.day - a.sv.day) <= 1, `avant ${JSON.stringify(a.sv)} après ${JSON.stringify(re)}`);
-  // ancienne sauvegarde (sans les champs bay et nav) : la côte d'origine, rien de nautique
+  // ancienne sauvegarde (sans les champs bay et nav) : carte 100 (docs/journal/carte_100.md), la baie de plaisance et le port municipal sont ouverts au chargement
   await p2.evaluate(() => { const k = 'wse-city-v8', d = JSON.parse(localStorage.getItem(k)); delete d.bay; delete d.nav; const nav = r => Array.isArray(r) && (r[0] === 'marina' || r[0] === 'shipyd'); d.g = d.g.map(r => nav(r) || (Array.isArray(r) && r[0] === 'part' && nav(d.g[r[1]])) ? 0 : r); localStorage.setItem(k, JSON.stringify(d)); });
   const p3 = await pg.context().newPage(); p3.errs = []; p3.on('pageerror', x => p3.errs.push(x.message)); await p3.goto(L.URL); await p3.waitForTimeout(1800);
   const old = await p3.evaluate(() => { const W = window.WSE, S = W.S, N = W.N; W.setSpeed(0); const o = { bay: S.bay || 0, on: W.nav.BAY.on, sea: W.ZONE[20 * N + 80], town: W.footprintError(80, 23, 's1'), nav: !!S.nav }; for (let d = 0; d < 3; d++) W.step(); o.ok = true; return o; });
-  t.check('ancienne sauvegarde : rechargée sans la baie (côte d\'origine), sans état nautique, la partie continue', old.bay === 0 && old.on === 0 && old.sea !== 3 && !/municipal/.test(old.town) && old.ok, JSON.stringify(old));
+  t.check('ancienne sauvegarde (sans le champ bay) : la baie de plaisance et le port municipal s\'ouvrent au chargement (carte 100), la partie continue', old.bay === 1 && old.on === 1 && old.sea === 3 && /municipal/.test(old.town) && old.ok, JSON.stringify(old));
   t.check('0 erreur de page', pg.errs.length === 0 && p2.errs.length === 0 && p3.errs.length === 0, pg.errs.concat(p2.errs, p3.errs).slice(0, 3).join(' ; '));
   await pg.context().close();
 };
