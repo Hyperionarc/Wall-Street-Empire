@@ -46,7 +46,7 @@ const PAGE = () => {
   // 3. services de quartier (ville vivante) : sprite propre au service
   Object.keys(W.vv.SVC).forEach(n => { const p = G.iso(X0, Y0); push('Services de quartier', 'sv:' + n, W.vv.SVC[n][0], trace(() => G.drawFlat((W.vv.SPR || {})[n] || n, p, 1, null, [1, 1]))); });
   // 4. ville (PNJ) : un échantillon par sorte
-  { const seen = {}; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (!c || c.t !== 'npc' || c.x + c.y * N !== i || c.k === 'mon') continue;
+  { const seen = {}; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (!c || c.t !== 'npc' || c.x + c.y * N !== i || c.k === 'mon' || (c.k === 'fdm' && W.mpq && W.mpq.pair(c) && c.y === 19)) continue;   // Hôtel du Port : dessiné depuis sa case avant (75, 20)
       const key = c.k + (c.lm ? ':repère' : '') + ':' + (c.k === 'house' ? '' : c.floors <= 3 ? 'bas' : c.floors <= 8 ? 'moyen' : c.floors <= 30 ? 'tour' : 'gratte-ciel');
       if ((seen[key] = (seen[key] || 0) + 1) > 3) continue;
       push('Ville (PNJ)', key + '#' + seen[key], key, trace(drawCell(c, c.w || 1, c.h || 1))); } }
@@ -119,6 +119,7 @@ function report(r, before) {
   all.filter(([d, n]) => !drawn.has(n)).forEach(([d, n]) => {
     const why = NON_CARTE[n] || (/^bat_(ferme|chai)_/.test(n) ? 'annexe des fermes agrandies (dessinée quand une ferme grandit, passe 87 ; l\'inventaire rend les fermes à leur taille de départ)'
       : /^port_/.test(n) ? 'décor du port tiré par case de quai ou navire (hors échantillon de l\'inventaire) ; vérifié sur capture du port'
+      : /^plage_/.test(n) ? 'marina et plage : objets de plage (parasols, transats, baigneurs, poste de secours, volley, paillote) tirés par case de sable ou d\'eau du bord (hors échantillon de l\'inventaire) ; vérifié sur capture (docs/journal/marina_plage.md)'
       : /^(fdm_|yacht_club$)/.test(n) ? 'front de mer de luxe : quai, kiosque, façades de quai, hôtel, yacht-club et promeneurs, dessinés sur le quai de la baie (hors échantillon de l\'inventaire) ; vérifié sur capture (docs/journal/front_de_mer.md)'
       : n === 'gare_ferroviaire' ? 'plus de gare pour l\'instant (consigne de Rémy)'
       : /^(gratte_ciel|tour_|immeuble|maison|brownstone|pavillon|chalet|villa|hotel|chantier_petit|petit_marche_n2)/.test(n) ? 'bâtiment de la ville ou niveau, choisi par graine, étages ou niveau (hors échantillon de l\'inventaire)'
