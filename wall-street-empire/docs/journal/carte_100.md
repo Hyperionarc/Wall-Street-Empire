@@ -61,6 +61,9 @@ sauvegarde 100 × 100 ordinaire (pas de seconde migration).
   port municipal et chemin, aéroport d'angle relié, terres neuves et mer, 30 jours sans NaN, réenregistrement 100 × 100, rechargement identique ; nouvelle partie
   (ville, quais, zone portuaire, 400 cases de mer de grille à l'est, baie, aéroport (1, 1), minicarte 200 × 200), 0 erreur de page. Captures : `WSE_SHOTS=dossier`.
 - Adaptés : `t05` (`W_N = 100`), `t30` (gisements de la fixture ré-indexés ; ceux que la baie et l'aéroport recouvrent sont exclus de « strictement inchangés »).
+  `t124` : une ancienne sauvegarde sans `bay` se recharge désormais AVEC la baie et le port municipal (avant : côte d'origine).
+- Passés sur la version finale : t01 t05 t30 t34 t44 t53 t58 t95 t96 t98 t99 t102 t111 t118 t119 t120 t122 t123 t124 t126 t129 t130 t131 (0 échec).
+  t50 (3 échecs) et t06 (2 échecs) échouent à l'identique sur le build 96 d'avant cette passe (préexistants).
 
 ## Poids
 Version publiable (`WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64`) : 16 496 930 octets (avant : 16 486 246 ; limite 16 777 216).
