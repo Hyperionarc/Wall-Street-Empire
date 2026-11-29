@@ -129,11 +129,16 @@ Colonnes : clé du type, nom, emprise avant → après (largeur × profondeur), 
 
 ## Économie (proportionnée, marges gardées)
 
-| Type | Capex | Entretien | Employés | Capacité | Commentaire |
-|---|---|---|---|---|---|
-| `s2` Supermarché 2 × 2 | 0,7 M$ (inchangé) | 240 $/j | 5 | 400 | l'emprise double : le prix du terrain (qui suit l'emprise) la paie |
-| `s3` Hypermarché 3 × 3 | 4,0 → **4,4 M$** | 1 000 → **1 150 $/j** | 16 → **20** | 540 → **720** | 1,8 fois le supermarché pour 2,25 fois sa surface |
-| `s4` Méga-centre 3 × 3 | ×4 l'hypermarché (dérivé) | ×4 | ×4 | ×4 | multi-niveaux |
+| Type | Surface de vente | Capex | Entretien | Employés | Capacité | Commentaire |
+|---|---|---|---|---|---|---|
+| `s1` Petit marché 1 × 1 | 300 m² | 0,11 M$ | 50 → **43 $/j** | 1 | 110 → **71** | vit du passage (6 % de clientèle en voiture) |
+| `s2` Supermarché 2 × 2 | 2 500 m² | 0,7 M$ | 240 $/j | 5 | 400 | référence ; 65 % de clientèle en voiture |
+| `s3` Hypermarché 3 × 3 | 10 000 m² | 4,4 M$ | 1 150 → **1 450 $/j** | 30 | 2 200 → **2 424** | ≈ 6 supermarchés à conditions identiques ; destination (91 %) |
+| `s4` Méga-centre 3 × 3 | 25 000 m² | ×3,2 l'hypermarché (14,2 M$) | ×3,2 | ×3,2 | **7 806** | galerie sur plusieurs niveaux ; destination (96 %) |
+
+Mise à jour « volumes de vente des magasins » (`docs/journal/volumes_magasins.md`) : la capacité n'est plus posée à la main ; elle découle de la
+surface de vente par la clientèle nominale `volN0(m²)` (deux missions d'achat : dépannage à pied, plein de courses en voiture avec parking) ;
+l'entretien et l'effectif du méga-centre suivent cette clientèle (×3,2 et non ×4).
 
 Marges vérifiées par `t02` (EBITDA des commerces ≥ 12 %).
 

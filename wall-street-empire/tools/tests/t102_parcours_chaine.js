@@ -123,29 +123,29 @@ exports.run = async (t, L) => {
 const run0 = exports.run;
 exports.run = async (t, L) => {
   await run0(t, L);
-  const scen = async (pre, fix) => {   // un petit marché, œufs + pain + poulet ; pre : dégrade un service ; fix : action du joueur au jour 12
+  const scen = async (pre, fix) => {   // un petit marché, œufs + pain + poulet + lait (rayons pleins : volumes de vente, un magasin ne vend que la part du panier de ses références) ; pre : dégrade un service ; fix : action du joueur au jour 12
     const pg = await L.newPage({ wait: 700 }); await L.inject(pg); await pg.evaluate(START);
     const r = await pg.evaluate(([pre, fix]) => { window.__st(10204, 'industriel'); const W = window.WSE, S = W.S, c = window.__near('s1');
-      ['eggs', 'bread', 'chicken'].forEach((pk, i) => W.shopUI.act(c, 'mkput:' + i + ':' + pk)); new Function('c', 'W', 'S', pre)(c, W, S);
+      ['eggs', 'bread', 'chicken', 'drinkmilk'].forEach((pk, i) => W.shopUI.act(c, 'mkput:' + i + ':' + pk)); new Function('c', 'W', 'S', pre)(c, W, S);
       let r1 = 0, s1 = 0, r2 = 0, s2 = 0; for (let d = 0; d < 26; d++) { if (d === 12) new Function('c', 'W', 'S', fix)(c, W, S); W.step(); const s = (c.sales && c.sales.eggs) || 0, rup = S.prod.eggs.stock < 1 ? 1 : 0; if (d >= 6 && d < 12) { r1 += rup; s1 += s; } if (d >= 20) { r2 += rup; s2 += s; } }
       return { r1, s1: s1 / 6, r2, s2: s2 / 6, aw: c.aw, cov: W.chain.covOf('eggs'), st: S.prod.eggs.stock, se: S.prod.eggs._se, sold: S.prod.eggs.sold }; }, [pre, fix]);
     await pg.context().close(); return r; };
   const base = await scen('', '');
   t.check('équilibre : achats, stock et rayon suffisent, aucune rupture d\'œufs', base.r1 === 0 && base.r2 === 0 && base.s1 > 5, JSON.stringify(base));
   t.check('couverture de stock = stock ÷ ventes potentielles', Math.abs(base.cov.d - base.st / Math.max(base.se, base.sold)) < 1e-6, JSON.stringify(base.cov));
-  const preBuy = "c.dept = Object.assign({}, c.dept || {}); c.dept.buy = 0; S.prod.eggs._se = 1e-9; c.pk = { eggs: 0.6 };";   // service Achats vidé + prix des œufs baissé (pic de demande)
+  const preBuy = "c.dept = Object.assign({}, c.dept || {}); c.dept.buy = 0; S.prod.eggs._se = 1e-9; c.pk = { eggs: 0.35 };";   // service Achats vidé + prix des œufs baissé (pic de demande ; volumes de vente : 0,6 → 0,35, chaque référence ne vend plus que sa part du panier)
   const buyFix = await scen(preBuy, "c.train = c.train || {}; c.train.buy = 3;");
   const buyWrong = await scen(preBuy, "c.train = c.train || {}; c.train.stock = 3;");
   t.check('goulot Achats : ruptures mesurables ; former les Achats les fait disparaître', buyFix.r1 >= 2 && buyFix.r2 === 0 && buyFix.s2 > buyFix.s1, JSON.stringify(buyFix));
   t.check('goulot Achats : former le Stock ne corrige pas la rupture', buyWrong.r2 >= 2, JSON.stringify(buyWrong));
-  const preSell = "c.dept = Object.assign({}, c.dept || {}); c.dept.sell = 0; c.dept.stock = 1;";
+  const preSell = "c.dept = Object.assign({}, c.dept || {}); c.dept.sell = 0; c.dept.stock = 1; c.pk = { eggs: 0.7, bread: 0.7, chicken: 0.7, drinkmilk: 0.7 };";   // volumes de vente : promotion sur le rayon pour que la clientèle dépasse la capacité du service Vente vidé
   const sellFix = await scen(preSell, "c.train = c.train || {}; c.train.sell = 3;");
   const sellWrong = await scen(preSell, "c.train = c.train || {}; c.train.buy = 3;");
   t.check('goulot Vente (rayon) : former la Vente augmente les ventes ; former les Achats non', sellFix.s2 > 1.1 * sellFix.s1 && sellWrong.s2 < 1.05 * sellWrong.s1, JSON.stringify({ sellFix, sellWrong }));
   // finances et notoriété
   const pg = await L.newPage({ w: 1280, h: 800, wait: 700 }); await L.inject(pg); await pg.evaluate(START);
   const f = await pg.evaluate(() => { window.__st(10205, 'industriel'); const W = window.WSE, S = W.S, c = window.__near('s1'), c2 = window.__near('s1');
-    W.shopUI.act(c, 'mkput:0:eggs'); W.shopUI.act(c2, 'mkput:0:bread'); const aw0 = c.aw || 0; for (let d = 0; d < 40; d++) W.step(); const aw1 = c.aw;
+    W.shopUI.act(c, 'mkput:0:eggs'); W.shopUI.act(c, 'mkput:1:drinkmilk'); W.shopUI.act(c2, 'mkput:0:bread'); const aw0 = c.aw || 0; for (let d = 0; d < 40; d++) W.step(); const aw1 = c.aw;
     const it = { name: 'Œufs', price: W.prodPrice('eggs'), stock: S.prod.eggs.stock, gen: false }, E = W.chain.slotEcon(c, 'eggs', it);
     c2.adx = { bread: { m: 'media', b: 4000 } }; const a2 = W.chain.adTarget(c2); c2.adx = null; const a20 = W.chain.adTarget(c2);
     c._av = 0.3; const lowAv = W.chain.adTarget(c); c._av = 1; const hiAv = W.chain.adTarget(c);
