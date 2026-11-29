@@ -940,7 +940,7 @@ details.asec h4{margin:6px 0 2px;font-size:10px;letter-spacing:.1em;text-transfo
 #mhtip[hidden],#mhins[hidden],#mhdrw[hidden]{display:none}#mhtip b{font-size:13px}#mhtip small{display:block;color:var(--dim);font-size:11px}
 #mhins{position:absolute;z-index:4;left:10px;right:10px;bottom:10px;padding:8px 10px;border-radius:10px;background:rgba(14,19,48,.95);border:1px solid #ffb347;box-shadow:0 8px 26px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:6px}
 #mhins .mhih{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#mhins .mhih b{color:#ffb347;font-family:var(--font-d);font-size:16px;letter-spacing:.03em}#mhins .mhih small{color:var(--dim);flex:1 1 160px}#mhins .mhih .btn{min-height:40px}
-#mhins .mhk{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}#mhins .mhk .btn{flex:none;min-height:46px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:4px 10px;text-align:left}#mhins .mhk .btn small{font-family:var(--font-m);font-size:11px;opacity:.85}
+#mhins .mhk{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:2px}#mhins .mhk .btn{flex:none;min-height:46px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:4px 10px;text-align:left}#mhins .mhk .btn small{font-family:var(--font-m);font-size:11px;opacity:.85}
 #mallp.hall .mhf{flex:none;display:flex;gap:6px;flex-wrap:wrap;padding:7px 10px;border-top:1px solid var(--line);background:#141a3a}#mallp.hall .mhf .btn{flex:1 1 130px;min-height:40px}
 #mhdrw{position:absolute;z-index:5;right:0;top:61px;bottom:56px;width:min(400px,100%);overflow:auto;padding:10px 12px;background:rgba(16,21,52,.97);border-left:1px solid var(--line);display:flex;flex-direction:column;gap:5px}
 @media (max-width:760px){#mallp.hall{z-index:31;left:6px;right:6px;top:calc(var(--hud-h) + 4px);bottom:calc(env(safe-area-inset-bottom,0px) + 70px)}#mallp.hall .mhd b{font-size:16px}#mallp.hall .mhd small{display:none}#mhdrw{top:61px;bottom:104px}#mallp.hall .mhf .btn{flex:1 1 40%;min-height:44px}}
@@ -18704,10 +18704,11 @@ el('spd3').onclick = () => setSpeed(3);
 const SAT_Z = 0.115;
 let MZ = 0;   // passe 95 : vue satellite figée au redimensionnement (les paliers ne bougent plus quand la barre d'outils change de hauteur entre deux clics)
 function macroZ() { if (MZ) return MZ; const hud = $('#hud').getBoundingClientRect(), bar = $('#bar').getBoundingClientRect(); const aw = W - 12, ah = bar.top - hud.bottom - 12; return MZ = clamp(Math.min(aw / (N * TW), ah / (N * TH)), 0.03, 0.4); }
-function zlv() { const m = macroZ(), c = 1.3; return [0, 1, 2, 3, 4].map(i => c * Math.pow(m / c, i / 4)); }
+function zlv() { const m = macroZ(), c = 1.3; return [0, 1, 2, 3].map(i => c * Math.pow(m / c, i / 4)); }   // retour de Rémy : le palier le plus large (vue satellite) est supprimé, tout y était trop flou : 4 paliers
+function zMin() { try { return Math.max(0.03, zlv()[3] * 0.94); } catch (e) { return 0.03; } }
 let zTok = 0, zGoal = 0;
 function zoomLevel() { const L = zlv(); let b = 0; L.forEach((v, i) => { if (Math.abs(Math.log(z / v)) < Math.abs(Math.log(z / L[b]))) b = i; }); return b; }
-function updateZoomUI() { const l = zoomLevel(), pp = el('zpips'); if (pp) { let h = ''; for (let i = 4; i >= 0; i--) h += `<i class="${i === l ? 'on' : ''}"></i>`; if (pp.dataset.h !== h) { pp.innerHTML = h; pp.dataset.h = h; } } }
+function updateZoomUI() { const l = zoomLevel(), pp = el('zpips'); if (pp) { let h = ''; for (let i = 3; i >= 0; i--) h += `<i class="${i === l ? 'on' : ''}"></i>`; if (pp.dataset.h !== h) { pp.innerHTML = h; pp.dataset.h = h; } } }
 function zoomTo(target, px, py, center) {
   const z0 = z, t0 = performance.now(), id = ++zTok; fitted = true; zGoal = target;
   const c0 = { x: cam.x, y: cam.y }, cc = center ? iso(center.x, center.y) : null;
@@ -18717,9 +18718,9 @@ function zoomTo(target, px, py, center) {
 // voisin dans le sens demandé (et non au palier le plus proche + 1, qui faisait parfois un saut de deux crans)
 function zoomStep(d, px, py) {
   const L = zlv(), zc = zGoal || z; let l;
-  if (d < 0) { l = 4; while (l > 0 && L[l] <= zc * 1.04) l--; if (L[l] <= zc * 1.04) l = 0; }
-  else { l = 0; while (l < 4 && L[l] >= zc / 1.04) l++; if (L[l] >= zc / 1.04) l = 4; }
-  zoomTo(L[l], px, py, l === 4 ? { x: N / 2, y: N / 2 } : null);
+  if (d < 0) { l = 3; while (l > 0 && L[l] <= zc * 1.04) l--; if (L[l] <= zc * 1.04) l = 0; }
+  else { l = 0; while (l < 3 && L[l] >= zc / 1.04) l++; if (L[l] >= zc / 1.04) l = 3; }
+  zoomTo(L[l], px, py, null);
 }
 el('zin').onclick = () => zoomStep(-1);
 el('zout').onclick = () => zoomStep(1);
@@ -18884,7 +18885,7 @@ function zoomBy(f, px, py) {
   fitted = true;
   px = px == null ? vx : px; py = py == null ? vy : py;
   const wx = (px - vx) / z + cam.x, wy = (py - vy) / z + cam.y;
-  z = clamp(z * f, 0.03, 1.8);
+  z = clamp(z * f, zMin(), 1.8);
   cam.x = wx - (px - vx) / z; cam.y = wy - (py - vy) / z;
   if (typeof updateZoomUI === 'function') updateZoomUI();
 }
@@ -22042,7 +22043,7 @@ function frame(now) {
   ctx.save();
   ctx.translate(vx - cam.x * z, vy - cam.y * z); ctx.scale(z, z);
 
-  const sat = z < SAT_Z && z < zlv()[4] * 1.3;   // passe 95 : la vue satellite (mini-carte agrandie, floue) est réservée au palier le plus haut ; dès le 2e palier, rendu complet
+  const sat = false;   // passe 95 : la vue satellite (mini-carte agrandie, floue) est réservée au palier le plus haut ; dès le 2e palier, rendu complet
   if (atlasReady && sat) drawSatellite(now);
   else if (atlasReady) {
     const gtOn = gtActive();
@@ -22320,7 +22321,7 @@ cvs.addEventListener('pointermove', e => {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    zoomBy(clamp(gesture.z0 * d / gesture.d0, 0.03, 1.8) / z, mx, my);
+    zoomBy(clamp(gesture.z0 * d / gesture.d0, zMin(), 1.8) / z, mx, my);
   } else if (gesture.mode === 'pend') {
     if (Math.abs(p.x - gesture.sx) + Math.abs(p.y - gesture.sy) > 10) {
       const g0 = gesture;
@@ -25882,7 +25883,7 @@ const mhP = (x, y, z) => isoP(MH_SC, x, y, z);
 const MH_SLOTS = (() => { const o = [], add = (wall, lvl, a0, ws) => { let a = a0; ws.forEach(w => { o.push({ wall, lvl, a0: a, a1: a + w }); a += w + 0.22; }); };
   add('R', 0, 2.9, [2.8, 2.2, 3.0, 2.4, 2.6, 2.2, 2.4]); add('L', 0, 2.9, [3.0]); add('R', 1, 2.9, [2.6, 3.4, 2.4, 3.0, 2.8, 3.2]); add('L', 1, 2.9, [2.8, 2.9]); return o; })();
 const MH_MY = [2, 0, 3, 5, 6, 8, 10, 13], MH_RIV = [1, 4, 9, 12, 15, 7, 11, 14], MH_CITY = [14, 11, 7];
-const MH_KEYS = ['s1', 's2', 'smode', 'spharma', 'slux', 'stech', 'shome', 'ssport', 'sbrico', 'sauto'];   // boutiques qu'on peut installer dans une cellule (l'hypermarché et le méga-centre restent en périphérie)
+const MH_KEYS = ['s1', 'smode', 'spharma', 'slux', 'stech', 'shome', 'ssport', 'sbrico', 'sauto'];   // boutiques qu'on peut installer dans une cellule (retour de Rémy : on choisit une THÉMATIQUE de boutique dans une vitrine de mall, pas un supermarché, un hypermarché ni un méga-centre : ils restent en périphérie)
 const MH_ZW = lvl => lvl ? [MH.Z1 + 10, MH.Z2] : [0, MH.Z1 - 60];   // hauteur d'une devanture (le bas est caché par la galerie au-delà)
 const mhA = (col, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(col || ''); const n = m ? parseInt(m[1], 16) : 0x8f9acb; return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 function mhW(s, a, z) { return s.wall === 'R' ? mhP(a, 0, z) : mhP(0, a, z); }

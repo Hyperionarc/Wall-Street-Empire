@@ -91,7 +91,7 @@ exports.run = async (t, L) => {
       await shot(pg, '3_baie', new Function(view(79, 20, 1)));
       await shot(pg, '4_port', new Function(view(84, 68, 2)));
       await shot(pg, '5_sud', new Function(view(40, 96, 2)));
-      await shot(pg, '6_satellite', new Function(view(50, 50, 4)));
+      await shot(pg, '6_satellite', new Function(view(50, 50, 3)));
     }
     await ctx.close(); }
 };
