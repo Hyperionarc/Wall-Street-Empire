@@ -4,6 +4,8 @@
 //  3. la demande de la ville se partage entre tous les vendeurs (tes magasins, les concurrents, les commerces de la ville et le Mall) : les parts font 100 % ;
 //  4. un supermarché écoule des centaines, un hypermarché des milliers d'articles par jour ; une boulangerie industrielle sort des dizaines de milliers de baguettes,
 //     vendues à tes magasins puis en gros aux commerces de la ville ;
+//  6. volumes de vente des magasins (docs/journal/volumes_magasins.md) : à conditions identiques, supermarché ≈ 4-6 petits marchés, hypermarché 4-10 supermarchés,
+//     méga-centre au-dessus ; capacité et part « destination » croissantes avec la surface ; la demande adressée à une référence ne dépend pas du nombre de références ;
 //  5. valeur neutre : changer l'unité ne change pas la valeur d'une journée de vente (chiffre d'affaires d'un supermarché du même ordre qu'avant).
 exports.name = 'Échelle de la demande : articles, besoins par habitant, partage entre vendeurs';
 const START = `window.__st = () => { const W = window.WSE; W.startMode('round', { start: 'moyenne' }); const S = W.S; S.rs = 7001; S.noEv = true; W.setCaste('industriel'); W.setSpeed(0); ['caste', 'hint', 'endscr', 'modesel'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); };
@@ -70,7 +72,7 @@ exports.run = async (t, L) => {
     await p.context().close(); return o; };
   { const one = await shOf(['bread']), six = await shOf(['bread', 'eggs', 'chicken', 'drinkmilk', 'pasta', 'yogurt']);
     t.range('la demande de pain adressée au supermarché ne dépend pas du nombre de ses références (part pain seul / parmi six ; à la notoriété près, qui suit la clientèle servie)', one.s / Math.max(1e-9, six.s), 0.8, 1.25, '', 3);
-    t.info(`baguettes vendues : seul ${Math.round(one.b)}, parmi six ${Math.round(six.b)} (goulot ${six.lim} : les caisses saturent, chaque référence est servie au prorata)`); }
+    t.info(`baguettes vendues : seul ${Math.round(one.b)}, parmi six ${Math.round(six.b)} (goulot du magasin à six références : ${six.lim} ; quand les caisses saturent, chaque référence est servie au prorata de sa demande)`); }
   // boulangerie industrielle : production en articles, vente en gros aux commerces de la ville
   const pg2 = await L.newPage({ wait: 700 }); await L.inject(pg2); await pg2.evaluate(START);
   const b = await pg2.evaluate(() => { window.__st(); const W = window.WSE, S = W.S, T = window.T; S.cash = 5e7; T.onDep('fwheat', 'wheat'); T.inP('f1'); const f = T.inP('f1'); W.easyLaunch(f, 'bread'); const s = window.__nearMall('s2'); W.shopUI.act(s, 'put:0:bread');

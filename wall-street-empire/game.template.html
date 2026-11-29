@@ -9182,7 +9182,7 @@ function step() {
     c._inImpR = c.inCost || 0; c.inCost = c._inImpR + c._cl; c._cogs = c.inCost;   // coût des marchandises vendues = import (décaissé) + stock local au prix de gros (transfert interne)
     { const pot = c._sold + (c._lostU || 0); c._av = c._av == null ? 1 : 0.9 * c._av + 0.1 * (pot > 0.01 ? c._sold / pot : 1); c._cust = 0.998 * (c._cust || 0) + Object.keys(c.sales || {}).reduce((a, k) => a + (c.sales[k] || 0), 0); }   /* volumes de vente : clientèle servie comptée en articles vendus (avant : unités de panier, qui gonflaient un magasin dont toute la capacité partait dans une seule référence) */   // passe 102 ter : disponibilité en rayon lissée, clientèle servie (bouche-à-oreille)
     c.out = c._sold; c.sm = c.sm || {}; Object.keys(c.sm).forEach(k => { c.sm[k] *= 29 / 30; }); Object.keys(c.sales || {}).forEach(k => { c.sm[k] = (c.sm[k] || 0) + c.sales[k]; }); c.util = c._capNom > 0 ? clamp(c._sold / c._capNom, 0, 1) : 0;   // utilisation nominale : _cap est déjà réduit par la demande (c._df), donc 100 % ne voudrait rien dire
-    if (c.out > 0.01) c.limit = c._sold >= 0.96 * c._capNom || (c._V > c._capNom && c._sold >= 0.9 * Object.keys(c._lcI || {}).reduce((a, k) => a + (c._lcI[k] || 0), 0)) ? 'capacity' : fillOf(c) < 0.97 ? 'staff' : 'demand';
+    if (c.out > 0.01) c.limit = c._sold >= 0.96 * c._capNom || (c._V > c._capNom && c._sold >= 0.85 * (() => { const uc = {}; shelfKeys(c).forEach(k => { const cl = k.indexOf('g_') === 0 ? k.slice(2) : PRODUCTS[k] && PRODUCTS[k].cls; if (cl) uc[cl] = 1; }); return Object.keys(uc).reduce((a, k) => a + ((c._lcI && c._lcI[k]) || 0), 0); })()) ? 'capacity' : fillOf(c) < 0.97 ? 'staff' : 'demand';
     else {
       let on = 0, avail = false;
       R.sells.forEach(cls => {
