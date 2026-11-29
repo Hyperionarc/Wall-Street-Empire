@@ -45,6 +45,7 @@ sauvegarde 100 × 100 ordinaire (pas de seconde migration).
 - Fixture d'avant la baie : le logement du joueur posé en (79, 19) est remboursé 77 140 $ (avec ses 5 cases de route), les 31 autres bâtiments restent.
 
 ## Aéroport dans l'angle (`airCornerSpot`, `airRoadPath`, `airEnsure`)
+> Mis à jour depuis : aéroport collé à l'angle (0, 0), une seule route (façade en vraies routes du bord de la carte, sortie de carte) : voir `aeroport_angle.md`.
 - Coin le plus extrême : emprise 6 × 4 avec une case d'herbe de marge, `x + y` minimal dans x ≤ 24, y ≤ 11 (la ville commence à 12) : **(1, 1)** sur une nouvelle
   partie (avant : (10, 7), car la route devait filer tout droit vers l'est et butait sur les gisements).
 - Route d'accès : plus court chemin (BFS) depuis la case à l'est du bas de l'aérogare (bout de la voie de dépose) jusqu'à une route existante, à travers la

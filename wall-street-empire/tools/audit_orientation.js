@@ -83,7 +83,8 @@ async function run(opts = {}) {
   R.ships = await pg.evaluate(SHIPS);
   R.herds = await pg.evaluate(HERDS);
   // aéroport rendu : parking, voie de dépose, avions (relevé du dessin réel), au zoom rapproché
-  const air = await framesORI(pg, "const P = W.air.pos(); W.zoomTo(1.1, innerWidth / 2, innerHeight / 2, { x: P.x + 3, y: P.y + 2 }); W.centerOn(P.x + 2.6, P.y + 1.6); W.setSpeed(0);", 90, 'W.air.anim(40 + k * 0.25);');
+  // route de façade de l'aéroport (vraie route du jeu) : circulation avancée jusqu'à ce qu'une voiture en route pour l'aéroport arrive le long de la façade, puis 0,25 s de circulation par image
+  const air = await framesORI(pg, "const P = W.air.pos(), T = W.traffic; W.zoomTo(1.1, innerWidth / 2, innerHeight / 2, { x: P.x + 3, y: P.y + 2 }); W.centerOn(P.x + 2.6, P.y + 1.6); W.setSpeed(1); T.refresh(); for (let i = 0; i < 12000 && !T.cars().some(c => c.ap && !c.ap.done && c.y === P.y + P.h && c.x <= P.x + 5 && c.nx < c.x); i++) T.update(0.05); W.setSpeed(0);", 90, 'W.air.anim(40 + k * 0.25); W.setSpeed(1); W.traffic.update(0.25); W.setSpeed(0);');
   const mall = await framesORI(pg, "const M = W.mall.pos(); W.zoomTo(1.1, innerWidth / 2, innerHeight / 2, { x: M.x + 5, y: M.y + 5 }); W.centerOn(M.x + 8, M.y + 8);", 40, '');
   await pg.evaluate(() => window.WSE.air.anim(null));
   R.drawn = air ? judge(air.concat(mall || [])) : null;
