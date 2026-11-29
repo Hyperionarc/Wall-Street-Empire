@@ -66,14 +66,14 @@ exports.run = async (t, L) => {
 
   // ---- 4. Ancienne partie (96 × 96, aéroport au sud) : même angle, même route ; rechargement identique
   const save = FX('save_v8_96_ancienne.json'), c2 = await b.newContext({ viewport: { width: 1280, height: 800 } });
-  await c2.addInitScript(s => { try { if (!sessionStorage.getItem('wse_fx')) { localStorage.setItem('wse-city-v8', s); sessionStorage.setItem('wse_fx', '1'); } } catch (e) { } }, save);
+  await c2.addInitScript(s => { try { if (!localStorage.getItem('wse_fx')) { localStorage.setItem('wse-city-v8', s); localStorage.setItem('wse_fx', '1'); } } catch (e) { } }, save);
   const p2 = await L.newPage({ ctx: c2, wait: 1500 }); await L.inject(p2); await p2.evaluate(() => { window.WSE.setSpeed(0); window.WSE.traffic.refresh(); });
   const o1 = await p2.evaluate(ROUTE), od = JSON.parse(save);
   t.check('ancienne partie : aéroport déplacé dans l\'angle (0, 0), route de façade du bord de la carte, reliée au réseau, sortie de carte', o1.P.x === 0 && o1.P.y === 0 && o1.front && o1.inA === 0 && o1.straight >= 3 && o1.net && o1.ex && o1.sprEdge === o1.sprMid, JSON.stringify({ P: o1.P, front: o1.front, droit: o1.straight, net: o1.net, ex: o1.ex }));
   t.check('ancienne partie : même jour, trésorerie intacte (hors remboursements de la migration)', o1.day === od.day && o1.cash >= Math.round(od.cash) - 1, `jour ${o1.day}/${od.day}, ${o1.cash} $ / ${Math.round(od.cash)} $`);
   await p2.evaluate(() => { window.WSE.save(); });
-  await p2.reload(); await p2.waitForTimeout(1500); await L.inject(p2); await p2.evaluate(() => { window.WSE.setSpeed(0); window.WSE.traffic.refresh(); });
-  const o2 = await p2.evaluate(ROUTE);
+  await p2.waitForTimeout(500); const p3 = await L.newPage({ ctx: c2, wait: 1500 }); await L.inject(p3); await p3.evaluate(() => { window.WSE.setSpeed(0); window.WSE.traffic.refresh(); });   // nouvel onglet (même navigateur) : relit la sauvegarde
+  const o2 = await p3.evaluate(ROUTE); p2.errs.push(...p3.errs);
   t.check('rechargée : aéroport, façade et route d\'accès au même endroit (même nombre de cases reliées)', o2.P.x === o1.P.x && o2.P.y === o1.P.y && o2.front && o2.n === o1.n && JSON.stringify(o2.airR0) === JSON.stringify(o1.airR0), JSON.stringify({ avant: [o1.P, o1.n], après: [o2.P, o2.n] }));
   t.check('aucune erreur de page (ancienne partie)', p2.errs.length === 0, p2.errs.slice(0, 2).join(' | '));
   await c2.close();
