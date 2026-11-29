@@ -14455,7 +14455,7 @@ function updFac(sc, c, dt) {
   const run = clamp(util * 1.4, 0, 1), eff = (full ? 0 : starved ? (util < 0.35 ? 0 : run * 0.4) : run) * oc;
   sc.time += dt; sc.run = run; sc.eff = eff; sc.full = full; sc.starved = starved ? lim : null; sc.ph += dt * eff * 3; sc.bph = (sc.bph + dt * Math.max(eff, full ? 0 : run * 0.3) * 1.5) % 1;
   sc.stall = eff < 0.05 ? sc.stall + dt : 0;
-  const staff = jobsOf(c) * fillOf(c), nW = clamp(Math.round(1.7 * Math.sqrt(staff)), 2, 22); sc.nW = nW;
+  const staff = jobsOf(c) * fillOf(c), nW = clamp(Math.round(1.7 * Math.sqrt(staff)), 2, 22); sc.nW = nW; sc.nVis = (sk === 'crop' || sk === 'wood') ? clamp(Math.round(0.45 * Math.sqrt(staff)), 2, 3) : nW;   // exploitation mécanisée : on ne montre que quelques personnes, les machines font le travail
   const spd = 2.0 * eff, act = eff > 0.05, nIn = sc.nIn, T = sc.time;
   const emit = (n, x, y, vx, vy, col, life, sz) => { if (sc.parts.length > 70) return; for (let i = 0; i < n; i++) sc.parts.push({ x: x + (rnd() - .5) * 6, y, vx: vx + (rnd() - .5) * 40, vy: vy - rnd() * 40, col, life: life * (0.6 + rnd() * .6), t: 0, sz: sz || 2 }); };
   const P = (x, y, z) => isoP(sc, x, y, z), xm = sc.xm, mw = sc.mw, xe = sc.xe;
@@ -14506,7 +14506,7 @@ function updFac(sc, c, dt) {
   // ouvriers
   const stallBreak = sc.stall > 3;
   sc.ws.forEach((w, wi) => {
-    if (wi >= sc.nW) { w.hidden = true; return; } w.hidden = false;
+    if (wi >= (sc.nVis || sc.nW)) { w.hidden = true; return; } w.hidden = false;
     const L = sc.lines[w.L || 0], yc = L.yc, front = yc + sc.m1h / 2 + 0.65; w.t -= dt;
     const brkSpot = () => [1.8 + (w.slot % 5) * 0.95 + ((w.slot >> 2) % 2) * 0.45, sc.GH - 1.25 + ((w.slot >> 1) % 3) * 0.38];
     if (w.r !== 'op' && w.r !== 'op2' && w.carry == null && w.brk <= 0 && (stallBreak || rnd() < dt * 0.012 * (1.2 - run))) w.brk = stallBreak ? 1 : 5 + rnd() * 6;
@@ -14769,7 +14769,7 @@ function updSite(sc, c, dt) {
   sc.exh = exh;
   const run = wh ? (used > 0.5 ? 0.55 + (sc.imp ? 0.35 : 0) : 0) : clamp(util * 1.4, 0, 1), eff = (!wh && (full || exh)) ? 0 : run;
   sc.time += dt; sc.run = run; sc.eff = eff; sc.ph += dt * eff * 3; sc.bph = (sc.bph + dt * Math.max(eff, 0) * 1.5) % 1; sc.stall = eff < 0.05 ? sc.stall + dt : 0;
-  const staff = jobsOf(c) * fillOf(c), nW = clamp(Math.round(1.7 * Math.sqrt(staff)), 2, 22); sc.nW = nW;
+  const staff = jobsOf(c) * fillOf(c), nW = clamp(Math.round(1.7 * Math.sqrt(staff)), 2, 22); sc.nW = nW; sc.nVis = (sk === 'crop' || sk === 'wood') ? clamp(Math.round(0.45 * Math.sqrt(staff)), 2, 3) : nW;   // exploitation mécanisée : on ne montre que quelques personnes, les machines font le travail
   const act = eff > 0.05, T = sc.time, P = (x, y, z) => isoP(sc, x, y, z), yc = sc.yc, xe = sc.xe;
   const emit = (n, x, y, vx, vy, col, life, sz) => { if (sc.parts.length > 60) return; for (let i = 0; i < n; i++) sc.parts.push({ x: x + (rnd() - .5) * 6, y, vx: vx + (rnd() - .5) * 40, vy: vy - rnd() * 40, col, life: life * (0.6 + rnd() * .6), t: 0, sz: sz || 2 }); };
   sc.parts.forEach(p => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.sz > 3 ? -10 : 140) * dt; }); sc.parts = sc.parts.filter(p => p.t < p.life);
@@ -14817,7 +14817,7 @@ function updSite(sc, c, dt) {
   // ouvriers
   const rest = sc.stall > 3 || !act;
   sc.ws.forEach((w, wi) => {
-    if (wi >= sc.nW) { w.hidden = true; return; } w.hidden = false; w.t -= dt;
+    if (wi >= (sc.nVis || sc.nW)) { w.hidden = true; return; } w.hidden = false; w.t -= dt;
     const zt = pit && w.x > pit.x0 && w.x < pit.x1 && w.y > pit.y0 && w.y < pit.y1 ? -pit.d : 0; w.z += clamp(zt - w.z, -70 * dt, 70 * dt);
     const brkSpot = () => [1.9 + (w.slot % 5) * 0.9 + ((w.slot >> 2) % 2) * 0.4, sc.GH - 1.0 + ((w.slot >> 1) % 2) * 0.35];
     if (rest && w.r !== 'sup') { const sp = brkSpot(); if (fwalk(w, sp[0], sp[1], dt)) { w.arm = 0.1; w.dir = 1; } w.carry = null; return; }
