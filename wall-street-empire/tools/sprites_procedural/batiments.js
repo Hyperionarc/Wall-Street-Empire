@@ -3,7 +3,7 @@
 // Étage courant 3,3 à 3,6 m (≈ 0,35 case, comme les immeubles HD de la ville), fenêtres 1,2-1,6 m × 1,6-2,0 m, allège 0,9 m.
 import * as THREE from 'three';
 import { NAVIRES } from './navires.js';
-import { M, renderSprite, windowAt, windowRow, door, roofGable, roofHip, roofFlat, tree, bush, fence, lowWall, slab, ground, courtTex, texturedGround, flag, bench, rng, mat } from './lib3d.js';
+import { T, M, renderSprite, windowAt, windowRow, door, roofGable, roofHip, roofFlat, tree, bush, fence, lowWall, slab, ground, courtTex, texturedGround, flag, bench, rng, mat } from './lib3d.js';
 
 const CREAM = '#e7dcc4', STONE = '#d8cfbd', BASE = '#b9b3a8', TILE = '#bf7b54', SLATE = '#717a83', ZINC = '#8b949b', BRICK = '#9d5f47', MORTAR = '#cdbfac';
 
@@ -50,6 +50,57 @@ function bikeShed(B, x0, z0, x1, z1) { const m = M.plain('#6a737a', 0.5, 0.4); [
   for (let x = x0 + 0.4; x < x1 - 0.2; x += 0.7) B.box(M.plain('#3a3f44', 0.6, 0.3), x - 0.02, 0, (z0 + z1) / 2 - 0.6, x + 0.02, 0.9, (z0 + z1) / 2 + 0.6); }
 
 export const SPRITES = {
+  // Ferme d'algues high-tech (3×3, 30 m × 30 m) : deux bassins « raceway » à roue à aubes (eau verte de microalgues), champ de photobioréacteurs en tubes de verre éclairés,
+  // hall technique (récolte, séchage, extraction) en bardage métallique gris, cuves inox de la bioraffinerie, réservoir de CO₂, conduites ; aucun texte, aucune marque
+  ferme_algues: { cases: [3, 3], seed: 71, opts: { aoR: 0.9 }, build(B) {
+    slab(B, 30, 30, M.paving('#c9c5ba'));
+    const rim = M.plain('#c3beb2', 0.85), steel = M.plain('#a9b0b5', 0.35, 0.65), inox = M.plain('#cdd3d7', 0.42, 0.18), dark = M.plain('#4a5056', 0.6, 0.3), pipe = M.plain('#d7dadb', 0.4, 0.2), galva = M.plain('#9ea6ab', 0.45, 0.25);
+    const wtex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'); g.fillStyle = '#3d7b45'; g.fillRect(0, 0, 256, 256); const R = rng(71);
+      for (let i = 0; i < 900; i++) { const x = R() * 256, y = R() * 256, l = 8 + R() * 30; g.strokeStyle = R() < 0.5 ? 'rgba(120,170,90,.22)' : 'rgba(20,60,30,.22)'; g.lineWidth = 1 + R() * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + (R() - 0.5) * 3); g.stroke(); }
+      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.userData.m = 7; return t; })();
+    const water = mat('algaewater', { map: wtex, roughness: 0.18, metalness: 0.05 });
+    const stad = (x0, z0, x1, z1) => { const r = (z1 - z0) / 2, s = new THREE.Shape(); s.moveTo(x0 + r, z0); s.lineTo(x1 - r, z0); s.absarc(x1 - r, z0 + r, r, -Math.PI / 2, Math.PI / 2, false); s.lineTo(x0 + r, z1); s.absarc(x0 + r, z0 + r, r, Math.PI / 2, Math.PI * 1.5, false); return s; };
+    const flat = (shape, y, m, depth) => { const g = depth ? new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 18 }) : new THREE.ShapeGeometry(shape, 18); g.rotateX(Math.PI / 2); g.translate(0, y + (depth || 0), 0); B.add(m, g); };
+    // bassins raceway : margelle en béton, eau verte, voile central, roue à aubes en acier galvanisé sur son palier
+    [[1.6, 16.6, 18.4, 22.6], [1.6, 23.6, 18.4, 29.4]].forEach(([x0, z0, x1, z1], k) => {
+      const outer = stad(x0, z0, x1, z1), hole = stad(x0 + 0.35, z0 + 0.35, x1 - 0.35, z1 - 0.35); outer.holes.push(hole); flat(outer, 0, rim, 0.55);
+      flat(stad(x0 + 0.35, z0 + 0.35, x1 - 0.35, z1 - 0.35), 0.38, water);
+      const zm = (z0 + z1) / 2; B.box(rim, x0 + 3.0, 0, zm - 0.12, x1 - 3.0, 0.6, zm + 0.12);
+      const wx = x0 + 5.2 + k * 2.5, zc = (z0 + 0.35 + zm - 0.12) / 2, half = (zm - 0.12 - z0 - 0.35) / 2 - 0.1;
+      B.box(rim, wx - 0.12, 0.4, zm - 0.2, wx + 0.12, 1.2, zm + 0.2); B.box(rim, wx - 0.12, 0.4, z0 + 0.1, wx + 0.12, 1.2, z0 + 0.5);
+      { const g = new THREE.CylinderGeometry(0.07, 0.07, half * 2 + 0.6, 10); g.rotateX(Math.PI / 2); g.translate(wx, 1.15, zc); B.add(galva, g); }
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, g = new THREE.BoxGeometry(0.05, 0.75, half * 2); g.translate(0, 0.42, 0); g.rotateZ(a); g.translate(wx, 1.15, zc); B.add(galva, g); }
+      B.box(M.plain('#6f7b84', 0.5, 0.2), wx - 0.35, 1.2, zm - 0.55, wx + 0.35, 1.6, zm - 0.15);   // moto-réducteur
+      // écrémeuse de récolte : passerelle et filtre au bout du bassin
+      B.box(galva, x1 - 2.8, 0.55, z0 + 0.1, x1 - 2.6, 0.95, z1 - 0.1); B.box(M.plain('#b9c0c4', 0.5, 0.2), x1 - 3.2, 0.7, zm - 0.5, x1 - 2.2, 1.4, zm + 0.5);
+    });
+    // champ de photobioréacteurs : rangées de tubes de verre horizontaux remplis de culture verte, éclairés, sur cadres en acier ; collecteurs et coudes
+    const tube = mat('pbrtube', { color: '#6fbf78', roughness: 0.15, metalness: 0.05, emissive: '#3f9a4c', emissiveIntensity: 0.55 });
+    const X0 = 20.0, X1 = 29.2;
+    for (let r = 0; r < 5; r++) { const z = 15.6 + r * 2.9;
+      for (let i = 0; i < 6; i++) { const y = 0.55 + i * 0.5, g = new THREE.CylinderGeometry(0.15, 0.15, X1 - X0, 12); g.rotateZ(Math.PI / 2); g.translate((X0 + X1) / 2, y, z); B.add(tube, g); }
+      for (let x = X0; x <= X1 + 1e-6; x += (X1 - X0) / 3) { B.box(steel, x - 0.05, 0, z - 0.3, x + 0.05, 3.4, z - 0.22); B.box(steel, x - 0.05, 0, z + 0.22, x + 0.05, 3.4, z + 0.3); }
+      B.box(pipe, X0 - 0.45, 0.3, z - 0.18, X0 - 0.15, 3.3, z + 0.18); B.box(pipe, X1 + 0.15, 0.3, z - 0.18, X1 + 0.45, 3.3, z + 0.18);
+    }
+    { const g = new THREE.CylinderGeometry(0.22, 0.22, 13.0, 12); g.rotateX(Math.PI / 2); g.translate(X0 - 0.9, 0.35, 21.4); B.add(pipe, g); }
+    // hall technique : récolte (centrifugeuses), séchage, extraction ; bardage métallique gris clair, bandeau vitré, acrotère, groupes de ventilation
+    const clad = mat('cladalg', { map: T.zinc('#c3c8cb'), roughness: 0.6, metalness: 0.2 });
+    B.box(clad, 1.4, 0, 1.6, 13.6, 7.2, 11.8); B.box(M.stone('#b9b3a8'), 1.35, 0, 1.55, 13.65, 0.5, 11.85);
+    roofFlat(B, 1.4, 1.6, 13.6, 11.8, 7.2, { cap: '#d4d7d8', memb: '#9a9c9a', par: 0.4 });
+    { const G = M.glass(); B.quad(G, [1.9, 3.6, 11.82], [13.1, 3.6, 11.82], [13.1, 5.6, 11.82], [1.9, 5.6, 11.82], [[0, 0], [5, 0], [5, 1], [0, 1]]); B.quad(G, [13.62, 3.6, 11.3], [13.62, 3.6, 2.1], [13.62, 5.6, 2.1], [13.62, 5.6, 11.3], [[0, 0], [4, 0], [4, 1], [0, 1]]);
+      for (let x = 1.9; x <= 13.1 + 1e-6; x += 1.6) B.box(dark, x - 0.04, 3.6, 11.8, x + 0.04, 5.6, 11.9); for (let z = 2.1; z <= 11.3 + 1e-6; z += 1.53) B.box(dark, 13.6, 3.6, z - 0.04, 13.7, 5.6, z + 0.04); }
+    B.box(M.plain('#8e959a', 0.5, 0.4), 4.0, 0, 11.8, 7.6, 4.2, 11.95); B.box(dark, 4.0, 4.2, 11.8, 7.6, 4.35, 12.4);   // porte sectionnelle de quai
+    B.box(M.plain('#dfe2e3', 0.5, 0.3), 3.0, 7.5, 3.0, 6.0, 8.6, 5.0); B.box(M.plain('#dfe2e3', 0.5, 0.3), 8.0, 7.5, 3.0, 11.0, 8.6, 5.0); B.box(dark, 3.2, 8.6, 3.2, 5.8, 8.7, 4.8); B.box(dark, 8.2, 8.6, 3.2, 10.8, 8.7, 4.8);
+    B.cyl(steel, 11.6, 7.5, 9.6, 0.35, 3.4, 14);   // cheminée du sécheur
+    // bioraffinerie : cuves inox (fermentation, extraction, stockage), passerelle, conduites ; réservoir de CO₂ horizontal sur berceaux
+    [[17.6, 4.4, 1.55, 8.6], [21.6, 4.4, 1.55, 8.6], [25.6, 4.4, 1.55, 8.6], [18.6, 9.6, 1.05, 5.2], [22.4, 9.6, 1.05, 5.2]].forEach(([x, z, r, h]) => { B.cyl(inox, x, 0.3, z, r, h - 0.3, 28); B.cyl(dark, x, 0, z, r * 0.9, 0.3, 20); const g = new THREE.SphereGeometry(r, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.3, 1); g.translate(x, h, z); B.add(inox, g); B.cyl(pipe, x, h + 0.2, z, r * 0.14, 0.5, 14); [0.33, 0.66].forEach(f => B.cyl(galva, x, h * f, z, r + 0.04, 0.12, 28)); });
+    B.box(dark, 16.0, 8.6, 2.6, 27.2, 8.72, 3.3); [16.0, 27.2].forEach(x => B.box(dark, x - 0.06, 0, 2.6, x + 0.06, 8.6, 2.7));
+    { const g = new THREE.CylinderGeometry(0.18, 0.18, 12.0, 10); g.rotateZ(Math.PI / 2); g.translate(19.8, 6.2, 6.4); B.add(pipe, g); const g2 = new THREE.CylinderGeometry(0.18, 0.18, 9.0, 10); g2.rotateX(Math.PI / 2); g2.translate(14.4, 2.4, 10.2); B.add(pipe, g2); const g3 = new THREE.CylinderGeometry(0.16, 0.16, 6.0, 10); g3.rotateZ(Math.PI / 2); g3.translate(16.6, 2.4, 14.8); B.add(pipe, g3); }
+    { const w = M.plain('#eceeed', 0.4, 0.2), g = new THREE.CylinderGeometry(0.95, 0.95, 5.2, 22); g.rotateZ(Math.PI / 2); g.translate(26.4, 1.45, 11.7); B.add(w, g); [24.6, 28.2].forEach(x => B.box(dark, x - 0.2, 0, 11.0, x + 0.2, 0.7, 12.4)); }
+    // abords : bande engazonnée et haie basse côté rue
+    ground(B, M.grass('#6a8a48'), 0.2, 0.2, 1.2, 15.6); ground(B, M.grass('#6a8a48'), 14.4, 13.4, 19.0, 15.6);
+    for (let z = 2; z < 15; z += 1.6) bush(B, 0.7, z, 0.45, 70 + z);
+  } },
   // École maternelle (1 case) : bâtiment bas en L de plain-pied, enduit clair sur soubassement de pierre, toit de tuiles à pente douce, préau en zinc,
   // cour (marelle) avec bac à sable et petite structure de jeux en bois, grille basse et muret
   ecole_maternelle: { cases: [1, 1], seed: 3, build(B) {
