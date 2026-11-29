@@ -1,0 +1,88 @@
+# Élevages visibles : échelle, couvaison, ramassage des œufs, traite, tonte
+
+Responsable : élevage visible. Demande de Rémy, devant la fenêtre intérieure d'un « Élevage de poulets » : « tes poules sont trop grosses par rapport aux voitures…
+plus grosses que le tracteur » puis « améliore l'esthétique : récolte d'œufs et poules en train de COUVER, ou coq en train de MANGER ».
+
+## Constat (avant)
+
+- **Fenêtre intérieure** : les élevages (`LIVE`, `siteKind` = 'crop') passaient par la scène générique des cultures. `cropPlant`, branche `LIVE`, dessinait chaque
+  « bête » comme un plant de rangée : un ovale jaune de 9k × 5k px (≈ 20 px de long, plus gros qu'un ouvrier couché), 8 rangées en damier de 15 « poules »,
+  qu'une moissonneuse en cubes jaunes fauchait et qui repoussaient au bout de 14 s ; sol en damier marron, grange rouge en boîtes, silo, 2 ouvriers verts qui
+  portaient des caisses. Même chose pour les vaches, cochons et moutons (ovales blancs, roses, crème).
+- **Carte** : les sprites HD des élevages (`assets/factory_hd/fchicken.png`, `fcattle`, `fpig`, `fsheep`) ont des bêtes **peintes dans l'image** à une échelle
+  absurde (poules de la taille d'une demi-voiture, tracteur jouet), et le troupeau animé (`HERD`) ajoutait des poules de 9 px pour une voiture de 34 px.
+  L'éleveur (`fermier_seau`) faisait 9 px de haut, moins qu'une vache.
+
+## Échelle retenue (mesurée, pas estimée)
+
+- Scène intérieure : l'ouvrier (`person`, 42 px × tw/52) mesure 1,75 m, d'où **1 m ≈ 0,462 tw px de haut** ; le tracteur 3D de l'atlas (`machDraw`, tw/22)
+  et les véhicules (`vehDraw`, tw/22) sont à la même échelle. Une case de la scène ≈ 1,5 m.
+  Poule 0,45 m de haut et 0,5 m de long (≈ 12 × 13 px) : **le tracteur fait 8 poules de long** (proportion réelle : 3,4 m pour 0,45 m ; « 20 poules » serait
+  une poule de 17 cm). Coq ×1,2. Vache 1,45 m au garrot, 2,4 m de long (une petite voiture). Cochon 0,8 m × 1,5 m, porcelet ×0,42. Mouton 0,9 m × 1,3 m.
+- Carte : la citadine fait 34 px de large pour 3,9 m (≈ 6,6 px par mètre le long d'un axe, ≈ 8,5 px par mètre de haut). Bêtes : vache 20 px (avant 23),
+  mouton 12 (15), cochon 13 (16), **poule 4,3 px (9)** ; l'éleveur 9 → 16 px de haut.
+
+## Ce qui a été fait
+
+### 1. Fenêtre intérieure : une scène par élevage (`lvsMk` / `lvsUpd` / `lvsDraw`, `LV_SC`)
+Plan propre de 14 × 9 cases (cases un tiers plus grandes que les autres sites, tw 58) ; bêtes, bâtiments et matériel dessinés en code (dégradés, ombres,
+tôle ondulée, bardage, arbres en masses éclairées en haut à gauche), aucun octet embarqué. Animation de scène seulement (`mkRnd` de la scène) ; la simulation
+n'est pas touchée (trésorerie et production identiques pendant l'animation, vérifié par t139).
+- **Œufs** : poulailler de ponte à toit de tôle, ventilations, extracteurs de faîtage ; bloc de 15 nids ouverts sur l'avant où des **pondeuses couvent**
+  (plumes gonflées, respiration ; elles se soulèvent de temps en temps et l'on voit les œufs dessous ; un œuf dépasse sous la couveuse) ; trappes de sortie ;
+  **tapis d'œufs** qui avance (vitesse selon l'activité) jusqu'à la table de tri ; 46 poules rousses et blanches au parcours grillagé qui **picorent**, grattent,
+  vont aux mangeoires et aux abreuvoirs, rentrent et sortent par les trappes, traversent en courant (jamais en rangs) ; deux qui prennent un bain de poussière ;
+  trois pondeuses perchées ; **le coq mange** à la mangeoire, monte sur le perchoir, **chante** (cou tendu, bec ouvert, ailes), redescend et fait sa ronde.
+  Deux ouvriers : l'un **ramasse les œufs au nid** (sous les couveuses) dans un panier grillagé et les apporte à la table ; l'autre les pose en **alvéoles de 30**,
+  empile les plateaux sur la palette (8 piles) et la conduit au transpalette jusqu'au fourgon à quai, qui repart après trois palettes. Salle de tri (calibreuse
+  dans la pénombre), auvent, silo d'aliment sur pieds et sa vis, palettes vides.
+- **Lait** : stabulation ouverte, cornadis, 6 vaches qui mangent l'ensilage du couloir, tracteur (atlas 3D) qui repousse le fourrage ; pâturage (vaches qui
+  broutent, se couchent, ruminent ; prim'holstein et montbéliardes, taches propres à chaque bête) ; **salle de traite** : une vache traite derrière la porte
+  ouverte, le trayeur et la griffe, file d'attente qui avance toutes les 9 s d'activité (la vache traite retourne au pâturage, une autre rejoint la file) ;
+  tank à lait inox, camion-citerne au quai et tuyau de dépotage.
+- **Porc** : porcherie sur paille (barrières galvanisées, truies couchées ou debout), parcours plein air boueux, bauge où deux truies se vautrent, cabanes en tôle,
+  auge ronde, abreuvoir, clôture électrique, **porcelets qui suivent leur mère** ; l'éleveur porte le seau d'aliment ; silos, balles de paille ficelées.
+- **Laine** : bergerie (râtelier, brebis), pâturage avec un troupeau qui se déplace lentement en groupe, **chien de berger** qui en fait le tour, berger à la houlette ;
+  **tonte de mi-mars à mi-juillet** (jours 75 à 195 de l'année) : tondeur au plancher, brebis assise dont la toison tombe, attente dans le parc ; les brebis
+  du pâturage sont tondues au fil de la saison (la laine repousse à l'automne), balles de laine près du quai.
+- Fermes rivales en lecture seule (`rvb`) : même scène, aucune donnée propre au joueur requise (t139).
+
+### 2. Carte
+- Nouveaux sprites 3D procéduraux (`tools/sprites_procedural/batiments.js` : `fchicken`, `fcattle`, `fpig`, `fsheep`, 2 × 2 cases, **sans bêtes dans l'image**) :
+  poulailler de ponte et salle des œufs, silo, parcours grillagé, mangeoires, abreuvoirs, perchoir ; stabulation ouverte, salle de traite, tank, pâturage ;
+  porcherie en brique, silos, parcours boueux, bauge et cabanes ; bergerie, abri de tonte et balles de laine, pâturage. Bâti dans la bande arrière et le coin
+  nord-est (zones `FARM_ZONE` inchangées). Rendus sans GTAO (l'occlusion faisait transparaître les sols sous les toits ouverts), 256 px par case.
+- Troupeaux de la carte (`fxHerd`) dessinés **avec les mêmes fonctions** que la scène (`lvHen`, `lvCow`, `lvPig`, `lvSheep`, aplats sous 14 px par mètre) :
+  vaches qui broutent, cochons qui fouillent, poules qui picorent, moutons tondus en été ; 40 poules pour 4 cases (au lieu de 14 géantes).
+- L'éleveur au seau passe de 5 à 9 px de large (16 px de haut) ; auges en sprite retirées (les auges et râteliers sont dans les sprites 3D).
+
+## Poids (version publiable `WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64`)
+- Économies : sprites `animal_vache`, `animal_mouton`, `animal_poule`, `animal_cochon` et `auge_foin` plus embarqués (−72 Ko encodés) ; les 4 sprites d'élevage
+  rendus à 256 px par case.
+- Ajouts : ≈ 80 Ko de code (scènes et bêtes), 4 sprites 3D (≈ 100 Ko encodés, contre ≈ 70 pour les anciens).
+- Résultat mesuré : **16 675 723 octets** (base 16 657 037 : +18,7 Ko ; plafond 16 777 216, marge 101 Ko). Sans les économies, la même chose faisait 16 769 791
+  (+113 Ko, marge 7 Ko).
+
+## Tests
+- `tools/tests/t139_elevages_visibles.js` : scène dédiée pour chaque élevage, échelle (poule/ouvrier, vache/ouvrier, tracteur ≥ 7 poules), effectifs, poules qui
+  bougent, coq qui mange puis chante, tapis et alvéoles, traite, porcelets, chien, tonte au printemps seulement, trésorerie et production intactes, carte
+  (tailles relatives à la voiture, dessin dans l'emprise et fini, sprites chargés, anciens sprites d'animaux absents), ferme rivale.
+- t50 : liste des sprites de la ville vivante mise à jour (animal_* et auge_foin retirés).
+- Captures : `tools/capture_elevages.js <dossier> [fchicken fcattle fpig fsheep] [--day=N] [--rival]` (carte et fenêtre intérieure, dpr 2).
+
+## Tests réels (dernière construction)
+- t01 7/0, t05 6/0, t44 45/0, t130 18/0, t133 24/0, t134 17/0, **t139 15/0**, t99 10/0 (raisons ajoutées dans `tools/audit_hd.js` pour animal_* et auge_foin).
+- Préexistants, hors de ce chantier : t87 (port : 8 bâtiments au départ de zéro), t88 (le moteur donne 2 100 « têtes » de vaches pour 4 cases, `T.live.head`
+  calculé ligne « LIVE … T.live.head = rate × u / y … » : l'économie n'est pas de mon ressort, l'affichage dessine 6 vaches pour 4 cases), t89 (libellé du devis),
+  t59 (porkmeat, algae dans les replis du Guide), t50 (commerces du mall).
+
+## Captures
+`captures/elevages_poulailler_avant.jpg`, `elevages_carte_avant.jpg` (avant) ; `elevages_interieur_apres.jpg` (œufs, lait, porc, laine en mai, tonte),
+`elevages_carte_apres.jpg` (les quatre élevages sur la carte).
+
+## Limites
+- La scène garde la taille des autres fenêtres : une poule y fait 12 px de haut (24 px sur écran rétina) ; les œufs sont des points de 2 à 3 px.
+- Bêtes dessinées de profil (8 orientations ramenées à 2 sens et un raccourci) : pas de vue de dos ni de face.
+- Annexes des fermes agrandies (`bat_ferme_*`, sprites Cowork) inchangées : certaines ont des vaches et moutons peints dans l'image, à une échelle correcte mais
+  d'un autre rendu que les bêtes dessinées.
+- Vendangeurs de la carte (`VV_FARM.fvine`, 6 px) : trop petits eux aussi, hors de ce chantier.

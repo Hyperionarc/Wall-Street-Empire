@@ -51,6 +51,97 @@ function bikeShed(B, x0, z0, x1, z1) { const m = M.plain('#6a737a', 0.5, 0.4); [
   for (let x = x0 + 0.4; x < x1 - 0.2; x += 0.7) B.box(M.plain('#3a3f44', 0.6, 0.3), x - 0.02, 0, (z0 + z1) / 2 - 0.6, x + 0.02, 0.9, (z0 + z1) / 2 + 0.6); }
 
 export const SPRITES = {
+  // Élevages (2×2, 20 m × 20 m ; docs/journal/elevages.md) : bâtiments et équipements à l'échelle, SANS bêtes (le jeu les dessine vivantes et à l'échelle : poules, vaches,
+  // cochons, moutons). Bâti dans la bande arrière et le coin nord-est (zones FARM_ZONE du jeu) ; parcours ou pâturage dans le reste. Aucun texte, aucune marque.
+  fchicken: { cases: [2, 2], seed: 81, opts: { ao: false }, build(B) {   // sans GTAO : l'occlusion fait transparaître les sols sous les toits ouverts
+    slab(B, 20, 20, M.grass('#6f8f4a'));
+    const gravel = M.plain('#a39b88', 0.95), dirt = M.plain('#8a7456', 0.97), W = M.render('#ebe7dc', 'w'), roof = M.zinc('#b3b9bc'), dark = M.plain('#39444c', 0.4, 0.2), steel = M.plain('#a3abaf', 0.4, 0.5), green = M.plain('#5d7151', 0.8);
+    ground(B, gravel, 9.7, 5.9, 19.8, 10.9); ground(B, gravel, 0.2, 0.2, 19.8, 0.9); ground(B, dirt, 0.6, 5.7, 9.6, 7.2, 0.035);
+    [[3.2, 10.5, 1.6], [6.8, 13.6, 1.4], [13.6, 15.2, 1.7], [4.0, 16.4, 1.3]].forEach(([x, z, r]) => { const g = new THREE.CircleGeometry(r, 20); g.rotateX(-Math.PI / 2); g.translate(x, 0.04, z); B.add(dirt, g, true); });
+    // poulailler de ponte : 17,5 m × 4,2 m, murs 2,4 m, toit de tôle, ventilations hautes, bloc de nids sur la façade avant, trappes, extracteurs de faîtage
+    volume(B, W, 1.0, 1.0, 18.6, 5.2, 2.4, { ph: 0.35 }); roofGable(B, roof, 1.0, 1.0, 18.6, 5.2, 2.4, 1.3, 'x', 0.3, W);
+    for (let x = 1.8; x < 18; x += 1.6) B.box(dark, x, 1.75, 5.2, x + 0.9, 2.15, 5.25);
+    B.box(M.wood('#8a6a46'), 1.6, 0.55, 5.2, 16.6, 1.25, 5.75); B.box(green, 1.5, 1.25, 5.15, 16.7, 1.38, 5.85);
+    for (let x = 2.2; x < 16.6; x += 2.4) B.box(M.plain('#2a2016', 0.9), x, 0, 5.2, x + 0.45, 0.45, 5.24);
+    B.box(steel, 16.6, 0.45, 5.4, 19.0, 0.55, 5.7);   // tapis d'œufs vers la salle de tri
+    [4.5, 9.5, 14.5].forEach(x => B.cyl(steel, x, 3.6, 3.1, 0.3, 0.6, 12));
+    // salle des œufs et quai, silo d'aliment sur pieds
+    volume(B, M.render('#d6dbd3', 'w'), 11.0, 6.4, 15.6, 10.0, 2.8, { ph: 0.3 }); roofGable(B, roof, 11.0, 6.4, 15.6, 10.0, 2.8, 0.8, 'z', 0.25, M.render('#d6dbd3', 'w'));
+    B.box(dark, 11.6, 0, 10.0, 13.2, 2.2, 10.05); B.box(steel, 11.3, 2.3, 10.0, 14.6, 2.38, 11.0);
+    const sx = 17.6, sz = 8.0; [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]].forEach(([a, b]) => B.box(steel, sx + a - 0.07, 0, sz + b - 0.07, sx + a + 0.07, 2.4, sz + b + 0.07));
+    B.cyl(steel, sx, 1.6, sz, 1.1, 1.0, 20, { r2: 1.1 }); B.cyl(M.plain('#c2c9cc', 0.4, 0.5), sx, 2.4, sz, 1.1, 5.0, 24); B.cyl(M.plain('#cdd3d6', 0.4, 0.5), sx, 7.4, sz, 0.05, 1.1, 24, { r2: 1.1 });
+    { const g = new THREE.CylinderGeometry(0.12, 0.12, 4.6, 8); g.rotateZ(Math.PI / 2); g.translate(sx - 2.4, 2.7, sz); B.add(steel, g); }
+    // parcours : grillage, mangeoires, abreuvoirs, perchoir, arbres
+    const post = M.plain('#56605a', 0.6, 0.3), wire = M.plain('#7c8580', 0.6, 0.3), run = [[0.3, 5.6], [0.3, 19.7], [19.7, 19.7], [19.7, 11.1], [9.6, 11.1], [9.6, 5.6]];
+    for (let i = 0; i + 1 < run.length; i++) { const [x0, z0] = run[i], [x1, z1] = run[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 2.2);
+      for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; B.box(post, x - 0.06, 0, z - 0.06, x + 0.06, 1.5, z + 0.06); }
+      [0.5, 1.0, 1.45].forEach(y => B.box(wire, Math.min(x0, x1) - 0.02, y, Math.min(z0, z1) - 0.02, Math.max(x0, x1) + 0.02, y + 0.03, Math.max(z0, z1) + 0.02)); }
+    [[4.2, 9.2], [7.4, 12.4], [12.5, 14.2], [16.6, 16.8]].forEach(([x, z]) => { B.cyl(steel, x, 0, z, 0.45, 0.08, 16); B.cyl(steel, x, 0.08, z, 0.16, 0.7, 10); });
+    [[5.6, 7.8], [3.0, 13.8], [15.0, 13.0]].forEach(([x, z]) => { B.cyl(M.plain('#b8322a', 0.6), x, 0, z, 0.32, 0.12, 14); B.cyl(M.plain('#d2483a', 0.6), x, 0.12, z, 0.06, 0.45, 10, { r2: 0.3 }); });
+    { const w = M.wood('#8a6a46'); [10.2, 12.6].forEach(x => { B.box(w, x - 0.06, 0, 17.2, x + 0.06, 1.0, 17.3); B.box(w, x - 0.06, 0, 17.8, x + 0.06, 1.0, 17.9); }); [0.45, 0.75, 1.0].forEach(y => B.box(w, 10.2, y, 17.5, 12.6, y + 0.07, 17.6)); }
+    tree(B, 2.2, 17.4, 1.1, 5); tree(B, 17.6, 18.2, 1.0, 6); tree(B, 1.6, 8.4, 0.9, 7);
+  } },
+  fcattle: { cases: [2, 2], seed: 82, opts: { ao: false }, build(B) {   // sans GTAO : l'occlusion fait transparaître les sols sous les toits ouverts
+    slab(B, 20, 20, M.grass('#6a8c46'));
+    const conc = M.plain('#b1ada3', 0.92), roof = M.zinc('#aeb5b8'), steel = M.plain('#a3abaf', 0.4, 0.5), W = M.render('#e9e5dc', 'w'), straw = M.plain('#c9ab62', 0.98), wood = M.wood('#8a6a46');
+    ground(B, conc, 0.2, 0.2, 19.8, 2.9); ground(B, conc, 9.8, 0.2, 19.8, 10.0);
+    // stabulation libre ouverte (9 m × 9 m) : poteaux, aire paillée, cornadis côté couloir, toit de tôle
+    ground(B, straw, 10.6, 0.8, 19.2, 7.4, 0.05); for (let x = 10.6; x <= 19.3; x += 2.15) for (const z of [0.8, 7.4]) B.box(steel, x - 0.1, 0, z - 0.1, x + 0.1, 4.0, z + 0.1);
+    B.box(M.stone('#b9b3a8'), 10.5, 0, 0.6, 19.3, 1.3, 0.8); B.box(wood, 10.5, 1.3, 0.6, 19.3, 3.9, 0.75);
+    for (let x = 10.7; x < 19.2; x += 0.35) B.box(steel, x - 0.025, 0.5, 7.55, x + 0.025, 1.3, 7.6); B.box(steel, 10.6, 1.25, 7.5, 19.2, 1.33, 7.65); B.box(steel, 10.6, 0.48, 7.5, 19.2, 0.55, 7.65);
+    ground(B, M.plain('#7d8a4a', 0.97), 10.6, 7.8, 19.2, 8.4, 0.12);   // andain d'ensilage dans le couloir
+    roofGable(B, roof, 10.4, 0.6, 19.4, 7.6, 4.0, 1.6, 'x', 0.4);
+    // salle de traite et laiterie (bande arrière), tank à lait
+    volume(B, W, 1.0, 0.4, 8.6, 2.8, 2.8, { ph: 0.3 }); roofGable(B, roof, 1.0, 0.4, 8.6, 2.8, 2.8, 0.7, 'x', 0.25, W);
+    B.box(M.plain('#3a4246', 0.5), 3.0, 0, 2.8, 5.0, 2.3, 2.85); for (let x = 5.8; x < 8.4; x += 1.2) B.box(M.plain('#39444c', 0.4, 0.2), x, 1.5, 2.8, x + 0.7, 2.1, 2.85);
+    B.cyl(M.plain('#d3d8db', 0.35, 0.6), 9.0, 0.4, 1.5, 0.9, 2.2, 24); B.cyl(M.plain('#e0e4e6', 0.35, 0.6), 9.0, 2.6, 1.5, 0.05, 0.3, 24, { r2: 0.9 });
+    // aire d'attente en béton, barrières, pâturage, abreuvoir, râtelier rond, arbres
+    ground(B, conc, 1.0, 2.9, 8.6, 4.6, 0.04); const pz = [[0.3, 4.8], [0.3, 19.7], [19.7, 19.7], [19.7, 10.3], [10.0, 10.3], [10.0, 4.8], [0.3, 4.8]];
+    for (let i = 0; i + 1 < pz.length; i++) { const [x0, z0] = pz[i], [x1, z1] = pz[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 2.5); for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; B.box(wood, x - 0.09, 0, z - 0.09, x + 0.09, 1.3, z + 0.09); }
+      [0.6, 1.15].forEach(y => B.box(wood, Math.min(x0, x1) - 0.04, y, Math.min(z0, z1) - 0.04, Math.max(x0, x1) + 0.04, y + 0.09, Math.max(z0, z1) + 0.04)); }
+    B.box(M.plain('#9aa2a6', 0.5, 0.4), 6.0, 0, 12.0, 8.4, 0.6, 12.7); B.box(M.plain('#5f8aa0', 0.2), 6.1, 0.5, 12.1, 8.3, 0.55, 12.6);
+    { const g = new THREE.CylinderGeometry(1.0, 1.0, 1.0, 20, 1, true); g.translate(4.0, 0.5, 15.6); B.add(steel, g); B.cyl(M.plain('#c6ab5c', 0.98), 4.0, 0, 15.6, 0.9, 1.15, 16); }
+    tree(B, 15.6, 16.6, 1.25, 11); tree(B, 2.0, 7.2, 1.0, 12);
+  } },
+  fpig: { cases: [2, 2], seed: 83, opts: { ao: false }, build(B) {   // sans GTAO : l'occlusion fait transparaître les sols sous les toits ouverts
+    slab(B, 20, 20, M.grass('#6d8b48'));
+    const conc = M.plain('#b1ada3', 0.92), roof = M.zinc('#aeb5b8'), steel = M.plain('#a3abaf', 0.4, 0.5), brick = M.brick('#9d5f47', MORTAR), mud = M.plain('#6e5238', 0.55), mud2 = M.plain('#5a4330', 0.3), straw = M.plain('#d1b46a', 0.98);
+    ground(B, conc, 0.2, 0.2, 19.8, 6.5); ground(B, conc, 9.3, 6.5, 19.8, 11.4);
+    // porcherie sur paille : soubassement en brique, bardage, toit de tôle, cheminées d'extraction
+    volume(B, brick, 1.0, 0.8, 18.4, 5.6, 1.2, { plinth: false }); B.box(M.plain('#b7a993', 0.8), 1.0, 1.2, 0.8, 18.4, 2.6, 5.6); for (let x = 1.6; x < 18; x += 1.7) B.box(M.plain('#2b2f2c', 0.6), x, 1.45, 5.6, x + 1.1, 2.3, 5.65);
+    roofGable(B, roof, 1.0, 0.8, 18.4, 5.6, 2.6, 1.4, 'x', 0.3, M.plain('#b7a993', 0.8)); [4, 9, 14].forEach(x => B.cyl(M.plain('#8f979b', 0.5, 0.5), x, 3.5, 3.2, 0.28, 0.9, 12));
+    [[16.6, 8.0], [18.4, 9.6]].forEach(([sx, sz]) => { [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]].forEach(([a, b]) => B.box(steel, sx + a - 0.06, 0, sz + b - 0.06, sx + a + 0.06, 2.0, sz + b + 0.06)); B.cyl(M.plain('#c2c9cc', 0.4, 0.5), sx, 2.0, sz, 0.85, 4.2, 22); B.cyl(M.plain('#cdd3d6', 0.4, 0.5), sx, 6.2, sz, 0.05, 0.9, 22, { r2: 0.85 }); });
+    for (let i = 0; i < 6; i++) B.box(straw, 11.0 + (i % 3) * 1.25, Math.floor(i / 3) * 0.7, 8.0, 12.2 + (i % 3) * 1.25, 0.7 + Math.floor(i / 3) * 0.7, 9.2);
+    // parcours plein air : boue, bauge, cabanes en tôle, auge ronde, clôture électrique
+    ground(B, mud, 0.6, 6.8, 9.2, 19.4, 0.035); ground(B, mud, 9.2, 11.8, 19.4, 19.4, 0.035);
+    { const g = new THREE.CircleGeometry(2.0, 24); g.scale(1, 0.7, 1); g.rotateX(-Math.PI / 2); g.translate(5.0, 0.05, 13.0); B.add(mud2, g, true); }
+    [[1.6, 9.6], [13.0, 14.0], [15.6, 17.4]].forEach(([x, z]) => { const g = new THREE.CylinderGeometry(1.1, 1.1, 2.6, 18, 1, true, 0, Math.PI); g.rotateZ(Math.PI / 2); g.rotateY(Math.PI / 2); g.translate(x + 1.3, 0, z); B.add(M.zinc('#a9b0b4'), g); B.box(M.plain('#6f5a3f', 0.8), x, 0, z - 1.1, x + 0.05, 1.1, z + 1.1); });
+    B.cyl(M.plain('#8d969a', 0.5, 0.4), 7.0, 0, 16.4, 0.8, 0.35, 18);
+    const post = M.plain('#e8e4d8', 0.7), tape = M.plain('#f1efe8', 0.6), pz = [[0.4, 6.7], [0.4, 19.6], [19.6, 19.6], [19.6, 11.6], [9.3, 11.6], [9.3, 6.7], [0.4, 6.7]];
+    for (let i = 0; i + 1 < pz.length; i++) { const [x0, z0] = pz[i], [x1, z1] = pz[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 3); for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; B.box(post, x - 0.04, 0, z - 0.04, x + 0.04, 0.9, z + 0.04); }
+      [0.35, 0.8].forEach(y => B.box(tape, Math.min(x0, x1) - 0.02, y, Math.min(z0, z1) - 0.02, Math.max(x0, x1) + 0.02, y + 0.04, Math.max(z0, z1) + 0.02)); }
+    tree(B, 18.2, 18.0, 1.0, 21);
+  } },
+  fsheep: { cases: [2, 2], seed: 84, opts: { ao: false }, build(B) {   // sans GTAO : l'occlusion fait transparaître les sols sous les toits ouverts
+    slab(B, 20, 20, M.grass('#6f9049'));
+    const wood = M.wood('#7d6046'), roof = M.zinc('#9d9283'), steel = M.plain('#a3abaf', 0.4, 0.5), straw = M.plain('#c9ab62', 0.98), gravel = M.plain('#a39b88', 0.95);
+    ground(B, gravel, 0.2, 0.2, 19.8, 6.4); ground(B, gravel, 8.8, 6.4, 19.8, 12.2);
+    // bergerie : bardage bois, avant ouvert sur aire paillée, râtelier, toit de tôle
+    B.box(wood, 1.0, 0, 0.8, 13.0, 3.0, 1.0); B.box(wood, 12.8, 0, 0.8, 13.0, 3.0, 5.8); B.box(wood, 1.0, 0, 0.8, 1.2, 3.0, 5.8); ground(B, straw, 1.2, 1.0, 12.8, 5.8, 0.05);
+    for (let x = 1.1; x <= 13; x += 2.0) B.box(wood, x - 0.1, 0, 5.7, x + 0.1, 3.0, 5.9); B.box(M.wood('#8a6a46'), 1.2, 0.4, 5.5, 12.8, 1.0, 5.7);
+    roofGable(B, roof, 1.0, 0.8, 13.0, 5.8, 3.0, 1.5, 'x', 0.35, wood);
+    // abri de tonte et balles de laine, foin
+    for (const [x, z] of [[14.0, 7.0], [18.6, 7.0], [14.0, 11.0], [18.6, 11.0]]) B.box(wood, x - 0.1, 0, z - 0.1, x + 0.1, 2.8, z + 0.1); ground(B, M.wood('#9b7a52'), 14.0, 7.0, 18.6, 11.0, 0.18);
+    roofGable(B, roof, 14.0, 7.0, 18.6, 11.0, 2.8, 0.9, 'z', 0.3);
+    for (let i = 0; i < 5; i++) B.cyl(M.plain('#efece4', 0.9), 15.0 + (i % 3) * 1.3, 0.18, 8.0 + Math.floor(i / 3) * 1.3, 0.55, 1.4, 14);
+    for (let i = 0; i < 4; i++) B.box(straw, 9.6 + (i % 2) * 1.25, Math.floor(i / 2) * 0.7, 7.2, 10.8 + (i % 2) * 1.25, 0.7 + Math.floor(i / 2) * 0.7, 8.4);
+    // pâturage : clôture bois, râtelier à foin, abreuvoir, arbres, haie
+    const pz = [[0.3, 6.6], [0.3, 19.7], [19.7, 19.7], [19.7, 12.4], [8.8, 12.4], [8.8, 6.6], [0.3, 6.6]];
+    for (let i = 0; i + 1 < pz.length; i++) { const [x0, z0] = pz[i], [x1, z1] = pz[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 2.5); for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; B.box(wood, x - 0.08, 0, z - 0.08, x + 0.08, 1.1, z + 0.08); }
+      [0.45, 0.95].forEach(y => B.box(wood, Math.min(x0, x1) - 0.04, y, Math.min(z0, z1) - 0.04, Math.max(x0, x1) + 0.04, y + 0.08, Math.max(z0, z1) + 0.04)); }
+    B.box(wood, 4.0, 0.3, 11.0, 6.2, 1.1, 11.6); B.box(straw, 4.1, 0.6, 11.1, 6.1, 1.0, 11.5); B.box(M.plain('#9aa2a6', 0.5, 0.4), 12.0, 0, 15.6, 14.0, 0.5, 16.1);
+    tree(B, 3.0, 17.0, 1.2, 31); tree(B, 16.8, 17.6, 1.1, 32); for (let x = 1.5; x < 8; x += 1.4) bush(B, x, 19.2, 0.7, 40 + x);
+  } },
   // Ferme d'algues high-tech (3×3, 30 m × 30 m) : deux bassins « raceway » à roue à aubes (eau verte de microalgues), champ de photobioréacteurs en tubes de verre éclairés,
   // hall technique (récolte, séchage, extraction) en bardage métallique gris, cuves inox de la bioraffinerie, réservoir de CO₂, conduites ; aucun texte, aucune marque
   ferme_algues: { cases: [3, 3], seed: 71, opts: { aoR: 0.9 }, build(B) {
