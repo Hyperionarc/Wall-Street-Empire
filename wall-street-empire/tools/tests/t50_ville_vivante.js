@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path');
 // cohérence esthétique (docs/STYLE_BATIMENTS.md) : boulangerie, boutique, café, restaurant, écoles, hôpital, pharmacie et mairie remplacés par leurs rendus européens (les anciens ne sont plus embarqués)
 const VV_NAMES = ['boulangerie_quartier', 'boutique_quartier', 'cafe_quartier', 'restaurant_quartier', 'lycee', 'college', 'ecole_maternelle', 'creche', 'hopital_ville', 'gare_ferroviaire', 'eglise_de_village', 'station_service', 'station_recharge_electrique', 'pharmacie_quartier', 'barre_hlm', 'immeuble_en_construction', 'hotel_de_ville',
   'navire_cargo',   // Responsable Véhicules : veh_*, voiture_ville_*, camion_ville remplacés par l'atlas 3D des véhicules (t127) 'grue_portique', 'conteneur_bleu', 'conteneur_rouge', 'conteneur_pile',
-  'animal_vache', 'animal_mouton', 'animal_poule', 'animal_cochon', 'auge_foin', 'balles_foin', 'meule_foin', 'fermier_seau', 'vendangeur', 'vigneron_hotte', 'champ_ble_vert', 'champ_ble_mur',
+  'balles_foin', 'meule_foin', 'fermier_seau', 'vendangeur', 'vigneron_hotte', 'champ_ble_vert', 'champ_ble_mur',
   'maison_n1', 'maison_n2', 'maison_n3', 'immeuble_n1', 'immeuble_n2', 'tour_bureaux', 'tour_logements', 'tour_tech', 'tour_pnj_a', 'tour_pnj_b', 'siege_hq_n1', 'siege_hq_n2', 'siege_hq_n3', 'supermarche_n2', 'supermarche_n3', 'hypermarche_n2', 'hypermarche_n3',
   'parc_urbain', 'rochers_a', 'rochers_b', 'gisement_or', 'batiment_abandonne', 'chantier_petit'];
 const SCAN = `(() => { const W = window.WSE, S = W.S, N = W.N, V = W.vv, cnt = V.svc(), L = V.list(), ring = (x, y) => Math.max(0, Math.hypot(x - 30, y - 30) - W.mall.K.MALL_SH);
@@ -25,7 +25,7 @@ const start = async pg => pg.evaluate(async () => {
 exports.run = async (t, L) => {
   const pg = await L.newPage({ wait: 3000, w: 1280, h: 800 }); await L.inject(pg); await start(pg);
   // ---- 1. Sprites chargés
-  const ld = await pg.evaluate(n => { const I = window.WSE.p2.img, D = window.WSE.p2.dim; return { miss: n.filter(k => !(I[k] && I[k].ok && D[k])), anc: [null, 'navire_cargo', 'animal_vache', 'grue_portique'].map(k => k === null ? window.WSE.traffic.ok() : D[k] && D[k][10] >= 0 && D[k][11] >= 0) }; }, VV_NAMES);   // véhicules : atlas 3D chargé (ancre au centre au sol dans vehicules.json)
+  const ld = await pg.evaluate(n => { const I = window.WSE.p2.img, D = window.WSE.p2.dim; return { miss: n.filter(k => !(I[k] && I[k].ok && D[k])), anc: [null, 'navire_cargo', 'fermier_seau', 'grue_portique'].map(k => k === null ? window.WSE.traffic.ok() : D[k] && D[k][10] >= 0 && D[k][11] >= 0) }; }, VV_NAMES);   // véhicules : atlas 3D chargé (ancre au centre au sol dans vehicules.json)
   t.check(`les ${VV_NAMES.length} sprites de la ville vivante sont embarqués et chargés`, ld.miss.length === 0, ld.miss.join(', '));
   t.check('ancres d\'ancres.json transmises au jeu (véhicules, navire, animaux, grue)', ld.anc.every(Boolean), JSON.stringify(ld.anc));
 

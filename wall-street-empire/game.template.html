@@ -15244,6 +15244,7 @@ function lvTree(g, sc, x, y, h, sd) {   // arbre feuillu (pommier, noyer) : ombr
     const gr = g.createRadialGradient(bx - r * 0.4, by - r * 0.45, r * 0.05, bx, by, r); gr.addColorStop(0, lt > 0.55 ? '#9dbb66' : '#7ea250'); gr.addColorStop(0.6, lt > 0.4 ? '#58833a' : '#45702d'); gr.addColorStop(1, '#2a4a1e'); g.fillStyle = gr; g.beginPath(); g.arc(bx, by, r, 0, 7); g.fill(); }
   for (let i = 0; i < 40; i++) { const a = hash(i, sd, 15) * 6.283, d = Math.sqrt(hash(i, sd, 16)) * R * 0.9, bx = p[0] + Math.cos(a) * d, by = cy + Math.sin(a) * d * 0.62; g.fillStyle = hash(i, sd, 17) < 0.5 ? 'rgba(190,215,120,.5)' : 'rgba(25,45,15,.35)'; g.fillRect(bx, by, 1.3, 1.1); }
 }
+const lvGrad = (g, m, y0, y1, _, c0, c1, c2) => { if (m < 14) return c2 || c1; const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, c0); if (c2) { gr.addColorStop(0.5, c1); gr.addColorStop(1, c2); } else gr.addColorStop(1, c1); return gr; };   // dégradé vertical (aplat sur la carte, où la bête fait quelques px)
 function lvMove(a, tx, ty, dt) {   // déplacement d'une bête vers (tx, ty) ; orientation à l'écran (f : sens, fx : raccourci de profil)
   const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy), st = a.spd * (a.run || 1) * dt; if (d < 1e-4) { a.mv = false; return true; }
   const sx = dx - dy, sy = (dx + dy) / 2, n = Math.hypot(sx, sy) || 1; a.f = sx >= 0 ? 1 : -1; a.fx = 0.5 + 0.5 * Math.abs(sx) / n; a.mv = true; a.ph += dt * a.spd * (a.run || 1) * 22;
@@ -15268,7 +15269,7 @@ function lvHen(g, x, y, m, o) {
   if (ps === 'brood') {   // couveuse : plumes gonflées, posée sur le nid ; o.up : se soulève (on voit les œufs dessous)
     const bb = 1 + 0.035 * Math.sin(ph * 1.3), up = o.up || 0; g.translate(0, -up * 0.09);
     g.fillStyle = C.t; g.beginPath(); g.moveTo(-0.18, -0.12); g.quadraticCurveTo(-0.3, -0.28 * bb, -0.2, -0.32 * bb); g.quadraticCurveTo(-0.12, -0.22, -0.08, -0.12); g.fill();
-    const gr = g.createLinearGradient(0, -0.3, 0, 0); gr.addColorStop(0, C.l); gr.addColorStop(1, C.b); g.fillStyle = gr; g.beginPath(); g.ellipse(0, -0.125 * bb, 0.235, 0.135 * bb, 0, 0, 7); g.fill();
+    g.fillStyle = lvGrad(g, m, 0, -0.3, 0, C.l, C.b); g.beginPath(); g.ellipse(0, -0.125 * bb, 0.235, 0.135 * bb, 0, 0, 7); g.fill();
     g.strokeStyle = C.w; g.lineWidth = 0.022; for (let i = 0; i < 8; i++) { const a = Math.PI * (1.02 + i * 0.12), px = Math.cos(a) * 0.225, py = -0.125 * bb + Math.sin(a) * 0.13 * bb; g.beginPath(); g.moveTo(px, py); g.lineTo(px * 1.07, py - 0.022); g.stroke(); }
     g.fillStyle = C.w; g.beginPath(); g.ellipse(-0.03, -0.13 * bb, 0.14, 0.07, -0.12, 0, 7); g.fill();
     lvHead(g, C, ck, 0.17, -0.23 * bb - up * 0.04, 0, 0); g.restore(); return;
@@ -15279,8 +15280,7 @@ function lvHen(g, x, y, m, o) {
   if (ck) { g.strokeStyle = C.t; g.lineWidth = 0.05; [[-0.17, -0.3, -0.4, -0.62, -0.36, -0.2], [-0.16, -0.29, -0.33, -0.72, -0.28, -0.3], [-0.18, -0.27, -0.48, -0.48, -0.42, -0.14]].forEach(q => { g.beginPath(); g.moveTo(q[0], q[1]); g.quadraticCurveTo(q[2], q[3], q[4], q[5]); g.stroke(); });
     g.strokeStyle = '#2d6b57'; g.lineWidth = 0.016; g.beginPath(); g.moveTo(-0.16, -0.29); g.quadraticCurveTo(-0.33, -0.72, -0.28, -0.3); g.stroke(); }
   else { g.fillStyle = C.t; g.beginPath(); g.moveTo(-0.12, -0.2); g.quadraticCurveTo(-0.27, -0.29, -0.24, -0.43); g.quadraticCurveTo(-0.15, -0.38, -0.07, -0.3); g.fill(); }
-  const gr = g.createLinearGradient(0, -0.36, 0, -0.1); gr.addColorStop(0, C.l); gr.addColorStop(1, C.b);
-  g.fillStyle = gr; g.beginPath(); g.moveTo(0.16, -0.3); g.bezierCurveTo(0.2, -0.16, 0.08, -0.1, -0.04, -0.11); g.bezierCurveTo(-0.15, -0.12, -0.22, -0.18, -0.2, -0.27); g.bezierCurveTo(-0.16, -0.33, -0.02, -0.33, 0.08, -0.34); g.closePath(); g.fill();
+  g.fillStyle = lvGrad(g, m, -0.36, -0.1, 0, C.l, C.b); g.beginPath(); g.moveTo(0.16, -0.3); g.bezierCurveTo(0.2, -0.16, 0.08, -0.1, -0.04, -0.11); g.bezierCurveTo(-0.15, -0.12, -0.22, -0.18, -0.2, -0.27); g.bezierCurveTo(-0.16, -0.33, -0.02, -0.33, 0.08, -0.34); g.closePath(); g.fill();
   const fl = crow ? 0.5 * Math.max(0, Math.sin(ph * 7)) : 0; g.fillStyle = C.w; g.beginPath(); g.ellipse(-0.04, -0.22 - fl * 0.06, 0.115, 0.055, -0.15 - fl, 0, 7); g.fill();
   g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 0.018; g.beginPath(); g.moveTo(-0.14, -0.29); g.quadraticCurveTo(-0.02, -0.34, 0.1, -0.33); g.stroke();
   const hx = 0.16 + pk * 0.1 + (crow ? 0.05 : 0), hy = -0.42 + pk * 0.36 - (crow ? 0.07 : 0);
@@ -15475,7 +15475,7 @@ function lvCow(g, x, y, m, o) {
   const sw = Math.sin(ph * 0.7 + sd) * 0.07; g.strokeStyle = fshade(C.b, -25); g.lineWidth = 0.045; g.beginPath(); g.moveTo(-0.84, -1.32 + dy); g.quadraticCurveTo(-0.92, -0.95 + dy, -0.9 + sw, lie ? -0.1 : -0.5); g.stroke(); g.fillStyle = C.p; g.beginPath(); g.ellipse(-0.9 + sw, (lie ? -0.1 : -0.5) + 0.04, 0.035, 0.08, 0, 0, 7); g.fill();
   // corps
   const body = () => { g.beginPath(); g.moveTo(0.58, -0.86 + dy); g.bezierCurveTo(0.3, -0.7 + dy, -0.3, -0.7 + dy, -0.72, -0.88 + dy); g.bezierCurveTo(-0.9, -0.98 + dy, -0.9, -1.3 + dy, -0.78, -1.38 + dy); g.lineTo(-0.66, -1.44 + dy); g.bezierCurveTo(-0.2, -1.38 + dy, 0.2, -1.4 + dy, 0.46, -1.46 + dy); g.bezierCurveTo(0.66, -1.42 + dy, 0.72, -1.1 + dy, 0.58, -0.86 + dy); g.closePath(); };
-  const gr = g.createLinearGradient(0, -1.46 + dy, 0, -0.72 + dy); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, C.b); gr.addColorStop(1, fshade(C.b, -38)); g.fillStyle = gr; body(); g.fill();
+  g.fillStyle = m < 14 ? C.b : lvGrad(g, m, -1.46 + dy, -0.72 + dy, 0, '#ffffff', C.b, fshade(C.b, -38)); body(); g.fill();
   g.save(); body(); g.clip(); g.fillStyle = C.p; for (let i = 0; i < 5; i++) { const px = -0.75 + hash(sd, i, 51) * 1.4, py = -1.45 + dy + hash(sd, i, 52) * 0.6; g.beginPath(); g.ellipse(px, py, 0.14 + hash(sd, i, 53) * 0.18, 0.1 + hash(sd, i, 54) * 0.14, hash(sd, i, 55) * 3, 0, 7); g.fill(); }
   g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(-1, -0.86 + dy, 2, 0.3); g.restore();
   if (!lie) { g.fillStyle = C.mz; g.beginPath(); g.ellipse(-0.42, -0.74, 0.15, 0.09, 0, 0, 7); g.fill(); g.strokeStyle = fshade(C.mz, -20); g.lineWidth = 0.025; g.beginPath(); g.moveTo(-0.48, -0.68); g.lineTo(-0.49, -0.62); g.moveTo(-0.36, -0.68); g.lineTo(-0.35, -0.62); g.stroke(); }
@@ -15497,14 +15497,14 @@ function lvPig(g, x, y, m, o) {
   const s = (o.s || 1) * m, f = o.f || 1, fx = o.fx || 1, ps = o.pose || 'stand', ph = o.ph || 0, lie = ps === 'lie', rt = ps === 'root' ? Math.max(0, Math.sin(ph * 2)) : 0, B = '#e9b3a4', L = '#f8d6cb', D = '#c98b7c';
   g.save(); g.translate(x, y); if (!o.noSh) { g.fillStyle = 'rgba(25,20,10,.25)'; g.beginPath(); g.ellipse(0, 0, 0.75 * s, 0.2 * s, 0, 0, 7); g.fill(); }
   g.scale(f * fx * s, s); g.lineCap = 'round';
-  if (lie) { const br = 1 + 0.03 * Math.sin(ph * 1.5), gr = g.createLinearGradient(0, -0.62, 0, 0); gr.addColorStop(0, L); gr.addColorStop(1, D); g.fillStyle = gr; g.beginPath(); g.ellipse(0, -0.27 * br, 0.72, 0.27 * br, 0, 0, 7); g.fill();
+  if (lie) { const br = 1 + 0.03 * Math.sin(ph * 1.5); g.fillStyle = m < 14 ? B : lvGrad(g, m, -0.62, 0, 0, L, D); g.beginPath(); g.ellipse(0, -0.27 * br, 0.72, 0.27 * br, 0, 0, 7); g.fill();
     g.fillStyle = D; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(-0.35 + i * 0.22, -0.04, 0.05, 0.1, 0.5, 0, 7); g.fill(); }
     g.fillStyle = B; g.beginPath(); g.ellipse(0.72, -0.22, 0.2, 0.16, 0.2, 0, 7); g.fill(); g.fillStyle = '#d98f86'; g.beginPath(); g.ellipse(0.9, -0.18, 0.045, 0.075, 0.2, 0, 7); g.fill(); g.fillStyle = D; g.beginPath(); g.ellipse(0.66, -0.34, 0.1, 0.06, -0.6, 0, 7); g.fill();
     if (o.mud) { g.fillStyle = 'rgba(85,62,40,.55)'; g.beginPath(); g.ellipse(-0.1, -0.12, 0.6, 0.13, 0, 0, 7); g.fill(); } g.restore(); return; }
   const sw = ps === 'walk' ? Math.sin(ph) * 0.07 : 0, leg = (lx, far, s1) => { g.fillStyle = far ? D : B; g.beginPath(); g.moveTo(lx - 0.06, -0.32); g.lineTo(lx + 0.06, -0.32); g.lineTo(lx + 0.045 + s1, -0.03); g.lineTo(lx - 0.045 + s1, -0.03); g.fill(); g.fillStyle = '#6b4d40'; g.fillRect(lx - 0.045 + s1, -0.04, 0.09, 0.04); };
   leg(-0.42, 1, -sw); leg(0.4, 1, sw);
   g.strokeStyle = D; g.lineWidth = 0.03; g.beginPath(); g.arc(-0.72, -0.56, 0.05, 0.5, 5.5); g.stroke();   // queue en tire-bouchon
-  const gr = g.createLinearGradient(0, -0.82, 0, -0.25); gr.addColorStop(0, L); gr.addColorStop(1, D); g.fillStyle = gr; g.beginPath(); g.ellipse(0, -0.52, 0.7, 0.29, 0, 0, 7); g.fill();
+  g.fillStyle = m < 14 ? B : lvGrad(g, m, -0.82, -0.25, 0, L, D); g.beginPath(); g.ellipse(0, -0.52, 0.7, 0.29, 0, 0, 7); g.fill();
   if (o.spot) { g.save(); g.beginPath(); g.ellipse(0, -0.52, 0.7, 0.29, 0, 0, 7); g.clip(); g.fillStyle = '#3d2e2a'; g.beginPath(); g.ellipse(-0.3, -0.6, 0.2, 0.14, 0.3, 0, 7); g.ellipse(0.25, -0.45, 0.15, 0.1, 0, 0, 7); g.fill(); g.restore(); }
   if (o.mud) { g.fillStyle = 'rgba(85,62,40,.6)'; g.beginPath(); g.ellipse(0, -0.3, 0.66, 0.1, 0, 0, 7); g.fill(); }
   leg(-0.5, 0, sw); leg(0.48, 0, -sw);
@@ -15526,7 +15526,7 @@ function lvSheep(g, x, y, m, o) {
     g.fillStyle = face; g.beginPath(); g.ellipse(0.05, -0.92, 0.09, 0.14, 0.3, 0, 7); g.fill(); g.restore(); return; }
   const sw = ps === 'walk' ? Math.sin(ph) * 0.07 : 0, leg = (lx, s1) => { g.strokeStyle = face; g.lineWidth = 0.065; g.beginPath(); g.moveTo(lx, -0.42); g.lineTo(lx + s1, -0.02); g.stroke(); };
   leg(-0.32, -sw); leg(0.3, sw);
-  const bx = 0, by = -0.6, rx = sh > 0.5 ? 0.46 : 0.55, ry = sh > 0.5 ? 0.22 : 0.29, gr = g.createLinearGradient(0, by - ry, 0, by + ry); gr.addColorStop(0, '#fbf8f0'); gr.addColorStop(0.55, W); gr.addColorStop(1, Wd); g.fillStyle = gr; g.beginPath(); g.ellipse(bx, by, rx, ry, 0, 0, 7); g.fill();
+  const bx = 0, by = -0.6, rx = sh > 0.5 ? 0.46 : 0.55, ry = sh > 0.5 ? 0.22 : 0.29; g.fillStyle = m < 14 ? W : lvGrad(g, m, by - ry, by + ry, 0, '#fbf8f0', W, Wd); g.beginPath(); g.ellipse(bx, by, rx, ry, 0, 0, 7); g.fill();
   if (sh <= 0.5) { for (let i = 0; i < 12; i++) { const a = Math.PI * (1.0 + i / 11), px = bx + Math.cos(a) * rx * 0.92, py = by + Math.sin(a) * ry * 0.9; g.fillStyle = i % 2 ? '#f3eee2' : '#e3dbc6'; g.beginPath(); g.arc(px, py, 0.085, 0, 7); g.fill(); }
     g.fillStyle = 'rgba(160,145,115,.35)'; for (let i = 0; i < 14; i++) { g.beginPath(); g.arc(bx - rx * 0.8 + hash(sd, i, 61) * rx * 1.6, by - ry * 0.6 + hash(sd, i, 62) * ry * 1.3, 0.025, 0, 7); g.fill(); } }
   leg(-0.4, sw); leg(0.38, -sw);
@@ -25768,8 +25768,8 @@ function vvLvl(a, fl) {   // sprite de niveau d'un immeuble du joueur, ou null
 }
 // Fermes 2×2 : détails dans l'emprise (u, v en cases depuis le coin nord de la ferme ; tous dans la moitié avant gauche, hors des bâtiments du sprite)
 const VV_SPOT = [[0.38, 1.12], [0.62, 1.52], [0.98, 1.68], [1.32, 1.8]];   // en cases d'une emprise 2×2, × a.w / 2 (cultures 3×3 : passe 85)
-const VV_FARM = { fcattle: [null, ['auge_foin', 16], null, ['fermier_seau', 5]], fsheep: [null, ['balles_foin', 15], null, ['fermier_seau', 5]],
-  fpig: [null, ['auge_foin', 16], null, ['fermier_seau', 5]], fchicken: [null, null, null, ['fermier_seau', 5]],
+const VV_FARM = { fcattle: [null, null, null, ['fermier_seau', 9]], fsheep: [null, ['balles_foin', 15], null, ['fermier_seau', 9]],   // élevages visibles : l'éleveur à l'échelle des bêtes (1,75 m ≈ 16 px de haut, il en faisait 9) ; râteliers et auges sont dans les sprites 3D des élevages
+  fpig: [null, null, null, ['fermier_seau', 9]], fchicken: [null, null, null, ['fermier_seau', 9]],
   fvine: [null, ['vendangeur', 6], ['vigneron_hotte', 5], null] };   // agriculture visible : plus de fermier au seau planté dans le blé ; vendangeurs pendant la vendange seulement ; passe 59 : bêtes animées par fxHerd, blé debout (farmFx)
 // ---- Passe 59 : fermes vivantes (audit de Rémy). Par-dessus le sprite HD de la ferme, dans son emprise : blé doré dense qui ondule sous le vent (effet « Gladiator »),
 // colza jaune vif en fleurs, maïs et canne en rangées de hautes tiges, vigne en rangs de ceps palissés (grappes en saison), troupeaux animés (vaches, moutons, porcs, poules).
@@ -25785,7 +25785,9 @@ const FARM_ZONE = {
   fchicken: [[0.12, 0.6], [0.95, 0.6], [0.95, 1.08], [1.86, 1.08], [1.86, 1.86], [0.12, 1.86]],
 };
 // troupeau : [sprite, largeur monde (px), têtes pour 4 cases, vitesse, rayon de promenade (cases)]
-const HERD = { fcattle: ['animal_vache', 23, 6, 0.22, 0.16], fsheep: ['animal_mouton', 15, 10, 0.3, 0.12], fpig: ['animal_cochon', 16, 8, 0.3, 0.12], fchicken: ['animal_poule', 9, 14, 0.7, 0.09] };
+// élevages visibles (docs/journal/elevages.md) : tailles réelles mesurées sur la voiture de la carte (citadine 3,9 m ≈ 34 px de large, soit ≈ 6,6 px par mètre le long d'un axe) :
+// vache 2,4 m ≈ 20 px, mouton 1,3 m ≈ 12 px, cochon 1,5 m ≈ 13 px, poule 0,45 m ≈ 4,3 px (avant : 23, 15, 16 et 9 px, la poule était la moitié d'un tracteur) ; poules plus nombreuses et plus petites
+const HERD = { fcattle: ['vache', 20, 6, 0.22, 0.16], fsheep: ['mouton', 12, 12, 0.3, 0.12], fpig: ['cochon', 13, 9, 0.3, 0.12], fchicken: ['poule', 4.3, 40, 0.7, 0.07] };   // [bête, largeur (px), têtes pour 4 cases, vitesse, rayon] ; dessin en code (fxHerd), plus de sprites animal_* embarqués (-63 Ko)
 // passe 85 : cultures 3×3 (sprites 768 px restaurés) : zone du champ en cases d'une emprise 3×3 (grange, silo et tracteur dans le coin nord-est : u grand, v petit) ;
 // une ancienne culture 2×2 gardée telle quelle (fpOld) affiche le même sprite réduit : même zone, mise à l'échelle par a.w / 3
 const FARM_ZONE3 = { crop: [[0.1, 0.1], [1.2, 0.1], [1.2, 0.78], [2.9, 0.78], [2.9, 2.86], [0.1, 2.86]] };
@@ -25879,13 +25881,17 @@ function herdList(a, now, Wn) {   // Wn : fenêtre visible (dessin) ; absente = 
     const ph = hash(a.x + i, a.y - i, 93) * 6.283, sp = H[3] * (0.75 + 0.5 * hash(i, a.x, 94)), tau = T * sp + 1.1 * Math.sin(T * sp * 0.5 + ph) + ph;   // temps « déformé » : l'animal accélère, ralentit, broute
     const pos = t => [hu + r * Math.sin(t), hv + r * 0.7 * Math.sin(t * 0.63 + ph)], p0 = pos(tau), p1 = pos(tau + 0.05), s0 = iso(a.x + p0[0], a.y + p0[1]), s1 = iso(a.x + p1[0], a.y + p1[1]);
     const mv = Math.min(1, Math.hypot(s1.x - s0.x, s1.y - s0.y) * 3), bob = a.t === 'fchicken' ? Math.max(0, Math.sin(T * 9 + ph)) * 1.2 : Math.abs(Math.sin(T * 5 + ph)) * 0.7 * mv;
-    L.push([s0.y, s0.x, s0.y - bob, s1.x > s0.x, p0[0], p0[1], i]);
+    L.push([s0.y, s0.x, s0.y - bob, s1.x > s0.x, p0[0], p0[1], i, mv > 0.45]);
   }
   return L.sort((p, q) => p[0] - q[0]);
 }
-function fxHerd(a, now) {
-  const H = HERD[a.t]; if (!H || !vvOk(H[0])) return;
-  herdList(a, now, fxWin(a)).forEach(q => { ctx.fillStyle = 'rgba(30,40,20,.22)'; ctx.beginPath(); ctx.ellipse(q[1], q[0], H[1] * 0.4, H[1] * 0.12, 0, 0, 7); ctx.fill(); vvSpr(H[0], q[1], q[2], H[1], q[3]); });
+function fxHerd(a, now) {   // élevages visibles : bêtes dessinées en code (mêmes vaches, cochons, moutons et poules que la scène intérieure), à l'échelle de la carte (≈ 8,5 px par mètre de haut)
+  const H = HERD[a.t]; if (!H) return; const T = now / 1000, M = 8.5, shF = a.t === 'fsheep' ? lvShorn() : 0;
+  herdList(a, now, fxWin(a)).forEach(q => { const i = q[6], mv = q[7], h = hash(a.x + i, a.y + 3 * i, 96), o = { f: q[3] ? 1 : -1, fx: 0.85, ph: T * 6 + i, sd: i + 1 };
+    if (a.t === 'fchicken') lvHen(ctx, q[1], q[2], M, Object.assign(o, { col: h < 0.7 ? 0 : 1, pose: mv ? 'walk' : 'peck', pk: Math.max(0, Math.sin(T * 7 + i * 1.7)) }));
+    else if (a.t === 'fcattle') lvCow(ctx, q[1], q[2], M, Object.assign(o, { br: h < 0.7 ? 0 : 1, pose: mv ? 'walk' : 'graze', ph: T * 2 + i }));
+    else if (a.t === 'fpig') lvPig(ctx, q[1], q[2], M, Object.assign(o, { pose: mv ? 'walk' : 'root', ph: T * 2 + i, spot: h < 0.15, mud: h > 0.6 }));
+    else lvSheep(ctx, q[1], q[2], M, Object.assign(o, { pose: mv ? 'walk' : 'graze', face: h < 0.55 ? '#2c2725' : '#e9e2d4', sh: hash(i, 3, 92) < shF ? 1 : 0 })); });
 }
 function farmProbe(a, now, zz) {   // test (t59) : dessine les effets de la ferme dans un contexte enregistreur ; renvoie le nombre de valeurs non finies et la boîte des points dessinés (monde)
   const bad = [0], box = [1e9, 1e9, -1e9, -1e9], st = [], T = { s: 1, x: 0, y: 0 };
@@ -26092,7 +26098,7 @@ function farmExtFx(a, fe, now) {
       ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#5a3c20'; ctx.lineWidth = 2.2; ctx.stroke(pst); ctx.strokeStyle = 'rgba(170,128,80,.95)'; ctx.lineWidth = 1.8; ctx.stroke(rail); ctx.restore();
     } }
   fe.ann.forEach(q => { if (!q[2] || !vvOk(q[2])) return; vvDraw(q[2], iso(a.x + q[0], a.y + q[1]), 1, null, [1, 1]); });   // annexes HD, une case chacune
-  if (T.live && z >= 0.4) { const H = HERD[a.t]; if (H && vvOk(H[0])) { hrd._hn = Math.round(H[2] * (fe.A - fe.B) / 4); fxHerd(hrd, now); } }   // troupeau des pâturages annexés : têtes ∝ surface
+  if (T.live && z >= 0.4) { const H = HERD[a.t]; if (H) { hrd._hn = Math.round(H[2] * (fe.A - fe.B) / 4); fxHerd(hrd, now); } }   // troupeau des pâturages annexés : têtes ∝ surface
 }
 function fxClipPath(a, P) { ctx.beginPath(); P.forEach((q, i) => { const s = iso(a.x + q[0], a.y + q[1]); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); }); ctx.closePath(); }
 function vvFarm(a) { const L = VV_FARM[a.t]; if (!L || a.w < 2 || a.h < 2) return; if (agCropOf(a) && agStage(a).k !== 'recolte') return; const k = a.w / 2; L.forEach((it, i) => { if (!it) return; const s = VV_SPOT[i], q = iso(a.x + s[0] * k, a.y + s[1] * k); vvSpr(it[0], q.x, q.y, it[1], hash(a.x + i, a.y, 83) < 0.5); }); }

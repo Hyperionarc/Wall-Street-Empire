@@ -296,7 +296,8 @@ P2_NAMES = ['gisement_argile', 'gisement_bauxite', 'gisement_charbon', 'gisement
 VV_NAMES = ['boulangerie', 'boutique_mode', 'cafe_de_quartier', 'restaurant_terrasse', 'ecole', 'hopital', 'gare_ferroviaire', 'eglise_de_village', 'station_service', 'station_recharge_electrique', 'drugstore', 'barre_hlm', 'immeuble_en_construction', 'mairie',
             'veh_argent', 'veh_blanc', 'veh_bleu', 'veh_camionnette', 'veh_jaune', 'veh_noir', 'veh_orange', 'veh_pickup', 'veh_rouge', 'veh_vert', 'voiture_ville_a', 'voiture_ville_b', 'camion_ville', 'navire_cargo',
             'grue_portique', 'conteneur_bleu', 'conteneur_rouge', 'conteneur_pile', 'bac_argile', 'bac_bauxite', 'bac_chrome', 'bac_graphite', 'bac_lithium', 'bac_nickel', 'bac_phosphate', 'bac_potasse', 'bac_sel', 'bac_silice', 'bac_soufre', 'bac_terres_rares', 'bac_zinc', 'lingots_aluminium', 'lingots_laiton', 'sacs_alumine', 'sacs_engrais', 'barres_galva', 'barres_inox', 'briques_palette', 'futs_gaz', 'porcelaine_caisses', 'chassis_aluminium', 'aimants_terres_rares', 'maison_pnj_a', 'maison_pnj_b', 'maison_pnj_c', 'immeuble_pnj_a', 'immeuble_pnj_b',
-            'animal_vache', 'animal_mouton', 'animal_poule', 'animal_cochon', 'auge_foin', 'balles_foin', 'meule_foin', 'fermier_seau', 'vendangeur', 'vigneron_hotte', 'champ_ble_vert', 'champ_ble_mur',
+            'balles_foin', 'meule_foin',   # élevages visibles : animal_* et auge_foin ne sont plus embarqués (bêtes dessinées en code, auges dans les sprites 3D des élevages)
+            'fermier_seau', 'vendangeur', 'vigneron_hotte', 'champ_ble_vert', 'champ_ble_mur',
             'maison_n1', 'maison_n2', 'maison_n3', 'immeuble_n1', 'immeuble_n2', 'tour_bureaux', 'tour_logements', 'tour_tech', 'tour_pnj_a', 'tour_pnj_b', 'siege_hq_n1', 'siege_hq_n2', 'siege_hq_n3', 'supermarche_n2', 'supermarche_n3', 'hypermarche_n2', 'hypermarche_n3',
             'parc_urbain', 'rochers_a', 'rochers_b', 'gisement_or', 'batiment_abandonne', 'chantier_petit',
             # passe 78 : supermarché et hypermarché, bâtiment seul occupant la parcelle (assets/factory_hd/bat_*)
@@ -315,7 +316,7 @@ P2_NAMES += ['caserne_pompiers', 'commissariat', 'banque', 'data_center_campus',
 # retirés de l'embarquement (budget de la version publiable) ; porte-conteneurs inerte HD rendu en 3D procédurale (tools/sprites_procedural/navires.js), ~210 px par case
 P2_NAMES += ['port_porte_conteneurs']
 P2_NAMES += ['ferme_algues']   # ferme d'algues high-tech (docs/journal/algues.md) : bassins raceway, photobioréacteurs, hall technique et cuves, 3D procédurale (tools/sprites_procedural)
-P2_PXCASE_OVR = {'port_porte_conteneurs': 210}
+P2_PXCASE_OVR = {'port_porte_conteneurs': 210, 'fchicken': 256, 'fcattle': 256, 'fpig': 256, 'fsheep': 256}   # élevages 3D (docs/journal/elevages.md) : 256 px par case comme les sprites qu'ils remplacent
 P2_POSES = ['poses/ouvrier_%s_%s' % (w, p) for w in ('h1', 'h2', 'h3', 'f1', 'f2', 'f3') for p in ('marche', 'debout')]
 # Abords du Mall : les ouvriers en gilet de chantier (poses/ouvrier_*) ne servent plus au mall : remplacés par l'atlas de la foule (foule_atlas, ci-dessous) ; non embarqués.
 # Responsable Mouvements : vues de dos des véhicules (commande n° 17 bis / n° 19) : branchées automatiquement dès que le PNG est déposé dans assets/factory_hd
