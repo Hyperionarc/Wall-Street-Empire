@@ -25,7 +25,7 @@ const STATE = () => { const W = window.WSE, S = W.S, N = W.N, T = window.T, Z = 
   o.bay.mar = [TM.x0, TM.x1].every(x => !S.grid[TM.y * N + x] && Z[TM.y * N + x] === 0); o.bay.road = !!S.grid[25 * N + 72] && S.grid[25 * N + 72].t === 'road' && !!S.grid[23 * N + 75] && S.grid[23 * N + 75].t === 'road';
   o.zone = { south: Z[98 * N + 40], east: Z[50 * N + 98], corner: Z[99 * N + 99], port: Z[70 * N + 86], rural: S.grid[99 * N + 30] && S.grid[99 * N + 30].t };
   let land = 0; for (let y = 96; y < N; y++) for (let x = 0; x < 80; x++) if (Z[y * N + x] === 0) land++; o.zone.newLand = land;
-  o.blk = W.cityBlockState(5, 16); o.nan = T.scan(); return o; };
+  o.blk = W.cityBlockState(5, 16); o.nan = T.scan(); o.mpc = S.mig && S.mig.mp ? S.mig.mp.cash : 0; return o; };
 
 async function loadFix(L, b, name, shots) {
   const save = FX(name), ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
@@ -48,7 +48,7 @@ exports.run = async (t, L) => {
     const key = a => a.join(','), now = new Set(s.bl.map(key)), lost = ob.filter(a => !now.has(key(a)));
     const inBay = a => old.g && W_BAY.some(([x0, x1, y]) => a[1] === y && a[0] >= x0 && a[0] <= x1);
     t.check('bâtiments du joueur : tous aux mêmes coordonnées et du même type, sauf celui posé dans l\'eau de la baie (remboursé)', lost.length === refund.n && lost.every(inBay) && s.bl.length === ob.length - refund.n, `${ob.length} avant, ${s.bl.length} après, perdus ${JSON.stringify(lost)}, remboursés ${refund.n}`);
-    t.check('trésorerie intacte (+ remboursement exact du bâtiment noyé et de ses routes)', Math.abs(s.cash - (old.cash + refund.cash)) < 1 && refund.cash > 0, `${Math.round(old.cash)} + ${Math.round(refund.cash)} = ${Math.round(s.cash)}`);
+    t.check('trésorerie intacte (+ remboursement exact du bâtiment noyé et de ses routes)', Math.abs(s.cash - (old.cash + refund.cash + s.mpc)) < 1 && refund.cash > 0, `${Math.round(old.cash)} + ${Math.round(refund.cash)} + routes du joueur retirées de la plage ${s.mpc} = ${Math.round(s.cash)}`);
     t.check('rivaux intacts (mêmes rivaux, même trésorerie, même caste)', JSON.stringify(s.riv) === JSON.stringify(old.rivals.map(r => [r.id, Math.round(r.cash || 0), r.caste])), JSON.stringify(s.riv).slice(0, 160));
     t.check('baie de plaisance ouverte : rive reculée (mer), plus aucun gisement ni bâtiment dans l\'eau, port municipal et chemin d\'accès', s.bay.on === 1 && s.bay.wet === s.bay.wetN && s.bay.dep === 0 && s.bay.bld === 0 && s.bay.mar && s.bay.road, JSON.stringify(s.bay));
     t.check('aéroport déplacé dans l\'angle du haut (24 cases, coin ≤ (2, 2)), relié au réseau par sa route d\'accès', s.air.n === 24 && s.air.x <= 2 && s.air.y <= 2 && s.air.road >= 5 && s.air.far >= 5, JSON.stringify(s.air));
@@ -59,14 +59,14 @@ exports.run = async (t, L) => {
     t.check('30 jours simulés sans NaN ; réenregistrée en 100 × 100 avec la baie et la route de l\'aéroport (clé wse-city-v8)', r.bad.length === 0 && r.len === 10000 && r.bay === 1 && r.airR > 0, JSON.stringify(r).slice(0, 200));
     const p2 = pg; p2.errs.length = 0; await p2.reload(); await p2.waitForTimeout(1500); await L.inject(p2);   // même onglet : la sauvegarde réenregistrée est relue (la fixture n'est posée qu'une fois)
     const s2 = await p2.evaluate(STATE);
-    t.check('rechargée telle quelle : même jour, même trésorerie, mêmes bâtiments, aéroport et route au même endroit, pas de seconde migration', s2.day === r.day && Math.abs(s2.cash - r.cash) < 2 && s2.bl.length === r.nb && s2.air.x === s.air.x && s2.air.y === s.air.y && s2.air.road === s.air.road && !(s2.mig && s2.mig.m96) && !(s2.mig && s2.mig.bay) && p2.errs.length === 0, `jour ${s2.day}, ${s2.bl.length} bâtiments, aéroport (${s2.air.x}, ${s2.air.y}) route ${s2.air.road}/${s.air.road} · ${p2.errs.slice(0, 2).join(' | ')}`);
+    t.check('rechargée telle quelle : même jour, même trésorerie, mêmes bâtiments, aéroport et route au même endroit, pas de seconde migration', s2.day === r.day && Math.abs(s2.cash - r.cash) < 2 && s2.bl.length === r.nb && s2.air.x === s.air.x && s2.air.y === s.air.y && s2.air.road === s.air.road && !(s2.mig && s2.mig.m96) && !(s2.mig && s2.mig.bay) && p2.errs.length === 0, `jour ${s2.day}/${r.day}, trésorerie ${s2.cash}/${r.cash}, ${s2.bl.length}/${r.nb} bâtiments, mig ${JSON.stringify(s2.mig)}, aéroport (${s2.air.x}, ${s2.air.y}) route ${s2.air.road}/${s.air.road} · ${p2.errs.slice(0, 2).join(' | ')}`);
     await ctx.close(); }
 
   // ---- 2. Partie 96 × 96 récente (baie, front de mer, aéroport en (10, 7))
   { const { pg, ctx, old } = await loadFix(L, b, 'save_v8_96_baie.json');
     const s = await pg.evaluate(STATE), ob = oldBuildings(old), now = new Set(s.bl.map(a => a.join(',')));
     const fdm = await pg.evaluate(() => { const S = window.WSE.S, N = window.WSE.N; let n = 0; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'fdm') n++; } return n; });
-    t.check('partie 96 récente : même jour et trésorerie, tous les bâtiments aux mêmes coordonnées, baie et front de mer gardés, rien à rembourser', s.day === old.day && Math.abs(s.cash - old.cash) < 1 && ob.every(a => now.has(a.join(','))) && s.bl.length === ob.length && s.bay.on === 1 && s.mig.bay === null && fdm >= 5 && pg.errs.length === 0, `${ob.length}/${s.bl.length} bâtiments, commerces du quai ${fdm} · ${pg.errs.slice(0, 2).join(' | ')}`);
+    t.check('partie 96 récente : même jour et trésorerie, tous les bâtiments aux mêmes coordonnées, baie et front de mer gardés, rien à rembourser', s.day === old.day && Math.abs(s.cash - old.cash - s.mpc) < 1 && ob.every(a => now.has(a.join(','))) && s.bl.length === ob.length && s.bay.on === 1 && s.mig.bay === null && fdm >= 5 && pg.errs.length === 0, `${ob.length}/${s.bl.length} bâtiments, commerces du quai ${fdm}, trésorerie ${Math.round(s.cash)}/${Math.round(old.cash)} + ${s.mpc}, mig ${JSON.stringify(s.mig)} · ${pg.errs.slice(0, 2).join(' | ')}`);
     t.check('partie 96 récente : l\'aéroport (10, 7) rejoint l\'angle extrême, route d\'accès reliée', s.air.n === 24 && s.air.x <= 2 && s.air.y <= 2 && s.air.road >= 5, JSON.stringify(s.air));
     await ctx.close(); }
 

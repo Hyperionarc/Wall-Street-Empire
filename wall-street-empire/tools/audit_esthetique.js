@@ -82,7 +82,7 @@ const PAGE = (opt) => {
   ['station_service', 'station_recharge_electrique'].forEach(n => { const p = G.iso(X0, Y0); probe('Services de quartier', 'sv:' + n, n, () => G.drawFlat(n, p, 1, null, [1, 1]), { x: X0, y: Y0, w: 1, h: 1 }); });
   // 4. ville au démarrage : chaque sprite (ou repli) réellement dessiné, une case représentative, + échelle des étages
   const sample = {}, perFloor = [];
-  for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (!c || c.t !== 'npc' || c.x + c.y * N !== i || c.k === 'mon') continue;
+  for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (!c || c.t !== 'npc' || c.x + c.y * N !== i || c.k === 'mon' || (c.k === 'fdm' && W.mpq && W.mpq.pair(c) && c.y === 19)) continue;   // Hôtel du Port : dessiné depuis sa case avant
     const A = render(tiles(c, 1, 1, c.x, c.y), { x: c.x, y: c.y, w: 1, h: 1 }), nms = Object.keys(A.st.names), key = nms.join('+') || (A.st.atlas ? 'atlas' : 'vectoriel');
     const M = measure(A); if (c.k !== 'park' && c.k !== 'house' && c.floors >= 2 && M.px) perFloor.push([key, c.floors, M.h / c.floors, c.x, c.y]);
     (sample[key] = sample[key] || []).push(c); }

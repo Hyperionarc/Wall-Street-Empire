@@ -76,12 +76,16 @@ Indicateur : `tools/tests/t135_marina_plage.js` (13 vérifications). Les noms fo
   efface sur les cases du quartier les arbres et gisements (sauf site acquis), les immeubles de la ville, les parcelles peintes ; pose routes et rue ; ajoute les
   commerces de la ville sur les lots prévus encore libres (partie sans front de mer) ou élargit l'hôtel sur (75, 20) s'il est libre (partie avec front de mer : un
   commerce rasé n'est jamais remis). **Un bâtiment du joueur ou d'un rival n'est jamais touché** : la case reste à lui (pas de route, pas de lot dessous ; bilan
-  `S.mig.mp.kept`), donc aucun remboursement n'est nécessaire. Les fermes des rivaux et la ville ne se reposent plus sur le quartier (`rvbLoad`, `ctyLoad`,
+  `S.mig.mp.kept`). Seule exception : une route du joueur posée sur le sable (desserte qui descendait vers l'ancien rivage) est retirée et **remboursée** (coût d'une
+  route, comme une route noyée par la baie ; bilan `S.mig.mp.own`, `cash`). Dans une partie dont la ville a gagné la baie, les avenues de la ville ne traversent plus
+  la plage, les lots ni le chantier (`isRoadPos0`), et la croissance de la ville n'y bâtit pas (`cityScan`). Les fermes des rivaux et la ville ne se reposent plus sur le quartier (`rvbLoad`, `ctyLoad`,
   `cityBlockState` : un bloc qui touche le quartier n'est pas urbanisé, la grille d'avenues ne le traverse pas).
 - Clé `wse-city-v8` inchangée, champs facultatifs seulement (`mpV`, `fdmP.p`).
 
 ## Captures (Playwright, deviceScaleFactor 2, `#modesel` masqué ; `tools/capture_marina.js <dossier> [préfixe] [--yard] [--days=N]`)
 - Avant : `captures/marina_avant_large.jpg`, `captures/marina_avant_moyen.jpg` (bande sablée, deux arbres, tas de granulats ; immeubles R+3 et hôtel de 6 niveaux).
+- Ancienne partie (fixture 96 × 96 d'avant la baie, `save_v8_96_ancienne.json`) rechargée : `captures/marina_ancienne_partie.jpg` (quartier complet ajouté,
+  route du joueur coupée au boulevard, ville et fermes intactes).
 - Après (jour 40, chantier du joueur posé dans la zone) : `captures/marina_ensemble.jpg` (marina, quai, hôtel, plage, lots jaunes, chantiers ; cargo à quai),
   `marina_plage.jpg`, `marina_plage_proche.jpg` (parasols, transats, poste de secours, volley, paillotes, baigneurs, eau turquoise), `marina_hotel.jpg` (Hôtel du
   Port, piscine sur le toit, façades R+2), `marina_lots.jpg` (zone jaune), `marina_chantier.jpg`, `marina_chantier_large.jpg` (zone du chantier, chantier de la ville
@@ -90,11 +94,13 @@ Indicateur : `tools/tests/t135_marina_plage.js` (13 vérifications). Les noms fo
   le chantier se voient depuis la vue d'ensemble de la baie.
 
 ## Budget de la version publiable
-`WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64 bash tools/build_pub.sh` : 16 576 922 octets avant, **16 656 340** après (+79 ko ; limite 16 777 216, marge 121 ko).
+`WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64 bash tools/build_pub.sh` : 16 576 922 octets avant, **16 657 037** après (+80 ko ; limite 16 777 216, marge 120 ko).
 Les 7 objets de plage sont à 230 px par case (`P2_FDM`, WebP `method=6`) ; les façades R+2 sont plus légères qu'avant ; l'hôtel 1 × 2 coûte un peu plus que l'ancien.
 
 ## Tests (lancés un par un)
-Voir le bilan de la passe (sorties réelles) ; adaptés : t124 (le port de plaisance du joueur de test était posé en (81, 16), devenu la plage : il se pose en
+Sorties réelles (`run.js <filtre>`, build final) : t135 13 PASS · t01 7 · t05 6 · t44 45 · t99 10 · t102 35 · t124 16 · t125 18 · t126 16 · t129 14 · t130 18 ·
+t131 14 · t132 19 · t133 24 · t134 17 · t120 20 · t121 12 · t123 22 · t127 14 · t128 20 — 0 FAIL. Adaptés : t131 (la trésorerie attendue compte le remboursement
+des routes du joueur retirées de la plage), t99 et t125 (inventaires : objets de plage, Hôtel du Port dessiné depuis sa case avant), t124 (le port de plaisance du joueur de test était posé en (81, 16), devenu la plage : il se pose en
 (82, 23), rive sud de la baie), t129 (lot de quai mesuré (75, 18) au lieu de (75, 20), devenu la 2e case de l'hôtel ; une ancienne partie reçoit maintenant le
 quartier au chargement).
 

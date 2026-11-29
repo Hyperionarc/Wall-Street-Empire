@@ -5033,22 +5033,24 @@ const mpBeach = (x, y) => MPQ.on && inb(x, y) && MPC[idx(x, y)] === 3;
 const mpPublic = i => MPQ.on && (MPC[i] === 3 || MPC[i] === 6);   // plage et chantier de la ville : ni ville, ni ferme, ni desserte
 // Cases du quartier : décor, gisements (sauf ceux d'un site acquis), immeubles de la ville et parcelles peintes effacés (bac à sable) ; jamais un bâtiment du joueur ni d'un
 // rival (la case reste à eux : pas de route, pas de lot dessous) ; routes posées sur les cases libres. Renvoie le bilan (nouvelle partie : rien à garder).
-function mpClear(grid, dep, npcFarm) {
-  const o = { npc: 0, dep: 0, kept: 0, roads: 0 }; if (!MPQ.on) return o;
+function mpClear(grid, dep, npcFarm, d) {
+  const o = { npc: 0, dep: 0, kept: 0, roads: 0, own: 0, cash: 0 }; if (!MPQ.on) return o;
   for (let i = 0; i < N * N; i++) {
     const x = i % N, y = (i / N) | 0; if (!(MPC[i] || FDM_C[i] || fdmStreet(x, y)) || ZONE[i] === 3) continue;
     const r = grid[i], a = r && r.t === 'part' ? grid[r.ai] : r;
-    if (a && a.t !== 'npc' && a.t !== 'road') { o.kept++; continue; }   // bâtiment du joueur (ou ferme d'un rival) : on n'y touche pas
+    if (a && a.t === 'road' && a.own && MPC[i] === 3) { grid[i] = null; o.own++; o.cash += TYPES.road.cost; }   // route du joueur sur le sable : retirée et remboursée (comme une route noyée par la baie)
+    else if (a && a.t !== 'npc' && a.t !== 'road') { o.kept++; continue; }   // bâtiment du joueur (ou ferme d'un rival) : on n'y touche pas
     if (a && a.t === 'npc' && a.k !== 'fdm' && !monMulti(a)) { grid[i] = null; o.npc++; }
     if (dep && dep[i] && !dep[i].own) { dep[i] = null; o.dep++; }
     if (npcFarm && npcFarm[i]) delete npcFarm[i];
     if ((MPC[i] === 4 || fdmStreet(x, y)) && !grid[i]) { grid[i] = { t: 'road', x, y }; o.roads++; }
   }
+  if (d && o.cash > 0) d.cash = (+d.cash || 0) + o.cash;
   if (dep) for (let y = 12; y <= 16; y++) for (let x = 75; x <= 87; x++) { const i = idx(x, y); if (dep[i] && dep[i].k === 'gravel' && !dep[i].own && !grid[i]) { dep[i] = null; o.dep++; } }   // abords de la plage : les tas de granulats (abondants sur la carte) laissent place au sable et aux lots
   return o;
 }
 function mpOpen(grid, dep, d) {   // chargement : quartier de la marina ajouté à une partie qui ne l'a pas (champ mpV absent), commerces de la ville sur les lots encore libres
-  if (d.mpV === 1) return null; const o = mpClear(grid, dep, d.npcFarm);
+  if (d.mpV === 1) return null; const o = mpClear(grid, dep, d.npcFarm, d);
   if (d.fdmV !== 1) fdmGen(grid, dep);   // ancienne partie sans front de mer : commerces de la ville sur les lots prévus encore libres
   else { const h = grid[idx(75, 19)], i2 = idx(75, 20); if (h && h.t === 'npc' && h.k === 'fdm' && !grid[i2]) grid[i2] = npcCellOf(75, 20, 'fdm', 4); }   // front de mer déjà là : l'hôtel s'élargit sur le lot voisin s'il est libre (jamais un commerce rasé n'est remis)
   return o;
@@ -5135,7 +5137,7 @@ const mallRingBox = () => { if (!MALLB) return null; if (MRING.v !== 2) return {
 const mallRingAt = (x, y) => { const R = mallRingBox(); return !!R && x >= R.x0 && x <= R.x1 && y >= R.y0 && y <= R.y1 && !inMallB(x, y) && (MRING.v !== 2 || x === R.x0 || x === R.x1 || y === R.y0 || y === R.y1); };
 function mallBSet(on) { MALLB = on ? { x0: MALL_BIG.x0, y0: MALL_BIG.y0, x1: MALL_BIG.x0 + MALL_BIG.w - 1, y1: MALL_BIG.y0 + MALL_BIG.w - 1, w: MALL_BIG.w } : null; return MALLB; }
 const isRoadPos = (x, y) => { const R = MALLB && mallRingBox(); return R && x >= R.x0 && x <= R.x1 && y >= R.y0 && y <= R.y1 ? mallRingAt(x, y) : isRoadPos0(x, y); };
-const isRoadPos0 = (x, y) => ((inCity(x, y) || extU(x, y)) && ((x - CITY0.x0) % GRID === 0 || (y - CITY0.y0) % GRID === 0)) || (inPort(x, y) && ((x - PORT.x0) % GRID === 0 || (y - PORT.y0) % GRID === 0)) || ruralRoadAt(x, y);
+const isRoadPos0 = (x, y) => ((inCity(x, y) || extU(x, y)) && ((x - CITY0.x0) % GRID === 0 || (y - CITY0.y0) % GRID === 0) && !(MPQ.on && (MPC[idx(x, y)] === 3 || MPC[idx(x, y)] >= 5 || FDM_C[idx(x, y)])))   /* marina et plage : pas d'avenue de la ville à travers la plage, les lots et le chantier (ancienne partie dont la ville a gagné la baie) */ || (inPort(x, y) && ((x - PORT.x0) % GRID === 0 || (y - PORT.y0) % GRID === 0)) || ruralRoadAt(x, y);
 const UNLINKED_EFF = 0.65;   // rendement d'une installation d'extraction sans route jusqu'au réseau
 
 /* ---------- Passe 34 : subventions de zone (zone portuaire, zone industrielle) ---------- */
@@ -5742,7 +5744,7 @@ function cityScan() {
   const o = { day: S.day, houses: 0, res: 0, off: 0, parks: 0, mons: 0, resF: 0, offF: 0, lots: 0, free: 0, own: 0, lv: [0, 0, 0, 0, 0, 0], top: 0, freeL: [], dens: [], offL: [] };
   const R = cityR(S.pop), Fm = cityFmax(S.pop), hold = S.cg && S.cg.hold;
   for (let y = CITY.y0; y <= CITY.y1; y++) for (let x = CITY.x0; x <= CITY.x1; x++) {
-    const id = y * N + x; if (ZONE[id] !== 1 || !isLot(x, y)) continue;
+    const id = y * N + x; if (ZONE[id] !== 1 || !isLot(x, y) || (MPQ.on && (MPC[id] || FDM_C[id]))) continue;   // marina et plage : plage, lots jaunes et chantier restent hors de la croissance de la ville
     const c = S.grid[id];
     if (!c) { if (!S.dep[id]) { o.lots++; o.free++; if (!(hold && hold[id] > S.day)) o.freeL.push(id); } continue; }
     if ((c.t === 'road' && !c.own) || isMall(c)) continue;   // passe 45 : l'anneau du grand mall et ses 100 cases ne sont pas des lots (la ville n'y construit jamais)
@@ -19911,8 +19913,8 @@ function gtKind(x, y) {   // [nom du sprite, tourné de 180°] de la case
   if (zn === 3) return inb(x - 1, y) && ZONE[idx(x - 1, y)] === 4 ? ['eau_rivage_quai', true] : ['eau_calme', false];
   if (zn === 4) return [GT_QUAI[Math.floor(hash(x, y, 71) * 2)], false];
   if (zn === 2) return [p2Recolor('sol_terminal') ? 'sol_terminal' : 'sol_port_asphalte', false];   // terminal portuaire : béton clair (asphalte remappé, marquages conservés)
+  if (MPQ.on && MPC[i] === 3) return ['rivage_sable', hash(x, y, 73) < 0.5];   // marina et plage : plage de la rive nord de la baie (même dans une ville qui a gagné la baie)
   if (zn === 1) return ['sol_ville_pave', false];
-  if (MPQ.on && MPC[i] === 3) return ['rivage_sable', hash(x, y, 73) < 0.5];   // marina et plage : plage de la rive nord de la baie
   if (gtWater(x + 1, y) || gtWater(x, y + 1) || gtWater(x, y - 1)) return ['rivage_sable', true];
   return [GT_GRASS[Math.floor(hash(x, y, 77) * 4)], false];
 }
