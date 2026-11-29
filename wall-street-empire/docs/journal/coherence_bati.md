@@ -31,7 +31,8 @@ Version publiable (`WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64`) : **16 657 037 �
 ## Tests
 
 - Nouveau `t138_coherence_bati.js` (11 contrôles) : aucun style exotique embarqué ni choisi ; chaque case dans la famille de son îlot ; un seul quartier et une seule matière par îlot ; centre autour du Mall, pavillonnaire au bord, moderne hors de la ville, déterministe ; gabarits (≤ R+1 en pavillonnaire, ≥ R+2 au centre) ; re-teinte (≤ 2 % de pixels vifs, ≤ 0,5 % de rouge vif par variante) ; maisons à l'écran dessinées avec le sprite de leur îlot ; logements du joueur ; sauvegarde rechargée avec le même tissu ; 0 erreur de page.
-- Lancés : voir le bilan en bas de ce journal.
+- Lancés (un fichier à la fois) : t01 7/0, t05 6/0, t44 45/0, t99 10/0 (après marquage `_hd` des variantes, comme `p2Recolor`), t125 18/0, t128 20/0, t130 18/0, t131 14/0, t135 13/0, t98 30/0, t80 7/0, t138 11/0. t50 : 16/4, les quatre mêmes échecs sur la version d'avant ce travail (échec connu ; le contrôle de l'échelle des niveaux du joueur y passe).
+- Version publiable finale : 16 455 459 octets.
 
 ## Captures (deviceScaleFactor 2, `tools/capture_bati.js <dossier> [prefixe]`)
 
