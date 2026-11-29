@@ -14,10 +14,12 @@ exports.run = async (t, L) => {
     // pose : à l'intérieur des terres refusé (message d'accès à l'eau), au bord de la baie et sur la côte accepté
     const freeAt = k => { for (let y = 56; y < 92; y++) for (let x = 2; x < 40; x++) { let ok = true; for (let j = 0; j < 3 && ok; j++) for (let i = 0; i < 3; i++) { const q = (y + j) * N + x + i; if (S.grid[q] || S.dep[q] || Z[q] !== 0) ok = false; } if (ok) return [x, y]; } return [40, 70]; }, fi = freeAt();
     o.inland = W.footprintError(fi[0], fi[1], 'marina'); o.inlandY = W.footprintError(fi[0], fi[1], 'shipyd'); o.fi = fi;
-    const c0 = S.cash; o.mar = !W.footprintError(81, 16, 'marina') && W.place(81, 16, 'marina'); o.marPaid = c0 - S.cash;
+    // marina et plage : la rive nord de la baie (81, 16) est devenue la plage publique ; le port de plaisance du joueur se pose sur la rive sud de la baie, à l'est du port municipal (82, 23)
+    let mxy = W.footprintError(82, 23, 'marina') ? null : [82, 23]; for (let y = 2; y < 15 && !mxy; y++) for (let x = 80; x < 92; x++) if (!W.footprintError(x, y, 'marina')) { mxy = [x, y]; break; } o.mxy = mxy;
+    const c0 = S.cash; o.mar = !!mxy && W.place(mxy[0], mxy[1], 'marina'); o.marPaid = c0 - S.cash;
     o.yard = !W.footprintError(86, 27, 'shipyd') && W.place(86, 27, 'shipyd');
-    o.coast = null; for (let y = 2; y < 12 && !o.coast; y++) for (let x = 80; x < 90; x++) if (!W.footprintError(x, y, 'marina')) { o.coast = [x, y]; break; }
-    const M = S.grid[16 * N + 81], Y = S.grid[27 * N + 86], A = V.S();
+    o.coast = null; for (let y = 2; y < 15 && !o.coast; y++) for (let x = 80; x < 92; x++) if (!W.footprintError(x, y, 'marina')) { o.coast = [x, y]; break; }
+    const M = S.grid[mxy[1] * N + mxy[0]], Y = S.grid[27 * N + 86], A = V.S();
     // conception : coût débité, plans livrés au bout du délai
     const cr = S.cash; V.act(Y, 'rd:voilier'); o.rd = { paid: cr - S.cash, st: A.m.voilier.st, left: A.m.voilier.left };
     for (let d = 0; d < 21; d++) W.step(); o.rd.after = A.m.voilier.st;
@@ -59,9 +61,9 @@ exports.run = async (t, L) => {
   t.check('aucune valeur non finie dans l\'état', !a.scan.length, a.scan.join(' '));
   // sauvegarde et rechargement
   const p2 = await pg.context().newPage(); p2.errs = []; p2.on('pageerror', x => p2.errs.push(x.message)); await p2.goto(L.URL); await p2.waitForTimeout(1800);
-  const re = await p2.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, A = W.nav.S(); W.setSpeed(0); const M = S.grid[16 * N + 81];
+  const re = await p2.evaluate(mxy => { const W = window.WSE, S = W.S, N = W.N, A = W.nav.S(); W.setSpeed(0); const M = S.grid[mxy[1] * N + mxy[0]];
     const o = { n: A.ord.length, del: A.del.length, br: +A.br.toFixed(2), m: A.m.voilier.st, px: M && M.nv && M.nv.px, bay: S.bay, day: S.day, sea: W.ZONE[20 * N + 80], yard: !!(S.grid[27 * N + 86] && S.grid[27 * N + 86].t === 'shipyd') };
-    for (let d = 0; d < 3; d++) W.step(); o.after = S.day; return o; });
+    for (let d = 0; d < 3; d++) W.step(); o.after = S.day; return o; }, a.mxy);
   t.check('sauvegarde wse-city-v8 : baie, carnet de commandes, livraisons, marque, modèles, ports et chantier relus à l\'identique', re.n === a.sv.n && re.del === a.sv.del && re.br === a.sv.br && re.m === a.sv.m && re.bay === 1 && re.sea === 3 && re.yard && Math.abs(re.day - a.sv.day) <= 1, `avant ${JSON.stringify(a.sv)} après ${JSON.stringify(re)}`);
   // ancienne sauvegarde (sans les champs bay et nav) : carte 100 (docs/journal/carte_100.md), la baie de plaisance et le port municipal sont ouverts au chargement
   await p2.evaluate(() => { const k = 'wse-city-v8', d = JSON.parse(localStorage.getItem(k)); delete d.bay; delete d.nav; const nav = r => Array.isArray(r) && (r[0] === 'marina' || r[0] === 'shipyd'); d.g = d.g.map(r => nav(r) || (Array.isArray(r) && r[0] === 'part' && nav(d.g[r[1]])) ? 0 : r); localStorage.setItem(k, JSON.stringify(d)); });

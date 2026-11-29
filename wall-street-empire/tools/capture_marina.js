@@ -15,7 +15,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await pg.waitForFunction(() => Object.values(window.WSE.gfx ? window.WSE.gfx.P2_IMG : {}).every(e => e.ok), null, { timeout: 30000 }).catch(() => {});
   const info = await pg.evaluate(({ YARD, DAYS }) => {
     const W = window.WSE, S = W.S; S.noEv = true; const o = {};
-    if (YARD) { o.yard = !W.footprintError(86, 28, 'shipyd') && !!W.place(86, 28, 'shipyd'); }
+    if (YARD) { o.yard = !W.footprintError(86, 27, 'shipyd') && !!W.place(86, 27, 'shipyd'); }
     for (let d = 0; d < DAYS; d++) W.step(); W.setSpeed(2); o.day = S.day; o.yardSt = W.mpq.yard(); return o;
   }, { YARD, DAYS });
   const files = [];
