@@ -314,6 +314,7 @@ P2_NAMES += ['caserne_pompiers', 'commissariat', 'banque', 'data_center_campus',
 # Responsable Port (passe 3) : sprites du port jamais dessinés depuis la passe 2 (portique gris, piles, engins, réservoirs, vrac, hangar, navire _se, bateau de pêche)
 # retirés de l'embarquement (budget de la version publiable) ; porte-conteneurs inerte HD rendu en 3D procédurale (tools/sprites_procedural/navires.js), ~210 px par case
 P2_NAMES += ['port_porte_conteneurs']
+P2_NAMES += ['ferme_algues']   # ferme d'algues high-tech (docs/journal/algues.md) : bassins raceway, photobioréacteurs, hall technique et cuves, 3D procédurale (tools/sprites_procedural)
 P2_PXCASE_OVR = {'port_porte_conteneurs': 210}
 P2_POSES = ['poses/ouvrier_%s_%s' % (w, p) for w in ('h1', 'h2', 'h3', 'f1', 'f2', 'f3') for p in ('marche', 'debout')]
 # Abords du Mall : les ouvriers en gilet de chantier (poses/ouvrier_*) ne servent plus au mall : remplacés par l'atlas de la foule (foule_atlas, ci-dessous) ; non embarqués.
