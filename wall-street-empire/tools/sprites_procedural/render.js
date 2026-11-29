@@ -34,7 +34,7 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><script type="imp
     if (!all.includes(n)) { console.error('inconnu :', n, '(connus :', all.join(', ') + ')'); continue; }
     const t0 = Date.now(); const r = await pg.evaluate(n => window.Bt.render(n), n);
     fs.writeFileSync(path.join(OUT, n + '.png'), Buffer.from(r.png.split(',')[1], 'base64'));
-    if (OUT === path.join(REPO, 'assets', 'phase2_hd')) meta[n] = { w: r.w, h: r.h, cases: r.cases, dia: r.dia, signs: r.signs };
+    const isDef = OUT === path.join(REPO, 'assets', 'phase2_hd'); if (isDef) meta[n] = { w: r.w, h: r.h, cases: r.cases, dia: r.dia, signs: r.signs }; else { const lf = path.join(OUT, 'meta.json'), lm = fs.existsSync(lf) ? JSON.parse(fs.readFileSync(lf, 'utf8')) : {}; lm[n] = { w: r.w, h: r.h, cases: r.cases, dia: r.dia }; fs.writeFileSync(lf, JSON.stringify(lm)); }   // autre dossier : métadonnées à côté des images (aperçus)
     console.log(n, r.w + '×' + r.h, 'enseignes', JSON.stringify(r.signs), ((Date.now() - t0) / 1000).toFixed(1) + ' s');
   }
   if (OUT === path.join(REPO, 'assets', 'phase2_hd')) fs.writeFileSync(mf, JSON.stringify(meta, null, 1) + '\n');

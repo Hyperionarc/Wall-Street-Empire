@@ -288,7 +288,7 @@ export async function renderSprite(spec, opts = {}) {
   const xs = slabPts.map(p => p.x), xMin = Math.min(...xs), xMax = Math.max(...xs), diaPx = PX_CASE * (cw + cd) / 2, ppm = diaPx / (xMax - xMin), margin = 6;
   const bb = new THREE.Box3().setFromObject(scene); let yMax = -1e9, yMin = 1e9;
   for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) { const q = toCam(new THREE.Vector3(x, y, z)); yMax = Math.max(yMax, q.y); yMin = Math.min(yMin, q.y); }
-  const slabBot = Math.min(...[[0, -0.4, 0], [W, -0.4, 0], [W, -0.4, D], [0, -0.4, D]].map(p => toCam(new THREE.Vector3(...p)).y));
+  const yc = opts.yCut == null ? -0.4 : opts.yCut, slabBot = Math.min(...[[0, yc, 0], [W, yc, 0], [W, yc, D], [0, yc, D]].map(p => toCam(new THREE.Vector3(...p)).y));
   yMin = Math.max(yMin, slabBot) ; const outW = Math.round(diaPx + 2 * margin), outH = Math.round((yMax - yMin) * ppm + 2 * margin);
   const halfW = outW / 2 / ppm, cx = (xMin + xMax) / 2; cam.left = cx - halfW; cam.right = cx + halfW; cam.top = yMax + margin / ppm; cam.bottom = cam.top - outH / ppm; cam.updateProjectionMatrix();
   // rendu : beauté (alpha) puis occlusion ambiante (GTAO), en sur-échantillonnage SS
