@@ -220,3 +220,8 @@ Livrés, sans texte, marge 6 px, QA asset_qa : pente 0,50, débordement 0 % (mé
 - `guide_hd/grandcru` : « Château Pyrrhus » remplace Valmeraie ; coffret en pin ouvert, droit, sans charnière, à droite de la bouteille ; sceau de cire rouge sur le col.
 - Réserve : l'échelle réelle (supermarché 2 000–5 000 m², hypermarché 10 000 m²) n'est pas encore traitée ; quelques voitures fusionnées subsistent sur l'hypermarché.
 - `bat_hypermarche_14x14_c` (remplace `_b`) : mur de quai avec portes sectionnelles ; les 3 semi-remorques (une seule cabine) sont reculées contre des portes, 4 autres portes vides.
+
+## Lot 41 — hypermarché 14×14 `_d` (29 nov)
+- `bat_hypermarche_14x14_d` : EXACTEMENT 2 portes de quai et 2 semi-remorques (une cabine chacune, reculés contre une vraie porte). Remplace `_c` (7 portes / 3 camions, jugé erroné).
+- Échelle décidée : supermarché 4×4, hypermarché 8×8 (gabarit `hyper8` à produire).
+- Carte du jeu étendue à 128×128 + port de plaisance : branche `jeu/port-plaisance`.
