@@ -20893,7 +20893,7 @@ function airCurb(X0, Y0, T, items) {   // dépose : devant chaque véhicule arr�
   for (const c of cars) { if (!c.ap || c.ap.done || !(c.ap.w > 0) || c.off != null || c.x !== carAirS.a[0] || c.y !== carAirS.a[1]) continue;
     const uc = carAirS.a[0] + 0.5 - c.t - X0, n = 1 + Math.floor(hash(c.vs | 0, c.ap.dw * 100 | 0, 1043) * 3);
     for (let k = 0; k < n; k++) { const f = clamp((c.ap.w - 0.6 - 0.5 * k) / Math.max(1, c.ap.dw - 2), 0, 1); if (f <= 0 || f >= 1) continue;
-      const u = uc + 0.05 - 0.13 * k + (0.55 + 0.15 * k - uc) * f, v = D.v1 - 0.1 - (D.v1 - D.v0 - 0.05) * f, pq = PP(X0 + u, Y0 + v, 0.8), col = ['#3d5a80', '#b5483a', '#2b2d33'][(k + (c.vs | 0)) % 3];
+      const u = uc + 0.05 - 0.13 * k + (0.55 + 0.15 * k - uc) * f, v = D.v1 + 0.2 - (D.v1 + 0.2 - D.v0 - 0.05) * f /* de la portière (trottoir de la route) aux portes de l'aérogare */, pq = PP(X0 + u, Y0 + v, 0.8), col = ['#3d5a80', '#b5483a', '#2b2d33'][(k + (c.vs | 0)) % 3];
       items.push([u + v, () => { ctx.fillStyle = col; ctx.fillRect(pq[0] - 1.5, pq[1] - 9, 3, 7); ctx.fillStyle = '#e8c9a8'; ctx.fillRect(pq[0] - 1.2, pq[1] - 11.5, 2.4, 2.4); ctx.fillStyle = '#555'; ctx.fillRect(pq[0] + 1.8, pq[1] - 4, 3, 4); }]); }   // voyageur et sa valise
   }
 }
@@ -21692,7 +21692,7 @@ function updateCars(dt) {
   spawnCars(); const sf = speedFactor(); if (!sf) return;
   const lane = new Map(), add = c => { const k = carEdge(c); (lane.get(k) || lane.set(k, []).get(k)).push(c); };
   const alive = new Set(cars); for (const [k, o] of carOwn) if (!alive.has(o)) carOwn.delete(k);
-  cars.forEach((c, i) => { c._i = i; if (c.x === c.nx && c.y === c.ny) return; add(c); });
+  cars.forEach((c, i) => { c._i = i; if (c.off != null || (c.x === c.nx && c.y === c.ny)) return; add(c); });
   for (const c of cars) {   // carrefour quitté : rendu dès que l'arrière en est sorti (ou si le véhicule n'y touche plus)
     for (const [k, o] of carOwn) if (o === c && k !== carNode(c.nx, c.ny) && (k !== carNode(c.x, c.y) || (c.x !== c.nx || c.y !== c.ny) && c.t >= carExitOf(c))) carOwn.delete(k);
   }
@@ -21737,7 +21737,7 @@ function updateCars(dt) {
     c.t = nt;
     if (c.t >= 1 && carVirt(c.nx, c.ny)) {   // sorti de la carte par la route de l'aéroport : hors circulation quelques secondes, puis retour par la même route
       const Lo = lane.get(carEdge(c)); if (Lo) Lo.splice(Lo.indexOf(c), 1); for (const [k, o] of carOwn) if (o === c) carOwn.delete(k);
-      c.px = c.x; c.py = c.y; c.x = c.nx; c.y = c.ny; c.t = 0; c.q = null; c.ap = null; c.off = 3 + 9 * hash(++CAR_AIR.k, 4, 1037); continue;
+      c.t = 1; c.q = null; c.ap = null; c.off = 3 + 9 * hash(++CAR_AIR.k, 4, 1037); continue;
     }
     if (c.t >= 1) {
       const Lo = lane.get(carEdge(c)), q = c.q || carNext(c.x, c.y, c.nx, c.ny, c); if (Lo) Lo.splice(Lo.indexOf(c), 1);
@@ -21801,7 +21801,7 @@ function carDepthItems(PB, bKey) {
   }
 }
 function carsClose(dmin) {   // paires de voitures dont les positions dessinées sont à moins de dmin px monde (superposées à l'écran)
-  const P = cars.map(carPos), G = new Map(), cs = 40; let n = 0;
+  const P = cars.filter(c => c.off == null).map(carPos), G = new Map(), cs = 40; let n = 0;
   P.forEach((p, i) => { const k = Math.floor(p[0] / cs) + ',' + Math.floor(p[1] / cs); (G.get(k) || G.set(k, []).get(k)).push(i); });
   P.forEach((p, i) => { const gx = Math.floor(p[0] / cs), gy = Math.floor(p[1] / cs); for (let ax = -1; ax <= 1; ax++) for (let ay = -1; ay <= 1; ay++) (G.get((gx + ax) + ',' + (gy + ay)) || []).forEach(j => { if (j > i && Math.hypot(P[j][0] - p[0], (P[j][1] - p[1]) * 2) < dmin) n++; }); });
   return n;
@@ -26493,7 +26493,7 @@ window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { l
 window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAudit, spr: fpSprCheck, city: fpTestCity, snap: snapAt, periOk, periDist, migrate: fpMigrate, monLink, monMulti, monFront };   // barème des tailles et grille stricte
 window.WSE.mpq = { MPQ, MPC, MP_BEACH, MP_LOTS, MP_ROADS, MP_YARD, MP_SZ, yard: mpYardState, bathers: mpBathers, season: mpSeason, beachN: mpBeachN, pair: fdmPair, clear: mpClear, set: mpSet };   // marina et plage : tests (t135)
 window.WSE.fdm = { FDM, FDM_C, FDM_LOTS, FDM_PROM, FDM_NPC, pole: fdmPole, trf: fdmTrf, reach: fdmReach, mk: fdmMk, rent: fdmRent, src: fdmSrc, shops: fdmShops, card: fdmCard, kind: fdmKind, V: () => S._fdmV };   // front de mer : tests (t129)
-window.WSE.traffic = { cars: () => cars, reset: () => { cars = []; }, update: updateCars, refresh: refreshRoadList, pos: carPos, close: carsClose, geom: carGeom, rec: VEH_REC, own: () => carOwn, dec: i => !!decor[i], meta: () => VEH_META, ok: () => VEH_OK, img: () => VEH_IMG, pick: vehPick, gap: carGapOf, air: { exit: () => carAirX, stop: () => carAirS, pick: carAirPick, dist: (x, y) => carAirD && inb(x, y) ? carAirD[idx(x, y)] : -1, K: CAR_AIR_K, st: CAR_AIR } };   // route de l'aéroport : sortie de carte, dépose
+window.WSE.traffic = { cars: () => cars.filter(c => c.off == null), all: () => cars, reset: () => { cars = []; }, update: updateCars, refresh: refreshRoadList, pos: carPos, close: carsClose, geom: carGeom, rec: VEH_REC, own: () => carOwn, dec: i => !!decor[i], meta: () => VEH_META, ok: () => VEH_OK, img: () => VEH_IMG, pick: vehPick, gap: carGapOf, air: { exit: () => carAirX, stop: () => carAirS, pick: carAirPick, dist: (x, y) => carAirD && inb(x, y) ? carAirD[idx(x, y)] : -1, K: CAR_AIR_K, st: CAR_AIR } };   // route de l'aéroport : sortie de carte, dépose
 window.WSE.nav = { NAV_T, NAV_SHIPS, BAY, BAY_X, TOWN_MAR, S: () => navS(), bom: navBom, worldPx: navWorldPx, share: navShare, act: navAct, step: navStep, waterDir: navWaterDir, yards: navYards, marinas: navMarinas, cyc: navCyc, hh: navHH, portK: navPortK, loops: navLoops, loopAt: navLoop, svc: c => navSvc(c, c.t, { util: 0, kpi: [], inH: '', outH: '' }, (b, t) => b + ' ' + t, (t, d, sev) => ({ t, d, sev })) };   // Responsable Nautisme : tests (t124)
 window.WSE.ori = { ORI, VV_HD, ships: () => ships, SHIP_SPR, SHIP_BOW, path: airPathC, pose: airPose, park: AIR_PARK, stand: { u: AIR_SU, v: AIR_ST, h: AIR_SH }, scr: scrToMap, herd: (a, now) => herdList(a, now) };   // Responsable Mouvements : audit d'orientation (tools/audit_orientation.js)   // passe 99 : espacement des voitures (tools/voitures_espacement.js, t99)
 window.WSE.port = { kind: portCellKind, act: portAct, berths: () => (portAct(), PY.berths.slice()), tiles: () => PY.tiles.size, tile: pyTile, ms: () => PY.ms, VAR: PY_VAR, BERTH: PY_BERTH, SHIP_T: PY_SHIP_T, YU: PY_YU, YU_B: PY_YU_B, YW: PY_YW, APRON: PY_APRON, yard: pyYard, slots: pySlots, SH: PY_SH, CRU: PY_CRU, blocks: portBlocks, cycle: (i, t) => (portAct(), pyCycle(i, t)), crane: pyCraneState, cargo: () => (portAct(), pyCargo()), cells: PY_CELLS, cellUW: pyCellUW, dim: n => P2DIM[n], CR_B: PY_CR_B, SHIP_B: PY_SHIP_B, pre: pyPre, craneImg: pyCraneImg, shipImg: pyShipImg, iso: (x, y) => iso(x, y), setClock: t => { PY.clock = t; }, dbg: v => { PY.dbg = v; }, built: () => [...PY.built], cr: () => [...PY.cr.entries()].map(([k, v]) => [k, v.map(s => [s.cw, s.tu, s.th, s.box, s.up, s.park ? 1 : 0])]), tk: () => [...PY.tk.entries()],

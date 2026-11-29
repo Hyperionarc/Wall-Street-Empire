@@ -15,8 +15,8 @@ const STATE = () => { const W = window.WSE, S = W.S, N = W.N, T = window.T, Z = 
   o.riv = (S.rivals || []).map(r => [r.id, Math.round(r.cash || 0), r.caste]);
   const air = []; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'mon' && c.m === 'air') air.push([i % N, (i / N) | 0]); }
   o.air = { n: air.length, x: air.length ? Math.min(...air.map(a => a[0])) : -1, y: air.length ? Math.min(...air.map(a => a[1])) : -1 };
-  // route d'accès : depuis la case à l'est du bas de l'aérogare, de route en route, jusqu'au réseau (la route du nord x 30 ou la ville)
-  { const s = [o.air.x + 6, o.air.y + 3], seen = new Set(), q = [], isR = (x, y) => x >= 0 && y >= 0 && x < N && y < N && S.grid[y * N + x] && S.grid[y * N + x].t === 'road';
+  // route de l'aéroport : depuis la case qui prolonge la route de façade à l'est (x + 6, y + 4), de route en route, jusqu'au réseau (la route du nord x 30 ou la ville)
+  { const s = [o.air.x + 6, o.air.y + 4], seen = new Set(), q = [], isR = (x, y) => x >= 0 && y >= 0 && x < N && y < N && S.grid[y * N + x] && S.grid[y * N + x].t === 'road';
     if (isR(s[0], s[1])) { q.push(s); seen.add(s[1] * N + s[0]); } let far = 0;
     while (q.length && seen.size < 4000) { const [x, y] = q.pop(); far = Math.max(far, Math.abs(x - s[0]) + Math.abs(y - s[1])); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const X = x + dx, Y = y + dy; if (isR(X, Y) && !seen.has(Y * N + X)) { seen.add(Y * N + X); q.push([X, Y]); } }); }
     o.air.road = seen.size; o.air.far = far; }
@@ -78,7 +78,7 @@ exports.run = async (t, L) => {
     const c = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, Z = W.ZONE; let npc = 0, quai = 0, port = 0, sea = 0, seaG = 0; for (let i = 0; i < N * N; i++) { const q = S.grid[i]; if (q && q.t === 'npc') npc++; if (Z[i] === 4) quai++; if (Z[i] === 2) port++; if (Z[i] === 3) sea++; if (Z[i] === 3 && i % N >= 96) seaG++; }
       return { npc, quai, port, sea, seaG, pop: S.pop }; });
     t.check('nouvelle partie 100 × 100 : ville (immeubles, population), zone portuaire et quais, mer (dont les colonnes 96-99), 0 erreur de page', s.N === 100 && c.npc > 300 && c.pop > 10000 && c.quai > 60 && c.port > 200 && c.seaG === 400 && pg.errs.length === 0, JSON.stringify(c) + ' · ' + pg.errs.slice(0, 2).join(' | '));
-    t.check('nouvelle partie : baie de plaisance et port municipal, aéroport dans l\'angle (1, 1) relié par sa route, terres neuves au sud-ouest', s.bay.on === 1 && s.bay.wet === s.bay.wetN && s.bay.mar && s.air.n === 24 && s.air.x === 1 && s.air.y === 1 && s.air.road >= 5 && s.zone.newLand >= 300 && s.blk !== 'hors', JSON.stringify({ bay: s.bay, air: s.air, land: s.zone.newLand, blk: s.blk }));
+    t.check('nouvelle partie : baie de plaisance et port municipal, aéroport dans l\'angle (0, 0) relié par sa route, terres neuves au sud-ouest', s.bay.on === 1 && s.bay.wet === s.bay.wetN && s.bay.mar && s.air.n === 24 && s.air.x === 0 && s.air.y === 0 && s.air.road >= 5 && s.zone.newLand >= 300 && s.blk !== 'hors', JSON.stringify({ bay: s.bay, air: s.air, land: s.zone.newLand, blk: s.blk }));
     // minicarte : 2 pixels par case (200 × 200), terre des rangées neuves, mer à l'est, aéroport dans le coin
     await pg.addStyleTag({ content: '#mmwrap{display:block !important}' });
     const mm = await pg.evaluate(async () => { await new Promise(r => setTimeout(r, 1600)); const cv = document.getElementById('mm'); if (!cv || !cv.offsetParent) return { vis: false };
