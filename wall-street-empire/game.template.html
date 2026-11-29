@@ -4690,7 +4690,7 @@ function navSvc(c, k, R, nb, ok) {
     const st = m.st === 'off' ? bt('rd:' + k, `Concevoir (${cmpd(D.rd[0] * cpi())}, ${D.rd[1]} j)`) : m.st === 'rd' ? `<small>plans en cours : ${m.left} j</small>`
       : `${bt('px:' + k + ':-5', '−5 %')}${bt('px:' + k + ':5', '+5 %')}${m.gen < 4 ? bt('up:' + k, m.ug > 0 ? 'plans ' + m.ug + ' j' : 'Améliorer les plans', m.ug > 0) : ''}`;
     return `<div class="bn"><b>${D.name} (${D.len})${m.st === 'on' ? ' · ' + cmpd(wp * m.px) + ' (' + Math.round(m.px * 100) + ' % du prix mondial)' : ''}</b><small>${m.st === 'on' ? 'qualité ' + navQ(k) + ' · ' : ''}construit en ${D.days} j · prix mondial ${cmpd(wp)} · appels d'offres gagnés ${tw} / ${tw + tl}</small><div class="rlist">${st}</div></div>`; }).join('');
-  R.outH = (mine.length ? mine.map(o => { const D = NAV_SHIPS[o.k]; return nb(`${D.name} · ${o.b}`, `${pct(o.pr)} · ${o.pr >= NAV_LAUNCH ? 'à flot, armement' : o.pr > 0 ? 'sur cale' : 'en attente de cale'} · livraison ${dateTxt(o.due)}${o.p ? ' · ' + cmpd(o.p) : ''}`); }).join('') : nb('Carnet de commandes', 'vide : conçois un modèle puis fixe ton prix ; les acheteurs comparent prix, qualité, marque et délai'))
+  R.outH = (mine.length ? mine.map(o => { const D = NAV_SHIPS[o.k]; return nb(`${D.name} · ${o.b}`, `${pct(o.pr)} · ${o.pr > 0 ? cnStageTxt(o.pr) : 'en attente de cale'} · livraison ${dateTxt(o.due)}${o.p ? ' · ' + cmpd(o.p) : ''}`); }).join('') : nb('Carnet de commandes', 'vide : conçois un modèle puis fixe ton prix ; les acheteurs comparent prix, qualité, marque et délai'))
     + nb('Fonds de roulement', `en-cours ${cmpd(wip)} − acomptes reçus ${cmpd(adv)} + créances ${cmpd(ar)} = BFR ${cmpd(wip - adv + ar)} (le crédit de la banque peut le financer)`);
   R.util = clamp(c.util || 0, 0, 1); R.utilLbl = 'cales occupées';
   R.kpi = [['Commandes', mine.length + ''], ['Carnet', cmpd(book)], ['En-cours', cmpd(wip)], ['Marque navale', Math.round(A.br) + ' / 100']];
@@ -19479,12 +19479,14 @@ function navWaterDraw(vr) {
     const sp = d[0] ? c.h : c.w, ex0 = d[0] > 0 ? c.x + c.w : d[0] < 0 ? c.x : c.x, ey0 = d[1] > 0 ? c.y + c.h : d[1] < 0 ? c.y : c.y, at = k => [ex0 + (d[0] ? 0 : k), ey0 + (d[1] ? 0 : k)];
     const sk = navSeaK(c.x, c.y, c.w, c.h, d);
     if (c.t === 'marina') { const nv = navNv(c), oc = c.util != null ? c.util : 0.5; for (const k of sk) { const p0 = at(k + 0.5); navPontoons(p0[0], p0[1], d, 2.2, Math.max(oc, 0.15), c.x * 3 + c.y + k, k === 0 ? nv.rf || 0 : 0); } return; }
+    if (cnWater(c)) return;   // chantier naval HD : ponton d'armement et navires à couple
     // chantier : navires à flot au quai d'armement (parallèles au rivage) ; les navires sur cale sont dessinés avec le bâti (navDrawBld)
     const A2 = A || { ord: [] }, yi = idx(c.x, c.y), afloat = A2.ord.filter(o => o.y === yi && o.pr >= NAV_LAUNCH), last = navNv(c).last, p0 = at(sk.length ? (sk[0] + sk[sk.length - 1] + 1) / 2 : sp / 2), th = Math.atan2(e[1], e[0]);
     const quay = (j, pr, kind, Ls, seed) => navBoat(p0[0] + d[0] * (0.45 + j * 0.85), p0[1] + d[1] * (0.45 + j * 0.85), th, kind, Ls, { pr, seed });
     afloat.slice(0, 2).forEach((o, j) => { const D = NAV_SHIPS[o.k]; quay(j, o.pr, D.kind, Math.min(D.L, sp * 0.95), o.id); });
     if (last && S.day - last[1] <= 6 && afloat.length < 2) { const D = NAV_SHIPS[NAV_KEYS[last[0]]]; if (D) quay(afloat.length, 1, D.kind, Math.min(D.L, sp * 0.95), last[1]); }   // navire livré : à quai quelques jours avant d'appareiller
   });
+  if (MPQ.on && vis(85, 33) && cnWater(MP_YARD_C)) return;
   if (MPQ.on && vis(85, 33)) { const c = MP_YARD_C, d = navWaterDir(c.x, c.y, c.w, c.h); if (d) {   // chantier naval de la ville : coque armée à quai après la mise à l'eau, puis navire livré
     const e = [-d[1], d[0]], sp = d[0] ? c.h : c.w, sk = navSeaK(c.x, c.y, c.w, c.h, d), ex0 = d[0] > 0 ? c.x + c.w : c.x, ey0 = d[1] > 0 ? c.y + c.h : c.y, k0 = sk.length ? (sk[0] + sk[sk.length - 1] + 1) / 2 : sp / 2;
     const p0 = [ex0 + (d[0] ? 0 : k0), ey0 + (d[1] ? 0 : k0)], th = Math.atan2(e[1], e[0]), st = mpYardState();
@@ -19502,6 +19504,7 @@ function navDrawBld(a, now) {
     const r = fr(0.04, 0.38); for (let i = 0; i < 3; i++) { const u = r[0] + r[2] * (0.15 + 0.3 * i), v = r[1] + r[3] * 0.5; pPrism(u - 0.05, v - 0.05, 0.1, 0.1, 0, 6, '#5a6478'); navBoat(u, v, Math.atan2(d[1], d[0]) + Math.PI / 2, i % 2 ? 'yacht' : 'sail', 0.34, { furl: 1, k: 0.6, z: 6, dry: 1 }); }   // bateaux à terre (carénage) sur bers
     a._top = PP(x + w / 2, y + h / 2, 40)[1]; return;
   }
+  if (cnDrawYard(a, now)) return;   // chantier naval HD
   const front = d[0] + d[1] > 0, e = [-d[1], d[0]], sp = d[0] ? h : w, ex0 = d[0] > 0 ? x + w : x, ey0 = d[1] > 0 ? y + h : y, mid = [ex0 + (d[0] ? 0 : sp / 2), ey0 + (d[1] ? 0 : sp / 2)];
   const A = S.nav, yi = idx(x, y), slip = a.npcYard ? mpYardState().slip : (A ? A.ord : []).filter(o => o.y === yi && o.pr > 0 && o.pr < NAV_LAUNCH), nC = Math.max(1, Math.min(2, Math.round(navCales(a)))), dep = d[0] ? w : h;
   const hangar = () => { const hg = fr(0.62, 0.98); pPrism(hg[0], hg[1], hg[2], hg[3], 0, 42, '#8c98ae'); pQuad([PP(hg[0], hg[1], 42), PP(hg[0] + hg[2], hg[1], 42), PP(hg[0] + hg[2], hg[1] + hg[3], 42), PP(hg[0], hg[1] + hg[3], 42)], '#6e7a92'); pWindows(hg[0], hg[1], hg[2], hg[3], 26, 34, 5, false); };   // hangar de coque (tôlerie, blocs)
@@ -19517,6 +19520,52 @@ function navDrawBld(a, now) {
     const t = 0.5 + 0.4 * Math.sin(now / 2600 + a.seed * 9), tx = b0[0] + (b1[0] - b0[0]) * t, ty = b0[1] + (b1[1] - b0[1]) * t; ctx.fillStyle = '#c0392b'; ctx.fillRect(tx - 6, ty - 2, 12, 9); ctx.strokeStyle = '#3a3f4a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(tx, ty + 7); ctx.lineTo(tx, ty + 40); ctx.stroke(); }
   a._top = PP(x + w / 2, y + h / 2, zH + 8)[1];
 }
+// ---------- Chantier naval HD (docs/journal/chantier_naval_hd.md) : sprites 3D procéduraux (tools/sprites_procedural/chantier.js) ----------
+// Repère local d'un chantier 3 × 3 (mètres) : X vers la mer (0 côté terre, 30 au quai), Z le long du rivage ; mer au sud (+y) : même dessin retourné (miroir de l'écran).
+// Cale de construction inclinée (Z 14-26), tins à 1 m ; coque de la cale par étape (quille, blocs, coque bordée) ; ponton d'armement (X 30-58, Z 1,6-4) et navires à couple.
+const CN_HULL = { cargo: [27, 4.6, 1.25, 0], petrolier: [28, 5.0, 1.3, 0], yacht: [20, 4.4, 0.95, 0], voilier: [12.5, 3.8, 0.42, 1.75] };   // longueur, largeur, tirant d'eau, quille à bulbe (m) : HULLS de chantier.js
+const CN_KIND = { sail: 'voilier', yacht: 'yacht', cargo: 'cargo', tanker: 'petrolier' }, CN_KY = 1.0, CN_ZPM = TW / (10 * Math.SQRT2) * Math.cos(Math.PI / 6);   // px monde par mètre de hauteur
+const CN_STAGE = [[0.14, 'quille posée'], [0.36, 'assemblage des blocs'], [NAV_LAUNCH, 'coque bordée, prête au lancement'], [0.8, 'à flot, armement à quai'], [1.01, 'armement final et essais']];
+const cnStage = pr => { const i = CN_STAGE.findIndex(q => pr < q[0]); return i < 0 ? 4 : Math.min(4, i + 1 - (i >= 3 ? 1 : 0)); };   // étape du sprite : 1, 2, 3 (sur cale jusqu'au lancement, puis à flot), 4 (armement final)
+const cnStageTxt = pr => (CN_STAGE.find(q => pr < q[0]) || CN_STAGE[4])[1];
+const cnOk = () => vvOk('chantier_naval') && vvOk('chantier_portique');
+function cnDir(a) { const d = navWaterDir(a.x, a.y, a.w, a.h) || [1, 0]; return a.w === 3 && a.h === 3 && (d[0] === 1 || d[1] === 1) ? d : null; }   // mer à l'est (dessin de référence) ou au sud (miroir) ; sinon dessin d'origine
+function cnMirror(a, d) { if (d[1] !== 1) return; const c = iso(a.x + 1.5, a.y + 1.5); ctx.translate(2 * c.x, 0); ctx.scale(-1, 1); }
+function cnSpr(name, a, X, Z, cw, cd, zpx) { if (!vvOk(name)) return null; const c = iso(a.x + X / 10 + cw / 2, a.y + Z / 10 + cd / 2); return p2Draw(name, null, (cw + cd) / 2, { x: c.x, y: c.y - zpx }); }
+const cnHullName = (k, st) => 'coque_' + k + '_' + st;
+function cnHullFrame(k) { const H = CN_HULL[k]; return { L: H[0], B: H[1], W: H[0] + 2, D: H[1] + 4, zc: 1.5 + H[1] / 2, Tw: H[2] + H[3] }; }
+function cnOrders(a) {   // [sur cale], [à flot], navire livré à quai
+  if (a.npcYard) { const st = mpYardState(); return { slip: st.slip, afloat: st.afloat, done: st.done }; }
+  const A = S.nav || { ord: [] }, yi = idx(a.x, a.y), mine = A.ord.filter(o => o.y === yi), last = navNv(a).last;
+  const done = last && S.day - last[1] <= 6 && NAV_KEYS[last[0]] ? { k: NAV_KEYS[last[0]], pr: 1, id: last[1] } : null;
+  return { slip: mine.filter(o => o.pr > 0 && o.pr < NAV_LAUNCH), afloat: mine.filter(o => o.pr >= NAV_LAUNCH), done };
+}
+function cnDrawYard(a, now) {   // bâti (case avant) : chantier, coques sur la cale, portique ; renvoie false si le dessin HD ne s'applique pas
+  const d = cnDir(a); if (!d || !cnOk()) return false; const O = cnOrders(a);
+  ctx.save(); cnMirror(a, d); const top = cnSpr('chantier_naval', a, 0, 0, 3, 3, 0);
+  const sl = O.slip.map(o => ({ o, k: CN_KIND[NAV_SHIPS[o.k].kind] })).filter(q => CN_HULL[q.k]), put = [];
+  if (sl.length) { put.push([sl[0], 28.6]); if (sl[1] && CN_HULL[sl[0].k][0] + CN_HULL[sl[1].k][0] <= 27) put.push([sl[1], 28.6 - CN_HULL[sl[0].k][0] - 0.8]); }   // deux petites coques en tandem si elles tiennent sur la cale
+  put.reverse().forEach(([q, xs]) => { const F = cnHullFrame(q.k); cnSpr(cnHullName(q.k, cnStage(q.o.pr)), a, xs - (F.L + 1), 20 - F.zc, F.W / 10, F.D / 10, CN_KY * CN_ZPM); });
+  cnSpr('chantier_portique', a, 0, 0, 3, 3, 0); ctx.restore();
+  a._top = top != null ? Math.min(top, PP(a.x + 1.5, a.y + 1.5, 190)[1]) : PP(a.x + 1.5, a.y + 1.5, 190)[1]; return true;
+}
+function cnHullAfloat(a, k, st, X, Zc) {   // navire à flot le long du ponton : coque descendue de son tirant d'eau, coupée à la flottaison (losange de la flottaison)
+  const F = cnHullFrame(k), name = cnHullName(k, st); if (!vvOk(name)) return; const L = F.L, B = F.B;
+  const w = (u, v) => iso(a.x + u / 10, a.y + v / 10), p1 = w(X - 1.6, Zc + B / 2), p2 = w(X + L + 0.2, Zc + B / 2), p3 = w(X + L + 0.2, Zc - B / 2);
+  ctx.save(); ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p3.x, p3.y - 900); ctx.lineTo(p1.x, p1.y - 900); ctx.closePath(); ctx.clip();
+  cnSpr(name, a, X - 1, Zc - F.zc, F.W / 10, F.D / 10, -F.Tw * CN_ZPM); ctx.restore();
+  ctx.save(); ctx.globalAlpha = 0.35; ctx.strokeStyle = '#e8f1f4'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.stroke(); ctx.restore();   // liseré d'écume à la flottaison
+}
+function cnWater(a) {   // avant le bâti : ponton d'armement, navires à couple (le plus avancé contre le ponton), remorqueur
+  const d = cnDir(a); if (!d || !cnOk() || !vvOk('chantier_ponton')) return false; const O = cnOrders(a);
+  const list = O.afloat.slice().sort((p, q) => q.pr - p.pr).concat(O.done ? [O.done] : []).map(o => ({ o, k: CN_KIND[NAV_SHIPS[o.k].kind] })).filter(q => CN_HULL[q.k]).slice(0, 2);
+  ctx.save(); cnMirror(a, d); cnSpr('chantier_ponton', a, 30, 0, 3, 1, 0);
+  let z = 4.35; list.forEach((q, j) => { const F = cnHullFrame(q.k), zc = z + F.B / 2; cnHullAfloat(a, q.k, cnStage(q.o.pr), 30.6, zc); z += F.B + 0.5; });
+  if (list.length && vvOk('port_remorqueur_ne')) { const F = cnHullFrame(list[list.length - 1].k), t = iso(a.x + (30.6 + F.L * 0.62) / 10, a.y + (z + 2.4) / 10); vvSpr('port_remorqueur_ne', t.x, t.y, 34); }   // remorqueur en poussée contre le bordé
+  ctx.restore(); return true;
+}
+// Zone du chantier : aires de stockage sur les cases où un chantier 3 × 3 ne tient pas (tôles et profilés, bloc de coque, élévateur à bateaux) ; un bâtiment posé les efface
+const CN_DECO = { '87,30': 'chantier_travelift', '85,31': 'chantier_stock', '86,31': 'chantier_bloc', '85,35': 'chantier_travelift', '84,35': 'chantier_stock' };
 // Port de plaisance municipal (rive sud de la baie) : terre-plein, capitainerie, parking
 function navTownDraw(p, x, y, now) {
   pQuad([PP(x + 0.02, y + 0.02, 0), PP(x + 0.98, y + 0.02, 0), PP(x + 0.98, y + 0.98, 0), PP(x + 0.02, y + 0.98, 0)], '#d3ccb8');
@@ -19787,6 +19836,7 @@ function mpZoneDraw(p, x, y) {   // zone du chantier naval : aplat jaune, liser�
   [[0, -1, A, B], [1, 0, B, C], [0, 1, C, D], [-1, 0, D, A]].forEach(([dx, dy, a, b]) => { if (!inZ(x + dx, y + dy) && !gtWater(x + dx, y + dy)) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); } }); ctx.stroke();
   ctx.strokeStyle = 'rgba(214,170,52,.6)'; ctx.lineWidth = lw; ctx.setLineDash([8, 8]); ctx.beginPath(); const m = 0.12, a = P(m, m), b = P(1 - m, m), c = P(1 - m, 1 - m), d = P(m, 1 - m);
   ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.stroke(); ctx.restore();
+  const dn = CN_DECO[x + ',' + y]; if (dn && vvOk(dn)) vvDraw(dn, p, 1, null, [1, 1]);   // aire de stockage du chantier (décor)
 }
 const fdmPair = c => !!c && c.t === 'npc' && c.k === 'fdm' && FDM.on && c.x === 75 && (c.y === 19 || c.y === 20) && [19, 20].every(v => { const q = S.grid[idx(75, v)]; return q && q.t === 'npc' && q.k === 'fdm'; });
 const FDM_HV = { vm: 1, t: 'npc', k: 'fdm', x: 75, y: 19, w: 1, h: 2 };   // Hôtel du Port : emprise virtuelle (tri de profondeur au centre)
@@ -21844,7 +21894,7 @@ function mapLabel(x, y) {   // { t: 1re ligne, s: 2e ligne (facultative), open: 
   }
   if (c && c.t === 'road') return { t: 'Route', s: c.own ? 'Desserte · à toi' : 'Rue publique' };
   if (MPQ.on && MPC[i] === 3) return { t: 'Plage de la baie', s: fmt(mpBathers()) + ' baigneurs aujourd\'hui · plage publique' };
-  if (inMpYard(x, y)) { const st = mpYardState(), o = st.slip[0] || st.afloat[0]; return { t: 'Chantier naval de la ville', s: o ? NAV_SHIPS[o.k].name + ' en construction · ' + Math.round(o.pr * 100) + ' % · ' + (o.pr < NAV_LAUNCH ? 'sur cale' : 'à flot, armement à quai') : 'Navire livré · à quai' }; }
+  if (inMpYard(x, y)) { const st = mpYardState(), o = st.slip[0] || st.afloat[0]; return { t: 'Chantier naval de la ville', s: o ? NAV_SHIPS[o.k].name + ' en construction · ' + Math.round(o.pr * 100) + ' % · ' + cnStageTxt(o.pr) : 'Navire livré · à quai' }; }
   if (!c && MPQ.on && MPC[i] === 5) return { t: 'Zone du chantier naval · bord de mer', s: 'Lot libre · un chantier naval posé ici touche l\'aide de la zone portuaire (' + Math.round(znRate('port') * 100) + ' % de la construction)' };
   if (zn === 3) return { t: MPQ.on && MPC[i] === 7 ? 'Mer · bord de plage' : 'Mer', s: 'Eau · non constructible' };
   if (FDM_C[i] === 1) return { t: 'Quai du front de mer', s: 'Promenade piétonne · fréquentation ' + Math.round(100 * trafficAt(x, y)) + '/100' };
