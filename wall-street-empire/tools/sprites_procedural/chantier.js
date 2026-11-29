@@ -232,7 +232,7 @@ function craneLeg(B, z, side) {
   for (let k = 1; k < 4; k++) { const yy = 1.5 + (CR.H - 1.5) * k / 4, half = 2.6 * (1 - k / 4) + 0.1; B.box(yd, xc - half, yy - 0.18, z - 0.2, xc + half, yy + 0.18, z + 0.2); }   // entretoises
   B.box(P('#1f2226', 0.6), xc - 3.42, 0.9, z + 0.46, xc + 3.42, 1.5, z + 0.47);   // bande noire du sommier
   for (let i = 0; i < 6; i++) B.box(P(i % 2 ? '#1f2226' : '#e0b232', 0.6), xc - 3.42 + i * 1.14, 0.9, z + 0.47, xc - 3.42 + (i + 1) * 1.14, 1.5, z + 0.48);   // chevrons de sécurité
-  if (side > 0) { B.box(P('#e8e6df', 0.5), xc - 1.1, CR.H - 4.2, z - 2.2, xc + 1.1, CR.H - 2.0, z - 0.4); B.box(P('#2a3440', 0.2, 0.3), xc - 1.12, CR.H - 3.6, z - 2.21, xc + 1.12, CR.H - 2.5, z - 1.0); }   // cabine du grutier
+  if (side > 0) { B.box(P('#e8e6df', 0.5), xc - 1.1, CR.H - 2.3, z - 2.4, xc + 1.1, CR.H - 0.02, z - 0.5); B.box(P('#2a3440', 0.2, 0.3), xc - 1.12, CR.H - 1.8, z - 2.41, xc + 1.12, CR.H - 0.7, z - 1.2); B.box(P('#2a3440', 0.2, 0.3), xc + 1.1, CR.H - 1.8, z - 2.3, xc + 1.12, CR.H - 0.7, z - 0.6); }   // cabine du grutier
   B.box(P('#5c6166', 0.5, 0.4), xc - 0.25, 1.5, z + 0.4, xc + 0.25, CR.H - 1, z + 0.48);   // échelle à crinoline (simplifiée)
 }
 function craneTop(B) {

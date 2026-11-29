@@ -19529,7 +19529,7 @@ const CN_STAGE = [[0.14, 'quille posée'], [0.36, 'assemblage des blocs'], [NAV_
 const cnStage = pr => { const i = CN_STAGE.findIndex(q => pr < q[0]); return i < 0 ? 4 : Math.min(4, i + 1 - (i >= 3 ? 1 : 0)); };   // étape du sprite : 1, 2, 3 (sur cale jusqu'au lancement, puis à flot), 4 (armement final)
 const cnStageTxt = pr => (CN_STAGE.find(q => pr < q[0]) || CN_STAGE[4])[1];
 const cnOk = () => vvOk('chantier_naval') && vvOk('chantier_portique');
-function cnDir(a) { const d = navWaterDir(a.x, a.y, a.w, a.h) || [1, 0]; return a.w === 3 && a.h === 3 && (d[0] === 1 || d[1] === 1) ? d : null; }   // mer à l'est (dessin de référence) ou au sud (miroir) ; sinon dessin d'origine
+function cnDir(a) { const d = (inb(a.x, a.y) && navWaterDir(a.x, a.y, a.w, a.h)) || [1, 0]; return a.w === 3 && a.h === 3 && (d[0] === 1 || d[1] === 1) ? d : null; }   // mer à l'est (dessin de référence) ou au sud (miroir) ; sinon dessin d'origine
 function cnMirror(a, d) { if (d[1] !== 1) return; const c = iso(a.x + 1.5, a.y + 1.5); ctx.translate(2 * c.x, 0); ctx.scale(-1, 1); }
 function cnSpr(name, a, X, Z, cw, cd, zpx) { if (!vvOk(name)) return null; const c = iso(a.x + X / 10 + cw / 2, a.y + Z / 10 + cd / 2); return p2Draw(name, null, (cw + cd) / 2, { x: c.x, y: c.y - zpx }); }
 const cnHullName = (k, st) => 'coque_' + k + '_' + st;
@@ -21894,7 +21894,7 @@ function mapLabel(x, y) {   // { t: 1re ligne, s: 2e ligne (facultative), open: 
   }
   if (c && c.t === 'road') return { t: 'Route', s: c.own ? 'Desserte · à toi' : 'Rue publique' };
   if (MPQ.on && MPC[i] === 3) return { t: 'Plage de la baie', s: fmt(mpBathers()) + ' baigneurs aujourd\'hui · plage publique' };
-  if (inMpYard(x, y)) { const st = mpYardState(), o = st.slip[0] || st.afloat[0]; return { t: 'Chantier naval de la ville', s: o ? NAV_SHIPS[o.k].name + ' en construction · ' + Math.round(o.pr * 100) + ' % · ' + cnStageTxt(o.pr) : 'Navire livré · à quai' }; }
+  if (inMpYard(x, y)) { const st = mpYardState(), L = st.slip.concat(st.afloat); return { t: 'Chantier naval de la ville', s: L.length ? L.map(o => NAV_SHIPS[o.k].name + ' en construction · ' + Math.round(o.pr * 100) + ' % · ' + cnStageTxt(o.pr)).join(' ; ') : 'Navire livré · à quai' }; }   // chaque coque : étape en clair (chantier naval HD)
   if (!c && MPQ.on && MPC[i] === 5) return { t: 'Zone du chantier naval · bord de mer', s: 'Lot libre · un chantier naval posé ici touche l\'aide de la zone portuaire (' + Math.round(znRate('port') * 100) + ' % de la construction)' };
   if (zn === 3) return { t: MPQ.on && MPC[i] === 7 ? 'Mer · bord de plage' : 'Mer', s: 'Eau · non constructible' };
   if (FDM_C[i] === 1) return { t: 'Quai du front de mer', s: 'Promenade piétonne · fréquentation ' + Math.round(100 * trafficAt(x, y)) + '/100' };
@@ -26464,6 +26464,7 @@ window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { l
   tool: () => tool, pos: mallPos, open: mallOpen, close: mallClose, isOpen: () => mallOn, data: mallData, html: mallHTML, act: mallAct, spot: mallSpot, bonus: mallBonus, pole: poleAt, dist: mallDist, traffic: trafficAt, trafficBase, upkOf, poleUm, ensure: mallEnsure, rect: mallRect, popE, render: { cache: () => _mbC[0], builds: () => _mbC.n | 0, geo: mbGeo, MBX, draw: drawMallBig }, K: { MALL_R, MALL_TRF, POLE_N, POLE_TRF, POLE_UPK, CITY_D0, POPE_REF, MALL_SH, MB_H: MB.H, BIG: MALL_BIG } };   // passe 44 : Mall central et pôle commercial
 window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAudit, spr: fpSprCheck, city: fpTestCity, snap: snapAt, periOk, periDist, migrate: fpMigrate, monLink, monMulti, monFront };   // barème des tailles et grille stricte
 window.WSE.mpq = { MPQ, MPC, MP_BEACH, MP_LOTS, MP_ROADS, MP_YARD, MP_SZ, yard: mpYardState, bathers: mpBathers, season: mpSeason, beachN: mpBeachN, pair: fdmPair, clear: mpClear, set: mpSet };   // marina et plage : tests (t135)
+window.WSE.cn = { HULL: CN_HULL, KIND: CN_KIND, DECO: CN_DECO, STAGE: CN_STAGE, stage: cnStage, txt: cnStageTxt, ok: cnOk, dir: cnDir, orders: cnOrders, yardC: MP_YARD_C };   // chantier naval HD : tests (t137)
 window.WSE.fdm = { FDM, FDM_C, FDM_LOTS, FDM_PROM, FDM_NPC, pole: fdmPole, trf: fdmTrf, reach: fdmReach, mk: fdmMk, rent: fdmRent, src: fdmSrc, shops: fdmShops, card: fdmCard, kind: fdmKind, V: () => S._fdmV };   // front de mer : tests (t129)
 window.WSE.traffic = { cars: () => cars, reset: () => { cars = []; }, update: updateCars, refresh: refreshRoadList, pos: carPos, close: carsClose, geom: carGeom, rec: VEH_REC, own: () => carOwn, dec: i => !!decor[i], meta: () => VEH_META, ok: () => VEH_OK, img: () => VEH_IMG, pick: vehPick, gap: carGapOf };
 window.WSE.nav = { NAV_T, NAV_SHIPS, BAY, BAY_X, TOWN_MAR, S: () => navS(), bom: navBom, worldPx: navWorldPx, share: navShare, act: navAct, step: navStep, waterDir: navWaterDir, yards: navYards, marinas: navMarinas, cyc: navCyc, hh: navHH, portK: navPortK, loops: navLoops, loopAt: navLoop, svc: c => navSvc(c, c.t, { util: 0, kpi: [], inH: '', outH: '' }, (b, t) => b + ' ' + t, (t, d, sev) => ({ t, d, sev })) };   // Responsable Nautisme : tests (t124)
