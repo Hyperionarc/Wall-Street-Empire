@@ -4066,7 +4066,9 @@ const SECT_WAGE = { bank: 2, tech: 2, rd: 1.6, dc: 1.3 }, PH_W = 1.8;   // salai
 // (nombre de rayons et de références, caisses : élasticité VOL_AS) et le PARKING (m2 / (m2 + VOL_PARK)) attirent, et la clientèle vient de toute la ZONE DE
 // CHALANDISE en voiture (rayon VOL_RHO cases). Clientèle nominale (unités de panier par jour, emplacement et service de référence) :
 //   N0 = VOL_K × [ VOL_MU × (m2/VOL_MREF)^VOL_AP + (1 − VOL_MU) × (m2/VOL_MREF)^VOL_AS × parking(m2)/parking(VOL_MREF) ]
-// (= VOL_K pour le supermarché de référence de VOL_MREF m²) ; la capacité du magasin (caisses, rayons, personnel : ret.cap) est dimensionnée pour N0 (× VOL_HEAD).
+// (= VOL_K pour le supermarché de référence de VOL_MREF m²) ; la capacité du magasin (caisses, rayons, personnel : ret.cap) vaut VOL_HEAD × N0 : elle est
+// dimensionnée pour un emplacement ordinaire ; au meilleur endroit de la ville, un généraliste qui offre toute la gamme sature ses caisses (limite « capacité » :
+// agrandir, former la Vente) et chaque référence est alors servie au prorata de sa demande (rationnement, jamais « premier arrivé, premier servi »).
 // Surfaces de vente du barème (docs/BAREME_TAILLES.md) : petit marché 300 m², supermarché 2 500 m², hypermarché 10 000 m², méga-centre 25 000 m² (galerie sur plusieurs
 // niveaux). Il en sort, à conditions identiques : supermarché ≈ 5,5 petits marchés, hypermarché ≈ 6 supermarchés, méga-centre ≈ 3,2 hypermarchés, et la part
 // « destination » (clientèle venue en voiture) : petit marché 6 %, supermarché 65 %, hypermarché 91 %, méga-centre 96 %. Les spécialistes ont la clientèle de leur
@@ -9146,7 +9148,7 @@ function step() {
       let need = wi * clamp(shEl(elF(cls, pfk / Math.max(0.5, car.length ? car.reduce((a, c) => a + pfOf(c), 0) / car.length : 1), dAvg, soleAll, nec, !gen && isPh(it.k)), bsh), gen || !isPh(it.k) ? 0.3 : 0.02, 1.8), got = 0, stockLeft = it.stock / AK, fromStock = 0;
       if (axOn && !art) { let w0 = 0, w1 = 0; car.forEach((c, j) => { const w = ((c._lcD && c._lcD[cls]) || 0) * specW(c); w0 += w; w1 += w * axm[j]; }); if (w0 > 0) need *= w1 / w0; }
       if (!gen) S._dw.pd[it.k] = need * AK;   // en articles
-      let pcap = 0; const pool = {}, rat0 = new Map();   // rat0 : part rationnée de chaque rayon saturé (pas de second tour au-delà) if (gen) Object.keys(SPX).forEach(f => { pool[f] = need * specShare(f, cls); });   // passe 46 : un spécialiste ne vend du panier de classe que la part de sa famille
+      let pcap = 0; const pool = {}, rat0 = new Map(); /* rat0 : part rationnée de chaque rayon saturé (pas de second tour au-delà) */ if (gen) Object.keys(SPX).forEach(f => { pool[f] = need * specShare(f, cls); });   // passe 46 : un spécialiste ne vend du panier de classe que la part de sa famille
       if (art && need > 1e-6) { const wD = c => ((c._lcI[cls] || 0) > 0.01 ? ((c._lcD && c._lcD[cls]) || 0) * Math.pow(Math.max(1e-6, c._pwr || 1), alphaOf(cls) - 1.6) * specW(c) : 0), wT = car.reduce((a, c, j) => a + wD(c) * axm[j], 0); if (wT > 0) car.forEach((c, j) => { const dt = c._dmdT || (c._dmdT = {}); dt[cls] = (dt[cls] || 0) + need * wD(c) * axm[j] / wT; }); }   // volumes de vente : demande adressée à chaque rayon avant la capacité ; le lendemain, chaque produit est rationné au prorata si les caisses saturent
       for (let pass = 0; pass < 2 && need > 1e-6; pass++) {
         const pwK = c => ((c._lcD && c._lcD[cls]) || 0) * Math.pow(Math.max(1e-6, c._pwr || 1), alphaOf(cls) - 1.6), ws = car.reduce((a, c, j) => a + ((c._lc[cls] || 0) > 0.01 ? pwK(c) * specW(c) * axm[j] : 0), 0); if (ws <= 0) break;   // volumes de vente : partage entre tes magasins au prorata de leur clientèle du rayon (surface, lieu, service)

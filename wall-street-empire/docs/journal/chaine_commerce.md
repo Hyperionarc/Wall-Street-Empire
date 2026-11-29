@@ -152,3 +152,10 @@ Lots qui touchent ce domaine (détail dans `docs/journal/economie.md`) : emballa
 (`ART`, production par cycle × A, valeur neutre) ; demande de la ville par produit partagée entre tes magasins, les commerces de la ville et le Mall, et les rivaux (`pkShare` dans la boucle de vente) ;
 vente en gros de ta production aux commerces de la ville (`b2bStep` : la surproduction ne part plus d'abord à l'export) ; conversion articles ↔ unités de panier dans `netEst`, `netCaps`, `mkDemandDay`.
 Le lot 14 (dimensionnement) est donc appliqué. t102 et t44 repassent ; t08 : seuil « pain sans farine » relevé à 10 % (justifié dans le journal Économie).
+
+## Note du responsable Volumes de vente des magasins (branche `volumes-magasins-fond`)
+`t102_parcours_chaine` adapté (scénarios des goulots seulement, aucune règle retirée) : le volume d'un magasin découle maintenant de sa clientèle (surface, emplacement,
+service), partagée produit par produit au prorata du panier des ménages ; une référence ne prend plus toute la capacité du rayon. Un petit marché à trois références
+ne sature donc plus ses Achats ni sa Vente. Les scénarios remplissent les quatre rayons (œufs, pain, poulet, lait) ; la promotion du goulot Achats passe de 0,6 à 0,35 ;
+le goulot Vente ajoute une promotion de rayon (0,7) pour que la clientèle dépasse la capacité vidée ; la boutique de la notoriété vend œufs et lait.
+La clientèle servie (`c._cust`, bouche-à-oreille) se compte en articles vendus. Voir `docs/journal/volumes_magasins.md`.
