@@ -5618,30 +5618,48 @@ function airFree(grid, dep, x, y) {
   for (let k = 0; k < AIR_W; k++) if (rd(x + k, y - 1) || rd(x + k, y + AIR_H)) return true;
   return false;
 }
-/* Carte 100 : l'aéroport est dans le coin du haut du losange, le plus près possible de l'angle (x + y minimal, une case d'herbe le long des bords de la carte),
-   relié au réseau par la route d'accès la plus courte (de l'angle de sa voie de dépose, face est, rangée du bas). Une ancienne partie voit son aéroport déplacé
-   dans ce coin (bac à sable : arbres, champs et bois non exploités sous l'emprise et la route sont effacés ; jamais un bâtiment du joueur, une ferme rivale, un
-   champ peint d'un exploitant ni un gisement minier). Position stable : l'aéroport en place reste candidat (ses cases comptent libres), il ne bouge que si un
-   meilleur coin se libère. La route PNJ n'est pas sauvegardée : elle est recalculée à chaque chargement (même grille, même route). */
-const AIR_CORNER = { x0: 1, y0: 1, x1: 24, y1: 11 };   // emprise et sa marge d'une case dans x ≤ 24, y ≤ 11 (la ville commence à 12)
+/* Carte 100, refait (Rémy : « l'aéroport, il aurait fallu le mettre vraiment dans l'ANGLE pour utiliser le moins d'espace possible. Et la route qui y amène,
+   il faut qu'elle TRAVERSE le terrain et qu'elle RESSORTE ») : l'aéroport est collé à l'angle du haut du losange (x + y minimal : (0, 0) sur une nouvelle
+   partie, plus aucune marge d'herbe entre lui et les bords de la carte). Sa route est une VRAIE route du jeu, d'un seul tenant : la route de façade (rangée
+   devant sa face avant, y + AIR_H) part du bord de la carte (x = 0 : elle sort de la carte, vers l'extérieur), longe toute la façade et se prolonge tout droit
+   par la route d'accès (plus court chemin, le moins de virages possible) jusqu'au réseau de la ville. Plus aucune voie peinte dans le dessin de l'aéroport.
+   Les véhicules de la circulation y roulent (carAir*) : ceux qui vont à l'aéroport s'arrêtent devant l'aérogare puis sortent de la carte, d'autres entrent par là.
+   Une ancienne partie voit son aéroport déplacé dans ce coin (bac à sable : arbres, champs et bois non exploités sous l'emprise et la route sont effacés ;
+   jamais un bâtiment du joueur, une ferme rivale, un champ peint d'un exploitant ni un gisement minier). Position stable : l'aéroport en place reste candidat
+   (ses cases comptent libres), il ne bouge que si un meilleur coin se libère. Les routes PNJ ne sont pas dans la grille sauvegardée : la façade est reposée à
+   chaque chargement (même règle), la route d'accès est sauvegardée (airR) et reposée à l'identique. */
+const AIR_CORNER = { x0: 0, y0: 0, x1: 24, y1: 11 };   // emprise et sa route de façade dans x ≤ 24, y ≤ 11 (la ville commence à 12)
 const airSoft = (dep, i, blk) => { const d = dep && dep[i]; return !d || ((d.k === 'wood' || !!CROPS[d.k]) && !d.own && !(blk && blk.has(i))); };   // gisement effaçable (bois, champ non exploité)
 function airCellOk(grid, dep, i, blk, me) { if (ZONE[i] !== 0 || (blk && blk.has(i))) return false; const c = grid[i]; if (c && !(me && isAir(c))) return false; return airSoft(dep, i, blk); }
-function airRoadPath(grid, dep, x, y, blk) {   // plus court chemin (cases libres de campagne) de la case à l'est du bas de l'aérogare jusqu'à une route existante ; null si aucun
-  const s = [x + AIR_W, y + AIR_H - 1]; if (!inb(s[0], s[1])) return null; const si = idx(s[0], s[1]);
-  const inA = (X, Y) => X >= x && X < x + AIR_W && Y >= y && Y < y + AIR_H, rd = j => grid[j] && grid[j].t === 'road';
+function airFrontCells(grid, dep, blk, x, y) {   // route de façade (d'ouest en est) : du bord de la carte (x = 0) à l'angle est si possible, sinon le long de la seule façade ; null si bouchée
+  const Y = y + AIR_H; if (!inb(x, Y)) return null; const ok = X => { const i = idx(X, Y), c = grid[i]; return (c && c.t === 'road') || airCellOk(grid, dep, i, blk, false); };
+  let x0 = 0; for (let X = 0; X < x; X++) if (!ok(X)) { x0 = x; break; }
+  const o = []; for (let X = x0; X < x + AIR_W; X++) { if (!ok(X)) return null; o.push([X, Y]); } return o;
+}
+function airRoadPath(grid, dep, x, y, blk) {   // route d'accès : de la case qui prolonge la façade à l'est (x + AIR_W, y + AIR_H) jusqu'au réseau ; plus court chemin, tout droit tant que possible ; null si aucun
+  const s = [x + AIR_W, y + AIR_H]; if (!inb(s[0], s[1])) return null; const si = idx(s[0], s[1]);
+  const inA = (X, Y) => (X >= x && X < x + AIR_W && Y >= y && Y < y + AIR_H) || (Y === y + AIR_H && X < x + AIR_W), rd = j => grid[j] && grid[j].t === 'road';
   if (rd(si)) return []; if (!airCellOk(grid, dep, si, blk, false)) return null;
-  const prev = new Int32Array(N * N).fill(-2), q = [si]; prev[si] = -1; let end = -1;
-  for (let h = 0; h < q.length && end < 0; h++) { const i = q[h], X = i % N, Y = (i / N) | 0;
-    for (const [dx, dy] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) { const nx = X + dx, ny = Y + dy; if (!inb(nx, ny) || inA(nx, ny)) continue; const j = idx(nx, ny); if (prev[j] !== -2) continue;
-      if (rd(j)) { end = i; break; } if (!airCellOk(grid, dep, j, blk, false)) continue; prev[j] = i; q.push(j); } }
-  if (end < 0) return null; const P = []; for (let i = end; i >= 0; i = prev[i]) P.push([i % N, (i / N) | 0]); return P.reverse();
+  const D = new Int32Array(N * N).fill(-1), q = [];   // distance à la route la plus proche (BFS depuis toutes les routes, à travers la campagne libre)
+  for (let i = 0; i < N * N; i++) if (rd(i) && !inA(i % N, (i / N) | 0)) { D[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) { const i = q[h], X = i % N, Y = (i / N) | 0;
+    for (const [dx, dy] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) { const nx = X + dx, ny = Y + dy; if (!inb(nx, ny) || inA(nx, ny)) continue; const j = idx(nx, ny); if (D[j] >= 0 || !airCellOk(grid, dep, j, blk, false)) continue; D[j] = D[i] + 1; q.push(j); } }
+  if (D[si] < 0) return null;
+  const P = [s]; let X = s[0], Y = s[1], d = [1, 0];   // descente de la distance : on garde le cap (dans le prolongement de la façade) tant qu'il rapproche du réseau : pas d'escalier
+  while (D[idx(X, Y)] > 1) { const c = [d, [1, 0], [0, 1], [0, -1], [-1, 0]].find(e => inb(X + e[0], Y + e[1]) && !inA(X + e[0], Y + e[1]) && D[idx(X + e[0], Y + e[1])] === D[idx(X, Y)] - 1); if (!c) return null; d = c; X += c[0]; Y += c[1]; P.push([X, Y]); }
+  return P;
 }
 let _airR = null;   // route d'accès de l'aéroport (cases [x, y]) : sauvegardée (champ facultatif airR) pour être reposée à l'identique au chargement
-function airRoadBuild(grid, dep, x, y, blk, saved) {   // idempotent : les routes PNJ ne sont pas sauvegardées dans la grille, on les repose à chaque chargement
+function airRoadBuild(grid, dep, x, y, blk, saved) {   // idempotent : les routes PNJ ne sont pas sauvegardées dans la grille, on les repose à chaque chargement (façade + accès)
   const okS = Array.isArray(saved) && saved.length && saved.every(q => Array.isArray(q) && inb(q[0], q[1]) && ZONE[idx(q[0], q[1])] !== 3 && (!grid[idx(q[0], q[1])] || grid[idx(q[0], q[1])].t === 'road'))
-    && Math.abs(saved[0][0] - (x + AIR_W)) + Math.abs(saved[0][1] - (y + AIR_H - 1)) === 0;
+    && saved[0][0] === x + AIR_W && saved[0][1] === y + AIR_H;   // route d'une version d'avant (partie de l'ancienne voie de dépose peinte) : recalculée
   const P = okS ? saved.map(q => [q[0] | 0, q[1] | 0]) : airRoadPath(grid, dep, x, y, blk); _airR = P && P.length ? P : null;
-  if (P) P.forEach(q => { const id = idx(q[0], q[1]); if (dep) dep[id] = null; if (!grid[id]) grid[id] = { t: 'road', x: q[0], y: q[1] }; }); return P;
+  (airFrontCells(grid, dep, blk, x, y) || []).concat(P || []).forEach(q => { const id = idx(q[0], q[1]); if (dep) dep[id] = null; if (!grid[id]) grid[id] = { t: 'road', x: q[0], y: q[1] }; }); return P;
+}
+function airExitOf(P) {   // sortie de carte de la route de façade : { x, y (case de bord), ox, oy (case virtuelle hors carte) } si la façade va jusqu'au bord, sinon null
+  if (!P || !S || !S.grid) return null; const Y = P.y + P.h; if (!inb(0, Y)) return null;
+  for (let X = 0; X < P.x + P.w; X++) { const c = S.grid[idx(X, Y)]; if (!c || c.t !== 'road') return null; }
+  return { x: 0, y: Y, ox: -1, oy: Y };
 }
 function airCornerSpot(grid, dep, blk) {   // meilleur emplacement d'angle {x, y} ou null
   const cs = []; for (let y = AIR_CORNER.y0; y + AIR_H + 1 <= AIR_CORNER.y1 + 1; y++) for (let x = AIR_CORNER.x0; x + AIR_W + 1 <= AIR_CORNER.x1 + 1; x++) cs.push([x + y + 0.01 * hash(x, y, 463), x, y]);
@@ -5651,7 +5669,7 @@ function airCornerSpot(grid, dep, blk) {   // meilleur emplacement d'angle {x, y
       if (edge ? !(ZONE[i] === 0 && (!grid[i] || isAir(grid[i]) || grid[i].t === 'road') && airSoft(dep, i, blk) && !(blk && blk.has(i))) : !airCellOk(grid, dep, i, blk, true)) { ok = false; break; } }
     if (!ok) continue;
     const tmp = []; for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const i = idx(x + ox, y + oy); if (isAir(grid[i])) { tmp.push([i, grid[i]]); grid[i] = null; } }   // l'aéroport en place ne barre pas sa propre route
-    const P = airRoadPath(grid, dep, x, y, blk); tmp.forEach(([i, c]) => { grid[i] = c; }); if (P) return { x, y };
+    const P = airFrontCells(grid, dep, blk, x, y) && airRoadPath(grid, dep, x, y, blk); tmp.forEach(([i, c]) => { grid[i] = c; }); if (P) return { x, y };
   }
   return null;
 }
@@ -5670,6 +5688,7 @@ function airEnsure(grid, dep, blk, saved) {   // renvoie la position de l'aérop
   return (_airP = { x: best[0], y: best[1], w: AIR_W, h: AIR_H });
 }
 function airPos() { if (!S || !S.grid) return null; if (_airG !== S.grid) { _airG = S.grid; _airP = airFind(S.grid); } return _airP; }
+function airEdgeY(y) { const P = airPos(); return !!P && y === P.y + P.h && !!airExitOf(P); }   // la case (0, y) est la sortie de carte de la route de l'aéroport
 /* Économie du duty free (sans aléa). Les voyageurs sont une demande EN PLUS de celle des habitants : achats d'impulsion à prix +30 % (AIR_MK), mais l'aéroport
    prélève une redevance de 35 % du chiffre d'affaires (AIR_TAX : 1,3 × 0,65 = 0,845 du prix de rayon, sous les ~0,87 qu'un magasin garde après salaires et entretien) et un petit loyer. Le trafic (passagers par jour) suit la taille de la région (popE) et le PIB ;
    chaque rayon est partagé à parts égales entre tous les vendeurs présents (toi et les rivaux qui tiennent ce rayon) : plus il y a de vendeurs, moins chacun vend.
@@ -5678,10 +5697,16 @@ function airPos() { if (!S || !S.grid) return null; if (_airG !== S.grid) { _air
 const AIR_PAX0 = 4000, AIR_BUY = { basic: 0.06, std: 0.03, lux: 0.0075 }, AIR_MK = 1.3, AIR_TAX = 0.35, AIR_ENTRY = 20000, AIR_RENT = 120, AIR_CLS = ['basic', 'std', 'lux'];
 // agencement du dessin (coordonnées locales u le long de x, v le long de y, z en px monde) : piste à l'arrière, aérogare à gauche, aire de stationnement, tour, parking et voie de dépose devant
 const AIR_L = { R: { u0: 0.1, v0: 0.15, u1: 5.9, v1: 0.9 }, A: { u0: 1.35, v0: 1.2, u1: 3.3, v1: 3.45 }, T: { u0: 0.25, v0: 1.3, u1: 1.35, v1: 3.4, z: 26 }, C: { u0: 0.12, v0: 1.0, z: 56 },
-  K: { u0: 3.45, v0: 1.75, u1: 5.9, v1: 3.45 }, D: { u0: 0.25, v0: 3.5, u1: 5.95, v1: 3.95 } };
+  K: { u0: 3.45, v0: 1.75, u1: 5.9, v1: 3.45 }, D: { u0: 0, v0: 3.5, u1: 6, v1: 4 }, E: { u0: 5.55, u1: 5.9 } };   // D : trottoir de façade (la chaussée est la vraie route, case suivante) ; E : entrée du parking (bateau)
 // places du parking de l'aéroport (Responsable Mouvements) : largeur su le long de u, rangée du fond (garée en marche arrière, avant vers l'allée = +v)
-// et rangée de devant (entrée en marche avant, avant vers la voie de dépose = +v) de part et d'autre d'une allée de 0,5 case ; lampadaires derrière la rangée de devant
-const AIR_PARK = { su: 0.27, n0: 3.58, n: 8, rows: [{ b0: 1.82, b1: 2.22, back: 1.82, dir: 'SW' }, { b0: 2.72, b1: 3.12, back: 3.12, dir: 'SW' }], lamp: 3.24 };   // passe 94 : piste (R), aire (A), aérogare (T), tour (C), parking (K), voie de dépose (D)
+// et rangée de devant (entrée en marche avant, avant vers la route = +v) de part et d'autre d'une allée de 0,5 case ; lampadaires derrière la rangée de devant ;
+// à l'est des places, l'entrée du parking relie l'allée à la route de façade (bateau dans le trottoir)
+const AIR_PARK = { su: 0.26, n0: 3.47, n: 8, rows: [{ b0: 1.82, b1: 2.22, back: 1.82, dir: 'SW' }, { b0: 2.72, b1: 3.12, back: 3.12, dir: 'SW' }], lamp: 3.24 };   // passe 94 : piste (R), aire (A), aérogare (T), tour (C), parking (K), trottoir (D), entrée du parking (E)
+function airWalk(Q, flat) {   // trottoir de façade, bordure côté route, bateau de l'entrée du parking
+  const D = AIR_L.D, E = AIR_L.E; flat(D.u0, D.v0 - 0.03, D.u1, D.v1, 0.55, '#bfc3c8'); flat(D.u0, D.v1 - 0.06, D.u1, D.v1, 0.75, '#dfe2e5');
+  for (let s = D.u0 + 0.5; s < D.u1; s += 0.5) { const a = Q(s, D.v0 - 0.03, 0.7), b = Q(s, D.v1 - 0.06, 0.7); ctx.strokeStyle = 'rgba(150,156,163,.55)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }   // joints des dalles
+  flat(E.u0, AIR_L.K.v1 - 0.02, E.u1, D.v1, 0.8, '#4b5058'); flat(E.u0 - 0.03, D.v0 - 0.03, E.u0, D.v1, 0.85, '#dfe2e5'); flat(E.u1, D.v0 - 0.03, E.u1 + 0.03, D.v1, 0.85, '#dfe2e5');
+}
 function airSan(d) {
   if (!d || typeof d !== 'object') return null;
   const o = { on: d.on ? 1 : 0, d0: d.d0 | 0, g: {}, off: {}, h: Array.isArray(d.h) ? d.h.filter(r => Array.isArray(r) && r.length >= 4).slice(-30).map(r => r.slice(0, 4).map(v => +v || 0)) : [], ca: +d.ca || 0, fee: +d.fee || 0, u: +d.u || 0, nIn: d.nIn | 0 };
@@ -18912,7 +18937,7 @@ function poly(pts, fill, stroke) {
   if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
 }
 function roadMask(x, y) {
-  return (isRoad(x + 1, y) ? 1 : 0) | (isRoad(x - 1, y) ? 2 : 0) | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x, y - 1) ? 8 : 0);
+  return (isRoad(x + 1, y) ? 1 : 0) | (isRoad(x - 1, y) || (x === 0 && airEdgeY(y)) ? 2 : 0) | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x, y - 1) ? 8 : 0);   // la route de l'aéroport sort de la carte : chaussée continue jusqu'au bord (pas de bout de cul-de-sac)
 }
 const mixCache = new Map();
 function mixC(a, b, t) {
@@ -20831,8 +20856,8 @@ function drawAirport(a, x, y, now) {
   flat(A.u0, A.v0, A.u1, A.v1, 0.5, '#c3c8cf');
   airGuide().forEach(pl => { ctx.strokeStyle = '#e2b53b'; ctx.lineWidth = 1; ctx.beginPath(); pl.forEach((q, n) => { const w = Q(q[0], q[1], 0.9); n ? ctx.lineTo(w[0], w[1]) : ctx.moveTo(w[0], w[1]); }); ctx.stroke(); });   // lignes de guidage = trajectoires réelles des avions
   AIR_ST.forEach(sv => { const vn = sv - 0.41 * AIR_SC - 0.03; flat(AIR_SU - 0.16, vn - 0.015, AIR_SU + 0.16, vn + 0.015, 0.9, '#e2b53b'); });   // barres d'arrêt des postes A1 / A2 (devant le nez)
-  flat(3.3, 1.2, 5.95, K.v0 - 0.06, 0.4, '#86976f'); flat(K.u0, K.v0, K.u1, K.v1, 0.5, '#4b5058'); flat(D.u0, D.v0, D.u1, D.v1, 0.5, '#41464e'); flat(K.u0 - 0.06, K.v0 - 0.06, K.u1, K.v0, 0.6, '#aab1b9');   // parking et voie de dépose (bordure)
-  for (let s = D.u0 + 0.2; s < D.u1 - 0.2; s += 0.34) flat(s, (D.v0 + D.v1) / 2 - 0.012, s + 0.16, (D.v0 + D.v1) / 2 + 0.012, 0.8, '#e9edf2');
+  flat(3.3, 1.2, 5.95, K.v0 - 0.06, 0.4, '#86976f'); flat(K.u0, K.v0, K.u1, K.v1, 0.5, '#4b5058'); flat(K.u0 - 0.06, K.v0 - 0.06, K.u1, K.v0, 0.6, '#aab1b9');   // parking (bordure)
+  airWalk(Q, flat);   // trottoir de façade : la chaussée est la VRAIE route du jeu, sur la rangée de cases devant l'aéroport (plus de voie peinte dans le dessin)
   /* Responsable Mouvements (retour de Rémy : « voiture garée à la perpendiculaire ») : parking refait en deux rangées de places PERPENDICULAIRES À L'ALLÉE
      centrale (épi à 90°), chaque place étant une case dessinée (deux lignes latérales dans l'axe v, ligne de fond) aussi profonde qu'une voiture ; chaque
      voiture est garée dans l'axe de SA place, centrée, et toutes les voitures d'une rangée ont le même sens : rangée du fond garée en marche arrière (avant
@@ -20856,28 +20881,20 @@ function drawAirport(a, x, y, now) {
   let nCar = 0; rows.forEach((r, ri) => { for (let i = 0; i < nS; i++) { if (hash(day * 7 + ri, i, 991) > fill) continue; nCar++; const cu = n0 + (i + 0.5) * su, cv = (r.b0 + r.b1) / 2, m = VV_CARS[Math.floor(hash(day + ri * 31, i, 997) * (VV_CARS.length - 1))];
     items.push([cu + cv, () => { const q = Q(cu, cv + 0.1, 0.6), hd = m ? vvVeh(m, r.dir, q[0], q[1], 28) : null; if (hd == null) prism(cu - 0.06, cv - 0.15, cu + 0.06, cv + 0.15, 0, 7, ['#8a2f32', '#b9bec6', '#24272c', '#eef0f3', '#5a6f8a'][(i + ri) % 5]);
       oriRec('aéroport : voiture garée', 'pk' + ri + '_' + i, X0 + cu, Y0 + cv, hd == null ? Math.PI / 2 : hd, { axis: Math.PI / 2 }); }]); } });
-  [[K.u0 + 0.05, PK.lamp], [K.u1 - 0.1, PK.lamp], [(K.u0 + K.u1) / 2, PK.lamp]].forEach(lp => items.push([lp[0] + lp[1], () => { prism(lp[0] - 0.015, lp[1] - 0.015, lp[0] + 0.015, lp[1] + 0.015, 0, 30, '#7c838d'); prism(lp[0] - 0.06, lp[1] - 0.03, lp[0] + 0.06, lp[1] + 0.03, 30, 32, '#c9ced5'); }]));   // lampadaires
+  [[K.u0 + 0.05, PK.lamp], [L.E.u0 - 0.06, PK.lamp], [(K.u0 + L.E.u0) / 2, PK.lamp]].forEach(lp => items.push([lp[0] + lp[1], () => { prism(lp[0] - 0.015, lp[1] - 0.015, lp[0] + 0.015, lp[1] + 0.015, 0, 30, '#7c838d'); prism(lp[0] - 0.06, lp[1] - 0.03, lp[0] + 0.06, lp[1] + 0.03, 30, 32, '#c9ced5'); }]));   // lampadaires
   airCurb(X0, Y0, T, items);
   items.sort((p, q) => p[0] - q[0]).forEach(it => it[1]());
   AIRANIM.fly = fly; AIRANIM.flyN = now; AIRANIM.drawn = { cars: nCar, stalls: nS * rows.length, mov: ST.mov.length, park: ST.park.length, slots: AIR_FAC };   // relevé pour les tests (t94)
   const sg = Q((TT.u0 + TT.u1) / 2, (TT.v0 + TT.v1) / 2, TT.z + 6); if (SG.on) SG.list.push({ id: 'air', a, ord: 0, key: 'mon:air', D: SIGN['mon:air'], wx: sg[0], wy: sg[1] + 2, fx: sg[0], fy: sg[1] + 2, mode: 'b', cover: false, pri: 1e4 });   // passe 54 : enseigne standard (au-dessus de l'aérogare)
   a._top = Math.min(sg[1] - 30, Q(C.u0, C.v0, C.z + 30)[1]);
 }
-function airCurb(X0, Y0, T, items) {   // voie de dépose : taxis, navettes et voitures qui entrent, s'arrêtent devant l'entrée, repartent (horaires irréguliers, hash)
-  const D = AIR_L.D, vin = D.v0 + 0.13, vout = D.v1 - 0.12, Pv = 90, c = Math.floor(T / Pv), off = T - c * Pv, sp = 0.55, uS = 0.85, uE = 6.4, run = (uE - uS) / sp;
-  for (let cc = c - 1; cc <= c; cc++) for (let i = 0; i < 4; i++) {
-    const sOf = (C2, I) => (C2 - c) * Pv + Pv * (I / 4 + 0.2 * hash(C2, I, 971)), s0 = sOf(cc, i), dw = clamp(4 + 6 * hash(cc, i, 977), 1.5, (i < 3 ? sOf(cc, i + 1) : sOf(cc + 1, 0)) - s0 - 2.4),   // arrêt écourté si la voiture suivante arrive : jamais deux voitures au même arrêt
-      tt = off - s0, tot = 2 * run + dw + 1.2; if (tt < 0 || tt > tot) continue;
-    const r = hash(cc, i, 983), nm = r < 0.4 ? 'veh_jaune' : r < 0.62 ? 'veh_camionnette' : VV_CARS[Math.floor(hash(cc, i, 987) * 10)][0];   // taxis jaunes, navettes, voitures
-    // arrivée cap −u (voie de droite côté aérogare), arrêt devant l'entrée, demi-tour en arc de cercle (cap tangent), départ cap +u sur l'autre voie
-    let u, v, h; const rr = (vout - vin) / 2;
-    if (tt < run) { u = uE - sp * tt; v = vin; h = Math.PI; } else if (tt < run + dw) { u = uS; v = vin; h = Math.PI; }
-    else if (tt < run + dw + 1.2) { const f = (tt - run - dw) / 1.2, ph = 1.5 * Math.PI - Math.PI * f; u = uS + rr * Math.cos(ph); v = vin + rr + rr * Math.sin(ph); h = Math.PI - Math.PI * f; }
-    else { u = uS + sp * (tt - run - dw - 1.2); v = vout; h = 0; }
-    const al = clamp((6.1 - u) / 0.3, 0, 1); if (al <= 0) continue; const m = VV_CARS.find(q => q[0] === nm) || VV_CARS[0];
-    items.push([u + v, () => { const q = PP(X0 + u, Y0 + v, 0.6); ctx.save(); ctx.globalAlpha *= al; const hd = m[2] && !vvOk(m[0]) && !VEH_OK ? null : vvVeh(m, vvDirOf(h), q[0], q[1] + 3, m[2] ? 38 : 31); if (hd == null) pPrism(X0 + u - 0.12, Y0 + v - 0.06, 0.24, 0.12, 0, 8, nm === 'veh_jaune' ? '#e8c23a' : '#e9ecef'); ctx.restore();
-      oriRec('aéroport : voie de dépose', 'curb' + cc + '_' + i, X0 + u, Y0 + v, hd == null ? h : hd, { mv: 1, hdTrue: h }); }]);
-    if (tt >= run && tt < run + dw) for (let k = 0; k < 3; k++) { const pu = uS - 0.25 - 0.12 * k + 0.05 * Math.sin(T * 1.7 + k), pq = PP(X0 + pu, Y0 + D.v0 - 0.04, 0.6); items.push([pu + D.v0, () => { ctx.fillStyle = ['#3d5a80', '#b5483a', '#2b2d33'][k]; ctx.fillRect(pq[0] - 1.5, pq[1] - 9, 3, 7); ctx.fillStyle = '#e8c9a8'; ctx.fillRect(pq[0] - 1.2, pq[1] - 11.5, 2.4, 2.4); ctx.fillStyle = '#555'; ctx.fillRect(pq[0] + 1.8, pq[1] - 4, 3, 4); }]); }   // voyageurs et valises
+function airCurb(X0, Y0, T, items) {   // dépose : devant chaque véhicule arrêté le long du trottoir (vraie route, carAirS), les voyageurs descendent avec leurs valises et entrent dans l'aérogare
+  if (!carAirS) return; const D = AIR_L.D;
+  for (const c of cars) { if (!c.ap || c.ap.done || !(c.ap.w > 0) || c.off != null || c.x !== carAirS.a[0] || c.y !== carAirS.a[1]) continue;
+    const uc = carAirS.a[0] + 0.5 - c.t - X0, n = 1 + Math.floor(hash(c.vs | 0, c.ap.dw * 100 | 0, 1043) * 3);
+    for (let k = 0; k < n; k++) { const f = clamp((c.ap.w - 0.6 - 0.5 * k) / Math.max(1, c.ap.dw - 2), 0, 1); if (f <= 0 || f >= 1) continue;
+      const u = uc + 0.05 - 0.13 * k + (0.55 + 0.15 * k - uc) * f, v = D.v1 - 0.1 - (D.v1 - D.v0 - 0.05) * f, pq = PP(X0 + u, Y0 + v, 0.8), col = ['#3d5a80', '#b5483a', '#2b2d33'][(k + (c.vs | 0)) % 3];
+      items.push([u + v, () => { ctx.fillStyle = col; ctx.fillRect(pq[0] - 1.5, pq[1] - 9, 3, 7); ctx.fillStyle = '#e8c9a8'; ctx.fillRect(pq[0] - 1.2, pq[1] - 11.5, 2.4, 2.4); ctx.fillStyle = '#555'; ctx.fillRect(pq[0] + 1.8, pq[1] - 4, 3, 4); }]); }   // voyageur et sa valise
   }
 }
 function airTerminal(X0, Y0, zz, ST) {   // aérogare : socle, grande façade vitrée côté pistes avec la rangée de boutiques duty free, quais A1 / A2, entrée vitrée, toiture
@@ -21583,6 +21600,42 @@ function refreshRoadList() {
   roadList = [];
   for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'road') roadList.push([i % N, Math.floor(i / N)]); }
   urbanRoads = roadList.filter(r => { const z = ZONE[idx(r[0], r[1])]; return z === 1 || z === 2; });
+  carAirRefresh();
+}
+/* Aéroport (Rémy : « la route … qu'elle TRAVERSE le terrain et qu'elle RESSORTE … qu'elle continue dans le jeu, pour l'animation ») : la route de l'aéroport
+   sort de la carte par sa case de bord (carAirX ; case virtuelle hors carte ox, oy). Un véhicule qui y arrive sort de la carte (il passe le bord et s'efface)
+   et revient quelques secondes plus tard par la même route, dans l'autre voie, sous un autre modèle (taxi, navette, voiture) : jamais de demi-tour en
+   cul-de-sac. Quelques voitures de la ville (au plus CAR_AIR_K à la fois) partent pour l'aéroport (guidage par la distance carAirD le long des routes) :
+   elles s'arrêtent dans leur voie, le long du trottoir, devant les portes de l'aérogare (dépose des voyageurs, avant la ligne d'arrêt : la file se forme
+   derrière, l'autre voie reste libre), puis repartent tout droit et sortent de la carte. Choix et durées tirés de hash (jamais rnd) : rien ne touche la simulation. */
+const CAR_AIR_K = 3, CAR_AIR = { t: 2, k: 0 };
+let carAirX = null, carAirD = null, carAirS = null;
+const carVirt = (x, y) => !!carAirX && x === carAirX.ox && y === carAirX.oy, carRd = (x, y) => isRoad(x, y) || carVirt(x, y);
+function carAirRefresh() {
+  const P = airPos(); carAirX = airExitOf(P); carAirS = null; carAirD = null; if (!P) return;
+  const Y = P.y + P.h; if (!isRoad(P.x, Y) || !isRoad(P.x + 1, Y)) return;
+  carAirS = { a: [P.x + 1, Y], b: [P.x, Y], u: P.x + 0.95 };   // arrêt de dépose : voie qui longe le trottoir (cap −x), devant les portes de l'aérogare
+  const D = new Int16Array(N * N).fill(-1), q = [idx(P.x, Y)]; D[q[0]] = 0;
+  for (let h = 0; h < q.length; h++) { const i = q[h], X = i % N, Yy = (i / N) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = X + dx, ny = Yy + dy; if (!isRoad(nx, ny)) continue; const j = idx(nx, ny); if (D[j] < 0) { D[j] = D[i] + 1; q.push(j); } } }
+  carAirD = D;
+}
+const carAirStopT = c => Math.min(1.5 - (carAirS.u - carAirS.b[0]), carHoldOf(c) - 0.02);   // avancement de l'arrêt sur la rue a → b (avant la ligne d'arrêt du carrefour)
+function carAirPick() {   // envoie une voiture de la ville à l'aéroport (la plus proche parmi quelques-unes, tirage hash)
+  if (!carAirD || !carAirS || cars.filter(c => c.ap && !c.ap.done).length >= CAR_AIR_K) return null;
+  const dOf = c => inb(c.nx, c.ny) ? carAirD[idx(c.nx, c.ny)] : -1;
+  const cand = cars.filter(c => !c.ap && c.off == null && (c.x !== c.nx || c.y !== c.ny) && dOf(c) >= 2 && dOf(c) <= 36).sort((a, b) => dOf(a) - dOf(b) || a._i - b._i);
+  if (!cand.length) return null; const k = ++CAR_AIR.k, c = cand[Math.floor(hash(k, cand.length, 1031) * Math.min(6, cand.length))];
+  c.ap = { dw: 4 + 5 * hash(k, 1, 1033), w: 0, done: 0, age: 0 };
+  if (!carOnScreen(c) && hash(k, 2, 1035) < 0.6 && VEH_META && VEH_META.dim && VEH_META.dim.taxi && vehLen('taxi') <= (c.len || 0.45) + 1e-6) { const ts = VEH_META.teintes && VEH_META.teintes.taxi; c.vm = ['taxi', ts ? ts[0] : 'jaune']; c.len = vehLen('taxi'); }   // hors de la vue : la voiture devient un taxi (jamais plus longue : la file reste espacée)
+  return c;
+}
+function carAirIn(c) {   // retour d'un véhicule sorti de la carte : il rentre par la route de l'aéroport (voie d'entrée), sous un autre modèle
+  if (!carAirX) { c.off = null; c.ap = null; if (!carPlace(c)) c.off = 2; return; }
+  const X = carAirX; if (cars.some(o => o !== c && ((o.x === X.ox && o.y === X.oy && o.nx === X.x && o.ny === X.y && o.t < 0.9) || (o.x === X.x && o.y === X.y && (o.x === o.nx && o.y === o.ny || o.t < 0.35))))) { c.off = 1; return; }
+  const k = ++CAR_AIR.k, r = hash(k, 5, 1039), m = r < 0.4 ? 'taxi' : r < 0.6 ? 'camionnette' : null;
+  c.vm = m && VEH_META && VEH_META.dim && VEH_META.dim[m] ? [m, ((VEH_META.teintes && VEH_META.teintes[m]) || ['blanc'])[Math.floor(hash(k, 6, 1041) * ((VEH_META.teintes && VEH_META.teintes[m]) || [0]).length)]] : vehPick(c.vs = vvCarN++); c.len = vehLen(c.vm[0]);
+  c.x = X.ox; c.y = X.oy; c.nx = X.x; c.ny = X.y; c.t = 0; c.px = c.py = -1; c.q = null; c.wait = 0; c.off = null; c.ap = null;
 }
 /* Passe 99 (Rémy : « des voitures l'une sur l'autre ») : circulation déterministe et espacée.
    Avant : marche aléatoire (Math.random) sans aucune règle : apparition sur une case déjà occupée, voitures qui se rattrapent dans la même voie, carrefours où
@@ -21606,12 +21659,16 @@ function carPlace(c) {   // pose la voiture, à l'arrêt, sur une case de route 
   const src = urbanRoads.length ? urbanRoads : roadList; if (!src.length) return false;
   for (let k = 0; k < 12; k++) { const r = src[Math.floor(carRnd() * src.length)]; if (!carFree(r[0], r[1])) continue;
     const q = carNext(-9, -9, r[0], r[1]); if (!q || cars.some(o => o !== c && ((o.x === r[0] && o.y === r[1] && o.nx === q[0] && o.ny === q[1]) || (o.x === q[0] && o.y === q[1] && o.nx === r[0] && o.ny === r[1] && o.t > 0.2) || (o.nx === r[0] && o.ny === r[1] && o.t > 0.5)))) continue;
-    c.x = r[0]; c.y = r[1]; c.nx = q[0]; c.ny = q[1]; c.px = c.py = -1; c.t = 0.5; c.q = null; c.wait = 0; return true; }   // Responsable Véhicules : apparaît au milieu d'une rue libre, dans sa voie (plus de glissement de côté depuis le centre de la case)
+    c.x = r[0]; c.y = r[1]; c.nx = q[0]; c.ny = q[1]; c.px = c.py = -1; c.t = 0.5; c.q = null; c.wait = 0; c.ap = null; c.off = null; return true; }   // Responsable Véhicules : apparaît au milieu d'une rue libre, dans sa voie (plus de glissement de côté depuis le centre de la case)
   return false;
 }
-function carNext(fx, fy, x, y) {   // rue suivante depuis (x, y) quand on arrive de (fx, fy) : tout droit ou en tournant, demi-tour seulement en cul-de-sac
+function carNext(fx, fy, x, y, c) {   // rue suivante depuis (x, y) quand on arrive de (fx, fy) : tout droit ou en tournant, demi-tour seulement en cul-de-sac ; c : véhicule (guidage vers l'aéroport)
+  if (carVirt(x, y)) return null;
   const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(d => [x + d[0], y + d[1]]).filter(a => isRoad(a[0], a[1]));
-  const fwd = opts.filter(a => !(a[0] === fx && a[1] === fy)), L = fwd.length ? fwd : opts; return L.length ? L[Math.floor(carRnd() * L.length)] : null;
+  if (carAirX && x === carAirX.x && y === carAirX.y) opts.push([carAirX.ox, carAirX.oy]);   // la route de l'aéroport continue hors de la carte
+  const fwd = opts.filter(a => !(a[0] === fx && a[1] === fy)), L = fwd.length ? fwd : opts;
+  if (c && c.ap && !c.ap.done && carAirD && L.length > 1) { let b = null, bd = 1e9; L.forEach(a => { const d = inb(a[0], a[1]) ? carAirD[idx(a[0], a[1])] : -1; if (d >= 0 && d < bd) { bd = d; b = a; } }); if (b) return b; }   // vers l'aéroport : la rue qui s'en rapproche
+  return L.length ? L[Math.floor(carRnd() * L.length)] : null;
 }
 function spawnCars() {
   if (!cars.length) { carSeed = CAR_SEED0; vvCarN = 0; carOwn.clear(); }   // nouvelle ville (ou remise à zéro) : même circulation à chaque fois
@@ -21640,8 +21697,11 @@ function updateCars(dt) {
     for (const [k, o] of carOwn) if (o === c && k !== carNode(c.nx, c.ny) && (k !== carNode(c.x, c.y) || (c.x !== c.nx || c.y !== c.ny) && c.t >= carExitOf(c))) carOwn.delete(k);
   }
   const startFree = (x, y, q, c) => !(lane.get(carEdgeK(x, y, q[0], q[1])) || []).some(o => o !== c && o.t < carGapOf(o, c));
+  if (carAirD && carAirS) { CAR_AIR.t -= dt * sf; if (CAR_AIR.t <= 0) { CAR_AIR.t = 5 + 8 * hash(CAR_AIR.k, 3, 1021); carAirPick(); } }   // départs pour l'aéroport, à intervalles irréguliers
   for (const c of cars) {
-    if (!isRoad(c.x, c.y) || !isRoad(c.nx, c.ny)) { for (const [k, o] of carOwn) if (o === c) carOwn.delete(k); if (!carPlace(c)) continue; }
+    if (c.off != null) { c.off -= dt * sf; if (c.off <= 0) carAirIn(c); continue; }   // sorti de la carte par la route de l'aéroport : revient après un moment
+    if (c.ap && !c.ap.done && (c.ap.age += dt * sf) > 300) c.ap = null;   // jamais arrivé (route coupée) : abandon
+    if (!carRd(c.x, c.y) || !carRd(c.nx, c.ny)) { for (const [k, o] of carOwn) if (o === c) carOwn.delete(k); if (!carPlace(c)) continue; }
     const adv = c.sp * dt * sf;
     if (c.x === c.nx && c.y === c.ny) {   // à l'arrêt (vient d'apparaître) : part dans une rue dont le début et le carrefour sont libres
       const q = carNext(-9, -9, c.x, c.y), n = carNode(c.x, c.y), ow = carOwn.get(n);
@@ -21651,16 +21711,20 @@ function updateCars(dt) {
     let lim = 1;
     for (const o of lane.get(carEdge(c)) || []) if (o !== c && (o.t > c.t || (o.t === c.t && o._i < c._i))) lim = Math.min(lim, o.t - carGapOf(o, c));   // file : distance réelle avec le véhicule de devant
     for (const o of cars) if (o !== c && o.x === c.nx && o.y === c.ny && (o.x !== o.nx || o.y !== o.ny) && (c.q ? o.nx === c.q[0] && o.ny === c.q[1] : o.px === c.x && o.py === c.y && o.t < 0.3)) lim = Math.min(lim, 1 + o.t - carGapOf(o, c));   // à travers le carrefour : véhicule de devant dans la rue que c va prendre (ou encore dans son virage)
-    const nd = carNode(c.nx, c.ny), hold = carHoldOf(c); let ow = carOwn.get(nd);
+    if (c.ap && !c.ap.done && carAirS && c.x === carAirS.a[0] && c.y === carAirS.a[1] && c.nx === carAirS.b[0] && c.ny === carAirS.b[1]) {   // dépose devant l'aérogare : arrêt dans la voie, le long du trottoir
+      const ts = carAirStopT(c);
+      if (c.t >= ts - 1e-3) { c.ap.w += dt * sf; if (c.ap.w >= c.ap.dw) c.ap.done = 1; else lim = Math.min(lim, c.t); } else lim = Math.min(lim, ts);
+    }
+    const nd = carNode(c.nx, c.ny), hold = carHoldOf(c); let ow = carVirt(c.nx, c.ny) ? c : carOwn.get(nd);   // hors de la carte : aucun carrefour
     if (ow && ow !== c && ow.x === c.nx && ow.y === c.ny && ow.nx === c.x && ow.ny === c.y && c.t + adv >= hold) {   // le propriétaire quitte le carrefour par la voie d'en face (il croise c) : seul un virage à gauche de c couperait sa voie
-      if (!c.q) c.q = carNext(c.x, c.y, c.nx, c.ny); const d1x = c.nx - c.x, d1y = c.ny - c.y, d2x = c.q ? c.q[0] - c.nx : 0, d2y = c.q ? c.q[1] - c.ny : 0;
+      if (!c.q) c.q = carNext(c.x, c.y, c.nx, c.ny, c); const d1x = c.nx - c.x, d1y = c.ny - c.y, d2x = c.q ? c.q[0] - c.nx : 0, d2y = c.q ? c.q[1] - c.ny : 0;
       const straight = d2x === d1x && d2y === d1y, right = d1x * d2y - d1y * d2x > 0;
       if (c.q && (straight || (right && (c.len || 0.45) <= 0.5))) ow = null;   // tout droit, ou à droite pour un véhicule court (un poids lourd balaie la voie d'en face en tournant)
     }
     if (ow !== c) {
       if (ow) lim = Math.min(lim, Math.max(c.t, ((ow.len || 0.45) > 0.5 && ((ow.nx === c.nx && ow.ny === c.ny) || (ow.x === c.nx && ow.y === c.ny && ow.t < 0.4 && ow.px >= 0 && (ow.x - ow.px !== ow.nx - ow.x || ow.y - ow.py !== ow.ny - ow.y))) ? Math.min(hold, 1 - CAR_BOX - (ow.len - 0.4) - (c.len || 0.45) / 2) : hold) - 1e-3));   // carrefour occupé : arrêt à la ligne (plus en retrait si un poids lourd ou un bus y tourne)
       else if (c.t + adv >= hold) {   // s'engage : choisit la rue suivante, devient propriétaire du carrefour si le début de cette rue est libre
-        if (!c.q) c.q = carNext(c.x, c.y, c.nx, c.ny);
+        if (!c.q) c.q = carNext(c.x, c.y, c.nx, c.ny, c);
         const turn = c.q && (c.q[0] - c.nx !== c.nx - c.x || c.q[1] - c.ny !== c.ny - c.y);
         const sweep = turn && (c.len || 0.45) > 0.5 && cars.some(o => o !== c && o.nx === c.nx && o.ny === c.ny && (o.x !== o.nx || o.y !== o.ny) && !(o.x === c.x && o.y === c.y) && o.t + (o.len || 0.45) / 2 > 1 - CAR_BOX - (c.len - 0.4));   // poids lourd qui tourne : attend que les véhicules des autres rues soient en retrait (balayage de son virage)
         if ((c.q && !startFree(c.nx, c.ny, c.q, c)) || sweep) lim = Math.min(lim, Math.max(c.t, hold - 1e-3));
@@ -21671,8 +21735,12 @@ function updateCars(dt) {
     c.wait = nt - c.t < adv * 0.05 ? (c.wait || 0) + dt * sf : 0;
     if (c.wait > CAR_WAIT * 4 && !carOnScreen(c)) { for (const [k, o] of carOwn) if (o === c) carOwn.delete(k); const L0 = lane.get(carEdge(c)); if (L0) L0.splice(L0.indexOf(c), 1); c.wait = 0; carPlace(c); continue; }   // blocage en boucle (rare) : le véhicule quitte la circulation et repart ailleurs — jamais de passage en force à travers un autre
     c.t = nt;
+    if (c.t >= 1 && carVirt(c.nx, c.ny)) {   // sorti de la carte par la route de l'aéroport : hors circulation quelques secondes, puis retour par la même route
+      const Lo = lane.get(carEdge(c)); if (Lo) Lo.splice(Lo.indexOf(c), 1); for (const [k, o] of carOwn) if (o === c) carOwn.delete(k);
+      c.px = c.x; c.py = c.y; c.x = c.nx; c.y = c.ny; c.t = 0; c.q = null; c.ap = null; c.off = 3 + 9 * hash(++CAR_AIR.k, 4, 1037); continue;
+    }
     if (c.t >= 1) {
-      const Lo = lane.get(carEdge(c)), q = c.q || carNext(c.x, c.y, c.nx, c.ny); if (Lo) Lo.splice(Lo.indexOf(c), 1);
+      const Lo = lane.get(carEdge(c)), q = c.q || carNext(c.x, c.y, c.nx, c.ny, c); if (Lo) Lo.splice(Lo.indexOf(c), 1);
       c.px = c.x; c.py = c.y; c.x = c.nx; c.y = c.ny; c.q = null;
       if (q) { c.nx = q[0]; c.ny = q[1]; c.t = Math.min(c.t - 1, 0.2); add(c); } else c.t = 0;
     }
@@ -21722,6 +21790,7 @@ function carDepthItems(PB, bKey) {
   const big = (x, y) => { if (!inb(x, y)) return null; const rc = S.grid[idx(x, y)]; if (!rc || rc.t === 'road') return null; const a = monMulti(rc) ? monV(rc) : anchorOf(rc); return a && a.w * a.h > 1 ? a : null; };
   const x0 = -vx / z + cam.x - 140, x1 = (W - vx) / z + cam.x + 140, y0 = -vy / z + cam.y - 140, y1 = (H - vy) / z + cam.y + 140;
   for (const c of cars) {
+    if (c.off != null) continue;   // hors de la carte (route de l'aéroport)
     const g = carGeom(c); if (g.px < x0 || g.px > x1 || g.py < y0 || g.py > y1) continue;
     const m = scrToMap(g.px, g.py), tx = Math.floor(m[0]), ty = Math.floor(m[1]), hl = (c.len || 0.45) / 2, cu = Math.cos(g.hd) * hl, cv = Math.sin(g.hd) * hl;
     let kb = tx + ty + 0.5, kf = 1e9;
@@ -21738,8 +21807,17 @@ function carsClose(dmin) {   // paires de voitures dont les positions dessinées
   return n;
 }
 function drawCar(c, g) {
-  g = g || carGeom(c); const px = g.px, py = g.py, dir = g.dir;
-  if (ORI.on) { const m = scrToMap(px, py); oriRec('voiture', c, m[0], m[1], VV_HD[dir], { mv: 1, hdTrue: g.hd }); }
+  g = g || carGeom(c);
+  if (carVirt(c.nx, c.ny) || carVirt(c.x, c.y)) {   // route de l'aéroport : le véhicule passe le bord de la carte (découpé au bord, fondu) pour sortir ou entrer
+    const a = carVirt(c.nx, c.ny) ? clamp((0.62 - c.t) / 0.34, 0, 1) : clamp((c.t - 0.38) / 0.34, 0, 1); if (a <= 0) return;
+    const p = [iso(-0.3, -60), iso(-0.3, N + 60), iso(N + 60, N + 60), iso(N + 60, -60)];
+    ctx.save(); ctx.globalAlpha *= a; ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.clip(); drawCar0(c, g); ctx.restore(); return;
+  }
+  drawCar0(c, g);
+}
+function drawCar0(c, g) {
+  const px = g.px, py = g.py, dir = g.dir;
+  if (ORI.on) { const m = scrToMap(px, py); oriRec('voiture', c, m[0], m[1], VV_HD[dir], { mv: 1, hdTrue: g.hd }); const P = carAirS && airPos(); if (P && m[1] > P.y + P.h - 0.2 && m[1] < P.y + P.h + 1.2 && m[0] < P.x + P.w + 1) oriRec('aéroport : voie de dépose', 'ap' + (c._i != null ? c._i : c.vs), m[0], m[1], VV_HD[dir], { mv: 1, hdTrue: g.hd }); }   // véhicules de la route de façade de l'aéroport (audit t121)
   if (vvCar(c, dir, px, py, g.hd)) return;   // Responsable Véhicules : atlas 3D, sens choisi par la tangente de la trajectoire
   const s = SP['veh_' + c.m + '_' + dir];
   if (s) ctx.drawImage(ATLAS, s[0], s[1], s[2], s[3], px - s[2] / 2, py - s[3] + 6, s[2], s[3]);
@@ -26415,7 +26493,7 @@ window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { l
 window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAudit, spr: fpSprCheck, city: fpTestCity, snap: snapAt, periOk, periDist, migrate: fpMigrate, monLink, monMulti, monFront };   // barème des tailles et grille stricte
 window.WSE.mpq = { MPQ, MPC, MP_BEACH, MP_LOTS, MP_ROADS, MP_YARD, MP_SZ, yard: mpYardState, bathers: mpBathers, season: mpSeason, beachN: mpBeachN, pair: fdmPair, clear: mpClear, set: mpSet };   // marina et plage : tests (t135)
 window.WSE.fdm = { FDM, FDM_C, FDM_LOTS, FDM_PROM, FDM_NPC, pole: fdmPole, trf: fdmTrf, reach: fdmReach, mk: fdmMk, rent: fdmRent, src: fdmSrc, shops: fdmShops, card: fdmCard, kind: fdmKind, V: () => S._fdmV };   // front de mer : tests (t129)
-window.WSE.traffic = { cars: () => cars, reset: () => { cars = []; }, update: updateCars, refresh: refreshRoadList, pos: carPos, close: carsClose, geom: carGeom, rec: VEH_REC, own: () => carOwn, dec: i => !!decor[i], meta: () => VEH_META, ok: () => VEH_OK, img: () => VEH_IMG, pick: vehPick, gap: carGapOf };
+window.WSE.traffic = { cars: () => cars, reset: () => { cars = []; }, update: updateCars, refresh: refreshRoadList, pos: carPos, close: carsClose, geom: carGeom, rec: VEH_REC, own: () => carOwn, dec: i => !!decor[i], meta: () => VEH_META, ok: () => VEH_OK, img: () => VEH_IMG, pick: vehPick, gap: carGapOf, air: { exit: () => carAirX, stop: () => carAirS, pick: carAirPick, dist: (x, y) => carAirD && inb(x, y) ? carAirD[idx(x, y)] : -1, K: CAR_AIR_K, st: CAR_AIR } };   // route de l'aéroport : sortie de carte, dépose
 window.WSE.nav = { NAV_T, NAV_SHIPS, BAY, BAY_X, TOWN_MAR, S: () => navS(), bom: navBom, worldPx: navWorldPx, share: navShare, act: navAct, step: navStep, waterDir: navWaterDir, yards: navYards, marinas: navMarinas, cyc: navCyc, hh: navHH, portK: navPortK, loops: navLoops, loopAt: navLoop, svc: c => navSvc(c, c.t, { util: 0, kpi: [], inH: '', outH: '' }, (b, t) => b + ' ' + t, (t, d, sev) => ({ t, d, sev })) };   // Responsable Nautisme : tests (t124)
 window.WSE.ori = { ORI, VV_HD, ships: () => ships, SHIP_SPR, SHIP_BOW, path: airPathC, pose: airPose, park: AIR_PARK, stand: { u: AIR_SU, v: AIR_ST, h: AIR_SH }, scr: scrToMap, herd: (a, now) => herdList(a, now) };   // Responsable Mouvements : audit d'orientation (tools/audit_orientation.js)   // passe 99 : espacement des voitures (tools/voitures_espacement.js, t99)
 window.WSE.port = { kind: portCellKind, act: portAct, berths: () => (portAct(), PY.berths.slice()), tiles: () => PY.tiles.size, tile: pyTile, ms: () => PY.ms, VAR: PY_VAR, BERTH: PY_BERTH, SHIP_T: PY_SHIP_T, YU: PY_YU, YU_B: PY_YU_B, YW: PY_YW, APRON: PY_APRON, yard: pyYard, slots: pySlots, SH: PY_SH, CRU: PY_CRU, blocks: portBlocks, cycle: (i, t) => (portAct(), pyCycle(i, t)), crane: pyCraneState, cargo: () => (portAct(), pyCargo()), cells: PY_CELLS, cellUW: pyCellUW, dim: n => P2DIM[n], CR_B: PY_CR_B, SHIP_B: PY_SHIP_B, pre: pyPre, craneImg: pyCraneImg, shipImg: pyShipImg, iso: (x, y) => iso(x, y), setClock: t => { PY.clock = t; }, dbg: v => { PY.dbg = v; }, built: () => [...PY.built], cr: () => [...PY.cr.entries()].map(([k, v]) => [k, v.map(s => [s.cw, s.tu, s.th, s.box, s.up, s.park ? 1 : 0])]), tk: () => [...PY.tk.entries()],
