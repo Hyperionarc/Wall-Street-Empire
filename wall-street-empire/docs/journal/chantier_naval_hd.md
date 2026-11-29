@@ -47,3 +47,33 @@ navires vectoriels (`navBoat`), aucun décor de chantier.
 - Zone du chantier (`CN_DECO`) : aires de stockage sur les cases où un chantier 3 × 3 ne tient pas ((87, 30), (85, 31), (86, 31), (84, 35), (85, 35)) ; elles
   s'effacent sous un bâtiment ; l'aplat, le liseré et le pointillé jaunes restent dessinés (la dalle des aires est inscrite dans la case).
 - Décor pur : rien de nouveau dans la sauvegarde `wse-city-v8` ; aucun `rnd()` ; l'économie du chantier (`NAV_*`, appels d'offres, acomptes) n'est pas touchée.
+
+## 3. Poids de la version publiable (`WSE_PUB_Q=54 WSE_PUB_PQ=66 WSE_PUB_JQ=64 bash tools/build_pub.sh`)
+- Avant : 16 657 037 octets. Après : **16 563 888** (−93 ko ; limite 16 777 216, marge 213 ko).
+- Coût des 22 sprites du chantier : ≈ 327 ko (230 px par case comme le front de mer, WebP `method=6`) : chantier 40 ko, portique 20 ko, ponton 15 ko, décor 40 ko,
+  16 coques de 7 à 24 ko (les membrures nues compressent moins bien que les coques bordées).
+- Économie réelle : 28 emplacements du lot 2 des usines (`tools/factory_ai/manifest.json`) étaient embarqués sans jamais être dessinés (bras de robot, six ouvriers
+  génériques, cuve inox, presse à injecter, découpe laser, bobines couchées, chariot chargé, transpalette, armoire électrique, extincteur, panneau, murs et coins) :
+  ≈ 385 ko. `build.py` n'embarque plus un sprite d'usine que si le jeu cite son nom (ou s'il est construit par motif : `camion_*_face`, `convoyeur_vide_coin_*`) ;
+  la liste des noms (`FAC_X`) est inchangée (t15) : un usage futur les réembarque automatiquement.
+
+## Captures (Playwright, deviceScaleFactor 2, `tools/capture_chantier.js <dossier> [préfixe] [--days=N] [--df=J] [--ord=cargo:0.3,…]`)
+- Avant : `captures/chantier_hd_avant.jpg`.
+- Après (jour 40, chantier du joueur en (86, 27), carnet forcé cargo 30 % et yacht 75 %) : `chantier_hd_zone.jpg` (bande du chantier, deux chantiers, aires de
+  stockage, zone jaune), `chantier_hd_ville.jpg` (chantier de la ville, cargo à couple du ponton, remorqueur), `chantier_hd_joueur.jpg`, `chantier_hd_proche.jpg`,
+  `chantier_hd_large.jpg` (baie entière : marina, plage, chantier).
+- Étapes : `chantier_hd_etape_quille.jpg` (pétrolier 6 % : quille et couples sur les tins), `chantier_hd_etape_bordee.jpg` (pétrolier 50 % : coque bordée à l'apprêt,
+  château en cours, sous le portique ; voilier 92 % au ponton).
+- Jugement à l'œil : la zone se lit comme un chantier naval réel (cale, portique Goliath, halle, parc à blocs, ponton d'armement, élévateur à bateaux), cohérente
+  avec la 3D du quai et du port ; l'avancement se voit d'un coup d'œil (couples rouges → blocs → coque grise → navire peint).
+
+## Tests (lancés un par un, build final)
+t137 14 PASS · t01 7 · t05 6 · t44 45 · t99 10 · t124 16 · t125 18 · t126 16 · t129 14 · t130 18 · t135 13 · t15 7 · t119 21 — 0 FAIL.
+Adapté : t99 (le chantier naval n'est plus un repli vectoriel toléré ; les coques et le décor du chantier ont leur raison dans l'inventaire `audit_hd.js`).
+
+## Reste imparfait
+- Mer à l'ouest ou au nord (un seul emplacement légal au départ : (82, 24), rive sud de la baie) : dessin vectoriel d'origine (pas de vue arrière du chantier).
+- Mer au sud : image retournée, la lumière vient alors de la droite (aucun emplacement légal de ce type sur la carte de départ).
+- Longueurs stylisées (cargo 27 m, pétrolier 28 m pour tenir sur une cale de 3 cases) ; le portique et les engins ne s'animent pas.
+- Une seule cale dessinée : au-delà de deux petites coques en tandem, les autres commandes sur cale ne se voient pas (blocs dans la halle).
+- Le gisement de cuivre voisin (rive sud, ligne 26, hors périmètre : géographie de la baie) reste très brillant à côté du chantier du joueur.

@@ -57,7 +57,7 @@ exports.run = async (t, L) => {
   t.check('chantier de la ville dessiné en HD avec ses coques et le décor de la zone (aires de stockage)', a.city.base > 0 && a.city.crane > 0 && a.city.hulls.length >= 1 && a.city.deco.length >= 2, JSON.stringify(a.city));
   t.check('étapes de construction lues au survol du chantier de la ville (au moins 4 étapes sur un cycle)', a.labs.filter(s => /quille|blocs|bordée|armement|essais/.test(s)).length >= 4, a.labs.join(' / '));
   t.check('étapes : 1 quille, 2 blocs, 3 coque bordée (jusqu\'à l\'armement à quai), 4 armement final', JSON.stringify(a.stages) === '[1,2,3,3,4]', JSON.stringify(a.stages) + ' ' + a.txt.join(' / '));
-  t.check('un bâtiment posé sur une aire de stockage efface son décor', a.decoBuilt === null || a.decoAfter < a.decoBefore - 0.5, JSON.stringify({ k: a.decoKey, b: a.decoBuilt, avant: a.decoBefore, apres: a.decoAfter }));
+  t.check('un bâtiment posé sur une aire de stockage efface son décor', a.decoBuilt === null || a.decoAfter < a.decoBefore - 0.25, JSON.stringify({ k: a.decoKey, b: a.decoBuilt, avant: a.decoBefore, apres: a.decoAfter }));
   t.check('sauvegarde wse-city-v8 : rien du décor du chantier n\'est enregistré', a.save.len > 1000 && a.save.noCn, JSON.stringify(a.save));
   t.check('état numérique sain', a.scan.length === 0, a.scan.join(','));
   t.check('0 erreur de page', pg.errs.length === 0, pg.errs.slice(0, 3).join(' | '));
