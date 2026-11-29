@@ -14848,8 +14848,8 @@ function drawFac(sc, c, g) {
 }
 
 /* --- sites en vue isométrique 2:1 (Passe 18) : mines, carrières, puits, fermes, camps de bûcherons et entrepôt --- */
-const SGROUND = { mine: ['#766f5f', '#6d6657'], quarry: ['#97907b', '#8c8571'], oil: ['#7f6d51', '#756349'], wood: ['#4d8743', '#457d3d'], crop: ['#6f5237', '#664b33'], wh: ['#586194', '#4f5888'] };
-const siteKind = (c, T) => (c.t === 'wh' || c.t === 'ewh') ? 'wh' : (T.ext === 'oil' || T.ext === 'gas') ? 'oil' : T.ext === 'wood' ? 'wood' : isFarmK(T.ext) ? 'crop' : /^(gravel|sand|limestone|silica|clay|salt)$/.test(T.ext) ? 'quarry' : 'mine';
+const SGROUND = { mine: ['#766f5f', '#6d6657'], quarry: ['#97907b', '#8c8571'], oil: ['#7f6d51', '#756349'], wood: ['#4d8743', '#457d3d'], crop: ['#6f5237', '#664b33'], wh: ['#586194', '#4f5888'], algae: ['#8f8b80', '#878378'] };
+const siteKind = (c, T) => T.alg ? 'algae' : (c.t === 'wh' || c.t === 'ewh') ? 'wh' : (T.ext === 'oil' || T.ext === 'gas') ? 'oil' : T.ext === 'wood' ? 'wood' : isFarmK(T.ext) ? 'crop' : /^(gravel|sand|limestone|silica|clay|salt)$/.test(T.ext) ? 'quarry' : 'mine';
 const smooth = u => u * u * (3 - 2 * u);
 // plant d'une rangée de culture (dessinée une fois dans un canvas par rangée) : blé, canne, coton, hévéa
 function cropPlant(g, sc, ext, x, y, v) {
@@ -14916,6 +14916,7 @@ function mkSite(c) {
     const n = 35; for (let i = 0; i < n; i++) { const gx = i % 7, gy = Math.floor(i / 7); sc.trees.push({ x: 1.5 + gx * 1.4 + (rnd() - .5) * 0.7, y: 1.1 + gy * 1.7 + (rnd() - .5) * 0.8, h: 52 + rnd() * 26, v: rnd(), rank: rnd(), st: 'up', t: 0, taken: false }); }
     sc.trees.sort((a, b) => a.rank - b.rank); sc.trees.forEach((t, i) => { t.rank = i; });
     for (let i = 0; i < 40; i++) { const q = P(0.6 + rnd() * 11, 0.6 + rnd() * 9.4, 0); g.fillStyle = 'rgba(38,86,40,.5)'; g.fillRect(q[0], q[1], 5, 2); }
+  } else if (sk === 'algae') { algMk(sc, g);   // ferme d'algues : bassins, photobioréacteurs, filtre, cuves (algMk)
   } else if (sk === 'wh') {
     // halle : murs, fenêtres, quai
     quad(g, [P(0, 0, 0), P(GW, 0, 0), P(GW, 0, wallH), P(0, 0, wallH)], '#34407a'); quad(g, [P(0, 0, 0), P(0, GH, 0), P(0, GH, wallH), P(0, 0, wallH)], '#242c5e');
@@ -14980,6 +14981,7 @@ function updSite(sc, c, dt) {
     const nAlive = Math.ceil(sc.trees.length * Math.max(0.15, sc.ratio));
     sc.trees.forEach((t, i) => { if (t.st === 'fall') { t.t += dt * 0.9; if (t.t >= 1) { t.st = 'stump'; t.rt = 20 + rnd() * 10; } } else if (t.st === 'stump') { t.rt -= dt; if (t.rt <= 0 && i < nAlive) { t.st = 'up'; t.taken = false; } } });
   }
+  if (sk === 'algae') algUpd(sc, c, dt, eff, act);   // ferme d'algues : roues à aubes, courant, vague lumineuse des tubes, récolte
   // engins : navettes
   sc.veh.forEach(v => {
     const w = v.wp[v.i], moving = act && !(v.k === 'loader' && sc.truck.st !== 'dock') ;
@@ -15129,6 +15131,7 @@ function drawSite(sc, c, g) {
     for (let i = 0; i < 6; i++) objs.push({ k: 12.9 + 7.4 + i * 0.01, f: () => { if (i * 5 < nf) { palette(g, sc, 14.0 - (i % 3) * 1.1 - 0.4, 8.4 + (i >> 1) * 0.0 + (i > 2 ? 1.0 : 0)); } } });
     sc.veh.forEach(v => objs.push({ k: v.x + v.y + 0.4, f: () => { fork(g, sc, v); } }));
   } else sc.veh.forEach(v => objs.push({ k: v.x + v.y + 0.5, f: () => { vehicle(g, sc, v, col); } }));
+  if (sk === 'algae') algDraw(sc, c, g, objs, t, act, k, lampOn);   // ferme d'algues (algDraw)
   // ---- camion
   const tk = sc.truck, tx = sc.GW - 2.4 + tk.x, ty = sc.yd - 0.65;
   if (tk.x < 6.5) objs.push({ k: tx + 1.4 + sc.yd, f: () => {
@@ -15154,7 +15157,79 @@ function drawSite(sc, c, g) {
   g.textAlign = 'left';
   const nm = DEPOSITS[sc.ext];
   setCap(wh ? `Stock ${fmt(sc.used)} / ${fmt(sc.cap)} · frais ${mj(c._fee || 0)}/mois · ${sc.nW} ouvriers${al ? ' · ' + al.toLowerCase() : ''}` : `${c.t === 'qgravel' ? qgOutTxt(c) : f1(c.out) + ' ' + (nm ? nm.name : '')}/jour · réserve ${isFarmK(sc.ext) ? (sc.T.live ? 'troupeau renouvelé' : 'sol inépuisable') : Math.round((sc.ratio || 0) * 100) + ' %'} · ${sc.nW} ouvriers${al ? ' · ' + al.toLowerCase() : ''}`);
+  if (sk === 'algae') setCap(algCap(c, sc, al));
 }
+/* --- scène intérieure de la ferme d'algues (siteKind 'algae') : site mécanisé, peu d'humains. Deux bassins raceway où des roues à aubes brassent une eau verte
+   qui circule, champ de photobioréacteurs dont les tubes s'éclairent par vagues, écrémeuse et filtre-tambour qui récoltent, tapis vers les sacs de biomasse séchée,
+   cuves de la bioraffinerie dont le niveau monte avec la production, conduites. Tout est dessiné en code (aucun texte, aucune image). --- */
+const ALG_POND = [[1.0, 0.7, 9.6, 3.5], [1.0, 4.1, 9.6, 6.9]];
+function algStad(sc, x0, y0, x1, y1, z) {   // contour d'un bassin raceway (deux demi-cercles reliés) en points écran
+  const r = (y1 - y0) / 2, pts = [], P = (x, y) => isoP(sc, x, y, z);
+  for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + Math.PI * i / 10; pts.push(P(x1 - r + Math.cos(a) * r, y0 + r + Math.sin(a) * r)); }
+  for (let i = 0; i <= 10; i++) { const a = Math.PI / 2 + Math.PI * i / 10; pts.push(P(x0 + r + Math.cos(a) * r, y0 + r + Math.sin(a) * r)); }
+  return pts;
+}
+function algMk(sc, g) {
+  const P = (x, y, z) => isoP(sc, x, y, z);
+  ALG_POND.forEach(([x0, y0, x1, y1]) => {   // margelle, eau verte, voile central
+    quad(g, algStad(sc, x0 - 0.15, y0 - 0.15, x1 + 0.15, y1 + 0.15, 6), '#bdb7a9', 'rgba(0,0,0,.25)');
+    quad(g, algStad(sc, x0, y0, x1, y1, 3), '#2f6b3a');
+    const ym = (y0 + y1) / 2; cbox(g, sc, x0 + 1.4, ym - 0.06, x1 - x0 - 2.8, 0.12, 7, '#c9c3b5', 0);
+  });
+  // photobioréacteurs : cadres en acier (les tubes sont animés), collecteurs
+  for (let r = 0; r < 4; r++) { const y = 0.9 + r * 0.95; for (let x = 10.4; x <= 16.9; x += 2.15) cbox(g, sc, x, y - 0.06, 0.08, 0.12, 34, '#9aa3ab', 0); cbox(g, sc, 10.1, y - 0.12, 0.22, 0.24, 34, '#d7dadb', 0); }
+  cbox(g, sc, 10.05, 0.6, 0.2, 3.4, 6, '#d7dadb', 2);
+  // filtre-tambour et tapis de récolte, conduites vers les cuves
+  for (let x = 9.6; x < 13.0; x += 0.6) cbox(g, sc, x, 5.33, 0.62, 0.34, 5, '#4a5160', 3);
+  for (let y = 2.1; y < 9.0; y += 0.6) cbox(g, sc, 10.0, y, 0.12, 0.62, 12, '#c9cfd4', 9);
+  for (let x = 10.0; x < 15.4; x += 0.6) cbox(g, sc, x, 9.55, 0.62, 0.12, 12, '#c9cfd4', 9);
+  // hall technique (séchage, extraction) au fond à droite
+  cbox(g, sc, 15.2, 4.6, 2.6, 2.4, 40, '#c3c8cb', 0); quad(g, [P(15.2, 7.0, 38), P(17.8, 7.0, 38), P(17.8, 7.0, 22), P(15.2, 7.0, 22)], '#5d7487');
+  sc.spots = [[3.2, 3.85], [6.5, 3.85], [9.9, 3.7], [10.2, 4.6], [12.0, 7.6], [14.0, 7.6]]; sc.items = []; sc.alg = { wheel: 0, pbr: 0, flow: 0, dr: 0 };
+}
+function algUpd(sc, c, dt, eff, act) {
+  const A = sc.alg, staff = jobsOf(c) * fillOf(c);
+  sc.nVis = clamp(Math.round(0.4 * Math.sqrt(staff)), 2, 3);   // site mécanisé : deux ou trois techniciens visibles
+  A.wheel += dt * (0.4 + 2.2 * eff); A.flow = (A.flow + dt * (0.04 + 0.12 * eff)) % 1; A.pbr += dt * (0.3 + 1.2 * eff); A.dr += dt * eff * 2.2;
+  if (act && !sc.full) { sc.pile = Math.min(12, sc.pile + dt * eff * 0.3); if (Math.floor(A.dr) > (A.dri || 0)) { A.dri = Math.floor(A.dr); sc.items.push({ x: 9.7 }); } }
+  sc.items.forEach(it => { it.x += dt * (0.6 + eff); }); sc.items = sc.items.filter(it => it.x < 13.0);
+}
+function algDraw(sc, c, g, objs, t, act, k, lampOn) {
+  const P = (x, y, z) => isoP(sc, x, y, z), A = sc.alg, util = clamp(c.util || 0, 0, 1);
+  ALG_POND.forEach(([x0, y0, x1, y1], pi) => {
+    const r = (y1 - y0) / 2, ym = (y0 + y1) / 2;
+    objs.push({ k: x0 + y0 + 0.2, f: () => {   // eau qui circule : reflets clairs qui suivent le circuit
+      const L = 2 * (x1 - x0 - 2 * r) + 2 * Math.PI * r * 0.72;
+      for (let i = 0; i < 16; i++) { let u = ((i / 16 + A.flow + pi * 0.03) % 1) * L, x, y; const st = x1 - x0 - 2 * r, rr = r * 0.72;
+        if (u < st) { x = x0 + r + u; y = ym - rr * 0.98; } else if ((u -= st) < Math.PI * rr) { const a = -Math.PI / 2 + u / rr; x = x1 - r + Math.cos(a) * rr; y = ym + Math.sin(a) * rr; } else if ((u -= Math.PI * rr) < st) { x = x1 - r - u; y = ym + rr * 0.98; } else { u -= st; const a = Math.PI / 2 + u / rr; x = x0 + r + Math.cos(a) * rr; y = ym + Math.sin(a) * rr; }
+        const q = P(x, y, 3.5); g.fillStyle = i % 3 ? 'rgba(150,205,130,.35)' : 'rgba(225,245,200,.4)'; g.beginPath(); g.ellipse(q[0], q[1], 7 * k, 2 * k, 0.46, 0, 7); g.fill(); } } });
+    const wx = x0 + 2.0, ya = y0 + 0.12, yb = ym - 0.12;   // roue à aubes : pales qui tournent dans le premier chenal
+    objs.push({ k: wx + yb + 0.3, f: () => {
+      cbox(g, sc, wx - 0.08, ya - 0.1, 0.16, 0.16, 14, '#8f969c', 0); cbox(g, sc, wx - 0.08, yb - 0.06, 0.16, 0.16, 14, '#8f969c', 0); cbox(g, sc, wx - 0.2, yb - 0.3, 0.4, 0.25, 19, '#6f7b84', 13);
+      for (let i = 0; i < 6; i++) { const a = A.wheel + i * Math.PI / 3, dx = Math.cos(a) * 0.32, dz = 12 + Math.sin(a) * 10; if (dz < 2) continue;
+        quad(g, [P(wx, ya, 12), P(wx, yb, 12), P(wx + dx, yb, dz), P(wx + dx, ya, dz)], Math.sin(a) > 0 ? '#aeb6bc' : '#7e878e', 'rgba(0,0,0,.25)'); }
+      if (act) { const q = P(wx + 0.3, (ya + yb) / 2, 4); g.fillStyle = 'rgba(235,250,225,.45)'; g.beginPath(); g.ellipse(q[0], q[1], 9 * k, 3 * k, 0.46, 0, 7); g.fill(); } } });
+    // écrémeuse : passerelle mobile qui balaie le bout du bassin
+    objs.push({ k: x1 - 1.2 + y1, f: () => { const sx = x1 - 1.6 + Math.sin(t * 0.6 + pi) * 0.35; cbox(g, sc, sx, y0 + 0.1, 0.18, y1 - y0 - 0.2, 10, '#c9cfd4', 7); cbox(g, sc, sx - 0.1, ym - 0.25, 0.38, 0.5, 15, '#e3e6e7', 9); } });
+  });
+  // tubes des photobioréacteurs : vague lumineuse qui parcourt chaque rangée (intensité selon l'activité)
+  for (let r = 0; r < 4; r++) { const y = 0.9 + r * 0.95; objs.push({ k: 13.6 + y + 0.1, f: () => {
+    for (let lv = 0; lv < 4; lv++) { const z = 8 + lv * 7, a = P(10.3, y, z), b = P(17.0, y, z), gr = g.createLinearGradient(a[0], a[1], b[0], b[1]);
+      for (let s = 0; s <= 4; s++) { const w = 0.5 + 0.5 * Math.sin(A.pbr * 2 - s * 1.3 - r * 0.7 - lv * 0.4), L = Math.round(48 + 22 * w * (0.3 + 0.7 * util)); gr.addColorStop(s / 4, `hsl(128,48%,${L}%)`); }
+      g.strokeStyle = 'rgba(30,60,35,.55)'; g.lineWidth = 6 * k; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+      g.strokeStyle = gr; g.lineWidth = 4.2 * k; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.lineCap = 'butt'; } } }); }
+  // filtre-tambour (rotation) et pâte d'algues sur le tapis
+  objs.push({ k: 9.9 + 5.5 + 0.5, f: () => { cbox(g, sc, 9.2, 5.05, 0.7, 0.9, 12, '#7f8a8f', 0); onY(g, sc, 9.55, 5.95, 16, () => { g.rotate(A.wheel * 0.5); gear(g, 7, 10, '#c9cfe8', '#1d2140'); }); const q = P(9.55, 5.5, 30); g.fillStyle = lampOn; g.beginPath(); g.arc(q[0], q[1], 3 * k + 0.8, 0, 7); g.fill(); } });
+  sc.items.forEach(it => objs.push({ k: it.x + 5.5 + 0.2, f: () => { const q = P(it.x, 5.5, 6); g.fillStyle = '#2f7a3c'; g.beginPath(); g.ellipse(q[0], q[1], 5 * k, 2.6 * k, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(160,210,140,.5)'; g.fillRect(q[0] - 2 * k, q[1] - 2 * k, 3 * k, 1.5 * k); } }));
+  // sacs de biomasse séchée (le tas qui part au camion)
+  objs.push({ k: 13.6 + 5.5 + 0.6, f: () => { const n = Math.min(9, Math.round(sc.pile * 0.8)); for (let i = 0; i < n; i++) { const lay = Math.floor(i / 3), cc = i % 3; cbox(g, sc, 12.7 + cc * 0.45, 5.2, 0.42, 0.55, 9 + lay * 9, lay % 2 ? '#3f8f55' : '#4f9a5f', lay * 9); } palette(g, sc, 13.15, 5.5); } });
+  // cuves de la bioraffinerie : jauge vitrée dont le niveau suit la production
+  [[11.6, 8.4, 0.62, 52, '#8fcf7a'], [13.3, 8.4, 0.62, 52, '#d9b45a'], [15.0, 8.4, 0.62, 52, '#b9d4e8']].forEach(([x, y, r, h, lc], i) => objs.push({ k: x + y + 0.7, f: () => {
+    cyl(g, sc, x, y, r, 0, h, '#c9cfd4', '#e9edef'); const lv = clamp(sc.pile / 12 * (0.75 + 0.1 * i) + 0.1, 0, 1), q = P(x, y + r, 0);
+    g.fillStyle = '#20263a'; g.fillRect(q[0] - 3, q[1] - h + 6, 6, h - 10); g.fillStyle = lc; g.fillRect(q[0] - 2, q[1] - 5 - (h - 12) * lv, 4, (h - 12) * lv);
+    for (let s = 0; s < 2; s++) { const z = h * (0.33 + 0.33 * s), a = P(x, y, z); g.strokeStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(a[0], a[1], r * sc.tw * 0.707, r * sc.tw * 0.354, 0, 0, Math.PI); g.stroke(); } } }));
+}
+function algCap(c, sc, al) { const k = c._ak || algModeOf(c), o = algOut(k); return `Biomasse ${f1(c._ah || 0)} u/jour · ${ALG_MODE[k].n.toLowerCase()} : ${Object.keys(o).filter(g => g !== 'algae').map(g => f1(g === TYPES[c.t].ext ? c.out : (c._cq || {})[g] || 0) + ' ' + gName(g).toLowerCase()).join(', ') || f1(c.out) + ' biomasse'}/jour · production constante · ${sc.nW} postes${al ? ' · ' + al.toLowerCase() : ''}`; }
 function revCue(g, sc, lights, beacon) {   // manœuvre de mise à quai en marche arrière : feux de recul blancs (halo) et gyrophare orange clignotant sur la cabine
   const on = Math.sin(performance.now() / 140) > 0; lights.forEach(l => { const q = isoP(sc, l[0], l[1], 10); g.fillStyle = 'rgba(255,250,225,.35)'; g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.fill(); g.fillStyle = '#fffbe8'; g.beginPath(); g.arc(q[0], q[1], 2, 0, 7); g.fill(); });
   const b = isoP(sc, beacon[0], beacon[1], beacon[2]); g.fillStyle = on ? '#ffae1a' : '#8a5a12'; g.beginPath(); g.arc(b[0], b[1], 2.6, 0, 7); g.fill(); if (on) { g.fillStyle = 'rgba(255,174,26,.3)'; g.beginPath(); g.arc(b[0], b[1], 7, 0, 7); g.fill(); }
