@@ -60,3 +60,21 @@ Les teintes de terre (brique, tuile, bois : teinte 5-45°) ne comptent pas comme
    `cd wall-street-empire/tools/sprites_procedural && npm install` puis `NODE_PATH=$(npm root -g) node wall-street-empire/tools/sprites_procedural/render.js [noms…] [--out dossier]`.
 3. Brancher : `P2_NAMES` (et `P2_FP` si plusieurs cases) dans `tools/build.py`, `VV_MON` / `VV_SVC_SPR` / `SPEC_SPR` et `SF` dans le jeu ; garder l'ancien sprite en repli (`VV_MON_ALT`).
 4. Juger à l'œil : capture du jeu au zoom proche à côté des voisins (lumière, saturation, hauteur d'étage, taille des fenêtres), puis `tools/audit_esthetique.js --md` et `t125`.
+
+## 8. Bâti résidentiel : un tissu de ville européenne (cohérence par îlot)
+
+Verdict de Rémy : « Les maisons ne sont pas cohérentes et homogènes en termes de style. » Journal : `docs/journal/coherence_bati.md`. Code : `batiQuartier`, `batiPick`, `BATI_V`, `BATI_FAM`, `batiGrade` (jeu) ; test `t138_coherence_bati.js` ; captures `tools/capture_bati.js`.
+
+- **Le style dépend de l'emplacement, jamais du hasard.** L'unité est l'îlot (bloc de 6 cases entre avenues) : quartier et matière tirés par `hash()` sur le bloc ; toutes les maisons et tous les immeubles d'un îlot partagent famille, palette et gabarit ; la variation vient du choix du sprite dans la famille (case).
+
+| Quartier | Où | Gabarit | Matières |
+|---|---|---|---|
+| Centre ancien | îlots autour du Mall (centre d'îlot à moins de 11 cases du centre) | R+3 à R+6 ; une « maison » y est une maison de ville R+2/R+3 | pierre et enduit clair, ardoise et zinc (70 %) ou brique rouge-brun (30 %) |
+| Faubourg | couronne (11 à 16,5 cases) | maisons de ville R+2, petits immeubles R+3/R+4 | enduit (60 %) ou brique (40 %) |
+| Pavillonnaire | reste de la ville d'origine | pavillons R+1 ; petits collectifs pour les cases à étages | enduit ; toits d'ardoise (55 %) ou de tuile terre cuite naturelle (45 %) |
+| Moderne | extensions hors de la ville d'origine (une sur deux) | maisons cubiques, collectifs R+4 à R+8 | enduit blanc, toits terrasses, bureaux vitrés |
+
+- **Une seule gamme de matériaux** : tous les sprites du bâti sont re-teintés à l'exécution (canvas, une fois par variante, en tâche de fond) : saturation plafonnée à 0,53 (verts des jardins compris) ; tuiles rouge vif → terre cuite naturelle (17°, S 0,38) ou ardoise (214°, S 0,07) ; briques et terres cuites ramenées au rouge-brun naturel ; brique → enduit clair (texture des joints lissée, ombrage des faces gardé) pour les variantes enduites ; ardoise → tuile dans les îlots de tuile ; enduit saumon → crème.
+- **Retirés** (ni embarqués ni dessinés) : chalet savoyard, maison japonaise, villa méditerranéenne, maison en bois nordique rouge, brownstone new-yorkais (escalier de secours), immeuble art déco doré : aucun n'a sa place dans une ville française de plaine (la marina et la plage ont leurs propres façades de quai).
+- **Bâtiments du joueur** (Habitat, logements) : famille de l'îlot où ils sont posés, à leur nombre d'étages réel, sur une case ; au-delà de R+10, la tour de logements.
+- Les tours du quartier d'affaires (logements au-delà de R+10, bureaux au-delà de R+7) gardent leurs sprites, re-teintés avec la même saturation.
