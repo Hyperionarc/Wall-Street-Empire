@@ -25,7 +25,7 @@ fs.mkdirSync(OUT, { recursive: true });
       const r = {}; PH.forEach(p => { const L = out[p]; if (!L) return; r[p] = 720 + L[Math.floor(L.length * (p === 'recolte' || p === 'labour' || p === 'semis' ? 0.45 : 0.5))]; }); return r; }, { k, PH });
     for (const ph of PH) {
       if (days[ph] == null) continue;
-      await pg.evaluate(({ d }) => { window.WSE.S.day = d; }, { d: days[ph] });
+      await pg.evaluate(({ d }) => { const W = window.WSE; W.S.day = d - 1; W.step(); W.S.day = d; }, { d: days[ph] });
       await pg.evaluate(({ sp }) => { const W = window.WSE, Z = W.zlv(); W.zoomTo(Z[0], 640, 430, { x: sp[0] + sp[2] / 2, y: sp[1] + sp[3] / 2 }); W.centerOn(sp[0] + sp[2] / 2 - 0.5, sp[1] + sp[3] / 2 - 0.5); }, { sp });
       await pg.waitForTimeout(500);
       const f = path.join(OUT, `${k}_${ph}_carte.png`); await pg.screenshot({ path: f, clip: SIZE ? { x: 40, y: 40, width: 1200, height: 780 } : { x: 290, y: 190, width: 700, height: 500 } }); files.push(f);

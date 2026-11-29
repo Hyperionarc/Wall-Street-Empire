@@ -66,4 +66,25 @@ exports.run = async (t, L) => {
   t.check('aucune valeur non finie dans l\'état', r.nan === 0, r.nan);
   t.check('aucune erreur de page', !pg.errs.length, pg.errs.slice(0, 3).join(' | '));
   await pg.context().close();
+  // ---- visuels : la carte et la fenêtre intérieure montrent l'étape du cycle
+  const pv = await L.newPage({ wait: 1500 }); await pv.addStyleTag({ content: '#modesel{display:none !important}' }); await L.setup(pv, { cash: 5e10 }); await L.inject(pv);
+  const sp = await pv.evaluate(() => { const W = window.WSE, c = window.T.onDep('fwheat', 'wheat', 0); W.setSpeed(0); return c ? [c.x, c.y] : null; });
+  const V = {};
+  for (const [ph, d] of [['vierge', 720 + 215], ['labour', 720 + 248], ['semis', 720 + 260], ['croissance', 720 + 30], ['mur', 720 + 160], ['recolte', 720 + 171], ['chaume', 720 + 188]]) {
+    await pv.evaluate(({ d, sp }) => { const W = window.WSE; W.S.day = d - 1; W.step(); W.S.day = d; const Z = W.zlv(); W.zoomTo(Z[0], 640, 450, { x: sp[0] + 1.5, y: sp[1] + 1.5 }); W.centerOn(sp[0] + 1, sp[1] + 1); }, { d, sp });
+    await pv.waitForTimeout(450);
+    V[ph] = await pv.evaluate(({ sp }) => { const W = window.WSE, cv = document.getElementById('view'), g = cv.getContext('2d'), r = cv.getBoundingClientRect(), k = cv.width / r.width, st = W.ag.stage(W.S.grid[sp[1] * W.N + sp[0]]);
+      let R = 0, G = 0, B = 0, n = 0; [[0.7, 2.3], [0.9, 1.9], [1.3, 2.5], [0.6, 1.6]].forEach(q => { const s = W.tileToScreen(sp[0] + q[0], sp[1] + q[1]), x = Math.round((s.x - r.left) * k), y = Math.round((s.y - r.top) * k), D = g.getImageData(x - 3, y - 3, 6, 6).data; for (let i = 0; i < D.length; i += 4) { R += D[i]; G += D[i + 1]; B += D[i + 2]; n++; } });
+      return { k: st.k, rgb: [R / n, G / n, B / n].map(Math.round) }; }, { sp });
+    await pv.evaluate(({ sp }) => { window.WSE.openBuilding(sp[0], sp[1]); }, { sp }); await pv.waitForTimeout(700);
+    V[ph].sc = await pv.evaluate(() => { const sc = window.WSE.scene; return sc ? { agc: !!sc.agc, m: (sc.agM || []).map(q => q[0]), vis: (sc.ws || []).filter(w => !w.hidden).length, rows: (sc.rows || []).length, st: sc.agSt && sc.agSt.k } : null; });
+    await pv.evaluate(() => { window.WSE.closeBuilding && window.WSE.closeBuilding(); });
+  }
+  const C = V, gr = q => q.rgb[1] > q.rgb[0] + 8, gold = q => q.rgb[0] > q.rgb[2] + 60 && q.rgb[0] > 140, soil = q => q.rgb[0] > q.rgb[1] && q.rgb[0] < 150 && !gold(q);
+  t.check('atlas des machines agricoles chargé', await pv.evaluate(() => window.WSE.ag.mach()), '');
+  t.check('carte : prairie verte, sol labouré et semé brun, croissance verte, blé mûr doré, chaume paille (couleurs mesurées au centre du champ)', gr(C.vierge) && soil(C.semis) && gr(C.croissance) && gold(C.mur) && C.chaume.rgb[0] > 150, Object.keys(C).map(k => k + ':' + C[k].k + ' ' + C[k].rgb.join(',')).join(' | '));
+  t.check('fenêtre intérieure : charrue au labour, semoir et 4 semeurs au semis, moissonneuse et benne à la moisson', C.labour.sc && C.labour.sc.agc && C.labour.sc.m.includes('labour') && C.semis.sc.m.includes('semoir') && C.semis.sc.vis === 4 && C.recolte.sc.m.includes('moissonneuse') && C.recolte.sc.m.includes('benne'), JSON.stringify([C.labour.sc, C.semis.sc, C.recolte.sc]));
+  t.check('fenêtre intérieure : peu de monde hors semis (au plus 1 personne), plants debout en croissance et à maturité', ['vierge', 'croissance', 'mur', 'chaume', 'labour', 'recolte'].every(k => C[k].sc && C[k].sc.vis <= 1) && C.croissance.sc.rows === 8 && C.mur.sc.rows === 8, JSON.stringify(['vierge', 'croissance', 'mur', 'chaume'].map(k => C[k].sc)));
+  t.check('aucune erreur de page (visuels)', !pv.errs.length, pv.errs.slice(0, 3).join(' | '));
+  await pv.context().close();
 };
