@@ -15482,8 +15482,9 @@ function lvCow(g, x, y, m, o) {
   if (!lie) { const s1 = wk ? Math.sin(ph) * 0.1 : 0; leg(-0.68, 0, 1, s1); leg(0.54, 0, 0, -s1); } else { g.fillStyle = C.b; g.beginPath(); g.ellipse(-0.1, -0.12, 0.5, 0.1, 0, 0, 7); g.fill(); }
   // cou et tête : de la tête haute (debout) au museau dans l'herbe (broute)
   const hx = 0.98 - gz * 0.06, hy = (-1.16 + dy * 0.9) * (1 - gz) + (-0.2) * gz, ang = 0.95 * (1 - gz) + 1.5 * gz;
-  g.fillStyle = C.b; g.beginPath(); g.moveTo(0.42, -1.44 + dy); g.lineTo(hx - 0.02, hy - 0.12); g.lineTo(hx + 0.06, hy + 0.06); g.lineTo(0.62, -0.92 + dy); g.closePath(); g.fill();
-  g.fillStyle = C.p; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(0.44, -1.42 + dy); g.lineTo(hx - 0.02, hy - 0.1); g.lineTo(hx + 0.02, hy); g.lineTo(0.55, -1.2 + dy); g.fill(); g.globalAlpha = 1;
+  { const x0 = 0.48, y0 = -1.16 + dy, cx = (x0 + hx) / 2 + 0.06, cy = Math.min(y0, hy) - 0.06 * (1 - gz);   // cou épais (trait arrondi), quelle que soit la hauteur de la tête
+    g.strokeStyle = C.b; g.lineWidth = 0.36; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, hx - 0.03, hy - 0.02); g.stroke();
+    if (!o.br) { g.strokeStyle = C.p; g.lineWidth = 0.17; g.beginPath(); g.moveTo(x0 - 0.04, y0 - 0.1); g.quadraticCurveTo(cx, cy - 0.08, (cx + hx) / 2, (cy + hy) / 2 - 0.08); g.stroke(); } }
   g.save(); g.translate(hx, hy); g.rotate(ang - 0.5); const chew = Math.sin(ph * 4) * 0.01;
   g.fillStyle = C.p; g.beginPath(); g.ellipse(-0.04, -0.05, 0.08, 0.035, 0.4, 0, 7); g.fill();   // oreille
   g.fillStyle = '#d9cfb8'; g.beginPath(); g.moveTo(0.0, -0.09); g.lineTo(-0.03, -0.16); g.lineTo(0.04, -0.09); g.fill();   // corne
@@ -15552,7 +15553,7 @@ function lvWander(a, dt, rnd, Z, o) {   // bête en liberté dans la zone Z = [x
   const c = o.center ? o.center() : null, R = o.r || 1.6; a.tx = clamp((c ? c[0] : a.x) + (rnd() - 0.5) * 2 * R, Z[0], Z[1]); a.ty = clamp((c ? c[1] : a.y) + (rnd() - 0.5) * 2 * R * 0.8, Z[2], Z[3]); a.st = 'walk';
 }
 // ---- lait : stabulation libre (vaches au cornadis), pâturage, salle de traite, tank à lait
-const LVM = { bx0: 0.5, bx1: 8.2, by0: 0.4, by1: 3.0, px: [0.6, 8.3, 4.7, 8.5], pk: [9.0, 12.4, 0.4, 2.9], door: [9.75, 11.5], yard: [9.1, 12.4, 3.1, 4.4], tank: [13.25, 4.4], q: [[10.62, 3.62], [9.6, 3.9]], milk: [10.62, 2.25], gate: [8.75, 4.55] };
+const LVM = { bx0: 0.5, bx1: 8.2, by0: 0.4, by1: 3.0, px: [0.6, 8.3, 4.7, 8.5], pk: [9.0, 12.4, 0.4, 2.9], door: [9.75, 11.5], yard: [9.1, 12.4, 3.1, 4.4], tank: [13.3, 2.75], q: [[10.62, 3.62], [9.6, 3.9]], milk: [10.62, 2.25], gate: [8.75, 4.55] };
 function lvMilkMk(sc, c, g) {
   const m = sc.m, Z = v => v * m, P = (x, y, z) => isoP(sc, x, y, z), rnd = sc.rnd, H = LVM;
   lvFill(g, sc, lvTex('gravier'), 8.4, sc.GW, 0, sc.GH); lvFill(g, sc, lvTex('beton'), H.bx0, H.bx1 + 0.2, H.by1, 4.35); lvFill(g, sc, lvTex('beton'), H.yard[0], H.yard[1], H.yard[2], H.yard[3]);
@@ -15570,9 +15571,9 @@ function lvMilkMk(sc, c, g) {
   cbox(g, sc, 12.7, 0.6, 1.0, 1.2, Z(2.4), '#d9d6cc', 0); lvRoof(g, sc, 12.6, 13.8, 0.5, Z(2.6), 1.9, Z(2.35), '#b5bcbf', '#a7aeb1');
   // vaches
   sc.cows = []; const N = 12; for (let i = 0; i < N; i++) { const a = { i, br: hash(i, c.x, 71) < 0.7 ? 0 : 1, sd: 1 + i * 7, f: 1, fx: 0.9, ph: rnd() * 6, spd: 0.32, st: 'stand', t: rnd() * 6 };
-    if (i < 6) { a.home = 'feed'; a.x = H.bx0 + 0.9 + i * 1.22; a.y = 2.05; a.f = -1; a.fx = 0.95; a.st = 'eat'; }
-    else if (i < 9) { a.home = 'circ'; a.x = H.px[0] + 1 + rnd() * 6; a.y = H.px[2] + 0.5 + rnd() * 3; }
-    else { a.home = 'past'; a.x = H.px[0] + 0.8 + rnd() * 6.4; a.y = H.px[2] + 0.5 + rnd() * 3.2; if (i === 9) { a.st = 'lie'; a.t = 20; } }
+    if (i < 6) { a.home = 'feed'; a.x = H.bx0 + 0.9 + i * 1.08; a.y = 2.05; a.f = -1; a.fx = 0.95; a.st = 'eat'; }
+    else if (i < 10) { a.home = 'circ'; a.x = H.px[0] + 1 + rnd() * 6; a.y = H.px[2] + 0.5 + rnd() * 3; }
+    else { a.home = 'past'; a.x = H.px[0] + 0.8 + rnd() * 6.4; a.y = H.px[2] + 0.5 + rnd() * 3.2; if (i === 10) { a.st = 'lie'; a.t = 20; } }
     sc.cows.push(a); }
   sc.mk = { t: 0, in: 6, q: [7, 8] }; const C0 = sc.cows[6]; C0.x = H.milk[0]; C0.y = H.milk[1]; C0.f = 1; C0.fx = 0.9; C0.st = 'milk'; [7, 8].forEach((j, n) => { const a = sc.cows[j]; a.x = H.q[n][0]; a.y = H.q[n][1]; a.st = 'queue'; a.f = 1; });
   sc.trac = { x: 1.0, d: 1 }; sc.lvTk = ['camion', 'blanc'];
@@ -15630,21 +15631,22 @@ const LVP = { bx0: 0.5, bx1: 8.0, by0: 0.4, by1: 2.9, px: [0.6, 8.8, 3.8, 8.5], 
 function lvPorkMk(sc, c, g) {
   const m = sc.m, Z = v => v * m, P = (x, y, z) => isoP(sc, x, y, z), rnd = sc.rnd, H = LVP;
   lvFill(g, sc, lvTex('gravier'), 9.0, sc.GW, 0, sc.GH); lvFill(g, sc, lvTex('beton'), H.bx0, 9.0, H.by1, H.px[2] - 0.2);
-  lvFill(g, sc, lvTex('boue'), H.px[0], H.px[1], H.px[2], H.px[3], 0.92); [[2.0, 5.0, 0.9], [7.6, 5.4, 0.8], [5.2, 8.0, 1.0], [0.9, 6.3, 0.6]].forEach(b => lvBlot(g, sc, b[0], b[1], b[2], 'rgba(92,128,58,.75)'));   // herbe qui résiste
+  lvFill(g, sc, lvTex('boue'), H.px[0], H.px[1], H.px[2], H.px[3], 0.92); for (let i = 0; i < 26; i++) { const bx = H.px[0] + 0.3 + hash(i, 1, 85) * (H.px[1] - H.px[0] - 0.6), by = H.px[2] + 0.3 + hash(i, 2, 85) * (H.px[3] - H.px[2] - 0.6); if (Math.hypot(bx - H.wal[0], by - H.wal[1]) > 1.6) lvBlot(g, sc, bx, by, 0.18 + hash(i, 3, 85) * 0.32, 'rgba(98,126,60,.5)', 0.12 + hash(i, 4, 85) * 0.2); }   // touffes d'herbe qui résistent
   lvBlot(g, sc, H.wal[0], H.wal[1], 1.0, 'rgba(70,52,34,.95)', 0.7); lvBlot(g, sc, H.wal[0] - 0.1, H.wal[1] - 0.1, 0.55, 'rgba(120,130,125,.55)', 0.35);   // bauge (eau boueuse, reflets)
   lvOpenBarn(g, sc, H.bx0, H.bx1, H.by0, H.by1, Z(2.6), Z(3.9), { floor: 'paille', back: '#8f5a44', side: '#9d5f47', rib: 0 });
   for (let x = H.bx0 + 1.9; x < H.bx1 - 0.5; x += 1.9) { const a = P(x, H.by0 + 0.2, Z(0.9)), b = P(x, H.by1, Z(0.9)); g.strokeStyle = '#b4bcc0'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
   // silos d'aliment et vis
   [[12.7, 1.1], [13.7, 2.0]].forEach(([sx, sy]) => { [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].forEach(d => cbox(g, sc, sx + d[0] - 0.035, sy + d[1] - 0.035, 0.07, 0.07, Z(1.5), '#7b8387', 0)); cyl(g, sc, sx, sy, 0.45, Z(1.6), Z(5.0), '#b8c0c4', '#cfd5d7'); const t = P(sx, sy, Z(5.0)), rx = 0.45 * sc.tw * 0.707; g.fillStyle = '#c9cfd2'; g.beginPath(); g.moveTo(t[0] - rx, t[1]); g.lineTo(t[0], t[1] - Z(0.6)); g.lineTo(t[0] + rx, t[1]); g.fill(); });
   { const a = P(12.7, 1.1, Z(1.3)), b = P(H.bx1, 1.6, Z(2.4)); g.strokeStyle = '#6f777b'; g.lineWidth = 0.08 * m; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
-  cbox(g, sc, 10.0, 1.0, 1.6, 1.3, Z(1.2), '#d1b46a', 0); cbox(g, sc, 10.0, 1.0, 1.6, 1.3, Z(2.0), '#c9ab5f', Z(1.2));   // balles de paille
-  sc.pigs = []; for (let i = 0; i < 7; i++) { const a = { x: H.bx0 + 0.6 + i * 1.05 + rnd() * 0.3, y: 1.8 + rnd() * 0.7, f: rnd() < 0.5 ? 1 : -1, fx: 0.8, ph: rnd() * 6, spd: 0.2, st: rnd() < 0.5 ? 'lie' : 'stand', t: rnd() * 10, inb: 1, spot: hash(i, 1, 81) < 0.2 }; sc.pigs.push(a); }
+  for (let i = 0; i < 7; i++) { const L = i < 4 ? 0 : 1, j = L ? i - 4 : i, bx = 10.0 + (j % 2) * 0.58 + L * 0.29, by = 1.0 + Math.floor(j / 2) * 0.62, z0 = Z(L * 0.5); cbox(g, sc, bx, by, 0.55, 0.38, z0 + Z(0.48), '#cfb066', z0);   // balles de paille (0,8 m × 0,5 m), ficelées
+    g.strokeStyle = 'rgba(120,90,40,.55)'; g.lineWidth = 0.7; [0.33, 0.66].forEach(u => { const a = isoP(sc, bx + u * 0.55, by + 0.38, z0), b2 = isoP(sc, bx + u * 0.55, by + 0.38, z0 + Z(0.48)); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.stroke(); }); }
+  sc.pigs = []; for (let i = 0; i < 7; i++) { const a = { x: H.bx0 + 0.7 + i * 0.85 + rnd() * 0.2, y: 1.8 + rnd() * 0.7, f: rnd() < 0.5 ? 1 : -1, fx: 0.8, ph: rnd() * 6, spd: 0.2, st: rnd() < 0.5 ? 'lie' : 'stand', t: rnd() * 10, inb: 1, spot: hash(i, 1, 81) < 0.2 }; sc.pigs.push(a); }
   for (let i = 0; i < 5; i++) { const a = { x: H.px[0] + 1 + rnd() * 6.5, y: H.px[2] + 0.6 + rnd() * 3.4, f: 1, fx: 0.9, ph: rnd() * 6, spd: 0.22, st: 'root', t: rnd() * 8, mud: i % 2 === 0 }; if (i < 2) { a.x = H.wal[0] + (i ? 0.5 : -0.4); a.y = H.wal[1] + (i ? 0.2 : -0.1); a.st = 'lie'; a.t = 1e9; a.mud = 1; a.wal = 1; } sc.pigs.push(a); }
   sc.piglets = []; for (let i = 0; i < 7; i++) sc.piglets.push({ x: sc.pigs[9].x - 0.5, y: sc.pigs[9].y + 0.2, f: 1, fx: 0.9, ph: rnd() * 6, spd: 0.55, mom: i < 4 ? 9 : 10, o: [(rnd() - 0.5) * 0.9, 0.3 + rnd() * 0.6], st: 'walk' });
   sc.lvTk = ['camion', 'blanc'];
 }
 function lvPorkUpd(sc, c, dt, act, eff) {
-  const H = LVP, rnd = sc.rnd, T = sc.time, Zo = [H.px[0] + 0.4, H.px[1] - 0.4, H.px[2] + 0.4, H.px[3] - 0.3], Zi = [H.bx0 + 0.5, H.bx1 - 0.5, 1.5, H.by1 - 0.25];
+  const H = LVP, rnd = sc.rnd, T = sc.time, Zo = [H.px[0] + 0.4, H.px[1] - 0.4, H.px[2] + 0.4, H.px[3] - 0.3], Zi = [H.bx0 + 0.6, H.bx1 - 1.4, 1.5, H.by1 - 0.25];
   sc.pigs.forEach(a => { if (a.wal) { a.ph += dt; return; } lvWander(a, dt, rnd, a.inb ? Zi : Zo, { eat: 'root', lie: a.inb ? 0.45 : 0.2, r: 1.2 }); if (a.st === 'root') a.ph += dt * 2; });
   sc.piglets.forEach(p => { const M = sc.pigs[p.mom], tx = M.x - (M.f || 1) * 0.6 + p.o[0], ty = M.y + p.o[1]; if (Math.hypot(tx - p.x, ty - p.y) > 0.15) { p.run = Math.hypot(tx - p.x, ty - p.y) > 0.8 ? 1.8 : 1; lvMove(p, tx, ty, dt); } else { p.mv = false; p.ph += dt * 3; } });
   sc.nVis = 1; sc.ws.forEach((w, wi) => { if (wi > 0) { w.hidden = true; return; } w.hidden = false; w.carry = null; w.face = null; w.spd = 0.75; w.shirt = '#3f6b4a'; w.pants = '#2e3a33'; w.hat = '#d8d0bb'; if (w.st0 == null) { w.st0 = 0; w.x = 10.4; w.y = 3.2; }

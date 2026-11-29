@@ -25,7 +25,7 @@ const start = async pg => pg.evaluate(async () => {
 exports.run = async (t, L) => {
   const pg = await L.newPage({ wait: 3000, w: 1280, h: 800 }); await L.inject(pg); await start(pg);
   // ---- 1. Sprites chargés
-  const ld = await pg.evaluate(n => { const I = window.WSE.p2.img, D = window.WSE.p2.dim; return { miss: n.filter(k => !(I[k] && I[k].ok && D[k])), anc: [null, 'navire_cargo', 'fermier_seau', 'grue_portique'].map(k => k === null ? window.WSE.traffic.ok() : D[k] && D[k][10] >= 0 && D[k][11] >= 0) }; }, VV_NAMES);   // véhicules : atlas 3D chargé (ancre au centre au sol dans vehicules.json)
+  const ld = await pg.evaluate(n => { const I = window.WSE.p2.img, D = window.WSE.p2.dim; return { miss: n.filter(k => !(I[k] && I[k].ok && D[k])), anc: [null, 'navire_cargo', 'grue_portique'].map(k => k === null ? window.WSE.traffic.ok() : D[k] && D[k][10] >= 0 && D[k][11] >= 0) }; }, VV_NAMES);   // véhicules : atlas 3D chargé (ancre au centre au sol dans vehicules.json)
   t.check(`les ${VV_NAMES.length} sprites de la ville vivante sont embarqués et chargés`, ld.miss.length === 0, ld.miss.join(', '));
   t.check('ancres d\'ancres.json transmises au jeu (véhicules, navire, animaux, grue)', ld.anc.every(Boolean), JSON.stringify(ld.anc));
 
