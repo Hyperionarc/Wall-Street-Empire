@@ -18525,6 +18525,13 @@ function mixC(a, b, t) {
 
 // gisements dessinés sur le sol
 function drawField(p, d, x, y) {
+  if (AGC[d.k]) {   // agriculture visible : la parcelle suit le calendrier de sa culture (sol nu texturé, culture verte, culture mûre)
+    const st = d.st || agStage({ g: d.k }), fl = agFlatOf(d.k, st);
+    if (fl) { agFill({ x, y, w: 1, h: 1 }, [[0, 0], [1, 0], [1, 1], [0, 1]], fl); return; }
+    const green = !AGC[d.k].per && d.k !== 'sugar' && d.k !== 'corn' && (st.k === 'levee' || st.k === 'croissance' || (st.k === 'maturation' && st.p < 0.5));
+    if (green && vvOk('champ_ble_vert') && vvDraw('champ_ble_vert', p, 1) != null) return;
+    if (d.k === 'wheat' && vvOk('champ_ble_mur') && vvDraw('champ_ble_mur', p, 1) != null) return;
+  }
   if (d.k === 'wheat') { const n = d.r > DEPOSITS.wheat.res * 0.5 ? 'champ_ble_mur' : 'champ_ble_vert'; if (vvOk(n) && vvDraw(n, p, 1) != null) return; }   // ville vivante : champ de blé HD (mûr tant que la parcelle est riche, vert après les récoltes)
   { const n = CROP_SPR[d.k]; if (n && p2Recolor(n) && vvDraw(n, p, 1) != null) return; }   // passe 55 : parcelle HD de la culture (sprite du champ de blé recoloré), comme les fermes
   const col = CROP_COL[d.k];
@@ -24769,7 +24776,7 @@ function vvLvl(a, fl) {   // sprite de niveau d'un immeuble du joueur, ou null
 const VV_SPOT = [[0.38, 1.12], [0.62, 1.52], [0.98, 1.68], [1.32, 1.8]];   // en cases d'une emprise 2×2, × a.w / 2 (cultures 3×3 : passe 85)
 const VV_FARM = { fcattle: [null, ['auge_foin', 16], null, ['fermier_seau', 5]], fsheep: [null, ['balles_foin', 15], null, ['fermier_seau', 5]],
   fpig: [null, ['auge_foin', 16], null, ['fermier_seau', 5]], fchicken: [null, null, null, ['fermier_seau', 5]],
-  fwheat: [null, null, null, ['fermier_seau', 5]], fvine: [null, ['vendangeur', 6], ['vigneron_hotte', 5], null] };   // passe 59 : bêtes animées par fxHerd, blé debout (farmFx)
+  fvine: [null, ['vendangeur', 6], ['vigneron_hotte', 5], null] };   // agriculture visible : plus de fermier au seau planté dans le blé ; vendangeurs pendant la vendange seulement ; passe 59 : bêtes animées par fxHerd, blé debout (farmFx)
 // ---- Passe 59 : fermes vivantes (audit de Rémy). Par-dessus le sprite HD de la ferme, dans son emprise : blé doré dense qui ondule sous le vent (effet « Gladiator »),
 // colza jaune vif en fleurs, maïs et canne en rangées de hautes tiges, vigne en rangs de ceps palissés (grappes en saison), troupeaux animés (vaches, moutons, porcs, poules).
 // Purement visuel et déterministe (hash de la case, horloge d'affichage) : rien n'est sauvegardé, l'économie ne bouge pas. Sous le zoom 0,4 le sprite seul suffit.
@@ -24896,7 +24903,135 @@ function farmProbe(a, now, zz) {   // test (t59) : dessine les effets de la ferm
   FXV.off = true; try { const fe = farmExt(a); if (fe) farmExtFx(a, fe, now); else farmFx(a, now); } finally { ctx = c0; z = z0; window.Path2D = P0; FXV.off = false; }
   return { bad: bad[0], box };
 }
+// ---- Agriculture visible : le champ suit son cycle sur la carte (labour, semis, levée, croissance, floraison, maturité, moisson, chaume, prairie) et les machines y travaillent.
+// Sols nus (prairie, labour, semis, levée, chaume) : textures générées une fois au chargement (bruit déterministe hash, 256 px par case, aucune image embarquée),
+// posées en perspective isométrique exacte (transformation affine de la case). Cultures debout : le sprite HD de la ferme (le beau champ doré d'origine, plus recouvert
+// de tiges dessinées) ou ses variantes recolorées (vert de croissance, colza mûr, maïs sec, vigne d'hiver ou d'automne), fondues selon l'avancement de la phase.
+// Machines : atlas 3D (render_machines.js), même échelle que les voitures ; elles avancent par passes aller-retour (sens SE puis NW), la surface travaillée suit leur passage
+// (sillons derrière la charrue, semis derrière le semoir, chaume derrière la moissonneuse, benne à grain sur le côté déjà moissonné). Position = date du jeu (agDayF) :
+// jeu en pause, machines arrêtées. Purement visuel, déterministe ; rien n'est sauvegardé.
+const MACH_META = __MACHMETA_JSON__, MACH_IMG = new Image(); let MACH_OK = false;
+if (MACH_META && MACH_META.frames) { MACH_IMG.onload = () => { MACH_OK = true; }; MACH_IMG.src = '__MACHATLAS_DATA__'; }
+function machDraw(m, dir, x, y, k, g) { g = g || ctx; if (!MACH_OK) return false; const f = MACH_META.frames[m + '_' + dir]; if (!f) return false; const s = (k || 1) / MACH_META.s; g.drawImage(MACH_IMG, f[0], f[1], f[2], f[3], x - f[4] * s, y - f[5] * s, f[2] * s, f[3] * s); return true; }
+const AGT_S = 256, AGT = {}, AGT_PAT = new WeakMap();
+function agVN(seed, n) { const S = AGT_S, o = new Float32Array(S * S), g = new Float32Array(n * n); for (let i = 0; i < n * n; i++) g[i] = hash(i % n, (i / n) | 0, seed);
+  for (let y = 0; y < S; y++) { const fy = y * n / S, y0 = Math.floor(fy), t = fy - y0, sy = t * t * (3 - 2 * t), y1 = (y0 + 1) % n; for (let x = 0; x < S; x++) { const fx = x * n / S, x0 = Math.floor(fx), u = fx - x0, sx = u * u * (3 - 2 * u), x1 = (x0 + 1) % n;
+    const a = g[y0 * n + x0], b = g[y0 * n + x1], c = g[y1 * n + x0], d = g[y1 * n + x1], ab = a + (b - a) * sx; o[y * S + x] = ab + (c + (d - c) * sx - ab) * sy; } } return o; }
+function agFbm(seed) { const S = AGT_S, o = new Float32Array(S * S); [[4, 0.42], [8, 0.26], [16, 0.16], [32, 0.1], [64, 0.06]].forEach(([n, w], k) => { const v = agVN(seed + k * 13, n); for (let i = 0; i < S * S; i++) o[i] += v[i] * w; }); return o; }
+const agHex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)], agMix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+function agTex(key) {   // vierge | labour | semis | levee:1..3 | chaume:ble | chaume:mais
+  if (AGT[key]) return AGT[key]; const S = AGT_S, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), D = g.createImageData(S, S), A = D.data, [kind, lv] = key.split(':');
+  const F = agFbm(31 + key.length * 7), F2 = agFbm(57 + key.length * 3), put = (i, c, l) => { A[i * 4] = clamp(c[0] * l, 0, 255); A[i * 4 + 1] = clamp(c[1] * l, 0, 255); A[i * 4 + 2] = clamp(c[2] * l, 0, 255); A[i * 4 + 3] = 255; };
+  const G0 = agHex('#4c7a30'), G1 = agHex('#8cb455'), L0 = agHex('#563821'), L1 = agHex('#8f6942'), H0 = agHex('#6d4b2d'), H1 = agHex('#a57f56'), P0 = agHex('#3d7a24'), P1 = agHex('#8cc84e');
+  const C0 = agHex(lv === 'mais' ? '#6f5c3a' : '#a3874a'), C1 = agHex(lv === 'mais' ? '#b19c6a' : '#dcc688'), W0 = agHex('#d2b66c'), W1 = agHex('#f0dc98');
+  const soil = (i, x, y, n, m, r) => { const c = agMix(H0, H1, clamp(n * 1.35 - 0.18, 0, 1)); let l = 0.9 + 0.18 * r * (0.5 + m); if (((y % 10) + 10) % 10 < 1.3) l *= 0.8; return [c, l]; };
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x, n = F[i], m = F2[i], r = hash(x, y, 71 + key.length);
+    if (kind === 'vierge') { const c = agMix(G0, G1, clamp(n * 1.45 - 0.22, 0, 1)); put(i, c, (0.84 + 0.24 * r) * (0.92 + 0.16 * m)); }
+    else if (kind === 'labour') { const yy = y + (m - 0.5) * 7, t = (((yy % 16) + 16) % 16) / 16, s = Math.sin(t * 6.283), c = agMix(L0, L1, clamp(n * 1.3 - 0.15, 0, 1)); put(i, c, (0.78 + 0.38 * Math.max(0, s) - 0.22 * Math.max(0, -s)) * (0.88 + 0.22 * r)); }
+    else if (kind === 'semis') { const [c, l] = soil(i, x, y, n, m, r); put(i, c, l); }
+    else if (kind === 'levee') {
+      let [c, l] = soil(i, x, y, n, m, r); const row = Math.floor(y / 16), cy = row * 16 + 8, k = Math.floor(x / 7), cx = k * 7 + 3.5 + (hash(k, row, 73) - 0.5) * 2.4, rr = [1.8, 2.9, 4.1][(+lv || 1) - 1], d = Math.hypot(x - cx, (y - cy) * 1.25);
+      if (d < rr && hash(k, row, 74) > 0.12) { c = agMix(P0, P1, clamp(0.35 + 0.5 * (1 - d / rr) + 0.2 * r, 0, 1)); l = 0.95 + 0.1 * r; } else if (d < rr + 0.9) l *= 0.86;   // plantule et son ombre
+      put(i, c, l);
+    }
+    else if (kind === 'chaume') {
+      const band = ((y % 64) + 64) % 64, c0 = agMix(C0, C1, clamp(n * 1.3 - 0.15, 0, 1)); let c = c0, l = 0.88 + 0.2 * r;
+      if (((y % 6) + 6) % 6 < 2 && hash(x >> 1, y / 6 | 0, 75) > 0.35) l *= lv === 'mais' ? 0.7 : 0.78;   // éteules en rangs
+      if (lv !== 'mais' && band < 10) { c = agMix(W0, W1, clamp(0.5 + 0.5 * Math.sin((x + band * 3) * 0.9) * hash(x >> 2, y, 76), 0, 1)); l = 0.82 + 0.3 * hash(x, y >> 1, 77) * (band > 1 && band < 9 ? 1 : 0.6); }   // andain de paille
+      if (lv === 'mais' && hash(x >> 3, y >> 2, 78) > 0.86) { c = agHex('#5a4a2c'); l = 0.9; }   // résidus de tiges
+      put(i, c, l);
+    }
+  }
+  g.putImageData(D, 0, 0); return (AGT[key] = cv);
+}
+const agPat = (g, cv) => { let m = AGT_PAT.get(g); if (!m) AGT_PAT.set(g, m = new Map()); let p = m.get(cv); if (!p) m.set(cv, p = g.createPattern(cv, 'repeat')); return p; };
+// pose une texture dans un polygone de la ferme (coordonnées u, v en cases depuis le coin nord), limitée éventuellement à des rectangles [u0, u1, v0, v1]
+function agFill(a, P, key, rects, hc) {
+  if (rects && !rects.length) return; const o = iso(a.x, a.y), k = 1 / AGT_S, S = AGT_S;
+  ctx.save(); if (hc) { agCropPath(a, P, hc); ctx.clip(); }
+  ctx.transform(TW / 2 * k, TH / 2 * k, -TW / 2 * k, TH / 2 * k, o.x, o.y);
+  if (!hc) { ctx.beginPath(); P.forEach((q, i) => i ? ctx.lineTo(q[0] * S, q[1] * S) : ctx.moveTo(q[0] * S, q[1] * S)); ctx.closePath(); ctx.clip(); }
+  if (rects) { ctx.beginPath(); rects.forEach(r => ctx.rect(r[0] * S, r[2] * S - (hc ? 0.4 * S : 0), (r[1] - r[0]) * S, (r[3] - r[2]) * S + (hc && r[2] > 0.3 ? 0.4 * S : 0))); ctx.clip(); }
+  const us = P.map(q => q[0]), vs = P.map(q => q[1]), m = hc ? 0.5 : 0; ctx.fillStyle = agPat(ctx, agTex(key)); ctx.fillRect((Math.min(...us) - m) * S - 2, (Math.min(...vs) - m) * S - 2, (Math.max(...us) - Math.min(...us) + 2 * m) * S + 4, (Math.max(...vs) - Math.min(...vs) + 2 * m) * S + 4);
+  ctx.restore();
+}
+// variantes recolorées d'un sprite HD (luminance remappée sur 3 teintes : même modelé, même lumière)
+const AG_PAL = { vert: ['#203b17', '#3d6826', '#86ad55'], colza_mur: ['#3b371d', '#7a6f3e', '#c2b278'], mais_sec: ['#4b3c20', '#987f4e', '#dccb93'], vigne_hiver: ['#372e25', '#6a5842', '#a99779'], vigne_aut: ['#47290f', '#a5602a', '#e4b25e'], coton_vert: ['#223f1b', '#4c7a33', '#9cc272'] };
+const AG_VAR = new Map();
+function agVar(name, pal) {   // canvas recoloré, ou null tant que le sprite de base n'est pas chargé
+  const key = name + '|' + pal; if (AG_VAR.has(key)) return AG_VAR.get(key); const e = P2_IMG[name]; if (!e || !e.ok || !e.im || !(e.im.naturalWidth || e.im.width)) return null;
+  try { const w = e.im.naturalWidth || e.im.width, h = e.im.naturalHeight || e.im.height, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(e.im, 0, 0);
+    const D = g.getImageData(0, 0, w, h), a = D.data, hist = new Uint32Array(256); let m = 0; for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 40) { hist[(0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]) | 0]++; m++; }
+    const pct = q => { let s = 0; for (let v = 0; v < 256; v++) { s += hist[v]; if (s >= q * m) return v; } return 255; }, lo = pct(0.02), hi = Math.max(lo + 1, pct(0.98)), C = AG_PAL[pal].map(agHex);
+    for (let i = 0; i < a.length; i += 4) { const t = clamp(((0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]) - lo) / (hi - lo), 0, 1), u = t < 0.5 ? t * 2 : (t - 0.5) * 2, c0 = C[t < 0.5 ? 0 : 1], c1 = C[t < 0.5 ? 1 : 2]; a[i] = c0[0] + (c1[0] - c0[0]) * u; a[i + 1] = c0[1] + (c1[1] - c0[1]) * u; a[i + 2] = c0[2] + (c1[2] - c0[2]) * u; }
+    g.putImageData(D, 0, 0); AG_VAR.set(key, c); return c; } catch (er) { AG_VAR.set(key, null); return null; }
+}
+// variante à poser sur la culture debout : [palette, opacité] selon la culture et la phase (null : le sprite HD d'origine tel quel)
+function agLook(g, st) {
+  const k = st.k, p = st.p || 0, sm = t => clamp(t, 0, 1);
+  if (g === 'wheat') return k === 'croissance' || k === 'levee' ? ['vert', 1] : k === 'maturation' ? ['vert', sm(1 - p / AG_MUR)] : null;
+  if (g === 'rapeseed') return k === 'croissance' || k === 'levee' ? ['vert', 1] : k === 'fleur' ? (p < 0.15 ? ['vert', 1 - p / 0.15] : p > 0.85 ? ['vert', (p - 0.85) / 0.15] : null) : k === 'maturation' ? ['colza_mur', sm(0.35 + p)] : k === 'mur' || k === 'recolte' ? ['colza_mur', 1] : null;
+  if (g === 'corn') return k === 'maturation' ? ['mais_sec', sm(p * 0.62)] : k === 'mur' || k === 'recolte' ? ['mais_sec', 0.62] : null;
+  if (g === 'cotton') return k === 'croissance' || k === 'levee' ? ['coton_vert', 1] : k === 'maturation' ? ['coton_vert', sm(1 - p / AG_MUR)] : null;
+  if (g === 'grapes') return k === 'dormance' ? ['vigne_hiver', 1] : k === 'levee' ? ['vigne_hiver', sm(1 - p)] : k === 'automne' ? ['vigne_aut', sm(p < 0.6 ? p / 0.6 : 1) * 0.85] : null;
+  return null;
+}
+const AG_FLAT = { vierge: 1, labour: 1, semis: 1, levee: 1, chaume: 1 };
+const agCropOf = a => { const T = TYPES[a.t]; return T && CROPS[T.ext] === a.t ? T.ext : null; };
+const agFlatOf = (g, st) => { const per = AGC[g] && AGC[g].per; if (per) return null; const k = st.k; if (k === 'levee') return 'levee:' + Math.min(3, 1 + Math.floor(st.p * 3)); if (k === 'chaume') return 'chaume:' + (g === 'corn' || g === 'sugar' ? 'mais' : 'ble'); return AG_FLAT[k] ? k : null; };   // la levée tardive montre la culture verte (sprite)
+const AG_SW = 0.45;   // largeur d'une passe (cases)
+function agUext(P, v) { let a = -1, b = -1; const us = P.map(q => q[0]), U0 = Math.min(...us), U1 = Math.max(...us); for (let u = U0; u <= U1; u += 0.04) if (inPoly(P, u, v)) { if (a < 0) a = u; b = u; } return a < 0 ? [U0, U1] : [a + 0.06, b - 0.06]; }
+function agWork(a, P, p) {   // passes aller-retour : surfaces déjà travaillées et position des machines ([u, v, sens, largeur de passe])
+  const us = P.map(q => q[0]), vs = P.map(q => q[1]), U0 = Math.min(...us), U1 = Math.max(...us), V0 = Math.min(...vs), V1 = Math.max(...vs), nb = clamp(Math.round(Math.sqrt(a.w * a.h / 9)), 1, 4), rects = [], mach = [];
+  for (let b = 0; b < nb; b++) { const b0 = V0 + (V1 - V0) * b / nb, b1 = V0 + (V1 - V0) * (b + 1) / nb, ns = Math.max(1, Math.round((b1 - b0) / AG_SW)), sw = (b1 - b0) / ns, t = clamp(p, 0, 1) * ns, i = Math.min(ns - 1, Math.floor(t)), f = clamp(t - i, 0, 1);
+    if (p >= 1) { rects.push([U0, U1, b0, b1]); continue; } if (i > 0) rects.push([U0, U1, b0, b0 + i * sw]);
+    const vc = b0 + (i + 0.5) * sw, e = agUext(P, vc), dir = i % 2 ? -1 : 1, uu = dir > 0 ? e[0] + f * (e[1] - e[0]) : e[1] - f * (e[1] - e[0]);
+    rects.push(dir > 0 ? [U0, uu, b0 + i * sw, b0 + (i + 1) * sw] : [uu, U1, b0 + i * sw, b0 + (i + 1) * sw]); mach.push([uu, vc, dir, sw, b0]); }
+  return { rects, mach };
+}
+// machines au travail : la charrue et le semoir travaillent derrière le tracteur, la coupe de la moissonneuse devant elle ; benne sur le côté moissonné
+function agMachines(a, st, P) {
+  if (!MACH_OK || z < 0.4) return; const g = agCropOf(a), k = st.k, L = []; if (g && AGC[g] && AGC[g].per) return;
+  const put = (m, u, v, dir) => { const q = iso(a.x + u, a.y + v); L.push([q.y, m, dir > 0 ? 'SE' : 'NW', q.x]); };
+  if (k === 'labour' || k === 'semis') agWork(a, P, st.p).mach.forEach(q => put(k === 'labour' ? 'labour' : 'semoir', q[0] + q[2] * (k === 'labour' ? 0.36 : 0.3), q[1], q[2]));
+  else if (k === 'recolte') agWork(a, P, st.p).mach.forEach(q => { put('moissonneuse', q[0] - q[2] * 0.42, q[1], q[2]); const vb = Math.max(q[4] + 0.12, q[1] - q[3] * 1.05); put('benne', q[0] - q[2] * 0.62, vb < q[1] - 0.2 ? vb : q[1] - q[3], q[2]); });
+  else if (k === 'croissance' || k === 'fleur') { const win = [[0.2, 0.3], [0.62, 0.72]].find(w => st.p >= w[0] && st.p < w[1]); if (win) agWork(a, P, (st.p - win[0]) / (win[1] - win[0])).mach.forEach(q => put('pulve', q[0] - q[2] * 0.2, q[1], q[2])); }
+  L.sort((p, q) => p[0] - q[0]).forEach(q => machDraw(q[1], q[2], q[3], q[0], 1));
+}
+// bloc de culture du sprite HD 3×3 (les épis ont une hauteur : le dessus du champ est relevé de AG_HC px) : la grange, le silo et le tracteur garé (coin nord-est) sont redessinés par-dessus
+const AG_ZB = [[0.09, 0.09], [2.86, 0.09], [2.86, 2.84], [0.09, 2.84]], AG_HC = { corn: 24, sugar: 26, cotton: 12, grapes: 10, rubber: 30 };
+function agCropPath(a, P, hc) { ctx.beginPath(); [0, hc].forEach(dy => { P.forEach((q, i) => { const s = iso(a.x + q[0], a.y + q[1]); if (i) ctx.lineTo(s.x, s.y - dy); else ctx.moveTo(s.x, s.y - dy); }); ctx.closePath(); }); }
+const AG_CUT = new Map();
+function agBarnCut(nm) {   // grange, silo et tracteur garé découpés une fois dans le sprite HD (coin nord-est) : pixels de bâti (rouge, gris, blanc, ombre neutre), sans la culture autour
+  if (AG_CUT.has(nm)) return AG_CUT.get(nm); const e = P2_IMG[nm]; if (!e || !e.ok || !e.im) return null;
+  try { const w = e.im.naturalWidth || e.im.width, h = e.im.naturalHeight || e.im.height, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(e.im, 0, 0);
+    const D = g.getImageData(0, 0, w, h), a = D.data, x0 = Math.round(0.6 * w), x1 = Math.round(0.9 * w), y1 = Math.round(0.48 * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (x < x0 || x > x1 || y > y1) { a[i + 3] = 0; continue; }
+      const R = a[i], G = a[i + 1], B = a[i + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B), sat = mx ? (mx - mn) / mx : 0, red = R > G + 35 && R > B + 25 && G < 0.62 * R;
+      if (!(red || sat < 0.2 || (mx < 60 && sat < 0.45))) a[i + 3] = 0; }
+    g.putImageData(D, 0, 0); AG_CUT.set(nm, c); return c; } catch (er) { AG_CUT.set(nm, null); return null; }
+}
+function agBarn(a, fr) {   // redessine la grange et le silo par-dessus les sols posés et les variantes recolorées
+  const nm = fr && fr.n, d = nm && P2DIM[nm], cut = nm && agBarnCut(nm); if (!d || !cut) return; ctx.drawImage(cut, fr.x, fr.y, fr.kx * d[0], fr.ky * d[1]);
+}
+// champ d'une ferme de culture : P = zone (cases), fr = cadre du sprite HD déjà dessiné (corps de ferme) ou null (cases annexées : sprites HD par case déjà posés)
+function agFieldFx(a, P, fr, now) {
+  const g = agCropOf(a); if (!g) return false; const st = agStage(a), fl = agFlatOf(g, st), kb = fr ? a.w / 3 : 1, hc = fr ? (AG_HC[g] || 14) * kb : 0, PB = fr ? AG_ZB.map(q => [q[0] * kb, q[1] * kb]) : P;
+  if (fl) {
+    const dur = { labour: AG_D.pl, semis: AG_D.sw }[st.k], prev = dur ? agFlatOf(g, agStage(a, agDayF() - st.p * dur - 1)) || 'vierge' : null;   // ce que la machine retourne : prairie ou chaume (colza), labour sous le semoir
+    if (prev) { agFill(a, PB, prev, null, hc); agFill(a, PB, fl, agWork(a, P, st.p).rects, hc); } else agFill(a, PB, fl, null, hc);
+    if (st.k === 'levee' && st.p > 0.6 && fr) { const v = agVar(fr.n, g === 'cotton' ? 'coton_vert' : 'vert'), d = P2DIM[fr.n]; if (v && d) { ctx.save(); agCropPath(a, PB, hc); ctx.clip(); ctx.globalAlpha *= (st.p - 0.6) / 0.4; ctx.drawImage(v, fr.x, fr.y, fr.kx * d[0], fr.ky * d[1]); ctx.restore(); } }   // la culture couvre le sol en fin de levée
+  } else {
+    const look = agLook(g, st), nm = fr && fr.n;
+    if (look && look[1] > 0.02 && nm && P2DIM[nm]) { const v = agVar(nm, look[0]), d = P2DIM[nm]; if (v) { ctx.save(); agCropPath(a, PB, hc); ctx.clip(); ctx.globalAlpha *= look[1]; ctx.drawImage(v, fr.x, fr.y, fr.kx * d[0], fr.ky * d[1]); ctx.restore(); } }
+    if (st.k === 'recolte' && !(AGC[g] && AGC[g].per)) agFill(a, PB, 'chaume:' + (g === 'corn' || g === 'sugar' ? 'mais' : 'ble'), agWork(a, P, st.p).rects, hc);
+  }
+  if (fr && (fl || st.k === 'recolte' || agLook(g, st))) agBarn(a, fr);
+  agMachines(a, st, P); return true;
+}
 function farmFx(a, now) {   // appelé après le sprite HD de la ferme (case avant de l'emprise)
+  if (agCropOf(a) && a.w >= 2 && a.h >= 2) { const fr = SG.cur && SG.cur.n === vvP2Name(a) ? SG.cur : null; agFieldFx(a, farmZone(a), fr, now); return; }   // agriculture visible : le champ suit la saison (plus de tiges dessinées par-dessus le champ HD)
   const k = FARM_FX[a.t]; if (!k || z < 0.4 || !(a.w >= 2 && a.h >= 2)) return;
   if (k === 'wheat' || k === 'rapeseed') fxField(a, now, k); else if (k === 'corn' || k === 'cane') fxRows(a, now, k); else if (k === 'vine') fxVine(a, now); else if (k === 'herd') fxHerd(a, now);
   if (FX_DEBUG.on) { ctx.save(); ctx.strokeStyle = '#ff00ff'; ctx.lineWidth = 2; fxClipPath(a, farmZone(a)); ctx.stroke(); ctx.restore(); }
@@ -24921,13 +25056,14 @@ function farmExt(a) {
 const farmAnnAt = (fe, u, v) => fe.ann.some(q => q[0] === u && q[1] === v);
 function farmExtTile(a, fe, x, y, p) {   // sol d'une case annexée : champ HD de la culture (pâturage : l'herbe du terrain)
   const T = TYPES[a.t]; if (T.live || farmAnnAt(fe, x - a.x, y - a.y)) return;
-  drawField(p, { k: T.ext, r: DEPOSITS[T.ext] ? DEPOSITS[T.ext].res : 1 }, x, y);
+  const st = agStage(a); if (agFlatOf(T.ext, st)) return;   // agriculture visible : sol nu (prairie, labour, semis, levée, chaume) posé d'un tenant par farmExtFx
+  drawField(p, { k: T.ext, r: DEPOSITS[T.ext] ? DEPOSITS[T.ext].res : 1, st }, x, y);
 }
 function farmExtFx(a, fe, now) {
   const T = TYPES[a.t], base = Object.assign({}, a, { w: fe.bw, h: fe.bh }), ext = Object.assign({}, a, { _zp: fe.zp }), hrd = Object.assign({}, a, { _zp: fe.zh });
   farmFx(base, now); if (VV_FARM[a.t]) vvFarm(base);
   if (z >= 0.4) { const k = FARM_FX[a.t];
-    if (k === 'wheat' || k === 'rapeseed') fxField(ext, now, k); else if (k === 'corn' || k === 'cane') fxRows(ext, now, k); else if (a.t === 'fvine') fxVine(ext, now);
+    if (agCropOf(a)) agFieldFx(ext, fe.zp, null, now);   // agriculture visible : cycle du champ et machines sur les cases annexées
     if (T.live) {   // pâturage : prairie fauchée (teinte claire), meules de foin, clôture en bois sur le pourtour des cases annexées
       ctx.save(); ctx.globalAlpha *= 0.38; fxFill(a, fe.zp, '#9cc85a'); ctx.restore();
       const Wn = fxWin(a), ua = Wn ? Math.floor(Wn[0]) : 0, ub = Wn ? Math.ceil(Wn[1]) : a.w, va = Wn ? Math.floor(Wn[2]) : 0, vb = Wn ? Math.ceil(Wn[3]) : a.h;   // passe 88 : meules de la fenêtre visible seulement
@@ -24940,7 +25076,7 @@ function farmExtFx(a, fe, now) {
   if (T.live && z >= 0.4) { const H = HERD[a.t]; if (H && vvOk(H[0])) { hrd._hn = Math.round(H[2] * (fe.A - fe.B) / 4); fxHerd(hrd, now); } }   // troupeau des pâturages annexés : têtes ∝ surface
 }
 function fxClipPath(a, P) { ctx.beginPath(); P.forEach((q, i) => { const s = iso(a.x + q[0], a.y + q[1]); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); }); ctx.closePath(); }
-function vvFarm(a) { const L = VV_FARM[a.t]; if (!L || a.w < 2 || a.h < 2) return; const k = a.w / 2; L.forEach((it, i) => { if (!it) return; const s = VV_SPOT[i], q = iso(a.x + s[0] * k, a.y + s[1] * k); vvSpr(it[0], q.x, q.y, it[1], hash(a.x + i, a.y, 83) < 0.5); }); }
+function vvFarm(a) { const L = VV_FARM[a.t]; if (!L || a.w < 2 || a.h < 2) return; if (agCropOf(a) && agStage(a).k !== 'recolte') return; const k = a.w / 2; L.forEach((it, i) => { if (!it) return; const s = VV_SPOT[i], q = iso(a.x + s[0] * k, a.y + s[1] * k); vvSpr(it[0], q.x, q.y, it[1], hash(a.x + i, a.y, 83) < 0.5); }); }
 // Circulation : [sprite, avant vers le bas à gauche (1) ou à droite (0), utilitaire]
 const VV_CARS = [['veh_argent', 0], ['veh_blanc', 0], ['veh_bleu', 0], ['veh_jaune', 0], ['veh_noir', 0], ['veh_orange', 1], ['veh_rouge', 1], ['veh_vert', 0], ['voiture_ville_a', 1], ['voiture_ville_b', 1], ['veh_pickup', 0], ['veh_camionnette', 0, 1], ['camion_ville', 1, 1]];
 /* ---------- Responsable Véhicules : jeu de véhicules unifié (docs/journal/vehicules.md) ----------
@@ -25761,7 +25897,7 @@ Object.assign(window.WSE, { levelMult, pal: { DEF: PAL_DEF, POP: PAL_POP, popReq
 Object.assign(window.WSE, { rvis: { live: g => rvfLive(g), all: () => rvbAll(), of: id => rvbOf(id), place: (id, g) => rvfPlace(id, g), grow: (id, n) => rvfGrow(id, n), step: () => rvfStep(), sups: g => supplierList(g).filter(s => s.rf || s.rvs), chain: id => { const r = rivalById(id), o = rvChOpen[id]; rvChOpen[id] = true; try { return r ? rvChainHTML(r) : ''; } finally { rvChOpen[id] = o; } }, lc: () => lcChainHTML(),
   open: (x, y) => rvFabOpen(x, y) || (openBuilding(x, y), true), label: (x, y) => mapLabel(x, y), migrate: () => rvbMigrate(), fabAt: rvFabAt, owned: rvOwned, CAP: RVB_CAP, AMAX: RVB_AMAX, buyHere: c => rvAct(c, 'rvbuy'), proxy: rvFabProxy, cards: (x, y, g) => supCards(cell(x, y), g), openSup: (x, y, g) => openSup(cell(x, y), g), mine: () => { const a = []; eachBiz(c => a.push(c)); return a; }, cam: () => ({ x: cam.x, y: cam.y }) } });
 Object.assign(window.WSE, { farmx: { FXV, FX_CAP, ask: a => buyoutCost(a), FARM_MAX, FARM_COST, FCLEAR, WOOD_SELL, HA_CASE, costs: (t, w, h) => farmCosts(TYPES[t], w, h), jobsK: farmJobsK, plan: (c, n, m, b) => farmPlanRaw(c, n == null ? 1 : n, m || 'free', b), exec: (c, n, m, o) => farmGrowExec(c, n, m, o), qopen: (c, m) => farmQOpen(c, m), qok: () => farmQOk(), hl: () => FARM_HL, setRows: v => { fgN = v; }, FARM_CORPS_K, FARM_CELL_K, FARM_ANNEX, areaK: farmAreaK, costK: farmCostK, costKA: (t, A) => farmCostKA(TYPES[t], A), quote: (c, o) => farmGrowQuote(c, o), grow: (c, o) => farmGrow(c, o), act: c => farmGrowAct(c), econ: c => farmEcon(c), html: c => farmSizeHTML(c), ext: a => farmExt(a), probe: (a, n, zz) => farmProbe(a, n, zz), npcGrow: o => growNpcFarm(o) } });   // passe 87 : surface variable des fermes (t87)
-Object.assign(window.WSE, { ag: { AGC, AG_D, AG_BEST, AG_NAME, stage: (c, D) => agStage(c, D), stageAt: agStageAt, plan: agPlan, sow: agSow, harvest: agHarvest, setAuto: agSetAuto, yield: agYield, campaignK: agCampaignK, optAbs: agOptAbs, lossS: agLossS, lossH: agLossH, pack: agPack, unpack: agUnpack, html: agHTML, day: agDay } });   // agriculture visible (t133)
+Object.assign(window.WSE, { ag: { AGC, AG_D, AG_BEST, AG_NAME, stage: (c, D) => agStage(c, D), stageAt: agStageAt, plan: agPlan, sow: agSow, harvest: agHarvest, setAuto: agSetAuto, yield: agYield, campaignK: agCampaignK, optAbs: agOptAbs, lossS: agLossS, lossH: agLossH, pack: agPack, unpack: agUnpack, html: agHTML, day: agDay, mach: () => MACH_OK, machMeta: () => MACH_META, look: agLook, flat: agFlatOf, tex: agTex, work: agWork, zone: farmZone } });   // agriculture visible (t133)
 Object.assign(window.WSE, { farm3: { CROP_AREA, CROP_UPK, cropAreaK, plan: c => farmPlan(c), html: c => farmPlanHTML(c), fertBuy: (q, w) => fertBuy(q, w), cooFarm: () => cooFarm(), calNext: g => calNext(g), fpMigrate: (g, d, n) => fpMigrate(g, d, n), FARM_ZONE3 } });   // passe 85 : cultures 3×3, bloc « ce que tu optimises » (t86)
 Object.assign(window.WSE, { lib: { X: LIBX, fabDbg: pk => ({ sp: stdPrice(pk), kin: fabKin(pk), fill: fabFill(pk), rd: rivDiff(), mr: (S.rivals || []).map(rivMr), dk: difK(), cmp: compNow(), w: S.stats && [S.stats.worth, S.stats.raw, S.stats.iv, S.stats.fv], rv: (S.rivals || []).map(rivalValue) }), USM: US_MACRO_CONFIG, bnd, check: libCheck, PX_LO, PX_HI, why: demandWhyCls, whyRaw: demandWhyRaw, mb: marketBounds, hh: () => prosp(), season: seasonMult, perish: stepPerish, PERISH, slm: stepLocalMarket, popE, get B() { return S._bnd || {}; } } });   // économie libérale (t97, tools/bnd_report.js)
 Object.assign(window.WSE, { vol: { draw: volDraw, catch: volCatch, parts: volParts, n0: volN0, M2: VOL_M2, periDist, PERI_R, K: { VOL_MREF, VOL_MU, VOL_AP, VOL_AS, VOL_PARK, VOL_K, VOL_HEAD, VOL_RHO, SPEC_N0, VOL_L0, VOL_L1 } } });   // volumes de vente des magasins (banc tools/bench_magasins.js, t111)

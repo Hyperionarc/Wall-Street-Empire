@@ -517,6 +517,15 @@ if os.path.exists(_va) and os.path.exists(_vm):
     veh_uri = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); veh_meta = open(_vm, encoding='utf-8').read().strip()
     print('véhicules :', len(json.loads(veh_meta)['frames']), 'vues', len(veh_uri) // 1024, 'Ko')
 tpl = tpl.replace('__VEHMETA_JSON__', veh_meta).replace('__VEHATLAS_DATA__', veh_uri)
+# Agriculture visible : machines agricoles rendues en 3D (tools/sprites_procedural/render_machines.js) : tracteur, charrue, semoir, moissonneuse-batteuse, benne, pulvérisateur × 4 sens
+_ma, _mm = os.path.join(_p2d, 'machines_atlas.png'), os.path.join(ROOT, 'tools', 'sprites_procedural', 'machines.json')
+mach_uri, mach_meta = '', 'null'
+if os.path.exists(_ma) and os.path.exists(_mm):
+    import io
+    _bf = io.BytesIO(); Image.open(_ma).convert('RGBA').save(_bf, 'WEBP', quality=int(os.environ.get('WSE_MACH_Q', '72')), alpha_quality=100, method=6)
+    mach_uri = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); mach_meta = open(_mm, encoding='utf-8').read().strip()
+    print('machines agricoles :', len(json.loads(mach_meta)['frames']), 'vues', len(mach_uri) // 1024, 'Ko')
+tpl = tpl.replace('__MACHMETA_JSON__', mach_meta).replace('__MACHATLAS_DATA__', mach_uri)
 out = tpl.replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__GUIDEALIAS_JSON__', json.dumps(guidealias)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
 # Multijoueur (phase 1) : module client inséré dans la portée du jeu à la place du marqueur (fichier facultatif : sans lui, le jeu reste solo)
 _mpf = os.path.join(ROOT, 'multiplayer.js')
