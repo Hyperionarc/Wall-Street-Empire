@@ -1847,7 +1847,10 @@ body.cmp .hud-in .stats{flex:1 1 auto}
 'use strict';
 
 /* ---------- Constantes ---------- */
-const N = 96, TW = 132, TH = 66, FH = 32, DAY_MS = 2000, START = { x: 74, y: 63 };
+// Carte 100 (docs/journal/carte_100.md) : la grille passe de 96 × 96 à 100 × 100 cases. Les coordonnées absolues (ville, port, baie, terminal pétrolier, couloirs des navires)
+// ne bougent pas : les 4 colonnes ajoutées à l'est sont de la mer (la côte reste à x ≈ 88), les 4 rangées ajoutées au sud-ouest (y 96 à 99) sont de la campagne
+// où la ville peut s'étendre. Une sauvegarde 96 × 96 (N_OLD) est ré-indexée au chargement (mig96), sans rien perdre.
+const N = 100, N_OLD = 96, TW = 132, TH = 66, FH = 32, DAY_MS = 2000, START = { x: 74, y: 63 };
 // Passe 44 : densité de la ville de départ (1 = petite ville de la passe 35, ≈ 100 000 habitants ; 0,6 ≈ 60 000 habitants, immeubles bas, lots libres, parcs).
 // Seul réglage de la ville aérée : il règle la hauteur des immeubles, l'occupation des lots et la part des parcs ; l'économie de départ (bassin) n'en dépend pas.
 const CITY_D0 = 0.6, MALL_SH = 1.4, MALL_LV0 = 6.5, MALL_LV = 8.5;   // passe 45 : décalages (cases) depuis le centre, autour du grand mall : MALL_SH occupation des lots de la ville de départ, MALL_LV0 sa hauteur, MALL_LV valeur du sol pour la croissance
@@ -2888,7 +2891,7 @@ function rvfPay(id, g, q, amt) {
 const rvbSave = () => { const a = rvbAll().map(c => [c.x, c.y, c.t, c.w, c.h, c.owner, c.bday | 0]); return a.length ? a : undefined; };
 function rvbLoad(grid, a) {
   if (!Array.isArray(a)) return; a.forEach(q => { if (!Array.isArray(q) || !TYPES[q[2]] || !isFarmT(q[2]) || typeof q[5] !== 'string' || !q[5] || q[5] === 'me') return; const x = q[0] | 0, y = q[1] | 0, T = TYPES[q[2]]; if (!inb(x, y)) return;
-    const w = clamp(q[3] | 0, T.w || 1, N - x), h = clamp(q[4] | 0, T.h || 1, N - y); for (let oy = 0; oy < h; oy++) for (let ox = 0; ox < w; ox++) if (grid[idx(x + ox, y + oy)]) return;
+    const w = clamp(q[3] | 0, T.w || 1, N - x), h = clamp(q[4] | 0, T.h || 1, N - y); for (let oy = 0; oy < h; oy++) for (let ox = 0; ox < w; ox++) if (grid[idx(x + ox, y + oy)] || ZONE[idx(x + ox, y + oy)] !== 0 || inTownMar(x + ox, y + oy)) return;   // carte 100 : une ferme rivale qui serait dans la baie ouverte n'est pas reposée
     const c = mkCell(q[2], +hash(x, y, 5).toFixed(4)); c.x = x; c.y = y; c.w = w; c.h = h; c.born = 0; c.conn = true; c.owner = q[5]; c.bday = q[6] | 0;
     for (let oy = 0; oy < h; oy++) for (let ox = 0; ox < w; ox++) grid[idx(x + ox, y + oy)] = (ox || oy) ? { t: 'part', ai: idx(x, y), ox, oy } : c; });
   rvbV++;
@@ -4915,10 +4918,10 @@ function buildZones() {
 }
 // Extension de la ville (passe 35) : la zone urbaine grandit par blocs de 6 cases (comme la grille d'avenues). Un bloc ajouté devient zone 1 (constructible, avenues, lots) ; S.cityExt garde la liste des blocs [bx, by] (sauvegardée).
 // cityExtend(x, y) : étend la ville au bloc qui contient la case (x, y), à condition qu'il touche la ville, soit de la campagne libre (ni gisement ni bâtiment du joueur) et reste dans la carte ; renvoie true si le bloc est ajouté.
-// Passe 60 : la ville peut couvrir toute la terre ferme de la carte (blocs 0 à 14 : le port, la mer et les quais restent hors de portée ; l'aéroport, les bâtiments des joueurs et
+// Passe 60 : la ville peut couvrir toute la terre ferme de la carte (blocs 0 à 16 depuis la carte 100, le dernier rogné au bord : le port, la mer et les quais restent hors de portée ; l'aéroport, les bâtiments des joueurs et
 // les fermes des rivaux bloquent leur bloc). Les champs et les bois non exploités d'un bloc viabilisé sont urbanisés (le gisement disparaît, sauf le dernier de sa sorte) ;
 // les gisements miniers et énergétiques restent en place (cases non constructibles pour la ville), au plus CITY_MINERAL cases par bloc ; les blocs surtout ruraux restent à la campagne.
-const CITY_MAXB = { bx0: 0, bx1: 14, by0: 0, by1: 14 }, CITY_MINERAL = 8, CITY_RURAL = 24;   // CITY_RURAL : un bloc dont plus de 24 cases sur 49 sont des champs, bois ou gisements reste à la campagne (grands massifs et grandes exploitations préservés)
+const CITY_MAXB = { bx0: 0, bx1: Math.floor((N - 1) / GRID), by0: 0, by1: Math.floor((N - 1) / GRID) }, CITY_MINERAL = 8, CITY_RURAL = 24;   // CITY_RURAL : un bloc dont plus de 24 cases sur 49 sont des champs, bois ou gisements reste à la campagne (grands massifs et grandes exploitations préservés)
 const depUrb = (id) => { const d = S && S.dep && S.dep[id]; return !!d && (d.k === 'wood' || !!CROPS[d.k]) && !d.own && !(S.npcFarm && S.npcFarm[id]); };   // gisement que la ville peut urbaniser
 function cityReset() { Object.assign(CITY, CITY0); buildZones(); }
 function cityBlockApply(bx, by) {
@@ -4929,7 +4932,7 @@ function cityBlockState(bx, by) {   // 'ok' | 'urbain' | 'hors' | 'occupe' | 'is
   if (bx < CITY_MAXB.bx0 || bx > CITY_MAXB.bx1 || by < CITY_MAXB.by0 || by > CITY_MAXB.by1) return 'hors';
   let fresh = 0, mineral = 0, rural = 0;
   for (let y = by * GRID; y <= by * GRID + GRID; y++) for (let x = bx * GRID; x <= bx * GRID + GRID; x++) {
-    if (!inb(x, y)) return 'hors'; const z = ZONE[idx(x, y)];
+    if (!inb(x, y)) continue; const z = ZONE[idx(x, y)];   // carte 100 : un bloc du bord sud (rangées 96 à 99) est rogné au bord de la carte
     if (z === 1) continue; if (z !== 0) return 'hors';
     if (S && S.grid && S.grid[idx(x, y)] && S.grid[idx(x, y)].t !== 'road') return 'occupe';
     if (S && S.dep && S.dep[idx(x, y)]) { if (++rural > CITY_RURAL) return 'occupe'; if (!depUrb(idx(x, y))) { const d = S.dep[idx(x, y)]; if (d.own || (S.npcFarm && S.npcFarm[idx(x, y)]) || ++mineral > CITY_MINERAL) return 'occupe'; } }
@@ -4955,7 +4958,7 @@ function cityExtend(x, y) {
   return true;
 }
 // routes de campagne : autoroute ville-port et quelques départementales (rares)
-const RURAL_ROADS = [[49, 48, 66, 48], [66, 48, 66, 53], [30, 0, 30, 11], [0, 30, 11, 30], [30, 49, 30, 95], [60, 20, 60, 47], [72, 28, 72, 53]];
+const RURAL_ROADS = [[49, 48, 66, 48], [66, 48, 66, 53], [30, 0, 30, 11], [0, 30, 11, 30], [30, 49, 30, N - 1], [60, 20, 60, 47], [72, 28, 72, 53]];
 const ruralRoadAt = (x, y) => RURAL_ROADS.some(s => x >= s[0] && x <= s[2] && y >= s[1] && y <= s[3]) || (BAY.on && BAY_ROADS.some(s => x >= s[0] && x <= s[2] && y >= s[1] && y <= s[3])) || fdmStreet(x, y);
 // Passe 45 : grand Mall central (bloc complet de 10×10 cases au centre de la ville, cases 26-35 : centre à 0,5 case du centre de la ville, comme l'alignement 25-34, mais l'anneau avant tombe sur les avenues 36, si bien que les lots libres les plus proches du bord sont devant le mall, visibles). MALLB = emprise active (nouvelle partie ou sauvegarde qui la contient) ; null = ancien mall 2×2 ou pas de mall (anciennes sauvegardes).
 // L'emprise n'a aucune route intérieure (l'avenue 30 s'arrête sur l'anneau) ; un anneau de routes l'entoure (avenues 36 existantes à l'est et au sud, nouvelles voies 25 au nord et à l'ouest) et reste raccordé au réseau.
@@ -5453,29 +5456,48 @@ function airFree(grid, dep, x, y) {
   for (let k = 0; k < AIR_W; k++) if (rd(x + k, y - 1) || rd(x + k, y + AIR_H)) return true;
   return false;
 }
-function airRoadPath(grid, dep, x, y) {   // route d'accès d'un aéroport d'angle : de sa face est, vers l'est, jusqu'à la route du nord (x 30) ; null si un bâtiment, un gisement ou la mer barre le chemin
-  const ry = y + AIR_H - 1, path = [];
-  for (let X = x + AIR_W; X < N; X++) { const id = idx(X, ry); if (grid[id] && grid[id].t === 'road') return path; if ((grid[id] && !(grid[id].t === 'road')) || (dep && dep[id]) || ZONE[id] !== 0) return null; path.push([X, ry]); }
+/* Carte 100 : l'aéroport est dans le coin du haut du losange, le plus près possible de l'angle (x + y minimal, une case d'herbe le long des bords de la carte),
+   relié au réseau par la route d'accès la plus courte (de l'angle de sa voie de dépose, face est, rangée du bas). Une ancienne partie voit son aéroport déplacé
+   dans ce coin (bac à sable : arbres, champs et bois non exploités sous l'emprise et la route sont effacés ; jamais un bâtiment du joueur, une ferme rivale, un
+   champ peint d'un exploitant ni un gisement minier). Position stable : l'aéroport en place reste candidat (ses cases comptent libres), il ne bouge que si un
+   meilleur coin se libère. La route PNJ n'est pas sauvegardée : elle est recalculée à chaque chargement (même grille, même route). */
+const AIR_CORNER = { x0: 1, y0: 1, x1: 24, y1: 11 };   // emprise et sa marge d'une case dans x ≤ 24, y ≤ 11 (la ville commence à 12)
+const airSoft = (dep, i, blk) => { const d = dep && dep[i]; return !d || ((d.k === 'wood' || !!CROPS[d.k]) && !d.own && !(blk && blk.has(i))); };   // gisement effaçable (bois, champ non exploité)
+function airCellOk(grid, dep, i, blk, me) { if (ZONE[i] !== 0 || (blk && blk.has(i))) return false; const c = grid[i]; if (c && !(me && isAir(c))) return false; return airSoft(dep, i, blk); }
+function airRoadPath(grid, dep, x, y, blk) {   // plus court chemin (cases libres de campagne) de la case à l'est du bas de l'aérogare jusqu'à une route existante ; null si aucun
+  const s = [x + AIR_W, y + AIR_H - 1]; if (!inb(s[0], s[1])) return null; const si = idx(s[0], s[1]);
+  const inA = (X, Y) => X >= x && X < x + AIR_W && Y >= y && Y < y + AIR_H, rd = j => grid[j] && grid[j].t === 'road';
+  if (rd(si)) return []; if (!airCellOk(grid, dep, si, blk, false)) return null;
+  const prev = new Int32Array(N * N).fill(-2), q = [si]; prev[si] = -1; let end = -1;
+  for (let h = 0; h < q.length && end < 0; h++) { const i = q[h], X = i % N, Y = (i / N) | 0;
+    for (const [dx, dy] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) { const nx = X + dx, ny = Y + dy; if (!inb(nx, ny) || inA(nx, ny)) continue; const j = idx(nx, ny); if (prev[j] !== -2) continue;
+      if (rd(j)) { end = i; break; } if (!airCellOk(grid, dep, j, blk, false)) continue; prev[j] = i; q.push(j); } }
+  if (end < 0) return null; const P = []; for (let i = end; i >= 0; i = prev[i]) P.push([i % N, (i / N) | 0]); return P.reverse();
+}
+function airRoadBuild(grid, dep, x, y, blk) {   // idempotent : les routes PNJ ne sont pas sauvegardées, on les repose à chaque chargement
+  const P = airRoadPath(grid, dep, x, y, blk); if (P) P.forEach(q => { const id = idx(q[0], q[1]); if (dep) dep[id] = null; if (!grid[id]) grid[id] = { t: 'road', x: q[0], y: q[1] }; }); return P;
+}
+function airCornerSpot(grid, dep, blk) {   // meilleur emplacement d'angle {x, y} ou null
+  const cs = []; for (let y = AIR_CORNER.y0; y + AIR_H + 1 <= AIR_CORNER.y1 + 1; y++) for (let x = AIR_CORNER.x0; x + AIR_W + 1 <= AIR_CORNER.x1 + 1; x++) cs.push([x + y + 0.01 * hash(x, y, 463), x, y]);
+  cs.sort((a, b) => a[0] - b[0]);
+  for (const [, x, y] of cs) { let ok = true;
+    for (let oy = -1; oy <= AIR_H && ok; oy++) for (let ox = -1; ox <= AIR_W; ox++) { const X = x + ox, Y = y + oy; if (!inb(X, Y)) continue; const i = idx(X, Y), edge = ox < 0 || oy < 0 || ox === AIR_W || oy === AIR_H;
+      if (edge ? !(ZONE[i] === 0 && (!grid[i] || isAir(grid[i]) || grid[i].t === 'road') && airSoft(dep, i, blk) && !(blk && blk.has(i))) : !airCellOk(grid, dep, i, blk, true)) { ok = false; break; } }
+    if (!ok) continue;
+    const tmp = []; for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const i = idx(x + ox, y + oy); if (isAir(grid[i])) { tmp.push([i, grid[i]]); grid[i] = null; } }   // l'aéroport en place ne barre pas sa propre route
+    const P = airRoadPath(grid, dep, x, y, blk); tmp.forEach(([i, c]) => { grid[i] = c; }); if (P) return { x, y };
+  }
   return null;
 }
-function airRoadBuild(grid, dep, x, y) {   // idempotent : les routes PNJ hors grille ne sont pas sauvegardées, on les repose à chaque chargement
-  const P = airRoadPath(grid, dep, x, y); if (P) P.forEach(q => { const id = idx(q[0], q[1]); if (!grid[id]) grid[id] = { t: 'road', x: q[0], y: q[1] }; });
-}
-function airEnsure(grid, dep) {   // renvoie la position de l'aéroport ({x, y, w, h}) ou null ; déplace un aéroport ancien dans l'angle si le coin est libre
-  let f = airFind(grid);
-  // retour de Rémy : l'aéroport dans un ANGLE de la carte (le coin du haut du losange), loin de la ville, relié par une route à la route du nord (x 30)
-  // bac à sable : une ancienne sauvegarde dont l'aéroport est resté au sud est déplacé dans l'angle si le coin est libre (sinon il ne bouge pas)
-  const moveOld = !!f && !(f.x <= 20 && f.y <= 12);
-  if (f && !moveOld) { airRoadBuild(grid, dep, f.x, f.y); _airG = grid; _airP = f; return f; }
-  { const free = (x, y) => { for (let oy = -1; oy <= AIR_H; oy++) for (let ox = -1; ox <= AIR_W; ox++) { const X = x + ox, Y = y + oy; if (!inb(X, Y)) return false; const id = idx(X, Y); if (grid[id] || (dep && dep[id]) || ZONE[id] !== 0) return false; } return !!airRoadPath(grid, dep, x, y); };
-    let cb = null, cd = 1e9;
-    for (let y = 2; y + AIR_H <= 11; y++) for (let x = 2; x + AIR_W <= 20; x++) { const d = x + y + 0.01 * hash(x, y, 463); if (d < cd && free(x, y)) { cd = d; cb = [x, y]; } }
-    if (cb && moveOld) { for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const id = idx(f.x + ox, f.y + oy); if (isAir(grid[id])) grid[id] = null; } }
-    if (!cb && moveOld) { _airG = grid; _airP = f; return f; }
-    if (cb) { airRoadBuild(grid, dep, cb[0], cb[1]);
-      for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const c = npcCellOf(cb[0] + ox, cb[1] + oy, 'mon', 1); c.m = 'air'; grid[idx(cb[0] + ox, cb[1] + oy)] = c; }
-      _airG = grid; return (_airP = { x: cb[0], y: cb[1], w: AIR_W, h: AIR_H }); } }
-  let best = null, bd = 1e9;
+function airEnsure(grid, dep, blk) {   // renvoie la position de l'aéroport ({x, y, w, h}) ou null ; blk : cases à ne jamais prendre (fermes des rivaux d'une sauvegarde, pas encore posées)
+  const f = airFind(grid), cb = airCornerSpot(grid, dep, blk);
+  if (f && (!cb || (cb.x === f.x && cb.y === f.y))) { airRoadBuild(grid, dep, f.x, f.y, blk); _airG = grid; _airP = f; return f; }   // déjà au meilleur coin (ou aucun coin libre : il reste où il est)
+  if (cb) {
+    if (f) for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const id = idx(f.x + ox, f.y + oy); if (isAir(grid[id])) grid[id] = null; }
+    for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const id = idx(cb.x + ox, cb.y + oy); if (dep) dep[id] = null; const c = npcCellOf(cb.x + ox, cb.y + oy, 'mon', 1); c.m = 'air'; grid[id] = c; }
+    airRoadBuild(grid, dep, cb.x, cb.y, blk); _airG = grid; return (_airP = { x: cb.x, y: cb.y, w: AIR_W, h: AIR_H });
+  }
+  let best = null, bd = 1e9;   // repli (coin entièrement pris par le joueur) : l'ancien placement en périphérie sud
   for (let y = AIR_Y0; y + AIR_H < N; y++) for (let x = 1; x + AIR_W < N; x++) { const d = Math.abs(x - AIR_AT.x) + Math.abs(y - AIR_AT.y) + 0.01 * hash(x, y, 461); if (d < bd && airFree(grid, dep, x, y)) { bd = d; best = [x, y]; } }
   _airG = grid; if (!best) { _airP = null; return null; }
   for (let oy = 0; oy < AIR_H; oy++) for (let ox = 0; ox < AIR_W; ox++) { const c = npcCellOf(best[0] + ox, best[1] + oy, 'mon', 1); c.m = 'air'; grid[idx(best[0] + ox, best[1] + oy)] = c; }
@@ -5545,7 +5567,7 @@ function airShelf(key, on) {   // key : 'g:basic' (marchandises du rayon) ou une
 const ctyPack = () => { const a = []; S.grid.forEach(c => { if (c && c.t === 'npc') a.push(c.k === 'mon' ? [c.x, c.y, 'mon', 1, +c.seed.toFixed(4), c.m] : [c.x, c.y, c.k, c.floors, +c.seed.toFixed(4), c.lm ? 1 : 0]); }); return a; };
 function ctyLoad(grid, list) {
   let cap = 0, offFloors = 0;
-  (Array.isArray(list) ? list : []).forEach(a => { if (!inb(a[0], a[1]) || grid[idx(a[0], a[1])]) return; const c = npcCellOf(a[0], a[1], a[2], a[3] | 0, +a[4]);
+  (Array.isArray(list) ? list : []).forEach(a => { if (!inb(a[0], a[1]) || grid[idx(a[0], a[1])] || ZONE[idx(a[0], a[1])] === 3 || inTownMar(a[0], a[1])) return;   /* carte 100 : rien dans la baie ouverte */ const c = npcCellOf(a[0], a[1], a[2], a[3] | 0, +a[4]);
     if (a[2] === 'mon') c.m = a[5]; else if (a[5] === 1) c.lm = true; grid[idx(a[0], a[1])] = c; if (a[2] === 'res') cap += 5 * c.floors; else if (a[2] === 'house') cap += 5; else if (a[2] === 'off') offFloors += c.floors; });
   return { cap, offFloors };
 }
@@ -5808,15 +5830,58 @@ function save() {
 let _svT = 0;
 function saveSoon() { if (_svT) return; _svT = setTimeout(() => { _svT = 0; try { if (S) save(); } catch (e) { /* sauvegarde facultative */ } }, 400); }   // construction ou achat : sauvegarde différée de 0,4 s
 setInterval(() => { try { if (S && S.mode && !S.mode.pending) save(); } catch (e) { /* stockage indisponible */ } }, 30000);   // et au moins toutes les 30 s réelles
+/* ---------- Carte 100 : migration d'une sauvegarde 96 × 96 (docs/journal/carte_100.md) ----------
+   Toutes les structures indexées par case (i = y × N + x) sont ré-indexées : grille (et le lien « ai » des cases d'emprise), gisements, parcelles peintes des
+   exploitants (npcFarm), terrains achetés (pland, plv), zonage et terrains créés (pzn, pzm), lots réservés de la ville (cg.hold), routes et zonages du promoteur
+   (pro.bl, pro.zg, pro.mine), pôle nautique (fdmP), commandes de navires (chantier et marina). Les coordonnées (x, y) restent les mêmes : rien ne bouge, les
+   nouvelles cases (colonnes 96 à 99 : mer ; rangées 96 à 99 : campagne) sont vides. Clé de sauvegarde inchangée ; aucun champ nouveau obligatoire. */
+function mig96(d) {
+  const O = N_OLD, ri = i => { i = +i; return Number.isInteger(i) && i >= 0 && i < O * O ? ((i / O) | 0) * N + (i % O) : -1; };
+  const g = new Array(N * N).fill(0); d.g.forEach((r, i) => { if (!r) return; if (Array.isArray(r) && r[0] === 'part') { const a = ri(r[1]); if (a < 0) return; r[1] = a; } g[ri(i)] = r; }); d.g = g;
+  if (Array.isArray(d.dep)) d.dep = d.dep.filter(a => Array.isArray(a) && ri(a[0]) >= 0).map(a => { a[0] = ri(a[0]); return a; });
+  const rk = (o, keep) => { if (!o || typeof o !== 'object' || Array.isArray(o)) return o; const n = {}; Object.keys(o).forEach(k => { if (/^\d+$/.test(k)) { const j = ri(k); if (j >= 0) n[j] = o[k]; } else if (keep) n[k] = o[k]; }); return n; };
+  ['npcFarm', 'pland', 'plv', 'pzn', 'pzm'].forEach(k => { if (d[k]) d[k] = rk(d[k]); });
+  if (d.cg && d.cg.hold) d.cg.hold = rk(d.cg.hold);
+  if (d.pro && typeof d.pro === 'object') ['bl', 'zg', 'mine'].forEach(k => { if (d.pro[k]) d.pro[k] = rk(d.pro[k]); });
+  if (d.fdmP) d.fdmP = rk(d.fdmP, true);   // clés = case d'une marina du joueur ('t' = port municipal)
+  if (d.nav && Array.isArray(d.nav.ord)) d.nav.ord.forEach(o => { if (!Array.isArray(o)) return; if (o[2] != null) o[2] = ri(o[2]); if (o[13] != null && o[13] >= 0) o[13] = ri(o[13]); });
+  d.m96 = 1; return d;
+}
+// Cases que la baie de plaisance prend à la terre (rive reculée jusqu'à BAY_X), le port municipal et son chemin d'accès (BAY_ROADS)
+function bayCells() {
+  const sea = [], mar = [], rd = [];
+  Object.keys(BAY_X).forEach(k => { const y = +k; for (let x = BAY_X[y]; x < coastX0(y); x++) sea.push(idx(x, y)); });
+  for (let x = TOWN_MAR.x0; x <= TOWN_MAR.x1; x++) mar.push(idx(x, TOWN_MAR.y));
+  BAY_ROADS.forEach(s => { for (let y = s[1]; y <= s[3]; y++) for (let x = s[0]; x <= s[2]; x++) rd.push(idx(x, y)); });
+  return { sea, mar, rd };
+}
+/* Ancienne partie sans baie (Rémy : « il y a rien comme port de plaisance ») : la baie et le port municipal sont ouverts au chargement (BAY.on réglé avant).
+   Bac à sable : ce qui gêne sur les cases de la baie est effacé (arbres, gisements, champs peints, fermes des rivaux et immeubles de la ville : ctyLoad et
+   rvbLoad ignorent la mer). Un bâtiment du joueur n'est retiré que s'il est dans l'eau ou sur le port municipal (nécessité absolue) : il est alors remboursé
+   (investissement total + terrain payé), comme une route du joueur noyée. Sur le chemin d'accès, un bâtiment du joueur reste en place. */
+function bayOpen(grid, d) {
+  const B = bayCells(), wet = new Set(B.sea.filter(i => ZONE[i] === 3).concat(B.mar)), clear = new Set([...wet, ...B.rd]), out = { n: 0, cash: 0, names: [], roads: 0 };
+  const gone = new Set();
+  wet.forEach(i => { const r = grid[i]; if (!r) return; const a = r.t === 'part' ? grid[r.ai] : r, ai = r.t === 'part' ? r.ai : i; if (!a || gone.has(ai)) return; gone.add(ai);
+    if (a.t === 'road') { out.roads++; out.cash += TYPES.road.cost; grid[ai] = null; return; }
+    const v = Math.round(investOf(a) + (a.lp || 0)); out.n++; out.cash += v; out.names.push(TYPES[a.t] ? TYPES[a.t].name : a.t);
+    for (let j = 0; j < N * N; j++) { const q = grid[j]; if (q && (j === ai || (q.t === 'part' && q.ai === ai))) grid[j] = null; } });
+  if (out.cash > 0) d.cash = (+d.cash || 0) + out.cash;
+  if (Array.isArray(d.dep)) d.dep = d.dep.filter(a => !clear.has(a[0]));
+  if (d.npcFarm && typeof d.npcFarm === 'object') clear.forEach(i => { delete d.npcFarm[i]; });
+  return out;
+}
 function load() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw);
-    if (!d || (d.v !== 7 && d.v !== 8) || !Array.isArray(d.g) || d.g.length !== N * N) return null;
+    if (!d || (d.v !== 7 && d.v !== 8) || !Array.isArray(d.g)) return null;
+    if (d.g.length === N_OLD * N_OLD && N !== N_OLD) mig96(d);   // carte 100 : ancienne grille 96 × 96 ré-indexée
+    if (d.g.length !== N * N) return null;
     const retired = retiredMigrate(d);   // passe 75 : produits retirés de la gamme (chips de maïs) : stock en trésorerie, usines, rayons, rivaux, brevets, classements nettoyés
     MRING.v = d.mrg === 2 ? 2 : 1;   // abords du Mall : anneau v2 (fusionné aux avenues) seulement si la sauvegarde le dit
-    BAY.on = d.bay ? 1 : 0; fdmSet(d.fdmV === 1);   // front de mer : seulement si la sauvegarde le contient ; Nautisme : baie de plaisance seulement si la sauvegarde la contient (champ facultatif)
+    const bayAdd = !d.bay; BAY.on = 1; fdmSet(d.fdmV === 1);   // front de mer : seulement si la sauvegarde le contient ; carte 100 : baie de plaisance et port municipal pour toutes les parties (ouverts au chargement d'une ancienne partie : bayOpen)
     applyZm(d.pzm);   // passe 34 : terrains créés (avant les routes et la ville d'origine)
     const cprod = syncCustom(d.cprod);   // passe 25 : produits composés (absents des anciennes sauvegardes), enregistrés avant la grille et les produits
     const grid = d.g.map((r, i) => {
@@ -5838,6 +5903,7 @@ function load() {
       if (Array.isArray(r[15])) { c.train = {}; DEPTS.forEach(([k], i) => { c.train[k] = clamp(r[15][i] | 0, 0, 3); }); }
       if (Array.isArray(r[13])) { if (r[13][0] === 0) c.imp = false; if (r[13][1] > 0) c.pf = pxFree(+r[13][1]); if (Array.isArray(r[13][2]) && r[13][2].length) { c.shelf = {}; r[13][2].forEach(k => { c.shelf[k] = false; }); } } c.born = 0; c.x = i % N; c.y = Math.floor(i / N); return c;
     });
+    const bayMig = bayAdd ? bayOpen(grid, d) : null;   // carte 100 : baie ouverte dans une ancienne partie (ce qui gêne est effacé, un bâtiment du joueur noyé est remboursé)
     dcMigrate(grid);   // passe 55 : anciens data centers (1×1 ou 2×2) gardés à leur emprise d'origine, comptés pour ¼ de campus
     const cv2 = d.cv === 2;   // passe 35 : ville de départ « petite ville » + croissance ; sinon l'ancienne ville (288 000 habitants) est régénérée à l'identique
     { let nm = 0; if (cv2 && Array.isArray(d.cty)) d.cty.forEach(q => { if (Array.isArray(q) && q[2] === 'mon' && q[5] === 'mall' && q[0] >= MALL_BIG.x0 && q[0] < MALL_BIG.x0 + MALL_BIG.w && q[1] >= MALL_BIG.y0 && q[1] < MALL_BIG.y0 + MALL_BIG.w) nm++; }); mallBSet(nm >= MALL_BIG.w * MALL_BIG.w); }   // passe 45 : grand mall seulement si la sauvegarde le contient ; ancien mall 2×2 ou pas de mall : comportement d'avant
@@ -5852,7 +5918,8 @@ function load() {
     (d.dep || []).forEach(a => { if (LEGACY_DEP[a[1]]) a[1] = LEGACY_DEP[a[1]]; if (!d.agg && (a[1] === 'gravel' || a[1] === 'sand')) { a[1] = 'gravel'; a[2] = Math.round((+a[2] || 0) * 1.7); }   /* passe 79 : gisements de gravier et de sable fusionnés en granulats (réserve en tout-venant : × 1,7, même durée de vie) */ if (DEPOSITS[a[1]]) { dep[a[0]] = { k: a[1], r: a[2] }; if (a[3] > 1) dep[a[0]].pm = +a[3]; if (a[4]) dep[a[0]].own = 1; } });
     if (!dep.some(q => q && CROPS[q.k])) genCropFields(dep);
     { const have = {}; dep.forEach(q => { if (q) have[q.k] = 1; }); const miss = {}; let nm = 0; NEW_DEP_KINDS.forEach(k => { if (!have[k]) { miss[k] = 1; nm++; } }); if (nm) genExtraDeposits(dep, grid, miss); if (!have.corn && !have.rapeseed) genCropFields2(dep, grid); }   // passe 33 : sauvegarde antérieure, les nouveaux gisements sont ajoutés sur les cases encore libres
-    airEnsure(grid, dep);   // passe 49 : aéroport (sauvegardé dans cty ; absent des anciennes sauvegardes : posé sur un rectangle libre)
+    { const blk = new Set(); (Array.isArray(d.rvb) ? d.rvb : []).forEach(q => { if (!Array.isArray(q)) return; for (let oy = 0; oy < (q[4] | 0 || 1); oy++) for (let ox = 0; ox < (q[3] | 0 || 1); ox++) if (inb((q[0] | 0) + ox, (q[1] | 0) + oy)) blk.add(idx((q[0] | 0) + ox, (q[1] | 0) + oy)); });
+      Object.keys(d.npcFarm || {}).forEach(k => { if (d.npcFarm[k]) blk.add(+k); }); airEnsure(grid, dep, blk); }   // carte 100 : aéroport dans le coin (fermes des rivaux et champs peints jamais pris)   // passe 49 : aéroport (sauvegardé dans cty ; absent des anciennes sauvegardes : posé sur un rectangle libre)
     fpRz.push(...fpMigrate(grid, dep, d.npcFarm));   // barème des tailles : bâtiments du joueur agrandis à leur nouvelle emprise (supermarché 2×1 → 2×2, hypermarché 2×2 → 3×3), sans en perdre aucun
     const S0 = {
       cash: +d.cash, pop: +d.pop, day: d.day | 0, grid, dep, hist: Array.isArray(d.hist) ? d.hist.slice(-80) : [], boomUntil: d.boomUntil == null ? -1 : (+d.boomUntil | 0),
@@ -5861,6 +5928,7 @@ function load() {
       done: Array.isArray(d.done) ? d.done : [], won: !!d.won, stats: {}
     };
     S0.cm = d.cm || {};
+    S0.bay = 1; S0.mig = { m96: d.m96 ? 1 : 0, bay: bayMig };   // carte 100 : bilan de la migration (non sauvegardé), annoncé au joueur au démarrage
     if (retired.n) S0.retired = retired;   // passe 75 : bilan de la migration (non sauvegardé), annoncé au joueur au démarrage
     if (cv2) { S0.cityV = 2; S0.bassin = +d.bs > 0 ? +d.bs : BASSIN_NEW; S0.bx = +d.bx > 0 ? +d.bx : 0; S0.cityExt = Array.isArray(d.cext) ? d.cext : []; S0.cg = Object.assign({ acc: 0, park: 0, ms: 0, ext: 0, jt: 0.88, f: {} }, d.cg || {}); }
     try { const ga = JSON.parse(localStorage.getItem(SAVE_KEY + '_gal') || '{}'); S0.gal = ga && typeof ga === 'object' ? ga : {}; } catch (e) { S0.gal = {}; }   // passe 28 : galerie des produits fabriqués
@@ -5872,7 +5940,7 @@ function load() {
     S0.ent = entSan(d.ent); S0.scm = scmSan(d.scm); S0.ry = rySan(d.ry); if (!S0.ent || !S0.ent.pv) palMigrate(grid); S0.ent = S0.ent || { pv: 1 }; S0.ent.pv = 1;   // passe 74 : droits premium simulés, Diamants, COO, score de maîtrise (facultatifs) ; anciens magasins : niveau selon leur coût historique
     S0.net = netSan(d.net); S0.edu = eduSan(d.edu); S0.ecom = ecSan(d.ecom); S0.air = airSan(d.air); S0.rk = rkSan(d.rk); S0._rp = rpSan(d.rp) || {};   // passe 71 : classements (facultatif) ; passe 49 : boutique duty free (facultatif)
     S0.syn = d.syn ? synSan(d.syn) : undefined;
-    if (d.bay) S0.bay = 1; S0.nav = navSan(d.nav); if (d.fdmV === 1) S0.fdmV = 1; S0.fdmP = fdmPSan(d.fdmP);   // Nautisme : baie, modèles de navires, carnet de commandes, flottes (facultatifs)
+    S0.nav = navSan(d.nav); if (d.fdmV === 1) S0.fdmV = 1; S0.fdmP = fdmPSan(d.fdmP);   // Nautisme : baie, modèles de navires, carnet de commandes, flottes (facultatifs)
     if (d.ar && Array.isArray(d.ar.q)) S0.ar = { q: d.ar.q.slice(-120).map(Number).filter(Number.isFinite) };   // lot 7 : créances clients (facultatif)
     { const b = bshSan(d.bsh); if (b) S0.bsh = b; }   // vente aux commerces de la ville : référencements (facultatif)
     S0.chip = d.chip ? chipSan(d.chip) : undefined; S0.aib = d.aib ? aibSan(d.aib) : undefined;   // passe 73 : nœuds de gravure et cycle de l'IA (facultatifs)   // passe 68 : bilan des synergies entre castes (facultatif)
@@ -18705,7 +18773,7 @@ function pyLoadState(n, m) {   // n conteneurs à embarquer, m ∈ [0, 1] avance
      la baie de plaisance et les ports de plaisance du joueur gardent leurs boucles à l'ouest de x 92,4, hors du bassin du terminal (navLoops).
    Portiques : 3 devant le cargo d'escale (8 baies : une section chacun), flèche relevée pendant l'arrivée et le départ, abaissée au-dessus du navire seulement
    pendant le travail ; 2 portiques au repos garés entre les deux postes, flèche relevée ; aucun portique ailleurs. Tout est fonction pure du temps (horloge d'animation). */
-const SEA = { EXT: 16, Y0: -10, Y1: N + 10 };
+const SEA = { EXT: 112 - N, Y0: -10, Y1: N + 10 };   // carte 100 : la mer s'arrête toujours à x = 112 (couloirs des navires inchangés) ; les colonnes x 96 à 99 sont de la mer DE LA GRILLE
 const seaExt = (x, y) => x >= N ? (x < N + SEA.EXT && y >= SEA.Y0 && y < SEA.Y1) : x >= 0 && ((y < 0 && y >= SEA.Y0 && x >= coastX0(0)) || (y >= N && y < SEA.Y1 && x >= coastX0(N - 1)));
 const PQ = { XB: (PY_SH.X0 + PY_SH.X1) / 2, XP: 91.05, R: 3, XA: 97.05, YS: 70, YIN: SEA.Y0 - 4, YOUT: SEA.Y1 + 4, V0: 1.3, D: 12, PUSH: 14, LOW: 4, UN: 180, PAUSE: 6, LD: 180, RAISE: 4, PULL: 14, ABS: 10, HB: 0.85, HL: 3.6 };
 function pyMkPath(u, v, th, segs) {   // chemin « tortue » : ['L', longueur] ou ['A', sens (+1 : cap croissant), rayon, angle] ; cap = tangente
@@ -24295,6 +24363,7 @@ TM = techMults(); if (S.event) showEvent();
 setTimeout(() => { if (S.mode.pending && S.day === 0) showModes(); else { if (S.mode.done && S.mode.res && !S.mode.cont) showEnd(); showCaste(false); } syncSpeedUI(); }, 3200);
 refreshStats();
 if (!S.hist.length) S.hist.push(Math.round(S.stats.worth));
+if (S.mig && (S.mig.m96 || S.mig.bay)) { const B = S.mig.bay; setTimeout(() => say(`Carte agrandie à ${N} × ${N} cases${S.mig.m96 ? ' : nouvelles terres au sud-ouest' : ''}${B ? ', baie de plaisance et port municipal ouverts au nord du port' : ''}${B && B.n ? ` ; ${B.n} bâtiment${B.n > 1 ? 's' : ''} dans l'eau remboursé${B.n > 1 ? 's' : ''} (${B.names.slice(0, 3).join(', ')})` : ''}${B && B.cash > 0 ? ` : ${money(B.cash)} rendus` : ''}.`, 'info'), 4200); }   // carte 100 : bilan de la migration (journal)
 if (S.retired && S.retired.n) { const R = S.retired; setTimeout(() => say(`Gamme resserrée : ${R.keys.map(k => PROD_RETIRED[k].name).join(', ')} retiré${R.n > 1 ? 's' : ''} du jeu. ${R.units > 0 ? Math.round(R.units) + ' unités en stock revendues à leur coût de revient (' + money(R.cash) + ' crédités). ' : ''}Les usines concernées attendent un nouveau produit.`, 'info'), 3600); }
 checkMissions();
 refreshRoadList();
