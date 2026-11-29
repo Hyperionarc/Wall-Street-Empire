@@ -64,11 +64,13 @@ exports.run = async (t, L) => {
   t.range('à conditions identiques : méga-centre / hypermarché (nettement au-dessus)', VOL.s4.tot / VOL.s3.tot, 1.8, 5, '', 2);
   t.check('la capacité suit la surface de vente (petit marché < supermarché < hypermarché < méga-centre)', VOL.s1.cap < VOL.s2.cap && VOL.s2.cap < VOL.s3.cap && VOL.s3.cap < VOL.s4.cap && VOL.s1.m2 < VOL.s2.m2 && VOL.s3.m2 < VOL.s4.m2, ['s1', 's2', 's3', 's4'].map(f => VOL[f].m2 + ' m² → ' + VOL[f].cap).join(', '));
   t.check('la part de clientèle venue en voiture (destination) croît avec le format', VOL.s1.dst < VOL.s2.dst && VOL.s2.dst < VOL.s3.dst && VOL.s3.dst < VOL.s4.dst, ['s1', 's2', 's3', 's4'].map(f => (VOL[f].dst || 0).toFixed(2)).join(' < '));
-  // plus de références ne divise plus les ventes de chacune : le pain seul ne vend pas beaucoup plus que le pain parmi six produits
-  { const p = await L.newPage({ wait: 700 }); await L.inject(p); await p.evaluate(START);
-    const one = await p.evaluate(() => { window.__st(); const W = window.WSE, S = W.S; const s2 = window.__nearMall('s2'); W.shopUI.act(s2, 'mkput:0:bread'); let b = 0; for (let d = 0; d < 30; d++) { W.step(); if (d >= 20) b += s2.sales.bread || 0; } return b / 10; });
-    t.range('le pain se vend autant seul que parmi six références (rapport ; avant : ×4,3)', one / Math.max(1, r.s2.bread), 0.7, 1.4, '', 2);
-    await p.context().close(); }
+  // plus de références ne divise plus la demande adressée à chacune : part de la demande de pain captée par le supermarché, pain seul ou parmi six produits (avant : ×4,3 seul)
+  const shOf = async ks => { const p = await L.newPage({ wait: 700 }); await L.inject(p); await p.evaluate(START);
+    const o = await p.evaluate(ks => { window.__st(); const W = window.WSE, S = W.S; const s2 = window.__nearMall('s2'); ks.forEach((k, i) => W.shopUI.act(s2, 'mkput:' + i + ':' + k)); let b = 0, s = 0; for (let d = 0; d < 30; d++) { W.step(); if (d >= 20) { b += s2.sales.bread || 0; s += S._nd.sh.bread.me; } } return { b: b / 10, s: s / 10, lim: s2.limit }; }, ks);
+    await p.context().close(); return o; };
+  { const one = await shOf(['bread']), six = await shOf(['bread', 'eggs', 'chicken', 'drinkmilk', 'pasta', 'yogurt']);
+    t.range('la demande de pain adressée au supermarché ne dépend pas du nombre de ses références (part pain seul / parmi six ; à la notoriété près, qui suit la clientèle servie)', one.s / Math.max(1e-9, six.s), 0.8, 1.25, '', 3);
+    t.info(`baguettes vendues : seul ${Math.round(one.b)}, parmi six ${Math.round(six.b)} (goulot ${six.lim} : les caisses saturent, chaque référence est servie au prorata)`); }
   // boulangerie industrielle : production en articles, vente en gros aux commerces de la ville
   const pg2 = await L.newPage({ wait: 700 }); await L.inject(pg2); await pg2.evaluate(START);
   const b = await pg2.evaluate(() => { window.__st(); const W = window.WSE, S = W.S, T = window.T; S.cash = 5e7; T.onDep('fwheat', 'wheat'); T.inP('f1'); const f = T.inP('f1'); W.easyLaunch(f, 'bread'); const s = window.__nearMall('s2'); W.shopUI.act(s, 'put:0:bread');
