@@ -21491,11 +21491,13 @@ function drawTileOf(a, x, y, ox, oy, o) {
     const bx = p.x - 50, by = p.y - 27;
     const vw = a.works && a.works.k === 'new' && vvOk('chantier_petit'), vl = vw ? null : vvLvl(a, floors);   // ville vivante : chantier HD pendant la construction, sprite de niveau (logements par étages, tours)
     if (a.works && a.works.k === 'new' && !vw) ctx.globalAlpha *= 0.45;
-    const hs = vw || vl || a.t === 'hq' || a.t === 'sport' || a.t === 'tv' ? null : citySpr(a, a.t === 'res' ? 'res' : a.t === 'bank' ? 'bank' : 'tech', floors);   // sprite HD de la ville pour les immeubles du joueur
-    if (vw || vl) a._top = vvDraw(vw ? 'chantier_petit' : vl, p, 1, null, [1, 1]);
+    const bv = !vw && a.t === 'res' ? batiPlayer(a, floors) : null, bd = !!bv && batiDraw(bv, a, p);   // cohérence du bâti : tes logements prennent le style de leur îlot, à leur nombre d'étages
+    const hs = bd || vw || vl || a.t === 'hq' || a.t === 'sport' || a.t === 'tv' ? null : citySpr(a, a.t === 'res' ? 'res' : a.t === 'bank' ? 'bank' : 'tech', floors);   // sprite HD de la ville pour les immeubles du joueur
+    if (bd) { /* dessiné */ }
+    else if (vw || vl) a._top = vvDraw(vw ? 'chantier_petit' : vl, p, 1, null, [1, 1]);
     else if (hs) { const q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y + (1 - grow) * 30, q.w, q.h * grow); a._top = q.y; }
     else { for (let i = 0; i < floors; i++) blit(name, bx, by - i * FH); a._top = by - (floors - 1) * FH; }
-    if (!vw && !vl) roofTop(a, p, o.now);
+    if (!vw && !vl && !bd) roofTop(a, p, o.now);
     if (a.works) drawWorksOver(a, p, bx, by, floors, o.now);
   } else {
     const hdx = P2_EXT[a.t] && P2_IMG[P2_EXT[a.t]] && P2_IMG[P2_EXT[a.t]].ok, name = hdx ? null : tileSprite(a, ox, oy), s = name && SP[name];   // passe 57 : extracteur en HD, plus de bloc de l'atlas dessous (il débordait sur les cases voisines)
@@ -24980,9 +24982,9 @@ const tileToScreen = (x, y) => { const c = iso(x + 0.5, y + 0.5), r = cvs.getBou
 // ===== Révélation produit « façon cinéma » : plein écran 16:9, bandes de cinéma, halo, reflets de sol, travelling lent, balayage de lumière, grain, titre, 3 chiffres animés, fondu.
 // Visuel héros : image HD (assets/products_hd/<clé>.jpg embarquée par build.py, ou WSE.setProductHero(clé, src)) sinon vignette vectorielle du produit. Aucun hasard dans la simulation : le grain et les particules utilisent une graine fixe.
 const CITYHD = __CITYHD_JSON__, CITYANCH = __CITYANCH_JSON__, CITY_IMG = {};   // bâtiments de la ville en HD (assets/city_hd) ; repli : atlas Kenney
-const CITY_MAP = { res: [['maison_moderne_cubique', 1, 2], ['pavillon_banlieue', 1, 2], ['maison_de_ville_briques', 2, 3], ['brownstone_new_yorkais', 3, 4], ['immeuble_londonien_briques', 3, 5], ['immeuble_art_deco', 4, 6], ['immeuble_haussmannien', 4, 6], ['immeuble_residentiel_moderne', 5, 8], ['immeuble_residentiel_6_etages_a', 6, 11], ['immeuble_residentiel_6_etages_b', 6, 11], ['immeuble_residentiel_moderne', 9, 19], ['tour_bureaux_12_etages_b', 12, 19], ['gratte_ciel_25_etages_b', 20, 30], ['gratte_ciel_25_etages_a', 20, 30], ['gratte_ciel_40_etages_a', 31, 50], ['gratte_ciel_40_etages_b', 31, 50], ['gratte_ciel_60_etages_a', 51, 99], ['gratte_ciel_60_etages_b', 51, 99]], tech: [['immeuble_bureaux_vitre', 3, 11], ['tour_de_verre', 5, 19], ['tour_bureaux_12_etages_a', 8, 19], ['tour_bureaux_12_etages_b', 8, 19], ['gratte_ciel_25_etages_a', 20, 30], ['gratte_ciel_25_etages_b', 20, 30], ['gratte_ciel_40_etages_a', 31, 50], ['gratte_ciel_40_etages_b', 31, 50], ['gratte_ciel_60_etages_a', 51, 99], ['gratte_ciel_60_etages_b', 51, 99]], bank: [['banque_neoclassique', 2, 8], ['hotel_de_luxe', 4, 10]] };   // [sprite, étages min, étages max] ; hors plage, atlas empilé ; parcelle de 256 px de losange = 1 case ; au-delà de 25 étages le sprite grandit un peu
+const CITY_MAP = { res: [['maison_moderne_cubique', 1, 2], ['pavillon_banlieue', 1, 2], ['maison_de_ville_briques', 2, 3], ['immeuble_londonien_briques', 3, 5], ['immeuble_haussmannien', 4, 6], ['immeuble_residentiel_moderne', 5, 8], ['immeuble_residentiel_6_etages_a', 6, 11], ['immeuble_residentiel_6_etages_b', 6, 11], ['immeuble_residentiel_moderne', 9, 19], ['tour_bureaux_12_etages_b', 12, 19], ['gratte_ciel_25_etages_b', 20, 30], ['gratte_ciel_25_etages_a', 20, 30], ['gratte_ciel_40_etages_a', 31, 50], ['gratte_ciel_40_etages_b', 31, 50], ['gratte_ciel_60_etages_a', 51, 99], ['gratte_ciel_60_etages_b', 51, 99]], tech: [['immeuble_bureaux_vitre', 3, 11], ['tour_de_verre', 5, 19], ['tour_bureaux_12_etages_a', 8, 19], ['tour_bureaux_12_etages_b', 8, 19], ['gratte_ciel_25_etages_a', 20, 30], ['gratte_ciel_25_etages_b', 20, 30], ['gratte_ciel_40_etages_a', 31, 50], ['gratte_ciel_40_etages_b', 31, 50], ['gratte_ciel_60_etages_a', 51, 99], ['gratte_ciel_60_etages_b', 51, 99]], bank: [['banque_neoclassique', 2, 8], ['hotel_de_luxe', 4, 10]] };   // [sprite, étages min, étages max] ; hors plage, atlas empilé ; parcelle de 256 px de losange = 1 case ; au-delà de 25 étages le sprite grandit un peu
 Object.keys(CITYHD).forEach(n => { const im = new Image(), e = CITY_IMG[n] = { im, ok: false, a: CITYANCH[n] || null }; im.onload = () => { e.ok = true; if (!e.a) e.a = { largeur: im.width, hauteur: im.height, ancre_x: im.width / 2, ancre_y: im.height, emprise_px: im.width }; }; im.src = CITYHD[n]; });
-const CITY_HOUSES = ['maison_moderne_cubique', 'pavillon_banlieue', 'maison_de_ville_briques', 'chalet_savoyard', 'maison_japonaise', 'villa_mediterraneenne', 'maison_bois_nordique'];
+const CITY_HOUSES = ['maison_de_ville_briques'];   // repli seulement (sprite de l'îlot pas encore prêt) : les maisons suivent batiNpc ; chalet, maison japonaise, villa méditerranéenne, maison nordique, brownstone et art déco ne sont plus embarqués (cohérence du bâti)
 function cityHouse(a) { const c = CITY_HOUSES.filter(n => CITY_IMG[n] && CITY_IMG[n].ok); return c.length ? CITY_IMG[c[Math.floor(a.seed * 7919) % c.length]] : null; }
 function cityBox0(hs, p) {   // cadre d'un sprite de ville : le losange de la parcelle (emprise opaque) est calé sur celui de la case, pour qu'aucun bâtiment ne mord sur la route
   const A = hs.a, dm = A.dm; if (dm) { const k = TW / (dm[1] - dm[0]), sy = A.sy || 1, cE = A.bb ? A.bb[3] - (dm[1] - dm[0]) * 0.25 / sy : dm[2], c2 = (dm[2] - cE) / (dm[1] - dm[0]) < -0.12 ? cE : dm[2]; return { x: p.x - (dm[0] + dm[1]) / 2 * k, y: p.y + TH / 2 - c2 * k * sy, w: hs.im.width * k, h: hs.im.height * k * sy }; }   // centre de la dalle = centre de la case (recalculé depuis le bas de la silhouette si la rangée la plus large est un étage en surplomb)
@@ -24991,14 +24993,14 @@ function cityBox0(hs, p) {   // cadre d'un sprite de ville : le losange de la pa
 }
 function cityBox(hs, p) {   // passe 57 : cadre d'origine, puis recalé dans la colonne de la case (sprFit)
   const q = cityBox0(hs, p), k = q.w / hs.im.width, sy = q.h / (hs.im.height * k), cx = p.x, cy = p.y + TH / 2;
-  const F = sprFit('city:' + hs.im.src.length + ':' + hs.im.width + 'x' + hs.im.height, hs.im, hs.im.width, hs.im.height, k, q.x - cx, q.y - cy, sy, [1, 1]);
+  const F = sprFit('city:' + (hs.key || hs.im.src.length) + ':' + hs.im.width + 'x' + hs.im.height, hs.im, hs.im.width, hs.im.height, k, q.x - cx, q.y - cy, sy, [1, 1]);
   return { x: cx + F.dx, y: cy + F.dy, w: F.w, h: F.h };
 }
 function citySpr(a, grp, fl) {   // sprite HD pour un immeuble (choix déterministe par graine), ou null ; grp : res / tech / bank
   const L = CITY_MAP[grp || (a.k === 'res' ? 'res' : ['tech', 'tech', 'bank'][Math.floor(a.seed * 997) % 3])]; if (!L) return null; if (fl == null) fl = a.floors; a = { seed: a.seed, floors: fl };
   let c = L.filter(r => r[2] && a.floors >= r[1] && a.floors <= r[2] && CITY_IMG[r[0]] && CITY_IMG[r[0]].ok);
   if (!c.length && !grp) c = CITY_MAP.tech.filter(r => a.floors >= r[1] && a.floors <= r[2] && CITY_IMG[r[0]] && CITY_IMG[r[0]].ok);   // cohérence esthétique : une tour PNJ hors des plages de son groupe (banque de 14 étages…) prend une tour de bureaux HD au lieu de l'atlas empilé ou du prisme bleu sans détail (drawTowerProc)
-  if (!c.length) return null; return CITY_IMG[c[Math.floor(a.seed * 7919) % c.length][0]];
+  if (!c.length) return null; const n = c[Math.floor(a.seed * 7919) % c.length][0]; return batiCity(n) || CITY_IMG[n];   // cohérence du bâti : tours et immeubles de la ville re-teintés comme le reste (saturation plafonnée)
 }
 const P2HD = __P2HD_JSON__, P2DIM = __P2DIM_JSON__, P2_IMG = {};   // sprites de la phase 2 (gisements, mines, puits, carrières) ; dim = [largeur, hauteur, x0, y0, x1, y1] de l'image d'origine, la parcelle est calée sur le losange de la case
 const P2_DEP = { oil: 'gisement_petrole', iron: 'gisement_fer', coal: 'gisement_charbon', gas: 'gisement_gaz', copper: 'gisement_cuivre', nickel: 'gisement_nickel_chrome', chrome: 'gisement_nickel_chrome', bauxite: 'gisement_bauxite', lithium: 'gisement_lithium', zinc: 'gisement_zinc', graphite: 'gisement_graphite', phosphate: 'gisement_phosphate', potash: 'gisement_potasse', salt: 'gisement_sel', silica: 'gisement_silice', clay: 'gisement_argile' };
@@ -25183,10 +25185,121 @@ function vvNpc0(a, p, x, y) {   // bâtiment PNJ en HD (équipement, parc, chant
   if (a.k === 'park') { if (!vvOk('parc_urbain')) return false; a._top = vvDraw('parc_urbain', p, 1, null, [1, 1]); return true; }
   if (!a.lm && a.cd != null && S.day - a.cd < 6) { const n = a.k === 'house' ? 'chantier_petit' : 'immeuble_en_construction'; if (vvOk(n)) { a._top = vvDraw(n, p, 1, null, [1, 1]); return true; } }   // chantier : 6 jours après une construction ou une surélévation par la ville
   vvSvcMap(); { let sn = a._sv && (VV_SVC_SPR[a._sv] || a._sv); if (sn && !vvOk(sn) && vvOk(a._sv)) sn = a._sv; if (sn && vvOk(sn)) { a._top = vvDraw(sn, p, 1, null, [1, 1]); return true; } }
-  if (a.k === 'house' && hash(a.x, a.y, 84) < 0.3) { const n = ['maison_pnj_a', 'maison_pnj_b', 'maison_pnj_c'][Math.floor(hash(a.x, a.y, 85) * 3)]; if (vvOk(n)) { a._top = vvDraw(n, p, 1, null, [1, 1]); return true; } }   // maisons et petits immeubles PNJ de la phase 2 mêlés aux autres
-  if (a.k !== 'house' && !a.lm && a.floors >= 3 && a.floors <= 8 && hash(a.x, a.y, 86) < 0.3) { const n = a.k === 'off' || hash(a.x, a.y, 87) < 0.5 ? 'immeuble_pnj_b' : 'immeuble_pnj_a'; if (vvOk(n)) { a._top = vvDraw(n, p, 1, null, [1, 1]); return true; } }
+  if (batiNpc(a, p)) return true;   // cohérence du bâti : maison, immeuble de logements ou petits bureaux dans le style de leur îlot (batiQuartier)
   if (a.k !== 'house' && !a.lm && a.floors >= 12 && a.floors <= 30 && hash(a.x, a.y, 77) < 0.35) { const n = hash(a.x, a.y, 78) < 0.5 ? 'tour_pnj_a' : 'tour_pnj_b'; if (vvOk(n)) { a._top = vvDraw(n, p, 1, null, [1, 1]); return true; } }
   return false;
+}
+/* ---------- Cohérence du bâti résidentiel (charte docs/STYLE_BATIMENTS.md § 8) ----------
+   Rémy : « Les maisons ne sont pas cohérentes et homogènes en termes de style. » Avant : chaque maison tirait au hasard (graine) un style parmi sept
+   (chalet savoyard, maison japonaise, villa méditerranéenne, maison nordique rouge, pavillon à toit rouge vif…) et chaque immeuble un sprite d'une
+   liste mondiale (brownstone new-yorkais, art déco doré, bureaux vitrés bleus) : un patchwork sans langage commun.
+   Maintenant le style dépend de l'EMPLACEMENT : chaque îlot (bloc de 6 cases entre avenues) a un quartier et une matière, tirés par hash() sur le bloc
+   (jamais rnd()) ; toutes les cases de l'îlot partagent famille, palette et gabarit, la variation vient du choix du sprite dans la famille (graine) :
+     centre   (îlots autour du Mall)      immeubles de ville R+3 à R+6, pierre et enduit clair (70 %) ou brique (30 %), ardoise et zinc ;
+     faubourg (couronne)                  maisons de ville R+2 et petits immeubles, enduit (60 %) ou brique (40 %) ;
+     pavillon (périphérie de la ville)    pavillons R+1 en enduit, toits d'ardoise (55 %) ou de tuile terre cuite naturelle (45 %) ;
+     moderne  (extensions hors ville)     maisons et collectifs contemporains, enduit blanc, toits terrasses (une extension sur deux).
+   Une seule gamme de matériaux : les sprites existants sont re-teintés au chargement (canvas, une fois par variante) : saturation plafonnée
+   (aucune couleur de jouet), tuiles rouge vif ramenées à la terre cuite naturelle ou à l'ardoise, briques ramenées à l'enduit clair (texture des
+   joints lissée, ombrage des faces gardé), ardoise remplacée par la tuile dans les îlots de tuile. Aucun octet d'image en plus ; les sept styles
+   exotiques et les immeubles new-yorkais ne sont plus embarqués. Purement visuel : l'économie et la sauvegarde d'une case ne changent pas
+   (une maison reste une maison, ses étages restent les siens) ; une ancienne partie se recharge avec le même tissu. */
+const BATI_V = {   // variante : [sprite de base, source (c : bâtiment de ville CITY_IMG, p : sprite HD P2_IMG), re-teinte, étages visibles]
+  hauss: ['immeuble_haussmannien', 'c', '', 6], ens_a: ['immeuble_residentiel_6_etages_a', 'c', '', 5], ens_b: ['immeuble_residentiel_6_etages_b', 'c', '', 6], ens_be: ['immeuble_residentiel_6_etages_b', 'c', 'brick=enduit', 6],
+  lond: ['immeuble_londonien_briques', 'c', '', 4], lond_e: ['immeuble_londonien_briques', 'c', 'brick=enduit', 4], mdv: ['maison_de_ville_briques', 'c', '', 3], mdv_e: ['maison_de_ville_briques', 'c', 'brick=enduit', 3],
+  imm_a: ['immeuble_pnj_a', 'p', '', 7], imm_b: ['immeuble_pnj_b', 'p', 'beige', 5], imm_n1: ['immeuble_n1', 'p', '', 5], imm_n1e: ['immeuble_n1', 'p', 'brick=enduit', 5],
+  mai_a: ['maison_pnj_a', 'p', '', 2], mai_b: ['maison_pnj_b', 'p', '', 1], mai_c: ['maison_pnj_c', 'p', '', 1], mai_n2: ['maison_n2', 'p', '', 2], pav_a: ['pavillon_banlieue', 'c', 'roof=ardoise', 2], mai_n1a: ['maison_n1', 'p', 'roof=ardoise', 1],
+  mai_at: ['maison_pnj_a', 'p', 'slate=0.55', 2], mai_bt: ['maison_pnj_b', 'p', 'slate=0.42', 1], mai_ct: ['maison_pnj_c', 'p', 'slate=0.6', 1], mai_n2t: ['maison_n2', 'p', 'slate=0.5', 2], pav_t: ['pavillon_banlieue', 'c', 'roof=tuile', 2], mai_n1t: ['maison_n1', 'p', 'roof=tuile', 1],
+  cube: ['maison_moderne_cubique', 'c', '', 1], mai_n3: ['maison_n3', 'p', '', 3], rmod: ['immeuble_residentiel_moderne', 'c', '', 5], imm_n2: ['immeuble_n2', 'p', '', 9], hlm: ['barre_hlm', 'p', '', 5], bur_v: ['immeuble_bureaux_vitre', 'c', '', 4]
+};
+const BATI_FAM = {   // quartier/matière : variantes (une variante peut revenir pour peser plus) ; h = rendu d'une maison individuelle dans ce quartier ; o = bureaux bas
+  'centre/pierre': { v: ['hauss', 'hauss', 'ens_a', 'ens_be', 'imm_b', 'lond_e', 'mdv_e', 'imm_n1e', 'imm_a'], h: 3 },
+  'centre/brique': { v: ['ens_b', 'ens_b', 'lond', 'imm_n1', 'mdv', 'hauss'], h: 3 },
+  'faubourg/enduit': { v: ['mdv_e', 'lond_e', 'imm_b', 'ens_a', 'imm_a', 'imm_n1e', 'mai_a', 'mai_n2'], h: 2 },
+  'faubourg/brique': { v: ['mdv', 'mdv', 'lond', 'imm_n1', 'ens_b'], h: 3 },
+  'pavillon/ardoise': { v: ['mai_a', 'mai_b', 'mai_c', 'mai_n2', 'pav_a', 'mai_n1a', 'mdv_e', 'lond_e', 'ens_a', 'imm_a'], h: 1 },
+  'pavillon/tuile': { v: ['mai_at', 'mai_bt', 'mai_ct', 'mai_n2t', 'pav_t', 'mai_n1t', 'mdv_e', 'lond_e', 'ens_a', 'imm_a'], h: 1 },
+  'moderne/blanc': { v: ['cube', 'mai_n3', 'mai_n3', 'rmod', 'hlm', 'imm_n2'], h: 1, o: ['bur_v'] }
+};
+const BATI_MAX = 11;   // au-delà : tours (gratte-ciel du quartier d'affaires, inchangés)
+function batiQuartier(x, y) {   // { q : quartier, m : matière, k : clé de famille } de l'îlot de la case (x, y) ; déterministe (hash du bloc)
+  const bx = Math.floor((x - CITY0.x0) / GRID), by = Math.floor((y - CITY0.y0) / GRID), cx = CITY0.x0 + bx * GRID + GRID / 2, cy = CITY0.y0 + by * GRID + GRID / 2;
+  const d = Math.hypot(cx - CBD.x - 0.5, cy - CBD.y - 0.5), r = hash(bx + 50, by + 50, 701), inC = cx > CITY0.x0 && cx < CITY0.x1 && cy > CITY0.y0 && cy < CITY0.y1;
+  let q, m;
+  if (d < 11) { q = 'centre'; m = r < 0.3 ? 'brique' : 'pierre'; }
+  else if (d < 16.5) { q = 'faubourg'; m = r < 0.4 ? 'brique' : 'enduit'; }
+  else if (inC || hash(bx + 50, by + 50, 702) < 0.5) { q = 'pavillon'; m = r < 0.45 ? 'tuile' : 'ardoise'; }
+  else { q = 'moderne'; m = 'blanc'; }
+  return { q, m, k: q + '/' + m, bx, by };
+}
+function batiPick(x, y, kind, fl, seed) {   // nom de variante pour une case (kind : house / res / off), ou null (tour : rendu d'origine)
+  if (fl > BATI_MAX || (kind === 'off' && fl > 8)) return null;
+  const Q = batiQuartier(x, y), F = BATI_FAM[Q.k]; let L = F.v;
+  if (kind === 'off' && F.o) L = F.o;
+  const want = kind === 'house' ? F.h : kind === 'off' ? Math.max(3, fl) : fl;   // une maison prend le gabarit de son îlot (maison de ville R+2 au centre) ; des bureaux bas, celui d'un immeuble de ville
+  let best = 1e9; L.forEach(v => { const dd = Math.abs(BATI_V[v][3] - want); if (dd < best) best = dd; });
+  const c = L.filter(v => Math.abs(BATI_V[v][3] - want) <= best + (want <= 2 ? 1 : 0.5) && (kind !== 'house' || BATI_V[v][3] <= Math.max(3, F.h + 1)));
+  const cc = c.length ? c : L;
+  return cc[Math.floor(hash(x, y, 703) * cc.length) % cc.length];
+}
+const BATI_IMG = {};   // variante : { im (canvas re-teinté), ok, a (ancres), key } ; créée au premier usage, quand le sprite de base est chargé
+function batiGrade(im, ops) {   // re-teinte d'un sprite (canvas) : saturation plafonnée, tuile/ardoise/brique remappées (voir l'en-tête)
+  const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  const D = g.getImageData(0, 0, w, h), a = D.data, O = {}; String(ops || '').split(',').forEach(s => { const kv = s.split('='); if (kv[0]) O[kv[0]] = kv[1] == null ? '1' : kv[1]; });
+  const hsl = (r, g2, b) => { const mx = Math.max(r, g2, b), mn = Math.min(r, g2, b), l = (mx + mn) / 2; if (mx === mn) return [0, 0, l]; const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); const hh = mx === r ? (g2 - b) / d + (g2 < b ? 6 : 0) : mx === g2 ? (b - r) / d + 2 : (r - g2) / d + 4; return [hh * 60, s, l]; };
+  const rgb = (hh, s, l) => { if (s <= 0) return [l, l, l]; const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }, H = hh / 360; return [f(H + 1 / 3), f(H), f(H - 1 / 3)]; };
+  let y0 = h, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x += 4) if (a[(y * w + x) * 4 + 3] > 60) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const roofY = O.slate ? y0 + (y1 - y0) * +O.slate : 0, n = w * h;
+  let BM = null, BL = null;
+  if (O.brick) {   // briques : masque (rouges et orangés saturés, plus les joints qu'ils entourent) et luminance lissée par face
+    BM = new Uint8Array(n); BL = new Float32Array(n); const Lv = new Float32Array(n);
+    for (let j = 0; j < n; j++) { const i = j * 4; if (a[i + 3] < 8) continue; const t = hsl(a[i] / 255, a[i + 1] / 255, a[i + 2] / 255); Lv[j] = t[2]; if ((t[0] >= 345 || t[0] <= 32) && t[1] > 0.18 && t[2] > 0.1 && t[2] < 0.8) BM[j] = 1; }
+    const M2 = BM.slice(); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const j = y * w + x; if (BM[j] || a[j * 4 + 3] < 8) continue; if (BM[j - 1] + BM[j + 1] + BM[j - w] + BM[j + w] >= 2) M2[j] = 1; } BM = M2;
+    const r = Math.max(2, Math.round(w / 90)), W1 = w + 1, SI = new Float64Array(W1 * (h + 1)), CI = new Float64Array(W1 * (h + 1));
+    for (let y = 0; y < h; y++) { let s = 0, cn = 0; for (let x = 0; x < w; x++) { const j = y * w + x; if (BM[j]) { s += Lv[j]; cn++; } SI[(y + 1) * W1 + x + 1] = SI[y * W1 + x + 1] + s; CI[(y + 1) * W1 + x + 1] = CI[y * W1 + x + 1] + cn; } }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = y * w + x; if (!BM[j]) continue; const xa = Math.max(0, x - r), xb = Math.min(w, x + r + 1), ya = Math.max(0, y - r), yb = Math.min(h, y + r + 1);
+      const S1 = SI[yb * W1 + xb] - SI[ya * W1 + xb] - SI[yb * W1 + xa] + SI[ya * W1 + xa], C1 = CI[yb * W1 + xb] - CI[ya * W1 + xb] - CI[yb * W1 + xa] + CI[ya * W1 + xa]; BL[j] = C1 ? S1 / C1 : Lv[j]; }
+  }
+  for (let i = 0, j = 0; i < a.length; i += 4, j++) {
+    if (a[i + 3] < 8) continue;
+    const t = hsl(a[i] / 255, a[i + 1] / 255, a[i + 2] / 255); let H = t[0], Sa = t[1], Li = t[2];
+    if (O.roof && (H >= 338 || H <= 14) && Sa > 0.3 && Li > 0.15 && Li < 0.85) { if (O.roof === 'tuile') { H = 17; Sa = 0.38; Li = Li * 0.86 + 0.04; } else { H = 214; Sa = 0.07; Li *= 0.72; } }   // tuile rouge vif : terre cuite naturelle ou ardoise
+    else if (BM && BM[j]) { const bl = BL[j]; H = 38; Sa = 0.2; Li = Math.min(0.93, 0.47 + bl * 0.8 + (Li - bl) * 0.25); }   // brique : enduit clair
+    else if (O.beige && (H >= 345 || H <= 32) && Sa < 0.45 && Li > 0.4) { H = 36; Sa *= 0.75; }   // enduit rosé (saumon) : même crème que les voisins
+    else if (!O.brick && (H >= 350 || H <= 30) && Sa > 0.3 && Li > 0.12 && Li < 0.75) { H = H > 300 ? 8 : Math.max(8, Math.min(H, 22)); Sa = Math.min(Sa, 0.3 + (Sa - 0.3) * 0.3); Li *= 0.92; }   // brique et terre cuite : rouge brun naturel, jamais orange vif
+    else if (O.slate && j / w < roofY && H >= 180 && H <= 280 && Sa < 0.3 && Li > 0.05 && Li < 0.6) { H = 17; Sa = 0.36; Li = Math.min(0.75, Li * 1.05 + 0.08); }   // ardoise : tuile
+    if (Sa > 0.3) Sa = 0.3 + (Sa - 0.3) * 0.33;   // saturation plafonnée (au plus 0,53) (verts des jardins compris)
+    const o = rgb(H, Sa, Li); a[i] = o[0] * 255; a[i + 1] = o[1] * 255; a[i + 2] = o[2] * 255;
+  }
+  g.putImageData(D, 0, 0); return c;
+}
+function batiImg(v) {   // variante prête (re-teinte faite une fois), ou null si le sprite de base n'est pas encore chargé
+  const e0 = BATI_IMG[v]; if (e0) return e0.ok ? e0 : null; const V = BATI_V[v]; if (!V) return null;
+  const b = V[1] === 'c' ? CITY_IMG[V[0]] : P2_IMG[V[0]]; if (!b || !b.ok || (V[1] === 'p' && !P2DIM[V[0]])) return null;
+  let im; try { im = batiGrade(b.im, V[2]); } catch (er) { im = b.im; }   // canvas illisible : sprite d'origine
+  const key = 'bt:' + V[0] + (V[2] ? ':' + V[2] : '');
+  if (V[1] === 'p') { P2_IMG[key] = { im, ok: true, base: V[0] }; P2DIM[key] = P2DIM[V[0]]; if (VV_BOX[V[0]]) VV_BOX[key] = 1; }
+  return (BATI_IMG[v] = { im, ok: true, a: b.a, key, src: V[1], base: V[0] });
+}
+function batiCity(n) {   // bâtiment de ville (tour, immeuble de bureaux) re-teinté une fois : même saturation que le bâti résidentiel ; null si pas encore chargé
+  const v = 'c:' + n; if (!BATI_V[v]) BATI_V[v] = [n, 'c', '', 0]; return batiImg(v);
+}
+function batiDraw(v, a, p) {   // dessine la variante sur la case ; true si dessinée
+  const e = batiImg(v); if (!e) return false;
+  if (e.src === 'p') { a._top = vvDraw(e.key, p, 1, null, [1, 1]); return true; }
+  const q = cityBox(e, p); ctx.drawImage(e.im, q.x, q.y, q.w, q.h); a._top = q.y; SG.cur = { n: e.key, x: q.x, y: q.y, kx: q.w / e.im.width, ky: q.h / e.im.height }; return true;
+}
+function batiNpc(a, p) {   // bâtiment PNJ courant (maison, immeuble de logements, petits bureaux) : sprite de son îlot ; false = tour (rendu d'origine)
+  if (a.lm || !(a.k === 'house' || a.k === 'res' || a.k === 'off')) return false;
+  const v = batiPick(a.x, a.y, a.k, a.k === 'house' ? 1 : a.floors | 0, a.seed); return !!v && batiDraw(v, a, p);
+}
+(function batiWarm(n) {   // re-teinte préparée en tâche de fond, une variante toutes les 40 ms dès que son sprite est chargé (pas d'à-coup au premier affichage de la ville)
+  const ks = Object.keys(BATI_V).filter(k => !BATI_IMG[k]); if (!ks.length || n > 600) return;
+  const k = ks.find(v => { const b = BATI_V[v][1] === 'c' ? CITY_IMG[BATI_V[v][0]] : P2_IMG[BATI_V[v][0]]; return b && b.ok; }); if (k) batiImg(k);
+  setTimeout(() => batiWarm(n + 1), k ? 40 : 250);
+})(0);
+function batiPlayer(a, fl) {   // logements du joueur posés en ville : la variante de l'îlot au même nombre d'étages (la tour de logements au-delà de BATI_MAX)
+  if (a.x == null || fl > BATI_MAX) return null; return batiPick(a.x, a.y, 'res', fl, a.seed);
 }
 function monGround(a) {   // sol d'un équipement de plusieurs cases : parvis clair, et pour les écoles et stades une cour ou un terrain de sport tracé sur la partie libre
   const x = a.mx, y = a.my, w = a.mw, h = a.mh, n2 = Math.min(w, h), sch = /lycee|college/.test(a.m), hos = monBase(a.m) === 'hospital';
@@ -26421,6 +26534,7 @@ window.WSE.ori = { ORI, VV_HD, ships: () => ships, SHIP_SPR, SHIP_BOW, path: air
 window.WSE.port = { kind: portCellKind, act: portAct, berths: () => (portAct(), PY.berths.slice()), tiles: () => PY.tiles.size, tile: pyTile, ms: () => PY.ms, VAR: PY_VAR, BERTH: PY_BERTH, SHIP_T: PY_SHIP_T, YU: PY_YU, YU_B: PY_YU_B, YW: PY_YW, APRON: PY_APRON, yard: pyYard, slots: pySlots, SH: PY_SH, CRU: PY_CRU, blocks: portBlocks, cycle: (i, t) => (portAct(), pyCycle(i, t)), crane: pyCraneState, cargo: () => (portAct(), pyCargo()), cells: PY_CELLS, cellUW: pyCellUW, dim: n => P2DIM[n], CR_B: PY_CR_B, SHIP_B: PY_SHIP_B, pre: pyPre, craneImg: pyCraneImg, shipImg: pyShipImg, iso: (x, y) => iso(x, y), setClock: t => { PY.clock = t; }, dbg: v => { PY.dbg = v; }, built: () => [...PY.built], cr: () => [...PY.cr.entries()].map(([k, v]) => [k, v.map(s => [s.cw, s.tu, s.th, s.box, s.up, s.park ? 1 : 0])]), tk: () => [...PY.tk.entries()],
   PL: PQ, PL_T, PH: PY_PH, INERT: PY_INERT, CR_PARK: PY_CR_PARK, SEA, seaExt, fleet: seaFleet, obstacles: seaObstacles, OIL, OIL_F, OIL_F2, OIL_OBJ, oilAct, oilState, oilOn: oilFarmOn, oilIn, oilVis: OIL_VIS, shipsAt, SHIP_FP, hull: PY_HULL, arr: PL_ARR, dep: PL_DEP, coast: coastX, zone: (x, y) => inb(x, y) ? ZONE[idx(x, y)] : (seaExt(x, y) ? 3 : -1), st: () => PY.st, tkS: () => PY.tkS };   // Port v3 (t126, tools/audit_navires.js)   // terminal portuaire (t119)
 window.WSE.bsh = { T: BSH_T, K: { BSH_K, BSH_E, BSH_R, BSH_HUR, BSH_REV, BSH_SVC }, shops: bshShops, at: bshShopAt, maxPx: bshMaxPx, open: bshOpen, pks: bshPks, carried: bshCarried, dem: bshDem, zone: bshZone, inc: bshInc, rayon: bshRayon, eval: bshEval, est: bshEst, propose: bshPropose, withdraw: bshWithdraw, set: bshSet, review: bshReview, step: bshStep, cut: bshCut, ar: bshAr, hover: bshHoverTxt, get st() { return S.bsh; }, get v() { return bshV; } };   // vente aux commerces de la ville
+window.WSE.bati = { V: BATI_V, FAM: BATI_FAM, q: batiQuartier, pick: batiPick, img: batiImg, grade: batiGrade, player: batiPlayer, MAX: BATI_MAX };   // cohérence du bâti résidentiel (t138)
 window.WSE.vv = { fuel: () => (vvFuelMap(), VVF.list.slice()), SPR: VV_SVC_SPR, dcVec, svc: vvSvcMap, list: () => VV.list, name: vvSvcName, ok: vvOk, SVC: VV_SVC, MON: VV_MON, CARS: VV_CARS, GOODS: VV_GOODS, FARM: VV_FARM, LVL: VV_LVL, lvl: vvLvl, hq: vvHq, p2name: vvP2Name, html: vvSvcHTML, draws: () => VV.n };   // ville vivante (intégrateur n° 9)
 window.WSE.brand.setStrat = setBrandStrat;
 window.WSE.mono = { xp: monoXP, info: monoInfo, txt: monoTxt, win: monoWin, init: monoInit, step: monoStep, rx: monoRx, K: { MONO_PH, MONO_XW, MONO_W, MONO_PAT, MONO_INNOV, MONO_LIC, MONO_LIC_K, MONO_COPY, MONO_COPY_PAT, MONO_NIV, LIC_MG } };   // passe 67 : monopole temporaire de l'innovation
