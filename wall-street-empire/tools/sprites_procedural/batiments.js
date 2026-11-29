@@ -407,9 +407,9 @@ function quaiCurb(B) {   // bord du quai côté eau (+X) : margelle de pierre et
   B.box(M.stone('#bdb6a6'), 9.35, 0, 0, 10, 0.32, 10); B.box(M.plain('#d9d2c2', 0.8), 9.3, 0.32, 0, 10.02, 0.4, 10); [2.5, 7.5].forEach(z => bollard(B, 9.7, z));
 }
 // Personnage (≈ 1,75 m) en marche, vu de face (dir = +1 : vers +Z) ou de dos (dir = −1) ; o : couleurs du haut, du bas, chapeau, robe
-function person(B, o, dir = 1) {
-  const x = 5, z = 5, sk = M.plain('#d4a985', 0.7), top = M.plain(o.top, 0.85), bot = M.plain(o.bot, 0.85), sh = M.plain(o.shoe || '#4a3b30', 0.7);
-  const leg = (side, sw) => { const g = new THREE.CylinderGeometry(0.075, 0.065, 0.86, 8); g.translate(0, -0.43, 0); g.rotateX(sw * dir); g.translate(x + side * 0.11, 0.9, z); B.add(o.dress ? sk : bot, g);
+function person(B, o, dir = 1, x = 5, z = 5) {
+  const sk = M.plain(o.skin || '#d4a985', 0.7), top = M.plain(o.top, 0.85), bot = M.plain(o.bot, 0.85), sh = M.plain(o.shoe || '#4a3b30', 0.7);
+  const leg = (side, sw) => { const g = new THREE.CylinderGeometry(0.075, 0.065, 0.86, 8); g.translate(0, -0.43, 0); g.rotateX(sw * dir); g.translate(x + side * 0.11, 0.9, z); B.add(o.dress || o.bare ? sk : bot, g);
     const f = new THREE.BoxGeometry(0.11, 0.08, 0.24); f.translate(0, -0.86, 0.05 * dir); f.rotateX(sw * dir); f.translate(x + side * 0.11, 0.9, z); B.add(sh, f); };
   leg(-1, 0.32); leg(1, -0.32);
   if (o.dress) { const g = new THREE.CylinderGeometry(0.2, 0.32, 0.62, 12); g.translate(x, 0.62 + 0.31, z); B.add(top, g); }
@@ -429,6 +429,49 @@ const PEOPLE = {
   b: { top: '#f2efe7', bot: '#f2efe7', dress: 1, hat: 'straw', long: 1, hair: '#6b4a30', shoe: '#b49470', sleeve: false },   // promeneuse en robe blanche, chapeau de paille
   c: { top: NAVY, bot: '#ebe8e0', hat: 'cap', hair: '#2a221c', shoe: '#e9e6df' }                              // membre d'équipage (polo marine, short blanc)
 };
+
+// ---------- Plage de la baie (Rémy : « une PLAGE plutôt que 2 arbres sur une bande sablée, avec des gens qui bronzent ») ----------
+// Objets posés sur le sable du jeu (aucune dalle : l'ombre tombe sur un plan transparent, le sol reste la texture de sable de la carte)
+const SKIN = ['#d9ae8a', '#c28d68', '#e6bf9e', '#a87452', '#d0a07a'], TOWEL = ['#2f4f7f', '#d9b24a', '#b8443c', '#ebe5d8', '#5d8a8c', '#9a6a8c', '#e0805e'];
+const SHADOW = new THREE.ShadowMaterial({ opacity: 0.32 }); SHADOW.userData.uvMode = 'own';
+function shadowPlane(B, W = 10, D = 10) { const g = new THREE.PlaneGeometry(W, D); g.rotateX(-Math.PI / 2); g.translate(W / 2, 0.005, D / 2); B.add(SHADOW, g, true); }
+function lounger(B, x, z, axis = 'x', col = '#f3efe6', y = 0) {   // transat : cadre de teck, matelas, dossier relevé (tête vers −axe)
+  const w = M.wood('#9b7552'), c = M.plain(col, 0.9), L = 1.9, h = 0.36, hw = 0.33;
+  if (axis === 'x') { B.box(w, x - L / 2, y + 0.08, z - hw, x + L / 2, y + h - 0.06, z + hw); B.box(c, x - L / 2 + 0.55, y + h - 0.06, z - hw + 0.03, x + L / 2 - 0.02, y + h + 0.04, z + hw - 0.03);
+    B.quad(c, [x - L / 2 + 0.55, y + h + 0.04, z + hw - 0.03], [x - L / 2 + 0.55, y + h + 0.04, z - hw + 0.03], [x - L / 2 + 0.05, y + h + 0.55, z - hw + 0.03], [x - L / 2 + 0.05, y + h + 0.55, z + hw - 0.03]); }
+  else { B.box(w, x - hw, y + 0.08, z - L / 2, x + hw, y + h - 0.06, z + L / 2); B.box(c, x - hw + 0.03, y + h - 0.06, z - L / 2 + 0.55, x + hw - 0.03, y + h + 0.04, z + L / 2 - 0.02);
+    B.quad(c, [x - hw + 0.03, y + h + 0.04, z - L / 2 + 0.55], [x + hw - 0.03, y + h + 0.04, z - L / 2 + 0.55], [x + hw - 0.03, y + h + 0.55, z - L / 2 + 0.05], [x - hw + 0.03, y + h + 0.55, z - L / 2 + 0.05]); }
+}
+function beachUmbrella(B, x, z, r = 1.35, col = '#efe8da', y = 0) {   // parasol de plage rond (8 pans), mât de bois
+  B.cyl(M.wood('#a07a55'), x, y, z, 0.04, 2.35, 6); const g = new THREE.ConeGeometry(r, 0.5, 8, 1, true); g.translate(x, y + 2.35 + 0.22, z); B.add(M.plain(col, 0.9), g);
+  B.cyl(M.wood('#a07a55'), x, y + 2.55, z, 0.05, 0.18, 6);
+}
+function glassRail(B, x0, z0, x1, z1, y) { const g = mat('verre_garde', { color: '#cfe3ea', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.35 }), f = M.plain('#c9ced2', 0.4, 0.5);
+  [[x0, z0, x1, z0 + 0.05], [x0, z1 - 0.05, x1, z1], [x0, z0, x0 + 0.05, z1], [x1 - 0.05, z0, x1, z1]].forEach(([a, b, c, d]) => { B.box(g, a, y, b, c, y + 1.0, d, { ns: true }); B.box(f, a, y + 1.0, b, c, y + 1.06, d); }); }
+function towel(B, x, z, axis, col) { if (axis === 'x') B.box(M.plain(col, 0.95), x - 0.95, 0, z - 0.45, x + 0.95, 0.03, z + 0.45, { ns: true }); else B.box(M.plain(col, 0.95), x - 0.45, 0, z - 0.95, x + 0.45, 0.03, z + 0.95, { ns: true }); }
+// baigneur allongé (bronzage) : tête vers −axe ; o.k : peau, o.sw : maillot, o.top : haut de maillot (ou null)
+function sunbather(B, x, z, axis, o, y = 0.03) {
+  const sk = M.plain(o.k, 0.65), sw = M.plain(o.sw, 0.8), A = (u, v, w) => axis === 'x' ? [x + u, y + w, z + v] : [x + v, y + w, z + u];
+  const bx = (m, u0, v0, w0, u1, v1, w1) => { const p = A(u0, v0, w0), q = A(u1, v1, w1); B.box(m, Math.min(p[0], q[0]), p[1], Math.min(p[2], q[2]), Math.max(p[0], q[0]), q[1], Math.max(p[2], q[2])); };
+  bx(sk, -0.15, -0.2, 0, 0.5, 0.2, 0.2); bx(o.top ? M.plain(o.top, 0.8) : sk, -0.45, -0.21, 0, -0.12, 0.21, 0.21);   // ventre, poitrine (haut de maillot)
+  bx(sk, -0.62, -0.19, 0, -0.42, 0.19, 0.19); bx(sw, 0.45, -0.19, 0, 0.75, 0.19, 0.19);   // épaules, maillot
+  bx(sk, 0.75, -0.17, 0, 1.6, -0.03, 0.13); bx(sk, 0.75, 0.03, 0, 1.6, 0.17, 0.13);   // jambes
+  bx(sk, -0.5, -0.31, 0, 0.25, -0.22, 0.1); bx(sk, -0.5, 0.22, 0, 0.25, 0.31, 0.1);   // bras le long du corps
+  const h = A(-0.82, 0, 0.12); const hd = new THREE.SphereGeometry(0.12, 10, 8); hd.translate(h[0], h[1], h[2]); B.add(sk, hd);
+  const hh = new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55); hh.translate(h[0], h[1] + 0.01, h[2]); B.add(M.plain(o.hair || '#3a2c22', 0.9), hh);
+  if (o.hat) B.cyl(M.plain('#d6bf8c', 0.85), h[0], h[1] + 0.1, h[2], 0.26, 0.025, 14);
+}
+function swimmerUp(B, x, z, o, dir = 1) { person(B, { skin: o.k, bare: 1, top: o.top || o.k, bot: o.sw, sleeve: false, shoe: o.k, hair: o.hair, long: o.top ? 1 : 0, hat: o.hat ? 'straw' : null }, dir, x, z); }   // debout en maillot
+// baigneur dans l'eau jusqu'à la taille : buste, bras, tête, ride d'écume autour
+const FOAM = mat('ecume', { color: '#f2f7f6', roughness: 0.6, transparent: true, opacity: 0.55 });
+function bather(B, x, z, o) {
+  const sk = M.plain(o.k, 0.65); B.box(o.top ? M.plain(o.top, 0.8) : sk, x - 0.2, 0, z - 0.12, x + 0.2, 0.5, z + 0.12); B.cyl(sk, x, 0.5, z, 0.05, 0.1, 8);
+  const hd = new THREE.SphereGeometry(0.12, 10, 8); hd.translate(x, 0.67, z); B.add(sk, hd); const hh = new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5); hh.translate(x, 0.69, z); B.add(M.plain(o.hair || '#3a2c22', 0.9), hh);
+  [-1, 1].forEach(s => { const g = new THREE.CylinderGeometry(0.05, 0.045, 0.55, 8); g.translate(0, -0.27, 0); g.rotateZ(s * (o.arms ? 2.3 : 0.5)); g.translate(x + s * 0.24, 0.48, z); B.add(sk, g); });
+  const r = new THREE.RingGeometry(0.28, 0.5, 18); r.rotateX(-Math.PI / 2); r.translate(x, 0.02, z); B.add(FOAM, r, true);
+}
+const SWIM = [{ k: SKIN[0], sw: '#2f4f7f', top: null, hair: '#3a2c22' }, { k: SKIN[2], sw: '#b8443c', top: '#b8443c', hair: '#6b4a30', hat: 1 }, { k: SKIN[1], sw: '#1f2a36', top: '#1f2a36', hair: '#2a221c' },
+  { k: SKIN[3], sw: '#d9b24a', top: null, hair: '#1f1a16' }, { k: SKIN[4], sw: '#ebe5d8', top: '#ebe5d8', hair: '#8a6440' }, { k: SKIN[0], sw: '#5d8a8c', top: null, hair: '#4a3a2c' }];
 Object.assign(SPRITES, {
   // Quai piéton (1 case) : grandes dalles de pierre claire, margelle et bittes côté eau, palmier en fosse (un par case : alignement régulier le long du quai),
   // lampadaire de style (un par case, décalé d'une demi-case), deux bancs tournés vers l'eau
@@ -450,11 +493,11 @@ Object.assign(SPRITES, {
     [[7.6, 2.2], [7.4, 7.6]].forEach(([x, z]) => { parasol(B, x, z, 1.15, '#f0ebdf', 2.3, false); tableSet(B, x, z); });
     pit(B, 2.0, 8.6, 0.65); palm(B, 2.0, 8.6, 5.6, 9, 0.9); lamp(B, 8.3, 0.6);
   } },
-  // Café-restaurant de quai (1 case) : maison de quai de trois étages sur rez-de-chaussée commerçant, enduit ocre, volets gris-vert, balcons de fer forgé, toit de tuiles,
+  // Café-restaurant de quai (1 case) : maison de quai R+2 (deux étages sur rez-de-chaussée commerçant ; Rémy : « des R+2 auraient été largement suffisants »), enduit ocre, volets gris-vert, balcons de fer forgé, toit de tuiles,
   // store banne marine et écru au-dessus d'une terrasse à parasols carrés côté quai (+X), bandeau d'enseigne vierge sur la façade du quai
   fdm_facade_cafe: { cases: [1, 1], seed: 53, build(B) {
     slab(B, 10, 10, M.paving(QUAI));
-    const H1 = 4.2, H2 = 3.25, HT = H1 + 3 * H2, x0 = 0.6, z0 = 0.5, x1 = 6.6, z1 = 9.5;
+    const H1 = 4.2, H2 = 3.25, HT = H1 + 2 * H2, x0 = 0.6, z0 = 0.5, x1 = 6.6, z1 = 9.5;
     volume(B, M.render(OCHRE, 'fdmc'), x0, z0, x1, z1, HT, { plinth: false }); B.box(M.stone('#d9cfbb'), x0 - 0.01, 0, z0 - 0.01, x1 + 0.01, H1, z1 + 0.01);
     band(B, x0, z0, x1, z1, H1 - 0.05, 0.28, 0.12, '#e8dfcd'); B.box(M.stone('#ece4d2'), x0 - 0.28, HT - 0.1, z0 - 0.28, x1 + 0.28, HT + 0.32, z1 + 0.28);
     roofHip(B, M.tiles(TILE), x0, z0, x1, z1, HT + 0.32, 2.1, 0.35); B.box(M.render(OCHRE, 'fdmc'), 1.6, HT + 0.8, 2.0, 2.4, HT + 2.8, 2.7);
@@ -463,20 +506,20 @@ Object.assign(SPRITES, {
     windowRow(B, { face: 'Z', c: z1, u0: x0 + 0.2, u1: x1 - 0.2, n: 2, ys: [0.35], w: 2.0, h: 2.9, frame: '#3b4842', sill: '#b9b3a8', mullion: false, transom: false, shop: true });
     signBand(B, 'R', z0 + 0.5, z1 - 0.5, H1 - 0.62, H1 - 0.16, x1 + 0.02, '#f2eee5'); signBand(B, 'L', x0 + 0.4, x1 - 0.4, H1 - 0.62, H1 - 0.16, z1 + 0.02, '#f2eee5');
     { const am = M.awning(NAVY, '#ece6d8'), ya = H1 - 0.85, yb = ya - 0.7, d = 1.6; B.roofPlane(am, [x1 + d, yb, z0 + 0.3], [x1 + d, yb, z1 - 0.3], [x1 + 0.05, ya, z1 - 0.3], [x1 + 0.05, ya, z0 + 0.3]); B.box(am, x1 + d - 0.03, yb - 0.28, z0 + 0.3, x1 + d + 0.02, yb, z1 - 0.3); }
-    const ys = [H1 + 0.55, H1 + H2 + 0.55, H1 + 2 * H2 + 0.55];
+    const ys = [H1 + 0.55, H1 + H2 + 0.55];
     shutterRow(B, 'X', x1, z0, z1, 3, ys); shutterRow(B, 'Z', z1, x0, x1, 2, ys);
-    for (let f = 0; f < 3; f++) [1.95, 5.0, 8.05].forEach(z => railing(B, 'X', x1, z - 0.75, z + 0.75, H1 + f * H2 + 0.45, 0.95, '#2f3337', 0.42));
+    for (let f = 0; f < 2; f++) [1.95, 5.0, 8.05].forEach(z => railing(B, 'X', x1, z - 0.75, z + 0.75, H1 + f * H2 + 0.45, 0.95, '#2f3337', 0.42));
     // terrasse : parasols carrés écrus, tables, jardinières basses en bordure
     [[8.35, 2.0], [8.35, 5.0], [8.35, 8.0]].forEach(([x, z]) => { parasol(B, x, z, 1.25, '#efe9dc', 2.45); tableSet(B, x, z - 0.1, '#9a7a55', 'z'); });
     [[9.65, 0.7], [9.65, 9.3]].forEach(([x, z], i) => { B.box(M.plain('#cbc2ae', 0.8), x - 0.25, 0, z - 0.45, x + 0.25, 0.55, z + 0.45); bush(B, x, z, 0.4, 540 + i); });
   } },
-  // Boutique de luxe de quai (1 case) : immeuble blanc à toit-terrasse (pergola, oliviers), rez-de-chaussée à hautes vitrines encadrées de bronze, balcons filants,
+  // Boutique de luxe de quai (1 case) : immeuble blanc R+2 à toit-terrasse (pergola, oliviers), rez-de-chaussée à hautes vitrines encadrées de bronze, balcons filants,
   // oliviers en bacs de pierre de part et d'autre de l'entrée ; sert aux boutiques, joailliers, galeristes et agences nautiques
   fdm_facade_boutique: { cases: [1, 1], seed: 54, build(B) {
     slab(B, 10, 10, M.paving(QUAI));
-    const H1 = 4.6, H2 = 3.3, HT = H1 + 3 * H2, x0 = 0.7, z0 = 0.6, x1 = 7.4, z1 = 9.4;
+    const H1 = 4.6, H2 = 3.3, HT = H1 + 2 * H2, x0 = 0.7, z0 = 0.6, x1 = 7.4, z1 = 9.4;
     volume(B, M.render(LIME, 'fdmb'), x0, z0, x1, z1, HT, { plinth: false }); B.box(M.plain('#3a342c', 0.45, 0.35), x0 - 0.01, 0, z0 - 0.01, x1 + 0.01, H1 - 0.05, z1 + 0.01);
-    band(B, x0, z0, x1, z1, H1 - 0.1, 0.3, 0.1, '#e6dfcf'); [1, 2].forEach(f => band(B, x0, z0, x1, z1, H1 + f * H2 - 0.12, 0.16, 0.05, '#e9e3d6'));
+    band(B, x0, z0, x1, z1, H1 - 0.1, 0.3, 0.1, '#e6dfcf'); [1].forEach(f => band(B, x0, z0, x1, z1, H1 + f * H2 - 0.12, 0.16, 0.05, '#e9e3d6'));
     roofFlat(B, x0, z0, x1, z1, HT, { cap: '#ece7dd', memb: '#b9ad97', par: 0.9 });
     { const w = M.wood('#8c6e4f'); for (let z = 2.0; z <= 8.2; z += 1.55) B.box(w, 3.3, HT + 2.6, z - 0.07, 6.9, HT + 2.75, z + 0.07); [[3.4, 1.9], [6.8, 1.9], [3.4, 8.1], [6.8, 8.1]].forEach(([x, z]) => B.box(w, x - 0.08, HT, z - 0.08, x + 0.08, HT + 2.75, z + 0.08)); B.box(w, 3.3, HT + 2.5, 1.85, 3.45, HT + 2.6, 8.15); B.box(w, 6.75, HT + 2.5, 1.85, 6.9, HT + 2.6, 8.15); }
     potOlive(B, 1.9, 2.0, 0.42, 61); potOlive(B, 1.9, 7.9, 0.42, 62); parasol(B, 5.1, 5.0, 1.4, '#efe9dc', HT + 2.2, true);
@@ -484,33 +527,45 @@ Object.assign(SPRITES, {
     door(B, { face: 'X', c: x1, u: (z0 + z1) / 2, w: 1.7, h: 3.0, frame: '#7d6a4c' });
     windowRow(B, { face: 'Z', c: z1, u0: x0 + 0.25, u1: x1 - 0.25, n: 2, ys: [0.3], w: 2.3, h: 3.45, frame: '#7d6a4c', sill: '#3a342c', mullion: false, transom: false, shop: true });
     signBand(B, 'R', z0 + 0.4, z1 - 0.4, H1 - 0.72, H1 - 0.22, x1 + 0.02, '#efeae0'); signBand(B, 'L', x0 + 0.3, x1 - 0.3, H1 - 0.72, H1 - 0.22, z1 + 0.02, '#efeae0');
-    const fo = { w: 1.15, h: 2.3, frame: '#efece6', lintel: '#e3dccb' }, ys = [H1 + 0.35, H1 + H2 + 0.35, H1 + 2 * H2 + 0.35];
+    const fo = { w: 1.15, h: 2.3, frame: '#efece6', lintel: '#e3dccb' }, ys = [H1 + 0.35, H1 + H2 + 0.35];
     windowRow(B, Object.assign({ face: 'X', c: x1, u0: z0, u1: z1, n: 3, ys }, fo)); windowRow(B, Object.assign({ face: 'Z', c: z1, u0: x0, u1: x1, n: 2, ys }, fo));
-    [0, 1, 2].forEach(f => { railing(B, 'X', x1, z0 + 0.3, z1 - 0.3, H1 + f * H2 + 0.3, 0.95, '#2b2e31', 0.6); });
+    [0, 1].forEach(f => { railing(B, 'X', x1, z0 + 0.3, z1 - 0.3, H1 + f * H2 + 0.3, 0.95, '#2b2e31', 0.6); });
     potOlive(B, 8.4, 3.0, 0.5, 63); potOlive(B, 8.4, 7.0, 0.5, 64);
   } },
-  // Hôtel de luxe de quai (1 case) : six niveaux, enduit rosé, soubassement à bossages, balcons filants à chaque étage, marquise vitrée sur l'entrée côté quai,
-  // trois mâts à pavillons unis, palmiers en bacs, toit-terrasse (bassin, parasols blancs)
-  fdm_hotel: { cases: [1, 1], seed: 55, build(B) {
-    slab(B, 10, 10, M.paving(QUAI));
-    const H1 = 4.6, H2 = 3.2, n = 5, HT = H1 + n * H2, x0 = 0.6, z0 = 0.6, x1 = 7.3, z1 = 9.4;
-    volume(B, M.render('#ead6c1', 'fdmh'), x0, z0, x1, z1, HT, { plinth: false }); B.box(M.stone('#dcd2c0'), x0 - 0.02, 0, z0 - 0.02, x1 + 0.02, H1, z1 + 0.02);
-    for (let y = 0.6; y < H1 - 0.3; y += 0.6) B.box(M.stone('#cfc5b2'), x0 - 0.05, y, z0 - 0.05, x1 + 0.05, y + 0.06, z1 + 0.05);   // bossages
-    band(B, x0, z0, x1, z1, H1 - 0.05, 0.3, 0.12, '#ece5d6'); B.box(M.stone('#f0eadf'), x0 - 0.3, HT - 0.15, z0 - 0.3, x1 + 0.3, HT + 0.4, z1 + 0.3);
-    roofFlat(B, x0, z0, x1, z1, HT + 0.4, { cap: '#efe9de', memb: '#bdb4a3', par: 1.0 });
-    B.box(M.plain('#d8d2c6', 0.6), 1.4, HT + 0.4, 1.4, 4.6, HT + 0.75, 5.0); B.box(M.plain('#6f98a8', 0.25, 0.1), 1.6, HT + 0.5, 1.6, 4.4, HT + 0.78, 4.8);   // bassin
-    [[5.8, 2.2], [5.8, 5.2]].forEach(([x, z]) => parasol(B, x, z, 1.1, '#f4f1ea', HT + 2.55, true));
-    for (let f = 0; f < n; f++) { const y = H1 + f * H2;
-      windowRow(B, { face: 'X', c: x1, u0: z0, u1: z1, n: 4, ys: [y + 0.25], w: 1.2, h: 2.4, frame: '#f2efe9', mullion: true, transom: false });
-      windowRow(B, { face: 'Z', c: z1, u0: x0, u1: x1, n: 3, ys: [y + 0.25], w: 1.2, h: 2.4, frame: '#f2efe9', mullion: true, transom: false });
-      railing(B, 'X', x1, z0 + 0.1, z1 - 0.1, y + 0.25, 1.0, '#2c2f33', 0.85); railing(B, 'Z', z1, x0 + 0.1, x1 - 0.1, y + 0.25, 1.0, '#2c2f33', 0.85); }
-    windowRow(B, { face: 'X', c: x1, u0: z0 + 0.2, u1: z1 - 0.2, n: 3, ys: [0.35], w: 1.9, h: 3.2, frame: '#2f3337', sill: '#b9b3a8', mullion: true, transom: true, shop: true, skip: i => i === 1 });
-    door(B, { face: 'X', c: x1, u: 5.0, w: 2.0, h: 3.0, frame: '#2f3337' });
-    { const g = M.plain('#f0ece3', 0.6), mm = M.plain('#2c2f33', 0.5, 0.5); B.box(g, x1, 3.35, 3.4, x1 + 2.3, 3.45, 6.6); B.box(mm, x1, 3.3, 3.4, x1 + 2.3, 3.36, 3.46); B.box(mm, x1, 3.3, 6.54, x1 + 2.3, 3.36, 6.6); B.box(mm, x1 + 2.24, 3.25, 3.4, x1 + 2.3, 3.45, 6.6);
-      [3.5, 6.5].forEach(z => B.box(mm, x1 + 2.18, 0, z - 0.04, x1 + 2.26, 3.3, z + 0.04)); }
-    signBand(B, 'R', 2.0, 8.0, H1 - 0.78, H1 - 0.2, x1 + 0.02, '#f3efe7');
-    [[8.6, 2.0, ['#2f3f56', '#2f3f56', '#2f3f56']], [8.6, 5.0, ['#efe9dc', '#efe9dc', '#efe9dc']], [8.6, 8.0, ['#2f3f56', '#2f3f56', '#2f3f56']]].forEach(([x, z, c]) => flag(B, x, z, 6.4, c));
-    [[8.1, 3.0], [8.1, 7.0]].forEach(([x, z], i) => { B.box(M.plain('#cfc6b4', 0.8), x - 0.45, 0, z - 0.45, x + 0.45, 0.6, z + 0.45); palm(B, x, z, 2.6, 70 + i, 0.55); });
+  // Hôtel du Port (1 × 2 cases, le long du quai) : R+3 (Rémy : « un HÔTEL DU PORT, un peu plus large, avec dessus une PISCINE »), façade méditerranéenne chic :
+  // enduit blanc cassé, rez-de-chaussée à hautes baies de pierre claire, volets gris-vert et balcons de fer forgé, corniche, marquise sur l'entrée du quai, pavillons unis ;
+  // toit-terrasse : piscine le long de la façade du quai, plage de teck, transats, parasols écrus, pergola et oliviers en bacs, garde-corps vitré
+  fdm_hotel: { cases: [1, 2], seed: 55, build(B) {
+    slab(B, 10, 20, M.paving(QUAI));
+    const H1 = 4.8, H2 = 3.3, n = 3, HT = H1 + n * H2, x0 = 0.7, z0 = 0.7, x1 = 7.2, z1 = 19.3, W0 = M.render('#efe6d6', 'fdmh2');
+    volume(B, W0, x0, z0, x1, z1, HT, { plinth: false }); B.box(M.stone('#e2d8c5'), x0 - 0.03, 0, z0 - 0.03, x1 + 0.03, H1, z1 + 0.03);
+    band(B, x0, z0, x1, z1, H1 - 0.05, 0.32, 0.12, '#ebe3d2'); band(B, x0, z0, x1, z1, H1 + H2 - 0.1, 0.14, 0.05, '#ebe3d2'); band(B, x0, z0, x1, z1, H1 + 2 * H2 - 0.1, 0.14, 0.05, '#ebe3d2');
+    B.box(M.stone('#eee7d9'), x0 - 0.32, HT - 0.12, z0 - 0.32, x1 + 0.32, HT + 0.35, z1 + 0.32);   // corniche
+    roofFlat(B, x0, z0, x1, z1, HT + 0.35, { cap: '#efe9de', memb: '#bdb4a3', par: 0.3 });
+    // rez-de-chaussée : hautes baies à imposte, entrée centrale sous marquise
+    windowRow(B, { face: 'X', c: x1, u0: z0 + 0.3, u1: z1 - 0.3, n: 6, ys: [0.3], w: 2.0, h: 3.5, frame: '#3a4440', sill: '#cfc6b2', mullion: true, transom: true, skip: i => i === 2 || i === 3 });
+    windowRow(B, { face: 'Z', c: z1, u0: x0 + 0.3, u1: x1 - 0.3, n: 2, ys: [0.3], w: 2.0, h: 3.5, frame: '#3a4440', sill: '#cfc6b2', mullion: true, transom: true });
+    door(B, { face: 'X', c: x1, u: 10.0, w: 2.6, h: 3.3, frame: '#3a4440' });
+    { const g = M.plain('#f2eee5', 0.6), mm = M.plain('#2c2f33', 0.5, 0.5); B.box(g, x1, 3.75, 7.9, x1 + 2.2, 3.87, 12.1); B.box(mm, x1 + 2.14, 3.68, 7.9, x1 + 2.22, 3.88, 12.1);
+      [8.0, 12.0].forEach(z => B.box(mm, x1 + 2.12, 0, z - 0.05, x1 + 2.22, 3.75, z + 0.05)); }
+    signBand(B, 'R', 7.6, 12.4, H1 - 0.8, H1 - 0.22, x1 + 0.02, '#f4f0e8');
+    // étages : fenêtres à volets, balcons filants de fer forgé sur le quai et sur le petit côté
+    const ys = [0, 1, 2].map(f => H1 + f * H2 + 0.45);
+    shutterRow(B, 'X', x1, z0 + 0.2, z1 - 0.2, 7, ys, { w: 1.15, h: 2.2 }); shutterRow(B, 'Z', z1, x0 + 0.2, x1 - 0.2, 3, ys, { w: 1.15, h: 2.2 });
+    ys.forEach(y => { railing(B, 'X', x1, z0 + 0.4, z1 - 0.4, y - 0.15, 0.95, '#2c2f33', 0.75); railing(B, 'Z', z1, x0 + 1.0, x1 - 1.0, y - 0.15, 0.95, '#2c2f33', 0.55); });
+    // toit-terrasse : plage de teck, piscine le long de la façade du quai, transats, parasols, pergola, oliviers, garde-corps vitré
+    const yr = HT + 0.35, tk = M.wood('#9b7552');
+    ground(B, tk, x0 + 0.35, z0 + 0.35, x1 - 0.35, z1 - 0.35, yr + 0.08);
+    B.box(M.stone('#f1ece2'), 3.9, yr, 2.2, 6.75, yr + 0.42, 15.2); B.box(mat('piscine', { color: '#4fb3c6', roughness: 0.12, metalness: 0.05 }), 4.1, yr, 2.4, 6.55, yr + 0.44, 15.0);
+    for (let z = 3.0; z <= 14.2; z += 1.6) lounger(B, 2.4, z, 'x', '#f3efe6', yr + 0.08);
+    [[1.6, 6.2], [1.6, 11.0]].forEach(([x, z]) => beachUmbrella(B, x, z, 1.2, '#efe8da', yr + 0.08));
+    { const w = M.wood('#86684a'); for (let z = 16.0; z <= 18.6; z += 0.65) B.box(w, 1.2, yr + 2.7, z - 0.06, 6.6, yr + 2.82, z + 0.06); [[1.3, 15.9], [6.5, 15.9], [1.3, 18.7], [6.5, 18.7]].forEach(([x, z]) => B.box(w, x - 0.09, yr, z - 0.09, x + 0.09, yr + 2.82, z + 0.09)); }
+    [[2.6, 17.3], [5.2, 17.3]].forEach(([x, z]) => { B.cyl(M.plain('#5f6469', 0.5, 0.4), x, yr, z, 0.05, 0.74, 8); B.cyl(M.plain('#ece8e0', 0.5, 0.2), x, yr + 0.72, z, 0.5, 0.05, 14); });
+    [[1.3, 1.3], [6.6, 1.3], [6.6, 18.7]].forEach(([x, z], i) => { B.box(M.plain('#d6cdb9', 0.8), x - 0.4, yr, z - 0.4, x + 0.4, yr + 0.65, z + 0.4); tree(B, x, z + 0, 0.38, 80 + i, 'olive'); });
+    glassRail(B, x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1, yr + 0.08);
+    // pied d'immeuble : pavillons unis, palmiers en bacs
+    [[8.7, 5.0, NAVY], [8.7, 10.0, '#efe9dc'], [8.7, 15.0, NAVY]].forEach(([x, z, c]) => flag(B, x, z, 6.2, [c, c, c]));
+    [[8.2, 7.4], [8.2, 12.6], [8.2, 2.4], [8.2, 17.6]].forEach(([x, z], i) => { B.box(M.plain('#cfc6b4', 0.8), x - 0.45, 0, z - 0.45, x + 0.45, 0.6, z + 0.45); palm(B, x, z, 2.8, 70 + i, 0.55); });
   } },
   // Yacht-club (1 case) : pavillon blanc contemporain à deux niveaux (étage en retrait), grandes baies vers le quai, terrasse en teck à parasols marine, mât de signaux
   yacht_club: { cases: [1, 1], seed: 56, build(B) {
@@ -528,6 +583,63 @@ Object.assign(SPRITES, {
     { const lch = M.plain('#ece8de', 0.8); [[8.9, 8.3], [7.6, 8.3]].forEach(([x, z]) => { B.box(lch, x - 0.32, 0.12, z - 0.9, x + 0.32, 0.42, z + 0.9); B.quad(lch, [x - 0.32, 0.42, z - 0.9], [x + 0.32, 0.42, z - 0.9], [x + 0.32, 0.95, z - 1.25], [x - 0.32, 0.95, z - 1.25]); }); }
     { const m = M.plain('#f1f0ec', 0.4, 0.2), x = 9.2, z = 0.9, h = 9.0; B.cyl(m, x, 0, z, 0.09, h, 8, { r2: 0.05 }); B.box(m, x - 0.04, h - 2.6, z - 1.3, x + 0.04, h - 2.52, z + 1.3);
       const cols = ['#b8443c', '#f0ece2', '#2f4f7f', '#d9b24a', '#b8443c', '#2f4f7f']; cols.forEach((c, i) => { const zz = z - 1.2 + (i % 3) * 0.32, yy = h - 2.75 - Math.floor(i / 3) * 0.45 - (i % 3) * 0.12; B.box(M.plain(c, 0.85), x - 0.02, yy - 0.3, zz, x + 0.02, yy, zz + 0.28); }); }
+  } }
+});
+// Plage : 7 compositions d'une case, tirées au sort (hash) sur les cases de sable et sur l'eau du bord ; aucune enseigne, aucun texte
+Object.assign(SPRITES, {
+  plage_parasols: { cases: [1, 1], seed: 91, opts: { aoR: 0.4 }, build(B) {   // deux parasols, quatre transats tournés vers l'eau (+Z), deux personnes qui bronzent
+    shadowPlane(B);
+    [[2.8, 3.4, '#efe8da'], [7.0, 5.6, NAVY]].forEach(([x, z, c], k) => { beachUmbrella(B, x, z - 0.6, 1.45, c); lounger(B, x - 0.55, z, 'z'); lounger(B, x + 0.55, z, 'z', k ? '#e9e4d8' : '#f3efe6');
+      sunbather(B, x - 0.55, z - 0.35, 'z', SWIM[k * 2], 0.44); });
+    towel(B, 4.9, 8.2, 'z', TOWEL[1]); sunbather(B, 4.9, 7.6, 'z', SWIM[3]);
+  } },
+  plage_serviettes: { cases: [1, 1], seed: 92, opts: { aoR: 0.4 }, build(B) {   // serviettes, gens qui bronzent sur le ventre et sur le dos, sac de plage, petit parasol
+    shadowPlane(B);
+    [[2.2, 2.6, 0], [4.6, 4.2, 2], [7.6, 2.8, 4], [3.4, 7.4, 6]].forEach(([x, z, c], i) => { towel(B, x, z, 'z', TOWEL[c % TOWEL.length]); if (i !== 2) sunbather(B, x, z - 0.6, 'z', SWIM[(i + 1) % SWIM.length]); });
+    swimmerUp(B, 7.4, 3.6, SWIM[4], 1); beachUmbrella(B, 6.6, 6.9, 1.2, '#e0805e'); towel(B, 7.0, 7.6, 'x', TOWEL[3]); sunbather(B, 6.4, 7.6, 'x', SWIM[5]);
+    B.box(M.plain('#c8b48f', 0.9), 5.6, 0, 4.0, 6.0, 0.32, 4.25);   // sac de plage
+  } },
+  plage_poste: { cases: [1, 1], seed: 93, opts: { aoR: 0.4 }, build(B) {   // poste de secours sur pilotis (bois blanchi), mât et pavillon de baignade unis, sauveteur
+    shadowPlane(B); const w = M.wood('#d9d2c4'), d = M.wood('#9b7552');
+    [[3.6, 3.6], [5.6, 3.6], [3.6, 5.6], [5.6, 5.6]].forEach(([x, z]) => B.box(w, x - 0.1, 0, z - 0.1, x + 0.1, 2.3, z + 0.1));
+    B.box(d, 3.3, 2.3, 3.3, 5.9, 2.42, 6.4); B.box(M.plain('#f2efe8', 0.8), 3.7, 2.42, 3.6, 5.6, 4.1, 5.5); B.box(M.plain('#2f3f56', 0.6), 3.7, 3.2, 5.48, 5.6, 3.9, 5.52);   // cabine, baie vers l'eau
+    B.box(M.plain('#c9483f', 0.85), 3.5, 4.1, 3.4, 5.8, 4.22, 5.8); B.quad(M.plain('#c9483f', 0.85), [3.5, 4.22, 3.4], [5.8, 4.22, 3.4], [5.8, 4.5, 4.4], [3.5, 4.5, 4.4]);
+    for (let k = 0; k < 6; k++) B.box(d, 4.2, 0.35 * k + 0.3, 6.4 + 0.28 * k, 5.0, 0.35 * k + 0.36, 6.6 + 0.28 * k);   // échelle
+    B.cyl(M.plain('#e9e9e6', 0.4, 0.3), 6.4, 0, 3.4, 0.05, 6.0, 8); B.box(M.plain('#d23f36', 0.8), 6.45, 5.1, 3.38, 7.6, 5.9, 3.42);   // pavillon de baignade (uni)
+    swimmerUp(B, 6.8, 7.4, { k: SKIN[1], sw: '#c9483f', top: '#c9483f', hair: '#2a221c' }, 1); towel(B, 2.2, 7.6, 'z', TOWEL[4]); sunbather(B, 2.2, 7.0, 'z', SWIM[1]);
+  } },
+  plage_volley: { cases: [1, 1], seed: 94, opts: { aoR: 0.4 }, build(B) {   // beach-volley : poteaux, filet, lignes de corde, quatre joueurs, ballon
+    shadowPlane(B); const r = M.plain('#2f3f56', 0.7);
+    [[1.3, 1.3, 8.7, 1.38], [1.3, 8.62, 8.7, 8.7], [1.3, 1.3, 1.38, 8.7], [8.62, 1.3, 8.7, 8.7]].forEach(([a, b, c, d]) => B.box(r, a, 0, b, c, 0.025, d, { ns: true }));
+    [[5, 0.8], [5, 9.2]].forEach(([x, z]) => B.box(M.plain('#e9e9e6', 0.5, 0.3), x - 0.07, 0, z - 0.07, x + 0.07, 2.6, z + 0.07));
+    B.box(M.plain('#f2f2ee', 0.7), 4.98, 2.38, 0.8, 5.02, 2.5, 9.2); for (let z = 1.0; z < 9.2; z += 0.35) B.box(M.plain('#3a3f44', 0.8), 4.99, 1.55, z, 5.01, 2.38, z + 0.03, { ns: true });
+    B.box(M.plain('#3a3f44', 0.8), 4.99, 1.55, 0.8, 5.01, 1.58, 9.2, { ns: true });
+    [[2.6, 3.4, 0, 1], [2.9, 6.6, 3, 1], [7.4, 3.3, 2, -1], [7.1, 6.8, 5, -1]].forEach(([x, z, k]) => swimmerUp(B, x, z, SWIM[k], 1));
+    const bl = new THREE.SphereGeometry(0.16, 12, 10); bl.translate(5.8, 3.4, 4.6); B.add(M.plain('#f0d34a', 0.6), bl);
+  } },
+  plage_paillote: { cases: [1, 1], seed: 95, opts: { aoR: 0.4 }, build(B) {   // paillote (bar de plage) : poteaux de bois, toit de chaume, comptoir, tabourets ; transats sous parasols marine
+    shadowPlane(B); const w = M.wood('#8a6a4a');
+    [[1.5, 1.5], [4.3, 1.5], [1.5, 4.3], [4.3, 4.3]].forEach(([x, z]) => B.box(w, x - 0.1, 0, z - 0.1, x + 0.1, 2.7, z + 0.1));
+    { const g = new THREE.ConeGeometry(2.6, 1.5, 4, 1); g.rotateY(Math.PI / 4); g.translate(2.9, 3.35, 2.9); B.add(M.plain('#c4a46a', 0.95), g); }
+    B.box(M.wood('#a07a55'), 1.8, 0, 3.6, 4.0, 1.1, 4.0); B.box(M.plain('#ece6d8', 0.6), 1.7, 1.1, 3.5, 4.1, 1.17, 4.1);   // comptoir
+    [2.3, 3.4].forEach(x => { B.cyl(M.plain('#5f6469', 0.5, 0.4), x, 0, 4.6, 0.03, 0.75, 6); B.cyl(M.wood('#8a6a4a'), x, 0.75, 4.6, 0.2, 0.06, 10); });
+    swimmerUp(B, 2.9, 2.9, { k: SKIN[3], sw: '#1f2a36', top: '#ebe5d8', hair: '#1f1a16' }, 1);
+    [[6.0, 7.0], [7.6, 7.0], [9.0, 7.0]].forEach(([x, z], i) => { lounger(B, x, z, 'z', i === 1 ? '#e9e4d8' : '#f3efe6'); if (i !== 2) sunbather(B, x, z - 0.35, 'z', SWIM[(i * 3 + 2) % SWIM.length], 0.44); });
+    [6.8, 8.3].forEach(x => beachUmbrella(B, x, 6.2, 1.15, NAVY));
+    swimmerUp(B, 3.0, 7.6, SWIM[4], 1);
+  } },
+  plage_promeneurs: { cases: [1, 1], seed: 96, opts: { aoR: 0.4 }, build(B) {   // au bord de l'eau : promeneurs, enfant et château de sable, serviettes
+    shadowPlane(B);
+    swimmerUp(B, 3.0, 6.8, SWIM[1], 1); swimmerUp(B, 3.6, 7.2, SWIM[0], 1); swimmerUp(B, 7.2, 4.6, SWIM[3], -1);
+    { const c = M.plain('#d4bd8e', 0.95); B.cyl(c, 6.0, 0, 7.6, 0.55, 0.3, 12, { r2: 0.45 }); B.cyl(c, 6.0, 0.3, 7.6, 0.32, 0.3, 12, { r2: 0.26 }); B.cyl(c, 6.0, 0.6, 7.6, 0.16, 0.22, 10, { r2: 0.1 }); }   // château de sable
+    B.box(M.plain('#d23f36', 0.6), 6.8, 0, 7.9, 7.1, 0.28, 8.2);   // seau
+    towel(B, 2.4, 2.8, 'z', TOWEL[6]); sunbather(B, 2.4, 2.2, 'z', SWIM[2]); towel(B, 5.4, 2.2, 'x', TOWEL[0]); sunbather(B, 5.9, 2.2, 'x', SWIM[4]);
+  } },
+  plage_bain: { cases: [1, 1], seed: 97, opts: { aoR: 0.3 }, build(B) {   // dans l'eau du bord : baigneurs, bouée, planche à pagaie
+    shadowPlane(B);
+    bather(B, 2.6, 3.4, SWIM[0]); bather(B, 3.4, 3.9, Object.assign({ arms: 1 }, SWIM[1])); bather(B, 6.8, 6.4, SWIM[3]); bather(B, 5.2, 2.4, SWIM[4]);
+    { const t = new THREE.TorusGeometry(0.42, 0.14, 8, 18); t.rotateX(-Math.PI / 2); t.translate(4.4, 0.08, 6.8); B.add(M.plain('#e0805e', 0.6), t); }
+    B.box(M.plain('#ebe5d8', 0.5), 7.3, 0, 1.6, 7.85, 0.12, 4.4); swimmerUp(B, 7.57, 3.0, SWIM[5], 1); B.cyl(M.plain('#2f3336', 0.5), 7.95, 0.1, 2.6, 0.03, 1.9, 6);   // planche à pagaie
   } }
 });
 Object.keys(PEOPLE).forEach(k => { [[1, ''], [-1, '_dos']].forEach(([d, s]) => { SPRITES['fdm_pieton_' + k + s] = { cases: [1, 1], seed: 60, opts: { aoR: 0.3 }, build(B) { person(B, PEOPLE[k], d); } }; }); });

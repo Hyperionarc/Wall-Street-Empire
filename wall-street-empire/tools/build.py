@@ -326,7 +326,7 @@ P2_NAMES += ['voiture_dos', 'voiture_face', 'avion_ligne', 'avion_ligne_ar', 'bu
 # remplacent le sprite unique « ecole » (style jouet : cahier géant sur un toit bleu) et la pharmacie en forme de croix verte. Un rendu livré plus tard sous le même nom les remplace.
 P2_NAMES += ['ecole_maternelle', 'creche', 'college', 'lycee', 'pharmacie_quartier', 'cafe_quartier', 'restaurant_quartier', 'boulangerie_quartier', 'boutique_quartier', 'hotel_de_ville', 'hopital_ville', 'commissariat_ville']
 # Front de mer de luxe (docs/journal/front_de_mer.md) : quai piéton, kiosque, façades de quai, hôtel de luxe, yacht-club et promeneurs, rendus en 3D procédurale
-P2_FDM = ['fdm_promenade', 'fdm_kiosque', 'fdm_facade_cafe', 'fdm_facade_boutique', 'fdm_hotel', 'yacht_club']
+P2_FDM = ['fdm_promenade', 'fdm_kiosque', 'fdm_facade_cafe', 'fdm_facade_boutique', 'fdm_hotel', 'yacht_club', 'plage_parasols', 'plage_serviettes', 'plage_poste', 'plage_volley', 'plage_paillote', 'plage_promeneurs', 'plage_bain']   # marina et plage : objets de plage (docs/journal/marina_plage.md)
 P2_NAMES += P2_FDM + ['fdm_pieton_%s%s' % (k, s) for k in 'abc' for s in ('', '_dos')]
 P2_PXCASE_FDM = int(os.environ.get('WSE_FDM_PXCASE', '230'))
 # Les images remplacées ne sont plus embarquées (budget de la version publiable < 16 Mo) dès que leur remplaçant existe : le jeu garde le repli dans son code (VV_MON_ALT, VV_SVC_SPR)
