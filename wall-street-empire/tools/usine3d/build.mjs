@@ -29,7 +29,7 @@ const html = `<!doctype html>
 ${js(presets)}
   FactorySkill.define = real
   var q = new URLSearchParams(location.search).get('preset')
-  real(reg[q] || reg.mecanique)
+  real(reg[q] || reg.textile)
 })()
 </script></body></html>`
 const out = process.argv[2] || path.join(here, 'usine3d.html')
