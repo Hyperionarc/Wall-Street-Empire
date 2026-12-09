@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+// node tools/usine3d/build.mjs [sortie.html]
+// Une seule page autonome : moteur 3D + simulation + les 6 organisations d'usine (presets/*.js).
+// Choix de l'organisation par l'URL : ?preset=alimentaire|liquides|textile|mecanique|electronique|bois
+// Moteur : Factory Skill (MIT, AirsupHQ/factory-skill), voir LICENSE-factory-skill.txt.
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+const here = path.dirname(fileURLToPath(import.meta.url))
+const read = (p) => fs.readFileSync(path.join(here, p), 'utf8')
+const js = (s) => s.replace(/<\/script/gi, '<\\/script')
+const ids = fs.readdirSync(path.join(here, 'presets')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort()
+const presets = ids.map((id) => `/* preset ${id} */\n` + read(`presets/${id}.js`)).join('\n')
+const html = `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usine 3D</title><style>${read('engine/runtime/hud.css')}</style></head><body>
+<script>${js(read('engine/vendor/three.bundle.js'))}</script>
+<script>${js(read('engine/runtime/des.js'))}</script>
+<script>${js(read('engine/runtime/look.js'))}</script>
+<script>${js(read('engine/runtime/kit.js'))}</script>
+<script>${js(read('engine/runtime/world.js'))}</script>
+<script>${js(read('engine/runtime/app.js'))}</script>
+<script>
+(function () {
+  var reg = {}, real = FactorySkill.define
+  FactorySkill.define = function (s) { reg[s.id] = s }
+  window.USINE_PRESETS = reg
+${js(presets)}
+  FactorySkill.define = real
+  var q = new URLSearchParams(location.search).get('preset')
+  real(reg[q] || reg.mecanique)
+})()
+</script></body></html>`
+const out = process.argv[2] || path.join(here, 'usine3d.html')
+fs.writeFileSync(out, html)
+console.log(`écrit ${out} (${(html.length / 1024).toFixed(0)} Ko), presets : ${ids.join(', ')}`)
