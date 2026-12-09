@@ -10774,7 +10774,7 @@ function inspect(x, y) {
   }
   if (c.t === 'road') { selTagHide(); say(c.own ? 'Route de desserte : entretien 12 $/mois.' : 'Rue publique, entretenue par la mairie.', 'info'); return; }
   if (NET_PIECE[c.t]) say(NET_PIECE[c.t] + ' Entretien ' + money(TYPES[c.t].upkeep * DM) + '/mois.', 'info');
-  selTagShow(c); return;   // passe 99 : un clic = sélection légère et petite étiquette (nom, type, « Ouvrir ») ; le détail économique est dans la fenêtre du bâtiment
+  { const I = selInfo(c); if (I.open && I.direct) { selTagHide(); I.open(); } else selTagShow(c); } return;   // un seul clic ouvre l'usine ou le commerce (pas de bouton « Ouvrir ») ; parc, réseau et immeubles de la ville gardent la petite étiquette d'information
   if (c.t === 'res' || (c.t === 'npc' && c.k !== 'mon')) { proOpen(c.x, c.y); return; }   // passe 34 : fiche d'immeuble (valeur, loyer, rendement, plus-value, actions)
   if (c.t === 'npc' && c.k !== 'mon' && ownerOf(c) !== 'npc' && ownerOf(c) !== 'me') { say(`${kindFr(c.k, 1).replace(/^./, m => m.toUpperCase())} de ${ownerName(ownerOf(c))} : rapporte ${money(bldRent(c) * DM)}/mois, valeur estimée ${money(acqValue(c))}. Pose un commerce dessus pour négocier le rachat.`, 'info'); return; }
   if (c.t === 'npc') { say(c.k === 'mon' ? `${PUB[c.m][0]} : ${PUB[c.m][2]}. Les services publics sont financés par la mairie.` : c.k === 'park' ? 'Parc public de la ville : il valorise les quartiers voisins.' : c.k === 'house' ? 'Maison de la ville existante (5 habitants).' : `Immeuble de la ville existante (${c.floors} étages, ${c.k === 'res' ? 'logements' : 'bureaux'}).`, 'info'); return; }
@@ -23025,9 +23025,9 @@ function endPtr(e) {
     if (t2) { const lb = mapLabel(t2.x, t2.y); if (lb && !lb.open) { const r = cvs.getBoundingClientRect(); hovShow(t2.x, t2.y, p.x + r.left, p.y + r.top, true); } }   // passe 95 : clic sur un gisement, une forêt, l'eau, une route… = étiquette épinglée (pas de panneau)
     if (t) {
       const a = cell(t.x, t.y), key = a ? a.x + ',' + a.y : '', now = performance.now();
-      if (a && PLAN_DIM[a.t] && typeof immOn !== 'undefined' && !immOn) {   // double-clic / double-tape : entrer dans l'usine ; un clic simple ouvre la fiche après un court délai
+      if (a && PLAN_DIM[a.t] && typeof immOn !== 'undefined' && !immOn) {   // un clic ouvre la fenêtre de l'usine tout de suite ; un second clic rapide sur l'usine entre dans la vue immersive
         if (immTap.k === key && now - immTap.t < 450) { clearTimeout(immTap.to); immTap.k = ''; immEnter(a, 'city'); }
-        else { clearTimeout(immTap.to); immTap.k = key; immTap.t = now; immTap.to = setTimeout(() => { immTap.k = ''; inspect(t.x, t.y); }, 320); }
+        else { clearTimeout(immTap.to); immTap.k = key; immTap.t = now; inspect(t.x, t.y); }
       } else if (a && a.t !== 'road' && immTap.k === key && now - immTap.t < 450) { immTap.k = ''; selOpen(a); }   // double-clic : ouvre la fenêtre du bâtiment
       else { immTap.k = key; immTap.t = now; inspect(t.x, t.y); }
     }
@@ -27365,18 +27365,18 @@ const NPC_KIND = { house: 'Maison', res: 'Immeuble de logements', off: 'Immeuble
 function selInfo(c) {   // { ico, n (titre), s (sous-titre), open (fonction) } : titre, icône et description suivent le bâtiment cliqué
   const ic = k => ICONS[k] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>` : '';
   if (c.t === 'npc') {
-    { const rf = rvFabAt(c.x, c.y); if (rf) { const L = rvLabel(rvFabProxy(rf.r, rf.f)); return { ico: ic('tech'), n: L.t, s: L.s, open: () => rvFabOpen(c.x, c.y), kind: 'npc' }; } }
+    { const rf = rvFabAt(c.x, c.y); if (rf) { const L = rvLabel(rvFabProxy(rf.r, rf.f)); return { ico: ic('tech'), n: L.t, s: L.s, open: () => rvFabOpen(c.x, c.y), kind: 'npc', direct: true }; } }
     if (c.k === 'mon') { const P = PUB[c.m] || PUB[String(c.m).replace(/_\d+$/, '')]; return { ico: ic('bank'), n: P ? P[0] : 'Équipement public', s: (P && P[2] ? P[2] + ' · ' : '') + 'financé par la mairie', open: null, kind: 'mon' }; }
     const sv = vvSvcName(c), base = NPC_KIND[c.k] || 'Bâtiment', o = ownerOf(c), own = o === 'npc' ? 'la ville' : o === 'me' ? 'à toi' : ownerName(o);
     const sub = sv ? vvSvcSub(c) : '';
     const shp = sv && bshShopAt(c.x, c.y);   // commerce de quartier : « Ouvrir » entre dans le commerce (rayons, fournisseurs, vendre ici)
-    return { ico: ic(sv ? (/logements/.test(sub) ? 'res' : 's1') : c.k === 'off' ? 'tech' : 'res'), n: sv || base, s: `${sv ? sub : (c.floors || 1) + ' étage' + ((c.floors || 1) > 1 ? 's' : '')} · propriétaire : ${own}${shp ? ' · ' + bshHoverTxt(c) : ''}`, open: c.k === 'park' ? null : shp ? () => bshOpen(c.x, c.y) : () => proOpen(c.x, c.y), kind: 'npc' };
+    return { ico: ic(sv ? (/logements/.test(sub) ? 'res' : 's1') : c.k === 'off' ? 'tech' : 'res'), n: sv || base, s: `${sv ? sub : (c.floors || 1) + ' étage' + ((c.floors || 1) > 1 ? 's' : '')} · propriétaire : ${own}${shp ? ' · ' + bshHoverTxt(c) : ''}`, open: c.k === 'park' ? null : shp ? () => bshOpen(c.x, c.y) : () => proOpen(c.x, c.y), kind: 'npc', direct: !!shp };
   }
   const T = TYPES[c.t] || { name: c.t, sub: '' };
   if (c.t === 'res') return { ico: ic('res'), n: c.bn ? c.bn : 'Logements', s: `${c.floors || 1} étage${(c.floors || 1) > 1 ? 's' : ''} · à toi`, open: () => proOpen(c.x, c.y), kind: 'res' };
   if (NET_PIECE[c.t]) return { ico: ic(ICON_OF[c.t] || c.t), n: T.name, s: `réseau · entretien ${money(T.upkeep * DM)}/mois`, open: null, kind: 'net' };
-  if (rvOwned(c)) { const L = rvLabel(c); return { ico: ic(ICON_OF[c.t] || c.t), n: L.t, s: L.s, open: () => openBuilding(c.x, c.y), kind: 'bld' }; }
-  return { ico: ic(ICON_OF[c.t] || c.t), n: T.name, s: (T.sub || '') + (c.conn === false ? ' · non relié à une route' : ''), open: () => openBuilding(c.x, c.y), kind: 'bld' };
+  if (rvOwned(c)) { const L = rvLabel(c); return { ico: ic(ICON_OF[c.t] || c.t), n: L.t, s: L.s, open: () => openBuilding(c.x, c.y), kind: 'bld', direct: true }; }
+  return { ico: ic(ICON_OF[c.t] || c.t), n: T.name, s: (T.sub || '') + (c.conn === false ? ' · non relié à une route' : ''), open: () => openBuilding(c.x, c.y), kind: 'bld', direct: true };
 }
 let selTagC = null;
 function selOpen(c) { const I = selInfo(c); selTagHide(); if (I.open) I.open(); else selTagShow(c); }

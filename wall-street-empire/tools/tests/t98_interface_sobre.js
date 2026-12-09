@@ -77,13 +77,12 @@ exports.run = async (t, L) => {
     const at = W.ui.pick(p.x, p.y - 6); fire(p.x, p.y - 6); await new Promise(r => setTimeout(r, 150));
     const tag = document.getElementById('selTag'), o = { tag: !tag.hidden, txt: tag.innerText, bview: !document.getElementById('bview').hidden, fiche: !document.getElementById('pfiche').hidden, at, c: [c.x, c.y] };
     const big = /Valeur marchande|Cash-flow|Rendement|Si tu rases|Loyers/.test(tag.innerText);
-    tag.querySelector('[data-st="open"]').click(); await new Promise(r => setTimeout(r, 200)); o.opened = !document.getElementById('bview').hidden; o.big = big; W.closeBuilding();
+    o.opened = o.bview; o.big = big; W.closeBuilding();
     let npc = null; for (let i = 0; i < W.N * W.N && !npc; i++) { const q = S.grid[i]; if (q && q.t === 'npc' && q.k === 'res' && Math.abs(q.x - c.x) + Math.abs(q.y - c.y) < 12) npc = q; }
     W.inspect(npc.x, npc.y); o.npcFiche = !document.getElementById('pfiche').hidden; o.npcTag = tag.innerText;
     return o;
   });
-  t.check('clic sur un commerce : petite étiquette (nom, « Ouvrir »), aucune fenêtre ni fiche économique', cl.tag && /Petit marché/.test(cl.txt) && /Ouvrir/.test(cl.txt) && !cl.bview && !cl.fiche && !cl.big, JSON.stringify(cl).slice(0, 220));
-  t.check('« Ouvrir » sur l\'étiquette ouvre la fenêtre du bâtiment', cl.opened, '');
+  t.check('un seul clic sur un commerce ouvre directement sa fenêtre (pas de bouton « Ouvrir », pas d\'étiquette, pas de fiche économique)', !cl.tag && cl.bview && cl.opened && !cl.fiche && !cl.big, JSON.stringify(cl).slice(0, 220));
   t.check('clic sur un immeuble de la ville : étiquette seule (plus de valeur marchande, loyers, « si tu rases… »)', !cl.npcFiche && /Ouvrir/.test(cl.npcTag) && !/Valeur marchande|Si tu rases/.test(cl.npcTag), cl.npcTag.replace(/\n/g, ' | '));
 
   // ---------- 6. Identité : titre et icône = bâtiment dessiné sous le pointeur ----------
