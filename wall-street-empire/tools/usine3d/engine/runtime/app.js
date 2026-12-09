@@ -95,22 +95,22 @@
     const ui = Q.get('ui') !== '0' && !clean
     const uiMin = Q.get('ui') === 'min'
     const unit = spec.product.unit || 'units'
-    const frame = $(`<div class="fs-frame"><div class="fs-corner tl"><b>${spec.fig || 'Factory skill'}</b> &nbsp;·&nbsp; ${esc(spec.kicker || 'live discrete event simulation')}</div><div class="fs-corner tr">${esc(spec.title)}</div><div class="fs-corner bl">click a station to change it &nbsp;·&nbsp; drag to orbit</div><div class="fs-corner br" id="fs-readout"></div></div>`)
+    const frame = $(`<div class="fs-frame"><div class="fs-corner tl"><b>${spec.fig || 'Usine'}</b> &nbsp;·&nbsp; ${esc(spec.kicker || 'simulation à événements discrets')}</div><div class="fs-corner tr">${esc(spec.title)}</div><div class="fs-corner bl">clique une station pour la régler &nbsp;·&nbsp; glisse pour tourner</div><div class="fs-corner br" id="fs-readout"></div></div>`)
     const prompt = $(`<div class="fs-prompt"><span class="chev">&gt;</span><span class="q"></span><span class="caret"></span><span class="send">&#8593;</span></div>`)
     const panel = $(`<div class="fs-panel">
       <div class="fs-card fs-fade" id="fs-kpi">
-        <div class="fs-row"><span class="fs-lab">Throughput</span><span class="fs-lab" id="fs-pct"></span></div>
-        <div class="fs-row" style="margin-top:8px"><span class="fs-big" id="fs-tp">0<small>${esc(unit)} / day</small></span></div>
+        <div class="fs-row"><span class="fs-lab">Débit</span><span class="fs-lab" id="fs-pct"></span></div>
+        <div class="fs-row" style="margin-top:8px"><span class="fs-big" id="fs-tp">0<small>${esc(unit)} / jour</small></span></div>
         <div class="fs-target"><i id="fs-tbar"></i><u id="fs-ttick"></u></div>
-        <div class="fs-row" style="margin-top:7px"><span class="fs-lab">target ${fmt(plan.perDay)} / day</span><span class="fs-lab" id="fs-win"></span></div>
+        <div class="fs-row" style="margin-top:7px"><span class="fs-lab">cible ${fmt(plan.perDay)} / jour</span><span class="fs-lab" id="fs-win"></span></div>
         <canvas class="fs-spark" id="fs-spark" width="600" height="68"></canvas>
         <div class="fs-kpis">
           <div class="fs-kpi"><span class="fs-lab">Takt</span><b>${fmt(plan.takt)}<small>s</small></b></div>
-          <div class="fs-kpi"><span class="fs-lab">WIP</span><b id="fs-wip">0</b></div>
-          <div class="fs-kpi"><span class="fs-lab">Lead time</span><b id="fs-lead">0</b></div>
+          <div class="fs-kpi"><span class="fs-lab">En-cours</span><b id="fs-wip">0</b></div>
+          <div class="fs-kpi"><span class="fs-lab">Délai</span><b id="fs-lead">0</b></div>
         </div>
       </div>
-      <div class="fs-card fs-fade" id="fs-bncard"><div class="fs-lab" style="margin-bottom:9px">Bottleneck</div><div class="fs-bn"><div class="fs-pulse"></div><div><div class="name" id="fs-bn">measuring</div><div class="sub" id="fs-bnsub"></div></div></div></div>
+      <div class="fs-card fs-fade" id="fs-bncard"><div class="fs-lab" style="margin-bottom:9px">Goulot</div><div class="fs-bn"><div class="fs-pulse"></div><div><div class="name" id="fs-bn">mesure…</div><div class="sub" id="fs-bnsub"></div></div></div></div>
       <div class="fs-card fs-insp fs-fade" id="fs-insp"></div>
       <div class="fs-card fs-list fs-fade" id="fs-list"></div>
     </div>`)
@@ -131,7 +131,7 @@
     // station rows
     const list = el('fs-list')
     if (list) {
-      list.innerHTML = `<div class="fs-legend"><span style="--c:var(--fs-busy)">busy</span><span style="--c:var(--fs-block)">blocked</span><span style="--c:var(--fs-starve)">starved</span><span style="--c:var(--fs-down)">down</span></div>` +
+      list.innerHTML = `<div class="fs-legend"><span style="--c:var(--fs-busy)">actif</span><span style="--c:var(--fs-block)">bloqué</span><span style="--c:var(--fs-starve)">en attente</span><span style="--c:var(--fs-down)">en panne</span></div>` +
         plan.stations.map((s) => `<div class="fs-st" data-id="${s.id}"><span class="n">${esc(s.name)}</span><span class="x" data-x></span><span class="u" data-u></span><div class="bar"><i data-k="busy" style="background:${COL.busy}"></i><i data-k="blocked" style="background:${COL.blocked}"></i><i data-k="starved" style="background:${COL.starved}"></i><i data-k="down" style="background:${COL.down}"></i></div></div>`).join('')
       list.addEventListener('click', (e) => { const r = e.target.closest('.fs-st'); if (r) select(r.dataset.id) })
     }
@@ -153,12 +153,12 @@
       const nPhys = Math.ceil(live / S.I.pm)
       const capDay = (nPhys * S.I.pm * d.batch * d.A * plan.daySec / s.ct) * plan.perToken
       box.classList.add('on')
-      box.innerHTML = `<button class="fs-close" data-a="close">close</button><div class="fs-lab">${esc(d.machine)}${d.batch > 1 ? ` · batch ${d.batch}` : ''}${S.I.pm > 1 ? ` · ${S.I.pm} units inside each` : ''}</div>
+      box.innerHTML = `<button class="fs-close" data-a="close">fermer</button><div class="fs-lab">${esc(d.machine)}${d.batch > 1 ? ` · lot de ${d.batch}` : ''}${S.I.pm > 1 ? ` · ${S.I.pm} places par machine` : ''}</div>
         <h3>${esc(d.name)}</h3><div class="note">${esc(d.note || '')}</div>
-        <div class="fs-ctl"><label>Machines</label><div class="fs-step"><button data-a="m-">&minus;</button><b>${nPhys}</b><button data-a="m+" ${nPhys >= maxM ? 'disabled title="no more floor space"' : ''}>+</button></div><output>${fmt(capDay)}/d</output></div>
-        <div class="fs-ctl"><label>Cycle time</label><input class="fs-range" type="range" data-a="ct" min="${(d.ct * 0.4).toFixed(2)}" max="${(d.ct * 1.6).toFixed(2)}" step="${(d.ct / 100).toFixed(3)}" value="${s.ct}"><output data-o="ct">${fmt(s.ct)} s</output></div>
-        <div class="fs-ctl"><label>Buffer</label><input class="fs-range" type="range" data-a="buf" min="1" max="${Math.max(20, d.buffer * 3)}" step="1" value="${s.cap}"><output data-o="buf">${s.cap}</output></div>
-        <div class="fs-formula">${esc(d.sizing)}${d.mtbf ? `<br>MTBF ${fmt(d.mtbf / 3600)} h · MTTR ${fmt(d.mttr / 60)} min · failures so far ${s.failures}` : ''}${d.yield < 1 ? `<br>yield ${(d.yield * 100).toFixed(1)} % · scrapped ${s.scrap}` : ''}</div>
+        <div class="fs-ctl"><label>Machines</label><div class="fs-step"><button data-a="m-">&minus;</button><b>${nPhys}</b><button data-a="m+" ${nPhys >= maxM ? 'disabled title="plus de place au sol"' : ''}>+</button></div><output>${fmt(capDay)}/j</output></div>
+        <div class="fs-ctl"><label>Cadence</label><input class="fs-range" type="range" data-a="ct" min="${(d.ct * 0.4).toFixed(2)}" max="${(d.ct * 1.6).toFixed(2)}" step="${(d.ct / 100).toFixed(3)}" value="${(app.nom && app.nom[app.sel]) || s.ct}"><output data-o="ct">${fmt((app.nom && app.nom[app.sel]) || s.ct)} s</output></div>
+        <div class="fs-ctl"><label>Tampon</label><input class="fs-range" type="range" data-a="buf" min="1" max="${Math.max(20, d.buffer * 3)}" step="1" value="${s.cap}"><output data-o="buf">${s.cap}</output></div>
+        <div class="fs-formula">${esc(d.sizing)}${d.mtbf ? `<br>MTBF ${fmt(d.mtbf / 3600)} h · MTTR ${fmt(d.mttr / 60)} min · pannes depuis le début ${s.failures}` : ''}${d.yield < 1 ? `<br>rendement ${(d.yield * 100).toFixed(1)} % · rebuts ${s.scrap}` : ''}</div>
         <div class="fs-fc" id="fs-fc"></div>`
       paintForecast()
     }
@@ -208,7 +208,7 @@
       const f = el('fs-fc')
       if (!f) return
       const r = app.forecastRes
-      f.innerHTML = r ? `Forecast, 3 production days, same engine: <b>${fmt(r.perDay)}</b> ${esc(unit)}/day, bottleneck <b>${esc(plan.byId[r.bottleneck].name)}</b>` : app.lastChangeT > -1e8 ? 'Forecasting…' : ''
+      f.innerHTML = r ? `Prévision sur 3 jours (même moteur) : <b>${fmt(r.perDay)}</b> ${esc(unit)}/jour, goulot <b>${esc(plan.byId[r.bottleneck].name)}</b>` : app.lastChangeT > -1e8 ? 'Calcul de la prévision…' : ''
     }
 
     /* ---- picking stations in 3D */
@@ -270,19 +270,19 @@
       if (uiMin) { el('fs-readout').textContent = ''; return }
       const perDay = sim.perDay()
       const c = sim.clock()
-      el('fs-readout').textContent = `day ${c.day} · ${String(c.hh).padStart(2, '0')}:${String(c.mm).padStart(2, '0')} · shift ${c.shift}`
-      el('fs-clock').textContent = `${String(c.hh).padStart(2, '0')}:${String(c.mm).padStart(2, '0')} · ${app.paused ? 'paused' : app.speed + 'x'}`
+      el('fs-readout').textContent = `jour ${c.day} · ${String(c.hh).padStart(2, '0')}:${String(c.mm).padStart(2, '0')} · équipe ${c.shift}`
+      el('fs-clock').textContent = `${String(c.hh).padStart(2, '0')}:${String(c.mm).padStart(2, '0')} · ${app.paused ? 'pause' : app.speed + 'x'}`
       if (span > 1800) {
         el('fs-tp').firstChild.nodeValue = fmt(perDay)
         const pct = perDay / plan.perDay
-        el('fs-pct').textContent = `${Math.round(pct * 100)} % of target`
+        el('fs-pct').textContent = `${Math.round(pct * 100)} % de la cible`
         const bar = el('fs-tbar')
         const scale = Math.max(1.25, pct * 1.05)
         bar.style.width = Math.min(100, (pct / scale) * 100) + '%'
         bar.style.background = pct >= 0.995 ? 'var(--fs-busy)' : pct > 0.9 ? 'var(--fs-block)' : 'var(--fs-down)'
         el('fs-ttick').style.left = (1 / scale) * 100 + '%'
       }
-      el('fs-win').textContent = span < 3 * 3600 ? `last ${fmt(span / 60)} min` : 'last 4 h'
+      el('fs-win').textContent = span < 3 * 3600 ? `derniers ${fmt(span / 60)} min` : 'dernières 4 h'
       el('fs-wip').textContent = sim.wip()
       el('fs-lead').innerHTML = `${fmt(sim.leadEw / 60)}<small>min</small>`
       // sparkline of shipments per production hour
@@ -309,7 +309,7 @@
       if (app.bnStable) {
         const w = app.bn.win.st[app.bnStable]
         el('fs-bn').textContent = plan.byId[app.bnStable].name
-        el('fs-bnsub').textContent = `${Math.round(w.busy * 100)} % busy · ${Math.round(w.down * 100)} % down · ${Math.ceil(sim.st[app.bnStable].servers.length / world.st[app.bnStable].I.pm)} ${Math.ceil(sim.st[app.bnStable].servers.length / world.st[app.bnStable].I.pm) > 1 ? 'machines' : 'machine'}`
+        el('fs-bnsub').textContent = `${Math.round(w.busy * 100)} % actif · ${Math.round(w.down * 100)} % en panne · ${Math.ceil(sim.st[app.bnStable].servers.length / world.st[app.bnStable].I.pm)} ${Math.ceil(sim.st[app.bnStable].servers.length / world.st[app.bnStable].I.pm) > 1 ? 'machines' : 'machine'}`
       }
       // station rows
       if (list && app.bn) {
