@@ -20,6 +20,7 @@ const html = `<!doctype html>
 <script>${js(read('engine/runtime/kit.js'))}</script>
 <script>${js(read('engine/runtime/world.js'))}</script>
 <script>${js(read('engine/runtime/app.js'))}</script>
+<script>${js(read('engine/runtime/carnet.js'))}</script>
 <script>${js(read('engine/runtime/gestion.js'))}</script>
 <script>
 (function () {

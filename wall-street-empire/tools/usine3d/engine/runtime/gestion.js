@@ -68,18 +68,20 @@
     return o
   }
 
-  /** compte de résultat par jour pour une prévision `res` (sortie de FS.forecast) */
+  const specShifts = (spec) => (spec.calendar && spec.calendar.shifts) || 2
+
+  /** compte de résultat par jour pour une prévision `res` (sortie de FS.forecast) ; cfg.shifts : équipes, cfg.demand : commandes par jour */
   function economics(plan, spec, cfg, res) {
     const E = Object.assign({}, ECO0, spec.eco || {})
     const hr = hrEffects(cfg.hr), h = Object.assign({}, HR0, cfg.hr)
-    const shifts = (spec.calendar && spec.calendar.shifts) || 2
+    const shifts = cfg.shifts || specShifts(spec), sf = shifts / specShifts(spec)
     let heads = 0, capex = 0
     for (const d of plan.stations) {
       const pm = Math.max(1, d.perMachine || 1), slots = res.servers[d.id], n = slots / pm, robot = !!(cfg.robot && cfg.robot[d.id])
       heads += n * crewOf(d, robot) * shifts
       capex += n * (robot ? ROBOT.capex : kindOf(d).capex)
     }
-    const out = res.perDay, scrap = res.scrapPerDay || 0, D = plan.perDay
+    const out = res.perDay * sf, scrap = (res.scrapPerDay || 0) * sf, D = cfg.demand != null ? cfg.demand : plan.perDay
     const sold = Math.min(out, D), unsold = Math.max(0, out - D)
     const revenue = sold * E.price + unsold * E.price * E.clearance
     const materials = (out + scrap) * E.material
@@ -88,10 +90,39 @@
     const maint = (capex * E.maintPct) / E.days
     const wip = (res.wip * plan.perToken * E.material * E.wipRate) / E.days
     const margin = revenue - materials - labor - amort - maint - wip - E.fixed
-    return { revenue, materials, labor, amort, maint, wip, fixed: E.fixed, margin, heads, capex, sold, unsold, out, hr }
+    return { revenue, materials, labor, amort, maint, wip, fixed: E.fixed, margin, heads, capex, sold, unsold, out, scrap, hr, shifts, sf, other: amort + maint + wip + E.fixed, materialPerUnit: out > 0 ? (materials / out) : E.material }
   }
 
-  FS.Gestion = { MACH, ROBOT, HR0, ECO0, hrEffects, overrides, economics, isManual, crewOf, kindOf }
+  /** effectif et investissement d'une configuration (sans simulation) */
+  function snapshot(plan, spec, cfg) {
+    const shifts = cfg.shifts || specShifts(spec), st = {}
+    let heads = 0
+    for (const d of plan.stations) {
+      const pm = Math.max(1, d.perMachine || 1), n = cfg.servers[d.id] / pm, robot = !!(cfg.robot && cfg.robot[d.id])
+      st[d.id] = { n, robot, unit: robot ? ROBOT.capex : kindOf(d).capex, bench: kindOf(d).capex }
+      heads += n * crewOf(d, robot) * shifts
+    }
+    return { st, heads }
+  }
+
+  /** trésorerie immédiate d'un changement de configuration a -> b : achats, reventes, embauches, indemnités */
+  function cashDelta(plan, spec, a, b, params, wage) {
+    const A = snapshot(plan, spec, a), B = snapshot(plan, spec, b), r = params.resale
+    let buy = 0, resale = 0
+    const lines = []
+    for (const d of plan.stations) {
+      const x = A.st[d.id], y = B.st[d.id]
+      if (x.robot !== y.robot) { buy += y.n * y.unit; resale += x.n * x.unit * r; lines.push(`${d.name} : ${y.robot ? 'robotisation' : 'retour au manuel'}`) }
+      else if (y.n > x.n + 1e-9) { buy += (y.n - x.n) * y.unit; lines.push(`${d.name} : +${(y.n - x.n)} machine`) }
+      else if (y.n < x.n - 1e-9) { resale += (x.n - y.n) * y.unit * r; lines.push(`${d.name} : −${(x.n - y.n)} machine`) }
+    }
+    const dh = B.heads - A.heads, month = wage * JOURS_M
+    const hiring = dh > 1e-9 ? dh * month * params.hiring : 0, severance = dh < -1e-9 ? -dh * month * params.severance : 0
+    return { buy, resale, hiring, severance, heads: dh, net: resale - buy - hiring - severance, lines }
+  }
+  const JOURS_M = 22
+
+  FS.Gestion = { MACH, ROBOT, HR0, ECO0, hrEffects, overrides, economics, snapshot, cashDelta, isManual, crewOf, kindOf }
 
   if (typeof document === 'undefined') return
 
@@ -143,7 +174,7 @@
     G.cfg.ct = app.nom
     const live = (id) => sim.st[id].servers.filter((x) => !x.retire).length
     const cfgNow = () => {
-      const c = { servers: {}, ct: app.nom, buffer: {}, robot: G.cfg.robot, hr: G.cfg.hr }
+      const c = { servers: {}, ct: app.nom, buffer: {}, robot: G.cfg.robot, hr: G.cfg.hr, shifts: G.cfg.shifts, demand: G.co ? G.co.mois.plannedOrders / 22 : undefined }
       for (const d of plan.stations) { c.servers[d.id] = live(d.id); c.buffer[d.id] = sim.st[d.id].cap }
       return c
     }
@@ -173,32 +204,74 @@
 
     // les curseurs et boutons du moteur passent par ces fonctions : on y ajoute le recalcul économique
     const oSet = app.setMachines, oCT = app.setCT, oBuf = app.setBuffer
-    app.setMachines = (id, n) => { oSet(id, n); refresh() }
+    app.setMachines = (id, n) => { oSet(id, n); commit() }
     app.setCT = (id, v) => { app.nom[id] = v; applyLive(id); oCT(id, sim.st[id].ct); refresh() }
     app.setBuffer = (id, v) => { oBuf(id, v); refresh() }
 
-    /* ---- panneau de gauche : résultat et RH */
+    /* ---- l'entreprise : carnet mensuel, trésorerie, stock (modèle pur carnet.js) */
+    const K = FS.Carnet
+    const co = (G.co = K.creer(spec, plan))
+    G.cfg.shifts = (spec.calendar && spec.calendar.shifts) || 2
+    G.prev = null
+    const unit = (spec.product && spec.product.unit) || 'pièces'
+    const fmtN = (v) => nf.format(Math.round(v))
+    const tip = (t) => ` title="${esc(t)}"`
+    const eur0 = (v) => eur(v)
+
+    /* mouvements de trésorerie dus à un changement de configuration (achat, revente, embauche, indemnités) */
+    function commit() {
+      const now = cfgNow()
+      if (!G.prev) { G.prev = now; return }
+      const d = cashDelta(plan, spec, G.prev, now, co.P, E.wage)
+      if (d.buy > 0) K.mouvement(co, 'Achat : ' + d.lines.join(', '), -d.buy)
+      if (d.resale > 0) K.mouvement(co, 'Revente de matériel', d.resale)
+      if (d.hiring > 0) K.mouvement(co, 'Embauche et formation (' + d.heads.toFixed(1).replace('.', ',') + ' pers.)', -d.hiring)
+      if (d.severance > 0) K.mouvement(co, 'Indemnités de licenciement (' + (-d.heads).toFixed(1).replace('.', ',') + ' pers.)', -d.severance)
+      G.prev = now; refresh(); render()
+    }
+    G.commit = commit
+
+    /* ---- panneau de gauche : le carnet du mois, le stock, la trésorerie, les équipes et la politique RH */
     const card = $(`<div class="fs-card fs-fade fs-hidden fs-gest">
-      <div class="fs-lab">Résultat par jour</div>
-      <div class="fs-big" id="gs-m">…<small>/ jour</small></div>
-      <div class="gs-lines" id="gs-l"></div>
-      <div class="fs-lab gs-h">Politique RH</div>
+      <div class="gp-head"><b id="gp-mois">…</b><span id="gp-jour"></span></div>
+      <div class="gp-cash"><span class="fs-lab"${tip('Argent disponible. Il baisse quand vous achetez, licenciez ou produisez à perte ; il monte quand vous livrez, revendez une machine ou bradez du stock. En dessous de zéro : découvert, et des intérêts (1,2 % par mois).')}>Trésorerie ⓘ</span><b id="gp-tre">…</b></div>
+      <div class="fs-lab gs-h"${tip('Le carnet de commandes est ce que vos clients vous demandent ce mois-ci. Il varie d’un mois à l’autre : saisons, grands clients, aléas. Vous ne visez pas une cible fixe : vous suivez le carnet.')}>Carnet de commandes ⓘ</div>
+      <div id="gp-carnet"></div>
+      <div class="fs-lab gs-h"${tip('Les pièces finies que vous avez fabriquées en trop restent en stock. Elles coûtent (2 % de leur valeur matière par mois) mais permettent d’absorber un pic de commandes. On peut les brader pour récupérer de la trésorerie.')}>Stock de produits finis ⓘ</div>
+      <div id="gp-stock"></div>
+      <div class="gp-brade">
+        <div class="fs-ctl"><label>Remise</label><input class="fs-range" type="range" id="gp-rem" min="0.05" max="0.5" step="0.05" value="0.3"><output id="gp-remo">30 %</output></div>
+        <div class="gs-d" id="gp-remd"></div>
+        <button class="fs-btn" id="gp-brade">Brader le stock</button>
+      </div>
+      <div class="fs-lab gs-h"${tip('Résultat du mois en cours, jour après jour : ce que vous avez facturé moins ce que l’usine a coûté (matières, salaires, amortissement, entretien, frais fixes, possession du stock, achats ou reventes ponctuels).')}>Résultat du mois ⓘ</div>
+      <div class="gs-lines" id="gp-res"></div>
+      <div class="fs-lab gs-h"${tip('Le nombre d’équipes décide de la production et des salaires. Passer de 2x8 à 3x8 augmente la production de 50 % mais les salaires aussi. Réduire les équipes entraîne des indemnités de licenciement.')}>Équipes ⓘ</div>
+      <div class="gp-shifts" id="gp-sh">${[1, 2, 3].map((n) => `<button class="fs-btn" data-sh="${n}">${n}×8</button>`).join('')}</div>
+      <div class="gs-fx" id="gs-fx"></div>
+      <div class="fs-lab gs-h"${tip('Ces réglages jouent sur la productivité, l’absentéisme et la rotation du personnel des postes manuels. Les coefficients sont des hypothèses de jeu, à calibrer.')}>Politique RH ⓘ</div>
       <div class="fs-ctl"><label>Salaire / marché</label><input class="fs-range" type="range" data-h="wr" min="0.8" max="1.4" step="0.01" value="1"><output data-o="wr">100 %</output></div>
       <div class="fs-ctl"><label>Prime</label><input class="fs-range" type="range" data-h="bonus" min="0" max="0.2" step="0.005" value="0"><output data-o="bonus">0 %</output></div>
       <div class="fs-ctl"><label>Congés en +</label><input class="fs-range" type="range" data-h="leave" min="0" max="10" step="1" value="0"><output data-o="leave">0 j</output></div>
-      <div class="gs-fx" id="gs-fx"></div>
-      <div class="gs-note">Hypothèses du jeu, à calibrer. Les postes manuels (en bleu clair sur la ligne) réagissent à la politique RH.</div>
+      <div class="fs-lab gs-h">Journal</div>
+      <div class="gp-log" id="gp-log"></div>
     </div>`)
     document.body.appendChild(card)
     const q = (s) => card.querySelector(s)
     card.addEventListener('input', (e) => {
       const k = e.target.dataset && e.target.dataset.h
+      if (e.target.id === 'gp-rem') { render(); return }
       if (!k) return
       G.cfg.hr[k] = Number(e.target.value)
       q(`[data-o="${k}"]`).textContent = k === 'leave' ? e.target.value + ' j' : Math.round(e.target.value * 100) + ' %'
       applyAll()
       oBuf(plan.stations[0].id, sim.st[plan.stations[0].id].cap) // déclenche la remise à zéro de la fenêtre de mesure
-      refresh()
+      refresh(); render()
+    })
+    card.addEventListener('click', (e) => {
+      const sh = e.target.closest('[data-sh]')
+      if (sh) { G.cfg.shifts = Number(sh.dataset.sh); applyAll(); commit(); return }
+      if (e.target.id === 'gp-brade') { K.liquider(co, Number(q('#gp-rem').value)); render() }
     })
 
     let timer = null
@@ -207,24 +280,83 @@
       timer = setTimeout(() => {
         const cfg = cfgNow(), res = fc(cfg), eco = economics(plan, spec, cfg, res)
         G.last = { cfg, res, eco }
-        paint(eco, res)
-        paintWhatIf()
+        render(); paintWhatIf()
       }, 160)
     }
-    function paint(eco, res) {
-      const m = q('#gs-m')
-      m.firstChild.nodeValue = (eco.margin >= 0 ? '+' : '−') + nf.format(Math.abs(Math.round(eco.margin))) + ' €'
-      m.style.color = eco.margin >= 0 ? 'var(--fs-busy)' : 'var(--fs-down)'
-      const L = (a, b, c) => `<div class="gs-r"><span>${a}</span><b${c ? ` class="${c}"` : ''}>${b}</b></div>`
-      q('#gs-l').innerHTML =
-        L('Chiffre d\'affaires', eur(eco.revenue)) + L('Matières', eur(-eco.materials)) + L('Salaires', eur(-eco.labor)) +
-        L('Amortissement + entretien', eur(-(eco.amort + eco.maint))) + L('Frais fixes + en-cours', eur(-(eco.fixed + eco.wip))) +
-        L('Production / demande', `${nf.format(eco.out)} / ${nf.format(plan.perDay)}`, eco.out < plan.perDay ? 'neg' : '') +
-        (eco.unsold > 1 ? L('Invendus bradés', nf.format(eco.unsold), 'neg') : '') +
-        L('Effectif', `${nf.format(eco.heads)} pers.`) + L('Investissement', `${(eco.capex / 1e6).toFixed(2).replace('.', ',')} M€`)
-      const h = hrEffects(G.cfg.hr)
-      q('#gs-fx').innerHTML = `Postes manuels ×${h.mult.toFixed(2).replace('.', ',')} · absentéisme ${(h.abs * 100).toFixed(1).replace('.', ',')} % · rotation ${Math.round(h.turn * 100)} %/an`
+
+    /* ---- le temps se lit par mois : pause / 1 mois = 60 s / 1 mois = 20 s / mois suivant */
+    const bar = $(`<div class="gp-time"><button class="fs-btn on" data-t="0" title="Pause : le temps s’arrête, vous pouvez régler tranquillement.">⏸ Pause</button><button class="fs-btn" data-t="1" title="Un mois d’usine dure 60 secondes réelles.">▶ 1 mois = 60 s</button><button class="fs-btn" data-t="2" title="Un mois d’usine dure 20 secondes réelles.">▶▶ 1 mois = 20 s</button><button class="fs-btn" data-t="3" title="Fait défiler les jours restants du mois, puis s’arrête sur le bilan.">⏭ Fin du mois</button><span id="gp-clock"></span></div>`)
+    document.body.appendChild(bar)
+    let mode = 0, acc = 0, stopAt = -1
+    const dayLen = [Infinity, 60 / K.JOURS, 20 / K.JOURS, 0.06]
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-t]'); if (!b) return
+      mode = Number(b.dataset.t); acc = 0; stopAt = mode === 3 ? co.m + 1 : -1
+      bar.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('on', Number(x.dataset.t) === (mode === 3 ? 3 : mode)))
+    })
+    const setMode = (m) => { mode = m; bar.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('on', Number(x.dataset.t) === m)) }
+    // la 3D montre une « journée type » à allure lisible : plus de multiplicateur de vitesse à l'écran
+    app.speed = Math.max(6, Math.min(60, Math.round(plan.taktToken / 4)))
+    let lastT = performance.now()
+    function loop(t) {
+      const dt = Math.min(0.25, (t - lastT) / 1000); lastT = t
+      if (mode && G.last) {
+        acc += dt
+        while (acc >= dayLen[mode] && mode) {
+          acc -= dayLen[mode]
+          const eco = G.last.eco, out = eco.out * (0.97 + 0.06 * Math.random())
+          const mAvant = co.m
+          K.jour(co, out, { materialPerUnit: eco.materialPerUnit, labor: eco.labor, other: eco.other })
+          if (co.m !== mAvant) { announce(co.hist[co.hist.length - 1]); if (stopAt >= 0 && co.m >= stopAt) { setMode(0); stopAt = -1 } else if (mode !== 3) { /* le jeu continue */ } }
+        }
+      }
+      render()
+      requestAnimationFrame(loop)
     }
+    function announce(M) {
+      const b = $(`<div class="gp-bilan"><b>Bilan de ${esc(M.name)}</b><span>Résultat ${eur(M.result)} · ${Math.round(M.service * 100)} % du carnet livré · stock ${fmtN(M.stockEnd)} · retard ${fmtN(M.backlogEnd)}</span></div>`)
+      document.body.appendChild(b); setTimeout(() => b.remove(), 6500)
+    }
+
+    function render() {
+      if (!G.last) return
+      const M = co.mois, eco = G.last.eco, jr = K.JOURS
+      q('#gp-mois').textContent = K.nomMois(co).charAt(0).toUpperCase() + K.nomMois(co).slice(1) + ' · année ' + K.annee(co)
+      q('#gp-jour').textContent = 'jour ' + Math.min(jr, co.d + 1) + ' / ' + jr
+      const tre = q('#gp-tre'); tre.textContent = eur(co.cash); tre.style.color = co.cash >= 0 ? 'var(--fs-ink)' : 'var(--fs-down)'
+      const aL = K.aLivrer(co), serv = M.shipped / Math.max(1, aL), cap = eco.out, jCouv = co.stock / Math.max(1, K.commandesParJour(co))
+      const pct = Math.round(serv * 100)
+      const prevu = M.plannedOrders + M.carry
+      const tipServ = `${fmtN(M.shipped)} ${unit} livrées sur ${fmtN(aL)} à livrer à ce stade du mois (${fmtN(M.orders)} commandées depuis le 1er + ${fmtN(M.carry)} de retard reporté du mois précédent) : ${pct} %. Objectif : au moins 95 % en fin de mois. Au-dessus de 100 % de capacité l’usine ne vend pas plus, elle stocke.`
+      const fc1 = K.prevision(co), ev = M.event ? `<div class="gp-ev">⚠ ${esc(M.event.label)}</div>` : ''
+      q('#gp-carnet').innerHTML = ev +
+        `<div class="gp-bar"${tip(tipServ)}><i style="width:${Math.min(100, (M.shipped / Math.max(1, prevu)) * 100)}%"></i><u style="left:${Math.min(100, (aL / Math.max(1, prevu)) * 100)}%"></u></div>` +
+        row('Commandé ce mois-ci', fmtN(M.plannedOrders) + ' ' + unit, 'Total des commandes attendues ce mois-ci, selon la saison et les clients. Ce n’est pas une cible fixe : ça change chaque mois.') +
+        row('Retard reporté', fmtN(M.carry), 'Commandes non livrées le mois précédent. Chaque fin de mois, 20 % du retard s’annule (clients qui partent).') +
+        row('Livré / à livrer', `${fmtN(M.shipped)} / ${fmtN(aL)} · ${pct} %`, tipServ, pct < 90 ? 'neg' : '') +
+        row('Retard actuel', `${fmtN(co.backlog)} (${(co.backlog / Math.max(1, cap)).toFixed(1).replace('.', ',')} j)`, 'Pièces commandées pas encore livrées, et ce que ça représente en jours de production au rythme actuel.', co.backlog > cap * 2 ? 'neg' : '') +
+        row('Prévision du mois suivant', '≈ ' + fmtN(fc1) + ' ' + unit, 'Prévision commerciale : la demande réelle brouillée de ±8 %. Elle sert à anticiper : monter les équipes, constituer du stock, ou au contraire en réduire.')
+      q('#gp-stock').innerHTML =
+        row('En stock', fmtN(co.stock) + ' ' + unit, 'Pièces finies fabriquées et non vendues.', '') +
+        row('Couverture', jCouv.toFixed(1).replace('.', ',') + ' jours de commandes', 'Combien de jours de commandes ce stock couvre. Trop haut : de l’argent immobilisé. Trop bas : un pic de commandes vous prendra de court.') +
+        row('Valeur / possession', `${eur(co.stock * E.material)} · −${eur((co.stock * E.material * co.P.holdRate))}/mois`, 'Valeur du stock au coût matière, et coût mensuel de possession (2 % : entrepôt, assurance, immobilisation de trésorerie, obsolescence).')
+      const rem = Number(q('#gp-rem').value), dv = K.devis(co, rem)
+      q('#gp-remo').textContent = Math.round(rem * 100) + ' %'
+      q('#gp-remd').innerHTML = co.stock < 1 ? 'Pas de stock à brader.' : `Vend ${fmtN(dv.units)} ${unit} pour <b>${eur(dv.cash)}</b>${dv.vsCost < 0 ? ` · <b class="neg">sous le coût matière (${eur(dv.vsCost)})</b>` : ` · ${sgn(dv.vsCost, eur0)} sur le coût matière`}<br><small>À partir de ${Math.round(co.P.liquidateAt * 100)} % de remise, tout le stock part ; en dessous, une partie seulement.</small>`
+      q('#gp-brade').disabled = co.stock < 1
+      const res = M.revenue - M.materials - M.labor - M.other - M.hold + M.oneoff
+      q('#gp-res').innerHTML = row('Chiffre d’affaires', eur(M.revenue)) + row('Matières', eur(-M.materials)) + row('Salaires', eur(-M.labor)) + row('Amort., entretien, frais fixes', eur(-M.other)) + row('Possession du stock', eur(-M.hold)) +
+        (M.oneoff ? row('Achats, reventes, indemnités', eur(M.oneoff), 'Mouvements ponctuels du mois : machines achetées ou revendues, embauches, indemnités de licenciement, intérêts du découvert.') : '') +
+        row('Résultat du mois (en cours)', eur(res), '', res < 0 ? 'neg' : 'pos') +
+        (co.hist.length ? row('Mois précédent', eur(co.hist[co.hist.length - 1].result) + ' · ' + Math.round(co.hist[co.hist.length - 1].service * 100) + ' % livré', 'Résultat et taux de livraison du mois précédent.') : '')
+      q('#gp-sh').querySelectorAll('[data-sh]').forEach((b) => b.classList.toggle('on', Number(b.dataset.sh) === G.cfg.shifts))
+      const h = hrEffects(G.cfg.hr)
+      q('#gs-fx').innerHTML = `Effectif ${eco.heads.toFixed(0)} pers. · production ${fmtN(eco.out)} ${unit}/jour · postes manuels ×${h.mult.toFixed(2).replace('.', ',')} · absentéisme ${(h.abs * 100).toFixed(1).replace('.', ',')} % · rotation ${Math.round(h.turn * 100)} %/an`
+      q('#gp-log').innerHTML = co.journal.slice(0, 6).map((j) => `<div><small>${esc(K.MOIS[(co.m0 + j.m) % 12].slice(0, 4))}. j${j.d}</small> ${esc(j.t)}</div>`).join('') || '<div><small>Rien à signaler.</small></div>'
+      q('#gp-pt') && 0
+      const clk = document.getElementById('gp-clock'); if (clk) clk.textContent = K.nomMois(co) + ' · jour ' + Math.min(jr, co.d + 1) + '/' + jr
+    }
+    function row(a, b, t, c) { return `<div class="gs-r"${t ? tip(t) : ''}><span>${a}</span><b${c ? ` class="${c}"` : ''}>${b}</b></div>` }
 
     /* ---- « et si ? » dans l'inspecteur */
     const insp = document.getElementById('fs-insp')
@@ -247,10 +379,11 @@
         if (tok !== wiToken || i >= vs.length) return
         const v = vs[i++], res = fc(v.cfg), eco = economics(plan, spec, v.cfg, res), el = box.querySelector(`[data-k="${v.key}"] .gs-d`)
         if (el) {
-          const dm = eco.margin - base.margin, dq = res.perDay - baseRes.perDay, dc = eco.capex - base.capex
-          const pay = dc > 0 ? (dm > 0 ? `retour ${nf.format(dc / dm)} j` : 'ne se rembourse pas') : 'sans investissement'
+          const dm = (eco.margin - base.margin) * 22, dq = res.perDay - baseRes.perDay, cd = cashDelta(plan, spec, G.last.cfg, v.cfg, co.P, E.wage)
+          const pay = cd.net < 0 ? (dm > 0 ? `retour en ${(-cd.net / dm).toFixed(1).replace('.', ',')} mois` : 'ne se rembourse pas') : 'sans investissement'
           const flat = Math.abs(dq) < baseRes.perDay * 0.01
-          el.innerHTML = `<b class="${flat ? '' : dq >= 0 ? 'pos' : 'neg'}">${flat ? '≈ 0' : sgn(dq, (x) => nf.format(x))}</b> ${esc(spec.product.unit)}/j · <b class="${dm >= 0 ? 'pos' : 'neg'}">${sgn(dm, (x) => nf.format(x))} €</b>/j · ${pay}<br><small>goulot → ${esc(plan.byId[res.bottleneck].name)}</small>`
+          const cash = cd.net ? `<br>trésorerie tout de suite : <b class="${cd.net >= 0 ? 'pos' : 'neg'}">${sgn(cd.net, (x) => nf.format(x))} €</b>${cd.severance ? ` (dont indemnités −${nf.format(cd.severance)} €)` : ''}${cd.resale ? ` (revente +${nf.format(cd.resale)} €)` : ''}` : ''
+          el.innerHTML = `<b class="${flat ? '' : dq >= 0 ? 'pos' : 'neg'}">${flat ? '≈ 0' : sgn(dq, (x) => nf.format(x))}</b> ${esc(spec.product.unit)}/j · <b class="${dm >= 0 ? 'pos' : 'neg'}">${sgn(dm, (x) => nf.format(x))} €</b>/mois · ${pay}${cash}<br><small>goulot → ${esc(plan.byId[res.bottleneck].name)}</small>`
         }
         setTimeout(next, 0)
       }
@@ -258,7 +391,7 @@
       box.onclick = (e) => {
         const b = e.target.closest('.gs-v'); if (!b) return
         const v = vs.find((x) => x.key === b.dataset.k); if (!v) return
-        if (v.key === 'robot') { G.cfg.robot[id] = !G.cfg.robot[id]; reskin(id, G.cfg.robot[id]); applyLive(id); app.setCT(id, app.nom[id]); app.select(id) }
+        if (v.key === 'robot') { G.cfg.robot[id] = !G.cfg.robot[id]; reskin(id, G.cfg.robot[id]); applyLive(id); app.setCT(id, app.nom[id]); app.select(id); commit() }
         else app.setMachines(id, Math.ceil((v.key === 'plus' ? live(id) + world.st[id].I.pm : live(id) - world.st[id].I.pm) / world.st[id].I.pm))
       }
     }
@@ -271,7 +404,7 @@
 
     // les stations manuelles sont repérables dans la liste
     document.querySelectorAll('.fs-st').forEach((r) => { if (isManual(plan.byId[r.dataset.id])) r.classList.add('gs-manual') })
-    refresh()
+    G.prev = cfgNow(); refresh(); requestAnimationFrame(loop)
     app.gestion.refresh = refresh
     app.gestion.eval = (cfg) => { const c = cfg || cfgNow(), res = fc(c); return { res, eco: economics(plan, spec, c, res) } }
   }

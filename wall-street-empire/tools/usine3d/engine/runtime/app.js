@@ -72,7 +72,19 @@
     controls.minPolarAngle = 0.25
     controls.minDistance = 12
     controls.maxDistance = span * 5
+    // navigation « jeu de gestion » : glisser = se déplacer dans l'usine, clic droit = tourner, molette = zoom vers le curseur
+    controls.mouseButtons = { LEFT: T.MOUSE.PAN, MIDDLE: T.MOUSE.DOLLY, RIGHT: T.MOUSE.ROTATE }
+    controls.touches = { ONE: T.TOUCH.PAN, TWO: T.TOUCH.DOLLY_ROTATE }
+    controls.screenSpacePanning = false
+    controls.zoomToCursor = true
+    controls.panSpeed = 1.1
+    controls.minDistance = 5
     controls.target.copy(ctr)
+    const pad = 12
+    controls.addEventListener('change', () => { // on reste dans le périmètre de l'usine
+      const t = controls.target, nx = Math.min(Math.max(t.x, lb.x0 - pad), lb.x1 + pad), nz = Math.min(Math.max(t.z, lb.z0 - pad), lb.z1 + pad)
+      if (nx !== t.x || nz !== t.z) { cam.position.x += nx - t.x; cam.position.z += nz - t.z; t.x = nx; t.z = nz }
+    })
     const setView = (v, target = ctr) => {
       cam.position.set(target.x + Math.sin(v.az) * Math.cos(v.el) * v.dist, target.y + Math.sin(v.el) * v.dist, target.z + Math.cos(v.az) * Math.cos(v.el) * v.dist)
       controls.target.copy(target)

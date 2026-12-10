@@ -1,13 +1,13 @@
 // Organisation « textile, cuir, maroquinerie » : T-shirts, jeans, baskets, sacs, matelas (housses).
-// Scénario : usine dimensionnée pour 6 000 pièces par jour, face à un marché qui en demande 9 000.
-// 9 000 pièces par jour, jeton = un lot de 12 pièces. Temps typiques d'une confection moyenne (SAM d'un T-shirt ≈ 6 min,
+// Scénario : usine d'environ 7 500 pièces par jour face à un carnet moyen de 6 500 pièces par jour, qui varie avec les saisons
+// (pic de fin d'année à ×1,2, creux d'été) et les aléas. Jeton = un lot de 12 pièces. Temps typiques d'une confection moyenne (SAM d'un T-shirt ≈ 6 min,
 // d'un jean ≈ 14 min) ; la couture est découpée en deux postes agrégés pour rester lisible.
 FactorySkill.define({
   id: 'textile',
-  prompt: 'une confection qui doit coudre 9 000 pièces par jour',
+  prompt: 'une confection qui sert un carnet de commandes d’environ 6 500 pièces par jour',
   title: 'Confection textile',
   product: { name: 'lot de 12', unit: 'pièces', perToken: 12 },
-  demand: { perDay: 9000 },
+  demand: { perDay: 6500 },
   calendar: { shifts: 2, hoursPerShift: 8, startHour: 6 },
   sizing: { targetUtil: 0.8 },
   release: 'capacity',

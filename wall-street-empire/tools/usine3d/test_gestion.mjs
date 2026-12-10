@@ -8,7 +8,7 @@ vm.runInContext(fs.readFileSync(path.join(here, 'presets', process.argv[2] || 't
 const plan = FS.plan(spec), G = FS.Gestion
 const run = (cfg) => { const res = FS.forecast(plan, G.overrides(plan, cfg), { days: 4, warm: 0.4 }); return { res, eco: G.economics(plan, spec, cfg, res) } }
 const slots = Object.fromEntries(plan.stations.map((d) => [d.id, d.servers]))
-const base = () => ({ servers: { ...slots }, ct: {}, buffer: {}, robot: {}, hr: { ...G.HR0 } })
+const base = () => ({ servers: { ...slots }, ct: {}, buffer: {}, robot: {}, hr: { ...G.HR0 }, demand: 8800 })
 const show = (n, r) => console.log(n.padEnd(34), 'sortie', String(Math.round(r.res.perDay)).padStart(6), '| marge', String(Math.round(r.eco.margin)).padStart(7), '€ | salaires', String(Math.round(r.eco.labor)).padStart(6), '| effectif', r.eco.heads.toFixed(1).padStart(5), '| invest.', (r.eco.capex / 1e6).toFixed(2), 'M€ | goulot', r.res.bottleneck)
 let ok = true; const check = (c, m) => { console.log(c ? 'OK  ' : 'ÉCHEC', m); if (!c) ok = false }
 console.log('hr neutre ×', G.hrEffects(G.HR0).mult)
@@ -24,9 +24,19 @@ const bot = base(); bot.servers.sew2 += 2; bot.servers.sew1 += 1; bot.servers.pr
 check(rm.eco.margin < b.eco.margin, 'ajouter une machine hors goulot fait baisser la marge')
 check(rf.res.perDay > b.res.perDay && rf.eco.margin > b.eco.margin, 'renforcer le goulot augmente sortie et marge')
 check(b.eco.margin > 0, 'la ligne de base est rentable')
-check(b.eco.out < plan.perDay, 'la base ne couvre pas la demande (il y a du marché à prendre)')
+check(b.eco.out < plan.perDay * 1.25, 'au pic de fin d’année (×1,25) la base ne suffit pas : il faudra s’adapter')
 check(r2.eco.labor < b.eco.labor, 'robotiser réduit les salaires')
 check(r2.eco.capex > b.eco.capex, 'robotiser demande un investissement')
 check(rh.eco.labor > b.eco.labor, 'monter les salaires coûte')
 check(rl.res.perDay < b.res.perDay * 1.02, 'baisser les salaires ne donne pas plus de production')
+{ // équipes et trésorerie immédiate
+  const c3 = { ...base(), shifts: 3 }, r3 = run(c3)
+  check(Math.abs(r3.eco.out / b.eco.out - 1.5) < 0.01 && r3.eco.labor > b.eco.labor * 1.4, '3x8 : production x1,5 et masse salariale proportionnelle')
+  const less = { ...base(), servers: { ...slots, sew1: slots.sew1 - 1 } }
+  const cd = G.cashDelta(plan, spec, base(), less, { resale: 0.55, hiring: 0.4, severance: 1.5 }, 120)
+  check(cd.resale > 0 && cd.severance > 0 && cd.buy === 0, 'retirer une machine : revente encaissée + indemnités payées (' + Math.round(cd.resale) + ' / ' + Math.round(cd.severance) + ' €)')
+  const more = { ...base(), servers: { ...slots, sew1: slots.sew1 + 1 } }
+  const cd2 = G.cashDelta(plan, spec, base(), more, { resale: 0.55, hiring: 0.4, severance: 1.5 }, 120)
+  check(cd2.buy > 0 && cd2.hiring > 0 && cd2.resale === 0, 'ajouter une machine : achat + embauche')
+  }
 process.exit(ok ? 0 : 1)
