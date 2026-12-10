@@ -107,7 +107,7 @@
     const ui = Q.get('ui') !== '0' && !clean
     const uiMin = Q.get('ui') === 'min'
     const unit = spec.product.unit || 'units'
-    const frame = $(`<div class="fs-frame"><div class="fs-corner tl"><b>${spec.fig || 'Usine'}</b> &nbsp;·&nbsp; ${esc(spec.kicker || 'simulation à événements discrets')}</div><div class="fs-corner tr">${esc(spec.title)}</div><div class="fs-corner bl">clique une station pour la régler &nbsp;·&nbsp; glisse pour tourner</div><div class="fs-corner br" id="fs-readout"></div></div>`)
+    const frame = $(`<div class="fs-frame"><div class="fs-corner tl"><b>${spec.fig || 'Usine'}</b> &nbsp;·&nbsp; ${esc(spec.kicker || 'simulation à événements discrets')}</div><div class="fs-corner tr">${esc(spec.title)}</div><div class="fs-corner bl">clique une station pour la régler &nbsp;·&nbsp; glisse pour te déplacer &nbsp;·&nbsp; clic droit pour tourner &nbsp;·&nbsp; molette pour zoomer</div><div class="fs-corner br" id="fs-readout"></div></div>`)
     const prompt = $(`<div class="fs-prompt"><span class="chev">&gt;</span><span class="q"></span><span class="caret"></span><span class="send">&#8593;</span></div>`)
     const panel = $(`<div class="fs-panel">
       <div class="fs-card fs-fade" id="fs-kpi">

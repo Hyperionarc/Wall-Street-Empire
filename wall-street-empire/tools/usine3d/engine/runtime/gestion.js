@@ -333,7 +333,7 @@
         `<div class="gp-bar"${tip(tipServ)}><i style="width:${Math.min(100, (M.shipped / Math.max(1, prevu)) * 100)}%"></i><u style="left:${Math.min(100, (aL / Math.max(1, prevu)) * 100)}%"></u></div>` +
         row('Commandé ce mois-ci', fmtN(M.plannedOrders) + ' ' + unit, 'Total des commandes attendues ce mois-ci, selon la saison et les clients. Ce n’est pas une cible fixe : ça change chaque mois.') +
         row('Retard reporté', fmtN(M.carry), 'Commandes non livrées le mois précédent. Chaque fin de mois, 20 % du retard s’annule (clients qui partent).') +
-        row('Livré / à livrer', `${fmtN(M.shipped)} / ${fmtN(aL)} · ${pct} %`, tipServ, pct < 90 ? 'neg' : '') +
+        row('Livré / à livrer', aL < 1 ? 'début de mois' : `${fmtN(M.shipped)} / ${fmtN(aL)} · ${pct} %`, tipServ, aL >= 1 && pct < 90 && co.d > 5 ? 'neg' : '') +
         row('Retard actuel', `${fmtN(co.backlog)} (${(co.backlog / Math.max(1, cap)).toFixed(1).replace('.', ',')} j)`, 'Pièces commandées pas encore livrées, et ce que ça représente en jours de production au rythme actuel.', co.backlog > cap * 2 ? 'neg' : '') +
         row('Prévision du mois suivant', '≈ ' + fmtN(fc1) + ' ' + unit, 'Prévision commerciale : la demande réelle brouillée de ±8 %. Elle sert à anticiper : monter les équipes, constituer du stock, ou au contraire en réduire.')
       q('#gp-stock').innerHTML =
