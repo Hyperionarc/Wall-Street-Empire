@@ -40,12 +40,12 @@ exports.run = async (t, L) => {
   await pg.keyboard.press('Escape'); const out0 = await pg.evaluate(() => { const i = window.WSE.imm; return { tr: i.tr && i.tr.dir, on: i.on }; }); await pg.waitForTimeout(900);
   const out1 = await pg.evaluate(() => ({ on: window.WSE.imm.on, hidden: document.getElementById('bview').hidden, cls: document.getElementById('bview').classList.contains('imm') }));
   t.check('Échap : sortie avec transition (retour au panneau Intérieur)', out0.tr === 'out' && !out1.on && !out1.hidden && !out1.cls, JSON.stringify(out1));
-  // 3. Double-clic sur l'usine dans la ville : entrer ; Échap : retour à la ville, bâtiment fermé
+  // 3. Un clic sur l'usine dans la ville : entrer ; Échap : retour à la ville, bâtiment fermé
   await pg.evaluate(() => { const { W, f } = window.B; W.closeBuilding(); W.setTool('view'); W.centerOn(f.x, f.y); W.zoomTo(0.5); }); await pg.waitForTimeout(800);
   const pt = await pg.evaluate(() => { const { W, f } = window.B, p = W.tileToScreen(f.x, f.y); return p; });
-  await pg.mouse.click(pt.x, pt.y); await pg.waitForTimeout(90); await pg.mouse.click(pt.x, pt.y); await pg.waitForTimeout(1100);
+  await pg.mouse.click(pt.x, pt.y); await pg.waitForTimeout(1100);   // un seul clic suffit
   const dbl = await pg.evaluate(() => ({ on: window.WSE.imm.on, from: window.WSE.imm.from }));
-  t.check('double-clic sur l\'usine dans la ville : on entre directement dans l\'usine (transition zoom depuis la carte)', dbl.on && dbl.from === 'city', JSON.stringify(dbl));
+  t.check('un seul clic sur l\'usine dans la ville : on entre directement dans l\'usine (transition zoom depuis la carte)', dbl.on && dbl.from === 'city', JSON.stringify(dbl));
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(1000);
   const back = await pg.evaluate(() => ({ on: window.WSE.imm.on, hidden: document.getElementById('bview').hidden }));
   t.check('retour à la ville par Échap (fenêtre fermée, transition symétrique)', !back.on && back.hidden, JSON.stringify(back));
