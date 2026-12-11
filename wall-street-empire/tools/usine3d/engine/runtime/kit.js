@@ -292,23 +292,25 @@
   K.bolts = (p, pts, y, mat) => { for (const [x, z] of pts) K.cyl(p, 0.025, 0.015, mat || K.metal('#8b9196'), x, y, z, { seg: 8 }) }
 
   /* ---------------------------------------------------------- 6 axis arm */
-  /** an industrial arm; returns { g, pose(a0..a5), tip } in metres, reach ~1.6 */
-  K.arm = (p, x, y, z, color = K.C.orange, s = 1) => {
+  /** an industrial arm; returns { g, pose(a0..a5), tip } in metres, reach ~1.6.
+   *  opt (atelier) : reach = longueur des segments (1 = série), servo = taille des moteurs d'articulation (1 = série) */
+  K.arm = (p, x, y, z, color = K.C.orange, s = 1, opt = {}) => {
     const M = K.M()
+    const rc = opt.reach || 1, sv = opt.servo || 1
     const paint = K.paint(color, 0.45)
     const base = K.group(p, x, y, z)
     base.scale.setScalar(s)
     K.cyl(base, 0.3, 0.12, M.dark, 0, 0, 0, { seg: 28 })
     const j0 = K.live(K.group(base, 0, 0.12, 0))
     K.cyl(j0, 0.24, 0.32, paint, 0, 0, 0, { seg: 28 })
-    K.cyl(j0, 0.17, 0.3, M.dark, 0, 0.34, 0, { axis: 'z', seg: 22 })
+    K.cyl(j0, 0.17 * sv, 0.3 * sv, M.dark, 0, 0.34, 0, { axis: 'z', seg: 22 })
     const j1 = K.group(j0, 0, 0.34, 0)
-    K.box(j1, 0.2, 0.86, 0.22, paint, 0, 0, 0, { r: 0.07 })
-    K.cyl(j1, 0.13, 0.32, M.dark, 0, 0.86, 0, { axis: 'z', seg: 20 })
-    const j2 = K.group(j1, 0, 0.86, 0)
-    K.box(j2, 0.17, 0.17, 0.72, paint, 0, -0.08, 0.32, { r: 0.06, rx: 0 })
-    K.cyl(j2, 0.12, 0.1, M.dark, 0, 0, 0.0, { axis: 'z', seg: 18 })
-    const j3 = K.group(j2, 0, 0, 0.7)
+    K.box(j1, 0.2, 0.86 * rc, 0.22, paint, 0, 0, 0, { r: 0.07 })
+    K.cyl(j1, 0.13 * sv, 0.32 * sv, M.dark, 0, 0.86 * rc, 0, { axis: 'z', seg: 20 })
+    const j2 = K.group(j1, 0, 0.86 * rc, 0)
+    K.box(j2, 0.17, 0.17, 0.72 * rc, paint, 0, -0.08, 0.32 * rc, { r: 0.06, rx: 0 })
+    K.cyl(j2, 0.12 * sv, 0.1 * sv, M.dark, 0, 0, 0.0, { axis: 'z', seg: 18 })
+    const j3 = K.group(j2, 0, 0, 0.7 * rc)
     K.cyl(j3, 0.07, 0.16, M.dark, 0, 0, 0.06, { axis: 'z', seg: 16 })
     const j4 = K.group(j3, 0, 0, 0.14)
     K.box(j4, 0.12, 0.12, 0.12, paint, 0, -0.06, 0, { r: 0.03 })
@@ -330,6 +332,18 @@
         fb.position.x = 0.07 - grip * 0.035
       },
     }
+  }
+
+  /** potence de caméra de contrôle (atelier) : level 1 = caméra 2D, 2 = caméra 3D avec couronne d'éclairage */
+  K.camPost = (p, x, z, level = 1, M = K.M()) => {
+    if (!level) return null
+    const grp = K.group(p, x, 0, z)
+    K.cyl(grp, 0.035, 1.5, M.steel, 0, 0, 0, { seg: 12 })
+    const head = K.group(grp, 0, 1.5, 0.12)
+    K.box(head, 0.16 * level, 0.1 * level, 0.22 * level, M.dark, 0, -0.05, 0, { r: 0.02 })
+    K.cyl(head, 0.045 * level, 0.05, K.metal('#3b4147', 0.2), 0, -0.1 * level, 0.0, { seg: 14 })
+    if (level > 1) K.tor(head, 0.11, 0.018, K.unique(K.emit('#9fd0ff', 1.6)), 0, -0.1 * level - 0.02, 0, { rx: Math.PI / 2 })
+    return grp
   }
 
   /* ---------------------------------------------------------------- people */
@@ -742,8 +756,9 @@
     K.box(g, 1.0, 0.8, 0.8, M.dark, -0.5, 0, -0.55, { r: 0.04 })
     K.box(g, 0.9, 0.05, 0.7, M.steel, -0.5, 0.8, -0.55)
     K.box(g, 0.8, 0.85, 0.8, body, 0.7, 0, 0.6, { r: 0.04 })
-    const arm = K.arm(g, 0.6, 0, -0.25 + 0.2, o.accent || K.C.orange, 0.95)
+    const arm = K.arm(g, 0.6, 0, -0.25 + 0.2, o.accent || K.C.orange, 0.95, { reach: o.armReach, servo: o.servoSize })
     K.live(arm.g)
+    K.camPost(g, -1.15, -0.15, o.cam || 0, M)
     const weld = o.variant === 'weld'
     let sparks = null, arc = null
     if (weld) {

@@ -28,12 +28,16 @@
   }
   // cellule robotisée qui remplace un poste manuel (bench) : plus rapide, plus régulière, mais elle tombe en panne
   const ROBOT = { capex: 140000, ctK: 0.55, cv: 0.04, mtbf: 5 * 3600, mttr: 12 * 60, crew: 0.25 }
+  // hypothèses de l'atelier : taux de charge moyen des machines, prix du kWh, seuil de bruit (dB) au-delà duquel l'équipe pâtit, coût par dB au-dessus (part du salaire)
+  const ATELIER = { load: 0.6, kwh: 0.15, dbMax: 75, dbCost: 0.006 }
   const HR0 = { wr: 1, bonus: 0, leave: 0 } // salaire / marché, prime (part du salaire), jours de congé en plus
   const ECO0 = { price: 1, material: 0.5, wage: 90, fixed: 0, clearance: 0.6, amortYears: 8, maintPct: 0.04, wipRate: 0.15, days: 330 }
 
   const baseOf = (d) => d.baseMachine || d.machine
   const kindOf = (d) => MACH[baseOf(d)] || { capex: 150000, crew: 0.4 }
   const isManual = (d) => baseOf(d) === 'bench'
+  /** paramètres de simulation d'une station avant pièces d'atelier (manuelle ou robotisée) */
+  const baseParams = (d, robot) => (robot ? { ct: d.ct * ROBOT.ctK, cv: ROBOT.cv, mtbf: ROBOT.mtbf, mttr: ROBOT.mttr, yield: d.yield } : { ct: d.ct, cv: d.cv, mtbf: d.mtbf, mttr: d.mttr, yield: d.yield })
   const crewOf = (d, robot) => (robot ? ROBOT.crew : isManual(d) ? d.operators || 1 : kindOf(d).crew)
 
   /** effets de la politique RH sur les postes manuels (neutres quand wr=1, prime=0, congés=0) */
@@ -53,16 +57,27 @@
     return { mult, cvK: clamp(1 + 1.2 * (a.turn - b.turn), 0.6, 1.5), abs: a.abs, turn: a.turn, prodW: a.prodW, prodB: a.prodB }
   }
 
-  /** surcharges de simulation pour une configuration : cfg = { servers:{id:slots}, ct:{id:nominal}, buffer:{id}, robot:{id:true}, hr } */
+  /** pièces de l'atelier (FS.Atelier, atelier.js) : famille du catalogue d'une station (null : pas d'atelier) et choix en cours */
+  const A = () => FS.Atelier
+  const atelierKind = (d, robot) => (A() ? (robot ? 'robot' : A().kindOf(baseOf(d))) : null)
+  const partsOf = (cfg, d, robot) => { const k = atelierKind(d, robot), c = k && cfg.parts && cfg.parts[d.id]; return c && !A().isDefault(k, c) ? { kind: k, choix: c } : null }
+
+  /** surcharges de simulation pour une configuration : cfg = { servers:{id:slots}, ct:{id:nominal}, buffer:{id}, robot:{id:true}, hr, parts:{id:{emplacement:option}} } */
   function overrides(plan, cfg) {
     const hr = hrEffects(cfg.hr)
     const o = {}
     for (const d of plan.stations) {
       const nom = cfg.ct && cfg.ct[d.id] != null ? cfg.ct[d.id] : d.ct
+      const robot = !!(cfg.robot && cfg.robot[d.id])
       const x = { servers: cfg.servers && cfg.servers[d.id] != null ? cfg.servers[d.id] : d.servers, buffer: cfg.buffer && cfg.buffer[d.id] != null ? cfg.buffer[d.id] : d.buffer }
-      if (cfg.robot && cfg.robot[d.id]) Object.assign(x, { ct: nom * ROBOT.ctK, cv: ROBOT.cv, mtbf: ROBOT.mtbf, mttr: ROBOT.mttr })
+      if (robot) Object.assign(x, { ct: nom * ROBOT.ctK, cv: ROBOT.cv, mtbf: ROBOT.mtbf, mttr: ROBOT.mttr })
       else if (isManual(d)) Object.assign(x, { ct: nom / hr.mult, cv: d.cv * hr.cvK })
       else x.ct = nom
+      const p = partsOf(cfg, d, robot)
+      if (p) { // les pièces choisies agissent sur la cadence, la régularité, les pannes et les rebuts de la station
+        const y = A().overrides(p.kind, p.choix, { ct: x.ct, cv: x.cv != null ? x.cv : d.cv, mtbf: x.mtbf != null ? x.mtbf : d.mtbf, mttr: x.mttr != null ? x.mttr : d.mttr, yield: d.yield })
+        Object.assign(x, { ct: y.ct, cv: y.cv, mtbf: y.mtbf, mttr: y.mttr, yield: y.yield })
+      }
       o[d.id] = x
     }
     return o
@@ -75,19 +90,30 @@
     const E = Object.assign({}, ECO0, spec.eco || {})
     const hr = hrEffects(cfg.hr), h = Object.assign({}, HR0, cfg.hr)
     const shifts = cfg.shifts || specShifts(spec), sf = shifts / specShifts(spec)
-    let heads = 0, capex = 0
+    let heads = 0, capex = 0, energy = 0, upkeep = 0, noise = 0, rebutGain = 0
+    const out = res.perDay * sf, scrap = (res.scrapPerDay || 0) * sf, D = cfg.demand != null ? cfg.demand : plan.perDay
+    const hoursDay = shifts * ((spec.calendar && spec.calendar.hoursPerShift) || 8)
     for (const d of plan.stations) {
       const pm = Math.max(1, d.perMachine || 1), slots = res.servers[d.id], n = slots / pm, robot = !!(cfg.robot && cfg.robot[d.id])
       heads += n * crewOf(d, robot) * shifts
       capex += n * (robot ? ROBOT.capex : kindOf(d).capex)
+      const p = partsOf(cfg, d, robot)
+      if (p) { // pièces : investissement, énergie, entretien, bruit (sur l'équipe du poste), rebuts qu'une station sans perte ne peut pas montrer
+        const e = A().econ(p.kind, p.choix), y = A().overrides(p.kind, p.choix, { yield: d.yield })
+        capex += n * e.dcapex
+        energy += n * e.dkw * hoursDay * ATELIER.load * ATELIER.kwh
+        upkeep += (n * e.dent * 12) / E.days
+        const db0 = A().CATALOG[p.kind].base.db, over = (db) => Math.max(0, db - ATELIER.dbMax)
+        noise += n * crewOf(d, robot) * shifts * (over(db0 + e.ddb) - over(db0)) * ATELIER.dbCost
+        rebutGain += y.rebutGain * (out + scrap) * E.material
+      }
     }
-    const out = res.perDay * sf, scrap = (res.scrapPerDay || 0) * sf, D = cfg.demand != null ? cfg.demand : plan.perDay
     const sold = Math.min(out, D), unsold = Math.max(0, out - D)
     const revenue = sold * E.price + unsold * E.price * E.clearance
-    const materials = (out + scrap) * E.material
-    const labor = heads * E.wage * h.wr * (1 + h.bonus) * (1 + 0.4 * hr.turn)
+    const materials = (out + scrap) * E.material - rebutGain
+    const labor = heads * E.wage * h.wr * (1 + h.bonus) * (1 + 0.4 * hr.turn) + noise * E.wage * h.wr
     const amort = capex / (E.amortYears * E.days)
-    const maint = (capex * E.maintPct) / E.days
+    const maint = (capex * E.maintPct) / E.days + upkeep + energy
     const wip = (res.wip * plan.perToken * E.material * E.wipRate) / E.days
     const margin = revenue - materials - labor - amort - maint - wip - E.fixed
     return { revenue, materials, labor, amort, maint, wip, fixed: E.fixed, margin, heads, capex, sold, unsold, out, scrap, hr, shifts, sf, other: amort + maint + wip + E.fixed, materialPerUnit: out > 0 ? (materials / out) : E.material }
@@ -99,7 +125,8 @@
     let heads = 0
     for (const d of plan.stations) {
       const pm = Math.max(1, d.perMachine || 1), n = cfg.servers[d.id] / pm, robot = !!(cfg.robot && cfg.robot[d.id])
-      st[d.id] = { n, robot, unit: robot ? ROBOT.capex : kindOf(d).capex, bench: kindOf(d).capex }
+      const p = partsOf(cfg, d, robot), dp = p ? A().econ(p.kind, p.choix).dcapex : 0 // pièces d'atelier : montées aussi sur les machines achetées ensuite
+      st[d.id] = { n, robot, unit: (robot ? ROBOT.capex : kindOf(d).capex) + dp, bench: kindOf(d).capex }
       heads += n * crewOf(d, robot) * shifts
     }
     return { st, heads }
@@ -122,7 +149,7 @@
   }
   const JOURS_M = 22
 
-  FS.Gestion = { MACH, ROBOT, HR0, ECO0, hrEffects, overrides, economics, snapshot, cashDelta, isManual, crewOf, kindOf }
+  FS.Gestion = { MACH, ROBOT, ATELIER, HR0, ECO0, baseParams, hrEffects, overrides, economics, snapshot, cashDelta, isManual, crewOf, kindOf }
 
   if (typeof document === 'undefined') return
 
@@ -145,8 +172,9 @@
       K.box(g, 0.9, 0.8, 0.7, M.dark, -0.5, 0, -0.4, { r: 0.04 })
       K.box(g, 0.8, 0.05, 0.6, M.steel, -0.5, 0.8, -0.4)
       K.box(g, 0.6, 0.85, 0.6, body, 0.65, 0, 0.4, { r: 0.04 })
-      const arm = K.arm(g, 0.45, 0, 0.1, o.accent || K.C.orange, 0.8)
+      const arm = K.arm(g, 0.45, 0, 0.1, o.accent || K.C.orange, 0.8, { reach: o.armReach, servo: o.servoSize }) // pièces de l'atelier : longueur du bras, taille des servomoteurs
       K.live(arm.g)
+      K.camPost(g, -0.95, 0.55, o.cam || 0, M) // caméra de contrôle (atelier)
       return K.finish({
         g, kind: 'side', w, d, h: 1.9, entry: V(-0.5, 0.9, -d / 2 - 0.1), work: K.workFixed(-0.5, 0.86, -0.4),
         anim(s) {
@@ -167,14 +195,14 @@
   function init(app) {
     const { plan, sim, world, spec } = app
     if (!spec.eco || app.gestion) return
-    const G = (app.gestion = { cfg: { servers: {}, ct: {}, buffer: {}, robot: {}, hr: Object.assign({}, HR0) }, last: null, base: null })
+    const G = (app.gestion = { cfg: { servers: {}, ct: {}, buffer: {}, robot: {}, hr: Object.assign({}, HR0), parts: {}, look: {} }, last: null, base: null })
     const E = Object.assign({}, ECO0, spec.eco)
     app.nom = {}
     for (const d of plan.stations) app.nom[d.id] = d.ct
     G.cfg.ct = app.nom
     const live = (id) => sim.st[id].servers.filter((x) => !x.retire).length
     const cfgNow = () => {
-      const c = { servers: {}, ct: app.nom, buffer: {}, robot: G.cfg.robot, hr: G.cfg.hr, shifts: G.cfg.shifts, demand: G.co ? G.co.mois.plannedOrders / 22 : undefined }
+      const c = { servers: {}, ct: app.nom, buffer: {}, robot: G.cfg.robot, parts: G.cfg.parts, hr: G.cfg.hr, shifts: G.cfg.shifts, demand: G.co ? G.co.mois.plannedOrders / 22 : undefined }
       for (const d of plan.stations) { c.servers[d.id] = live(d.id); c.buffer[d.id] = sim.st[d.id].cap }
       return c
     }
@@ -182,25 +210,26 @@
 
     // la simulation affichée et les prévisions du moteur voient aussi le robot et les effets RH
     const origOver = sim.overrides.bind(sim)
-    sim.overrides = () => { const o = origOver(), x = overrides(plan, cfgNow()); for (const id in o) Object.assign(o[id], { cv: x[id].cv, mtbf: x[id].mtbf, mttr: x[id].mttr }); return o }
+    sim.overrides = () => { const o = origOver(), x = overrides(plan, cfgNow()); for (const id in o) for (const k of ['cv', 'mtbf', 'mttr', 'yield']) if (x[id][k] != null) o[id][k] = x[id][k]; return o }
 
     function applyLive(id) {
       const d = plan.byId[id], s = sim.st[id], x = overrides(plan, cfgNow())[id]
       s.cv = x.cv != null ? x.cv : d.cv
       s.mtbf = x.mtbf != null ? x.mtbf : d.mtbf
       s.mttr = x.mttr != null ? x.mttr : d.mttr
+      s.yield = x.yield != null ? x.yield : d.yield
       for (const sv of s.servers) sv.ttf = s.mtbf > 0 ? Math.min(sv.ttf, s.mtbf * (0.4 + Math.random())) : Infinity
       s.ct = Math.max(0.01, x.ct)
     }
     for (const d of plan.stations) d.baseMachine = d.machine
-    function reskin(id, robot) { // remplace les machines affichées de la station : établis <-> cellules robotisées
+    function reskin(id, robot, pop = true) { // remplace les machines affichées de la station : établis <-> cellules robotisées (ou nouvelles pièces / couleurs)
       const d = plan.byId[id], S = world.st[id]
       d.machine = robot ? 'cobot' : d.baseMachine
       const n = S.machines.length
       S.machines.forEach((m) => S.local.remove(m.wrap)); S.machines.length = 0
-      for (let k = 0; k < n; k++) world._addMachine(S, k, true)
+      for (let k = 0; k < n; k++) world._addMachine(S, k, pop)
     }
-    const applyAll = () => { for (const d of plan.stations) if (isManual(d) || G.cfg.robot[d.id]) applyLive(d.id) }
+    const applyAll = () => { for (const d of plan.stations) if (isManual(d) || G.cfg.robot[d.id] || G.cfg.parts[d.id]) applyLive(d.id) }
 
     // les curseurs et boutons du moteur passent par ces fonctions : on y ajoute le recalcul économique
     const oSet = app.setMachines, oCT = app.setCT, oBuf = app.setBuffer
@@ -391,7 +420,7 @@
       box.onclick = (e) => {
         const b = e.target.closest('.gs-v'); if (!b) return
         const v = vs.find((x) => x.key === b.dataset.k); if (!v) return
-        if (v.key === 'robot') { G.cfg.robot[id] = !G.cfg.robot[id]; reskin(id, G.cfg.robot[id]); applyLive(id); app.setCT(id, app.nom[id]); app.select(id); commit() }
+        if (v.key === 'robot') { G.cfg.robot[id] = !G.cfg.robot[id]; delete G.cfg.parts[id]; if (G.atelier) G.atelier.reset(id); reskin(id, G.cfg.robot[id]); applyLive(id); app.setCT(id, app.nom[id]); app.select(id); commit() }
         else app.setMachines(id, Math.ceil((v.key === 'plus' ? live(id) + world.st[id].I.pm : live(id) - world.st[id].I.pm) / world.st[id].I.pm))
       }
     }
@@ -406,6 +435,16 @@
     document.querySelectorAll('.fs-st').forEach((r) => { if (isManual(plan.byId[r.dataset.id])) r.classList.add('gs-manual') })
     G.prev = cfgNow(); refresh(); requestAnimationFrame(loop)
     app.gestion.refresh = refresh
+    // l'atelier (pièces et couleurs) : voir atelier.js
+    if (FS.Atelier && FS.Atelier.mount) {
+      G.atelier = FS.Atelier.mount(app, G, {
+        cfgNow, refresh, commit, applyLive, co, Carnet: K,
+        rebuild: (id, pop) => reskin(id, !!G.cfg.robot[id], pop),
+        baseOf: (id, robot) => baseParams(plan.byId[id], robot),
+        nMachines: (id) => Math.max(1, Math.ceil(live(id) / Math.max(1, world.st[id].I.pm))),
+        evalCfg: (c) => { const res = fc(c); return { res, eco: economics(plan, spec, c, res) } },
+      })
+    }
     app.gestion.eval = (cfg) => { const c = cfg || cfgNow(), res = fc(c); return { res, eco: economics(plan, spec, c, res) } }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window)

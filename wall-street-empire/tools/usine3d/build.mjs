@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node tools/usine3d/build.mjs [sortie.html]
-// Une seule page autonome : moteur 3D + simulation + les 6 organisations d'usine (presets/*.js).
-// Choix de l'organisation par l'URL : ?preset=alimentaire|liquides|textile|mecanique|electronique|bois
+// Une seule page autonome : moteur 3D + simulation + les 7 organisations d'usine (presets/*.js).
+// Choix de l'organisation par l'URL : ?preset=alimentaire|liquides|textile|mecanique|electronique|bois|plasturgie
 // Moteur : Factory Skill (MIT, AirsupHQ/factory-skill), voir LICENSE-factory-skill.txt.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,7 +13,7 @@ const ids = fs.readdirSync(path.join(here, 'presets')).filter((f) => f.endsWith(
 const presets = ids.map((id) => `/* preset ${id} */\n` + read(`presets/${id}.js`)).join('\n')
 const html = `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Usine 3D</title><style>${read('engine/runtime/hud.css')}${read('engine/runtime/gestion.css')}</style></head><body>
+<title>Usine 3D</title><style>${read('engine/runtime/hud.css')}${read('engine/runtime/gestion.css')}${read('engine/runtime/atelier.css')}${read('engine/runtime/juice.css')}</style></head><body>
 <script>${js(read('engine/vendor/three.bundle.js'))}</script>
 <script>${js(read('engine/runtime/des.js'))}</script>
 <script>${js(read('engine/runtime/look.js'))}</script>
@@ -21,7 +21,11 @@ const html = `<!doctype html>
 <script>${js(read('engine/runtime/world.js'))}</script>
 <script>${js(read('engine/runtime/app.js'))}</script>
 <script>${js(read('engine/runtime/carnet.js'))}</script>
+<script>${js(read('engine/runtime/atelier.js'))}</script>
+<script>${js(read('engine/runtime/appro.js'))}</script>
+<script>${js(read('engine/runtime/bureau.js'))}</script>
 <script>${js(read('engine/runtime/gestion.js'))}</script>
+<script>${js(read('engine/runtime/juice.js'))}</script>
 <script>
 (function () {
   var reg = {}, real = FactorySkill.define

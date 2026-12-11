@@ -90,6 +90,8 @@
       controls.target.copy(target)
       cam.lookAt(target)
     }
+    app.controls = controls
+    controls.addEventListener('start', () => { camAnim = null }) // le joueur reprend la main : un glissement de caméra en cours s'arrête
     setView(view)
     app.home = { ...view, target: ctr.clone() }
     app.view = setView
