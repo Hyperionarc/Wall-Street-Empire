@@ -86,3 +86,20 @@ n'est pas touchée (trésorerie et production identiques pendant l'animation, v�
 - Annexes des fermes agrandies (`bat_ferme_*`, sprites Cowork) inchangées : certaines ont des vaches et moutons peints dans l'image, à une échelle correcte mais
   d'un autre rendu que les bêtes dessinées.
 - Vendangeurs de la carte (`VV_FARM.fvine`, 6 px) : trop petits eux aussi, hors de ce chantier.
+
+## Passe « échelle des fermes » (11/12/2026) : diagnostic après le retour de Rémy
+Retour : « les fermes ont beaucoup d'incohérences : poulets de différentes tailles, dont certains de la taille d'une voiture ».
+**Constat sur le code actuel** (mesuré dans le navigateur, tous les appels de `lvHen`, `lvCow`, `lvPig`, `lvSheep` enregistrés en jouant les quatre élevages à quatre zooms
+et en ouvrant les quatre fenêtres intérieures) : il n'existe que deux échelles, `FARM_M` = 8,5 px/m sur la carte et `sc.m` = 26,8 px/m dans la fenêtre (tw 58). Aucune
+taille aléatoire, aucun plafond, aucun appel à une autre échelle. Sur la carte : poule 4 × 4 px, vache 17 × 13, cochon 13 × 7, mouton 9 × 8 (éleveur 15,8 px, citadine 34 px).
+Une poule de la taille d'une voiture ne peut donc venir que d'une version antérieure au correctif du 29/11 (c74c932 : sprites `fchicken`… peints avec des poules géantes, `animal_poule`
+à 9 px). `assets/factory_hd/fchicken.png`, `fcattle.png`, `fpig.png`, `fsheep.png` (512 × 274, poules et vaches géantes peintes, tracteur jouet) sont des restes orphelins : non
+embarqués, à supprimer du dépôt.
+**Ce qui reste incohérent (corrigé en code)** : balles de foin à 18 px (cours des élevages) et 15 px (`VV_FARM`) alors que celles peintes dans les annexes HD font 14 px
+→ `FARM_BALE` = 14 ; meules et balles posées aussi dans les élevages de poulets (meule de 3,4 m à côté de poules de 0,4 m) → plus de foin chez les poulets ; vendangeurs de la
+vigne à 6 et 5 px de large (10 et 9 px de haut) contre 16 px pour l'éleveur → 9 px (16 px) ; échelle des bêtes nommée `FARM_M` (constante unique, exposée par `WSE.farmFx`).
+Test `t140_fermes_echelles.js` : bêtes, éleveur, balles, annexes.
+**Ce qui demande de nouveaux sprites** : les annexes `bat_ferme_*` (1 case = 137 px à l'écran chacune, quelle que soit leur taille source) sont rendues à des échelles
+très différentes (0,21 à 0,36 px écran par px source, écart 1,68) : l'ouvrier peint y fait 9,6 px (poulailler) à 13,7 px (bergerie) pour 15,8 px attendus, le tracteur peint du hangar
+28 px contre 40 px pour celui de l'atlas, les moutons peints de la bergerie 16 px contre 9 px pour ceux de la carte. Voir la liste dans le rapport de la passe (régénérer à une seule échelle : losange de
+512 px = 1 case de 10 m, ouvrier de 1,75 m = 58 px, poule 0,42 m = 14 px, vache 1,45 m au garrot = 48 px).
