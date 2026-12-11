@@ -97,3 +97,4 @@ des pas supplémentaires, un modèle plus grand (licence à vérifier) et des ce
 - A faire apres : regarder UNE planche (`assets/factory_hd_cloud/_apercus/`), mesurer l'ouvrier (58 px), puis integration cote jeu (charger factory_hd_cloud/bat_ferme_* avec 33 px/m au lieu de 1 case de 137 px).
 
 - 2026-12-11 22:44 · cloud/diffusers · lot p3a · 13 produits (centrale_solaire, eolienne, centrale_charbon, centrale_nucleaire, usine_petite_f1, usine_moyenne_f2, usine_grande_f3, usine_f4_mega, fonderie, entrepot, data_center, data_center_campus, centre_rd) · 85 s par image · poids max 186 Ko
+- 2026-12-11 23:45 · cloud/diffusers · lot p3b · 17 produits (terminal_portuaire, grue_portique, chantier_petit, chantier_moyen, chantier_bloc, chantier_naval, chantier_ponton, chantier_portique, chantier_stock, chantier_travelift, navire_cargo, port_porte_conteneurs, station_tv, agence_immo, banque, yacht_club, stade_sport) · 61 s par image · poids max 273 Ko
