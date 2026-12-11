@@ -77,3 +77,10 @@ des pas supplémentaires, un modèle plus grand (licence à vérifier) et des ce
 - 2026-12-11 19:02 · cloud/diffusers · lot p1 · 5 produits (puits_petrole, puits_petrole_pompe, puits_gaz, gisement_petrole, gisement_gaz) · 73 s par image · poids max 35 Ko
 - 2026-12-11 19:50 · cloud/diffusers · lot p2a · 14 produits (gisement_argile, gisement_bauxite, gisement_charbon, gisement_cuivre, gisement_fer, gisement_graphite, gisement_lithium, gisement_nickel_chrome, gisement_or, gisement_phosphate, gisement_potasse, gisement_sel, gisement_silice, gisement_zinc) · 87 s par image · poids max 53 Ko
 - 2026-12-11 20:50 · cloud/diffusers · lot p2b · 13 produits (mine_bauxite, mine_charbon, mine_cuivre, mine_cuivre_niveau3, mine_fer, mine_graphite, mine_lithium, mine_nickel_chrome, mine_or, mine_phosphate, mine_potasse, mine_sel, mine_zinc) · 79 s par image · poids max 116 Ko
+
+### 2026-12-11 (suite) PRODUCTEUR CLOUD : corrections et lots complets
+- Corrections : chariot_elevateur_bigbag (conducteur assis, big bag sur les fourches, graine 1244 tour 1) ; scierie_parc_bois et scierie_hall_sciage (graine 244), sans toucher a bat_scierie. Sortie dans assets/factory_hd/.
+- Lot complet cloud (manifest_cloud.json, 124 sprites) dans assets/phase2_hd_cloud/ et assets/factory_hd_cloud/, mode `--choix-auto 3` (3 graines, classement automatique, une planche par lot dans _apercus/). Chaine `chaine_cloud.sh` en tache de fond, reprise automatique via etat_cloud.json.
+- Faits : p1 (5/5), p2a (14/14), p2b (13/13, 3613 s, ~93 s par image). PNG tous < 150 Ko.
+- Defauts connus : puits_gaz et gisement_nickel_chrome (tuile perdue), mine_charbon (fragmente), mine_potasse/mine_sel/mine_zinc (sans tuile). Variantes tour 1 ecrites dans prompts_cloud.json (sol brun fonce, batiments compacts) ; a relancer avec `--seul NOM --tour 1 --choix-auto 3 --forcer` quand le CPU est libre.
+- Cadence : 3 graines x ~80 s = ~4 min par sprite : environ 7 h pour p2c a p4b.
