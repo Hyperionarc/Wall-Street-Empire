@@ -85,3 +85,14 @@ des pas supplémentaires, un modèle plus grand (licence à vérifier) et des ce
 - Defauts connus : puits_gaz et gisement_nickel_chrome (tuile perdue), mine_charbon (fragmente), mine_potasse/mine_sel/mine_zinc (sans tuile). Variantes tour 1 ecrites dans prompts_cloud.json (sol brun fonce, batiments compacts) ; a relancer avec `--seul NOM --tour 1 --choix-auto 3 --forcer` quand le CPU est libre.
 - Cadence : 3 graines x ~80 s = ~4 min par sprite : environ 7 h pour p2c a p4b.
 - 2026-12-11 21:41 · cloud/diffusers · lot p2c · 17 produits (carriere, carriere_argile, carriere_silice, camp_bucherons, bac_argile, bac_bauxite, bac_chrome, bac_graphite, bac_lithium, bac_nickel, bac_phosphate, bac_potasse, bac_sel, bac_silice, bac_soufre, bac_terres_rares, bac_zinc) · 60 s par image · poids max 89 Ko
+
+## 2026-12-11 · cloud · lot p5 (annexes de fermes a echelle commune) - PREPARE, pas encore genere
+- Pourquoi : audit des `bat_ferme_*` (assets/factory_hd) : toutes reduites a 1 case de 137 px de large, echelle reelle 0,21 a 0,36 (ecart 1,68) ; les ouvriers et objets peints dedans ne sont pas a la bonne taille.
+- Cible : 1 case de 10 m = losange de 512 px, ~33 px/m (ouvrier 1,75 m = 58 px, toit 5 m = 165 px). Canevas 512, `echelle_px_par_m` 33, `contenu_px` = (L + l) x 25,6.
+- Defini : lot `p5` (6 prioritaires, 16 rendus : bat_ferme_poulailler 10x4 m, poulets 8x5 m, hangar sans tracteur, etable_traversante, porcherie, bergerie, sans bete peinte) et lot `p5b` (7 extras, 16 rendus : bovins, stabulation_ronde, traite, moutons, porcs, bat_chai_vigne, bat_chai_vigneron).
+  3 graines pour les batiments complexes (poulailler, etable, porcherie, bergerie, stabulation, chai_vigneron), 2 pour les autres. Sorties dans `assets/factory_hd_cloud/` (meme nom que l'original, factory_hd intact).
+- Fichiers : `build_manifest_cloud.py` (bloc p5, fonctions `ferme` et `ouv`), `manifest_cloud.json` regenere (les 124 entrees existantes strictement identiques, 137 au total), nouveau genre `ferme` dans `regles_prompt.py`, section « Lot p5 » dans `REGLES_PROMPT.md`.
+- Verif a sec (sans modele) : selection des lots (6 + 7 sprites), cadrage `cadre()` sur un faux rendu -> 512 de large, ancre au pied, echelle 33. Aucun rendu lance.
+- Lancement differe : attend « FIN CHAINE » dans cloud_chain.log puis `./chaine_cloud.sh p5 p5b` (log scratchpad/logs/cloud_p5.log). Cout estime : ~16 rendus x 60-90 s + detourage = ~25 min pour p5, autant pour p5b.
+- A faire apres : regarder UNE planche (`assets/factory_hd_cloud/_apercus/`), mesurer l'ouvrier (58 px), puis integration cote jeu (charger factory_hd_cloud/bat_ferme_* avec 33 px/m au lieu de 1 case de 137 px).
+

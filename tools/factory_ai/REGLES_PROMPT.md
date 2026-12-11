@@ -35,3 +35,12 @@ Principe : un sujet = une phrase concrète (matières nommées, petits élément
 ## Defaut p2c (planche carrieres + bacs)
 - Bacs : bons (caisse acier, contenu colore). Cailloux epars au pied sur bac_argile, bac_chrome, bac_phosphate : ajouter "no loose pieces outside the box" si reprise.
 - concasseur_recyclage : detourage en morceaux (68 %), a refaire avec un sujet compact (un seul batiment-concasseur, convoyeur court, dalle brune epaisse).
+
+## Lot p5 (annexes de fermes, echelle commune) - regles de depart, a confirmer sur planche
+- Probleme : les `bat_ferme_*` de factory_hd etaient toutes reduites a 1 case de 137 px de large, quelle que soit leur taille source (echelle reelle 0,21 a 0,36) : personnages et objets peints a la mauvaise taille.
+- Cible : losange de 512 px = 1 case de 10 m, ~33 px source par metre (ouvrier 1,75 m = 58 px, toit de 5 m = 165 px, balle de foin ~14 px). Canevas 512 de large pour tous, sans `ref`.
+  `contenu_px` = largeur projetee de l'emprise L x l en iso 2:1 = (L + l) x 25,6 px (poulailler 10x4 -> 360, poulets 8x5 -> 332, hangar 12x7 -> 480...). `echelle_px_par_m` = 33.
+- Genre `ferme` (regles_prompt.py) : un seul batiment compact, no ground / no floor / no base slab, ni tracteur ni bete (le jeu les dessine en code), emprise dans un losange 2:1.
+- Echelle dans le prompt : dimensions en metres (« about 10 metres long and 4 metres wide », « ridge 3.5 metres high ») + un ouvrier de 1,75 m dont le corps vaut un tiers (toit de 5 m), deux cinquiemes (4-4,5 m) ou la moitie (3,5 m) de la hauteur sol-faitage, porte juste plus haute que lui.
+- Poulailler (10x4) et poulets (8x5) : meme classe d'echelle, le second pas plus gros que le premier. Pas de foin chez les poulets.
+- A verifier sur planche : taille relative de l'ouvrier (58 px attendus), ouvrier absent ou trop grand, dalle de sol apparue, bete peinte. Reprise : `--seul NOM --tour 1 --forcer`.

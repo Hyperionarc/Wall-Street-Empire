@@ -172,6 +172,50 @@ m('mannequin_couture', "tailor's dressmaker mannequin in a half-finished dress w
 m('extincteur', 'red fire extinguisher with a black hose and a pressure gauge standing on a floor stand', lot='p4b', cand=1)
 m('panneau_securite', 'yellow triangular safety warning sign with a pictogram of an electric spark on a metal post, no text', lot='p4b', cand=1)
 
+# ---------------------------------------------------------------- p5 : annexes de fermes a echelle commune (assets/factory_hd_cloud, meme nom que factory_hd)
+# Cible : losange de 512 px = 1 case de 10 m, ~33 px source par metre (ouvrier 1,75 m = 58 px, toit de 5 m = 165 px). Canevas 512, sans ref (pas de recadrage sur l'original) :
+# `contenu_px` = largeur projetee de l'emprise L x l en iso 2:1 = (L + l) x 25,6 px. Aucune bete peinte, pas de tracteur (le jeu les dessine en code).
+def ouv(faitage):
+    """Phrase d'echelle de l'ouvrier (1,75 m) selon la hauteur du faitage en metres : 5 m -> un tiers, 4,5 m -> deux cinquiemes, 3,5 m -> la moitie."""
+    frac = {5: 'one third', 4.5: 'two fifths', 4: 'two fifths', 3.5: 'one half'}[faitage]
+    return (f'one farm worker 1.75 m tall in blue overalls and a cap stands next to the door, his whole body only {frac} of the height from the ground to the roof ridge, '
+            'the door is just taller than the worker')
+
+
+def ferme(nom, sujet, contenu, lot='p5', cand=2, **kw):
+    f1(nom, sujet, 'ferme', lot, largeur=512, cand=cand, ajuster='largeur', **kw)
+    M[-1]['contenu_px'] = contenu
+    M[-1]['echelle_px_par_m'] = 33.0          # ~33 px source par metre (1 case de 10 m = losange de 512 px)
+
+
+# priorite : les 6 premiers (lot p5)
+ferme('bat_ferme_poulailler', 'egg-laying poultry house, short and low, about 10 metres long and 4 metres wide, white painted walls, a pale grey corrugated roof with a gentle slope, '
+      'ridge only 3.5 metres high, a row of small ventilation flaps under the eaves, a small door with a short wooden ramp, two stacked plastic egg crates beside the door, ' + ouv(3.5), 360, cand=3)
+ferme('bat_ferme_poulets', 'small chicken shelter, about 8 metres long and 5 metres wide, same size class as a small garden barn, pale wooden plank walls, a single-pitch corrugated grey roof only 2.5 metres high, '
+      'two round feeders hanging under the roof, a low door just taller than a person', 332)
+ferme('bat_ferme_hangar', 'farm hangar for crops and straw: a red wooden barn about 12 metres long and 7 metres wide with a grey metal gabled roof, ridge 5 metres high, a wide sliding door half open showing '
+      'a few small square straw bales inside, wooden crates and sacks beside the door, ' + ouv(5), 480)
+ferme('bat_ferme_etable_traversante', 'through-barn for cattle, about 12 metres long and 6 metres wide, open at both short ends with a central feeding alley, low red wooden side walls, '
+      'a grey metal gabled roof with a ridge 5 metres high, empty stalls and green metal rails inside, a hay rack along the wall, ' + ouv(5), 470, cand=3)
+ferme('bat_ferme_porcherie', 'pig house, about 12 metres long and 6 metres wide, red brick walls, a dark corrugated metal roof, ridge 4.5 metres high, a row of small barred windows, '
+      'two door openings with low concrete pen walls beside them, a long stainless steel feeding trough along the front wall, empty pens, ' + ouv(4.5), 480, cand=3)
+ferme('bat_ferme_bergerie', 'sheepfold, about 11 metres long and 7 metres wide, stone and wooden plank walls, a brown tiled roof with a ridge 4.5 metres high, wide open front with a wooden hay rack inside, '
+      'empty straw bedding, a wooden gate, ' + ouv(4.5), 460, cand=3)
+
+# extras (lot p5b), si le temps le permet
+ferme('bat_ferme_bovins', 'dairy cattle barn, about 10 metres long and 6 metres wide, red wooden walls, a grey metal gabled roof with a ridge 5 metres high, a tall slim galvanised silo attached at one end, '
+      'a shiny steel milk tank by the wall, ' + ouv(5), 440, lot='p5b')
+ferme('bat_ferme_stabulation_ronde', 'round cattle shelter, a circular open-sided shed about 10 metres across with a conical grey metal roof held on steel posts, a central feeding ring, '
+      'green metal barriers, ' + ouv(5), 480, lot='p5b', cand=3)
+ferme('bat_ferme_traite', 'milking parlour, small white rendered building about 8 metres long and 6 metres wide, a flat-sloped grey roof with a ridge 4 metres high, a wide glass door, a steel milk tank by the wall, '
+      + ouv(4), 360, lot='p5b')
+ferme('bat_ferme_moutons', 'small sheep shed, about 7 metres long and 5 metres wide, wooden plank walls, a corrugated grey roof with a ridge 3.5 metres high, an open front with a wooden hay rack, ' + ouv(3.5), 310, lot='p5b')
+ferme('bat_ferme_porcs', 'small pig shed, about 8 metres long and 5 metres wide, red brick walls, a dark corrugated roof with a ridge 3.5 metres high, a low door, a steel feeding trough along the front, ' + ouv(3.5), 333, lot='p5b')
+ferme('bat_chai_vigne', 'small winery cellar, about 8 metres long and 6 metres wide, pale stone walls, a red clay tiled roof with a ridge 5 metres high, an arched wooden door, '
+      'a few oak wine barrels stacked beside the door, ' + ouv(5), 360, lot='p5b')
+ferme('bat_chai_vigneron', 'winemaker cellar house, about 12 metres long and 8 metres wide, pale stone walls with a stone arched entrance, a red clay tiled roof with a ridge 6 metres high, '
+      'a small stainless steel wine tank by the wall, oak barrels at the door, ' + ouv(5), 500, lot='p5b', cand=3)
+
 if __name__ == '__main__':
     json.dump({'sprites': M}, open(os.path.join(ICI, 'manifest_cloud.json'), 'w'), indent=1, ensure_ascii=False)
     print(len(M), 'sprites cloud')
