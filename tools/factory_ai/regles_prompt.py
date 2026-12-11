@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Règles de prompt du PRODUCTEUR CLOUD, appliquées automatiquement (voir REGLES_PROMPT.md : ce qui marche, ce qui rate).
+    prompt(sujet, genre) -> sujet + queue de style et de contraintes selon le genre.
+Genres : objet, batiment, vehicule, terrain (diorama sur dalle de sol en losange, comme les gisements/mines de phase2), personnage."""
+
+STYLE = ("highly detailed realistic 3D game render in the style of a modern isometric real-time strategy game, rich believable materials, "
+         "warm afternoon sunlight from the upper left, strong readable silhouette, seen from high above in isometric view with a 2:1 camera, "
+         "no lettering, no logo, no text, no flags")
+
+GENRES = {
+    # un seul sujet, aucun sol : BiRefNet découpe mal les dalles claires (morceaux irréguliers)
+    'objet': "single isolated object, no floor, no base slab, nothing else around it, ",
+    'batiment': "no ground, no plot, no fence, no road, nothing around it, only the building itself on a thin flat plain base, realistic industrial scale (a delivery truck is about one tenth of the building length), ",
+    'vehicule': ("the long axis of the vehicle runs from the upper left to the lower right of the image, the cab is at the lower right end and the rear at the upper left end, "
+                 "alone, no road, no ground, no floor, nothing around it, "),
+    # tuile de diorama : la dalle de terre en losange fait partie du sprite (emprise d'une case du jeu), bords nets, épaisseur visible
+    'terrain': ("standing on a single square diorama ground tile seen as a diamond, with crisp straight edges and a visible thickness showing a cross-section of soil and rock below, "
+                "the whole scene stays inside the diamond, nothing outside the tile, no sky, no horizon, "),
+    'personnage': "a single person, full body, in the correct place and pose described, no floor, no base slab, nothing else around, ",
+}
+
+
+def prompt(sujet, genre='objet'):
+    return sujet.rstrip(' ,.') + ', ' + GENRES[genre] + STYLE

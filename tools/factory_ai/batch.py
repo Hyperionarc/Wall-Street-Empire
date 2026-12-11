@@ -58,6 +58,26 @@ def mkdir_pour(p):
     os.makedirs(os.path.dirname(p), exist_ok=True)
 
 
+def out_of(sp):
+    """Dossier de sortie d'un sprite : assets/<sortie> pour le manifeste cloud (factory_hd_cloud, phase2_hd_cloud), sinon factory_hd."""
+    return os.path.join(RACINE, 'assets', sp['sortie']) if sp.get('sortie') else OUT
+
+
+_ANC = {}
+
+
+def ancres_de(d):
+    if d not in _ANC:
+        _ANC[d] = charge(os.path.join(d, 'ancres.json'), {})
+    return _ANC[d]
+
+
+def sauve_ancres():
+    for d, a in _ANC.items():
+        os.makedirs(d, exist_ok=True)
+        ecrit(os.path.join(d, 'ancres.json'), a)
+
+
 def sauve_png(img, p):
     """PNG en palette (config png_couleurs) pour limiter le poids embarqué dans city.html."""
     mkdir_pour(p)
@@ -308,6 +328,21 @@ def cadre(sp, decoupe, ancres_gab):
         else:                                                   # gabarit vectoriel : pas d'ombre dessinée, on la déduit de la silhouette
             omb = ombre_auto(spr, (int(info.get('ancre_x', spr.width // 2)), int(info['ancre_y'])))
         return spr, omb, info
+    if sp.get('ref'):                                         # cloud : même canevas et même ancre que le sprite d'origine (assets/phase2_hd, factory_hd...)
+        refp = os.path.join(RACINE, sp['ref'])
+        ref = Image.open(refp).convert('RGBA')
+        bb = bbox_alpha(ref)
+        k = (bb[2] - bb[0]) * sp.get('facteur_largeur', 1.0) / obj.width
+        w = max(1, round(obj.width * k))
+        obj = obj.resize((w, max(1, round(obj.height * k))), Image.LANCZOS)
+        haut = max(0, obj.height - (bb[3] - bb[1]))
+        spr = Image.new('RGBA', (ref.width, ref.height + haut), (0, 0, 0, 0))
+        spr.alpha_composite(obj, (max(0, min(ref.width - w, bb[0] + (bb[2] - bb[0] - w) // 2)), bb[3] + haut - obj.height))
+        info = dict(charge(os.path.join(os.path.dirname(refp), 'ancres.json'), {}).get(os.path.basename(refp), {}))
+        info.pop('bbox', None)
+        info.update(largeur=spr.width, hauteur=spr.height, ancre_y=info.get('ancre_y', bb[3]) + haut, source='cloud (diffusers)')
+        info.setdefault('ancre_x', ref.width // 2)
+        return spr, ombre_auto(spr, (int(info['ancre_x']), int(info['ancre_y']))), info
     L = sp['largeur']
     if sp.get('ajuster') == 'hauteur':
         k = sp['contenu_px'] / obj.height
@@ -364,9 +399,9 @@ def apercu(noms, chemin, cols=5):
         gab = par_nom[nom]['gabarit']
         if gab:
             pose(gab_png(gab), x, y)
-            pose(os.path.join(OUT, nom + '.png'), x + 280, y, os.path.join(OUT, 'ombres', nom + '.png'))
+            pose(os.path.join(out_of(par_nom[nom]), nom + '.png'), x + 280, y, os.path.join(out_of(par_nom[nom]), 'ombres', nom + '.png'))
         else:                                                   # sans gabarit : rendu seul, centré, plus grand
-            pose(os.path.join(OUT, nom + '.png'), x, y, os.path.join(OUT, 'ombres', nom + '.png'), L=cw)
+            pose(os.path.join(out_of(par_nom[nom]), nom + '.png'), x, y, os.path.join(out_of(par_nom[nom]), 'ombres', nom + '.png'), L=cw)
         d.text((x + 6, y + 4), nom, fill=(255, 255, 255))
         d.line([(x, y), (x, y + ch)], fill=(90, 115, 85))
     mkdir_pour(chemin)
@@ -441,6 +476,39 @@ def planche_candidats(nom, seeds, chemin, notes=None):
     print('   planche de choix ->', os.path.relpath(chemin, RACINE))
 
 
+def fragmente(dec, sp):
+    """Refuse un détourage en morceaux : la plus grande plage opaque doit porter 88 % de l'opacité (sauf sprite marqué `multi`)."""
+    if sp.get('multi'):
+        return None
+    try:
+        from scipy import ndimage as ndi
+    except Exception:
+        return None
+    a = np.asarray(dec.getchannel('A')) > 12
+    lab, n = ndi.label(ndi.binary_dilation(a, iterations=6))
+    if n <= 1:
+        return None
+    tailles = np.bincount(lab.ravel())[1:]
+    part = tailles.max() / tailles.sum()
+    return f'détourage en morceaux ({part:.0%} dans la plus grande plage)' if part < 0.88 else None
+
+
+def score_brut(chemin):
+    """Note automatique d'un rendu brut (sans détourage) : détail (gradient moyen dans l'objet), cadrage, pas de plein cadre."""
+    im = np.asarray(Image.open(chemin).convert('RGB')).astype(float)
+    bord = np.concatenate([im[0], im[-1], im[:, 0], im[:, -1]])
+    fond = np.median(bord, axis=0)
+    m = np.abs(im - fond).max(axis=2) > 30
+    cov = m.mean()
+    g = im.mean(axis=2)
+    gy, gx = np.gradient(g)
+    grad = np.hypot(gx, gy)
+    detail = float(grad[m].mean()) if m.any() else 0.0
+    touche = float(m[0].mean() + m[-1].mean() + m[:, 0].mean() + m[:, -1].mean())
+    pen = (60 if cov < 0.04 or cov > 0.75 else 0) + 80 * touche
+    return round(detail * 10 - pen, 1)
+
+
 def finalise(sp, brut, seed, ancres, ancres_gab, etat, essai, t0, extra=None):
     """Détourage + ombre au sol retirée + contrôle + cadrage + écriture du contrat (png palette, ombre, ancre)."""
     nom = sp['nom']
@@ -448,16 +516,17 @@ def finalise(sp, brut, seed, ancres, ancres_gab, etat, essai, t0, extra=None):
     t1 = time.time()
     dec = detoure(im, False)
     print('   chrono détourage : %.1f s' % (time.time() - t1))
-    raison = controle(dec, im.width)
+    raison = controle(dec, im.width) or fragmente(dec, sp)
     if raison is not None:
         return False, raison
     spr, omb, info = cadre(sp, dec, ancres_gab)
     assert omb.size == spr.size
-    poids = sauve_png(spr, os.path.join(OUT, nom + '.png'))
-    sauve_png(omb, os.path.join(OUT, 'ombres', nom + '.png'))
+    sortie = out_of(sp)
+    poids = sauve_png(spr, os.path.join(sortie, nom + '.png'))
+    sauve_png(omb, os.path.join(sortie, 'ombres', nom + '.png'))
     if poids > 150_000:
         print(f'   ! {nom}.png pèse {poids // 1000} Ko (> 150 Ko) : à signaler dans JOURNAL.md')
-    ancres[nom + '.png'] = info
+    ancres_de(sortie)[nom + '.png'] = info
     gen = etat.get(nom, {}).get('generations', {}).get(str(seed), {})
     prev = etat.get(nom, {})
     etat[nom] = dict(prev, statut='ok', seed=seed, essais=essai, secondes=gen.get('secondes', round(time.time() - t0, 1)), simule=False,
@@ -494,7 +563,7 @@ def main_diffusers(a, cibles, etat, ancres, ancres_gab):
     tour = a.tour
     P = Producteur(CFG)
     faits = []
-    sauve = lambda: (ecrit(ETAT_F, etat), ecrit(os.path.join(OUT, 'ancres.json'), ancres))
+    sauve = lambda: (ecrit(ETAT_F, etat), sauve_ancres())
     par_nom = {s['nom']: s for s in MAN['sprites']}
 
     # --- retenir : finalise des candidats déjà générés (sans modèle de génération), éventuellement avec raffinement
@@ -524,6 +593,32 @@ def main_diffusers(a, cibles, etat, ancres, ancres_gab):
 
     # --- temps 1 : tous les textes du lot (la boucle d'amélioration réécrit les prompts entre deux passes)
     P.embeddings([prompt_pour(s, tour, libre_sans_ref=True) for s in cibles])
+
+    if a.choix_auto:       # lot sans supervision : N candidats, détourage et choix automatiques ; on ne regarde que la planche d'ensemble
+        seeds_de = {s['nom']: seeds_pour(s, a.choix_auto, tour) for s in cibles}
+        for i, sp in enumerate(cibles):
+            for sd in seeds_de[sp['nom']]:
+                genere_brut(P, sp, sd, tour, a, etat)
+                sauve()
+            print(f'[gen {i + 1}/{len(cibles)}] {sp["nom"]}', flush=True)
+        P.decharge_modele()
+        for i, sp in enumerate(cibles):
+            nom = sp['nom']
+            notes = sorted(((score_brut(chemin_brut(nom, sd)), sd) for sd in seeds_de[nom]), reverse=True)
+            etat.setdefault(nom, {})['notes_auto'] = {str(sd): sc for sc, sd in notes}
+            t0 = time.time()
+            for rang, (sc, sd) in enumerate(notes):
+                ok, raison = finalise(sp, chemin_brut(nom, sd), sd, ancres, ancres_gab, etat, rang + 1, t0, {'tour': tour, 'score_auto': sc})
+                if ok:
+                    faits.append(nom)
+                    print(f'[ok {i + 1}/{len(cibles)}] {nom} seed {sd} (score {sc}, rang {rang + 1})', flush=True)
+                    break
+                print(f'   {nom} seed {sd} refusé : {raison}', flush=True)
+            else:
+                etat[nom].update(statut='echec', raison='3 candidats refusés (' + str(raison) + ')')
+                print(f'[RATÉ {i + 1}/{len(cibles)}] {nom} : {raison}', flush=True)
+            sauve()
+        return faits, t_lot
 
     if a.candidats:        # boucle d'amélioration : N candidats par sprite, pas de choix automatique
         for i, sp in enumerate(cibles):
@@ -573,6 +668,8 @@ def main():
     ap.add_argument('--forcer', action='store_true')
     ap.add_argument('--simuler', action='store_true', help='sans mflux : le gabarit sert de rendu')
     ap.add_argument('--planches', action='store_true')
+    ap.add_argument('--manifeste', choices=['principal', 'cloud'], default='principal', help='cloud : manifest_cloud.json, etat_cloud.json, sorties assets/factory_hd_cloud et assets/phase2_hd_cloud')
+    ap.add_argument('--choix-auto', type=int, default=0, help='diffusers : N candidats puis choix automatique du meilleur (score_brut, contrôle, détourage), sans regarder les images')
     ap.add_argument('--moteur', choices=['mflux', 'diffusers'], default='mflux', help='mflux (Mac, défaut) ou diffusers (Linux CPU, producteur cloud)')
     ap.add_argument('--candidats', type=int, default=0, help='diffusers : N candidats par sprite (boucle d\'amélioration), choix à la main avec --retenir')
     ap.add_argument('--tour', type=int, default=0, help='diffusers : tour d\'amélioration (variante de prompt dans prompts_cloud.json, seeds décalées)')
@@ -581,6 +678,10 @@ def main():
     ap.add_argument('--taille', type=int, default=0, help='diffusers : taille de génération (768 par défaut ; 1024 possible, ~2x plus lent)')
     ap.add_argument('--arreter-ollama', action='store_true', help='décharge les modèles Ollama résidents avant le lot')
     a = ap.parse_args()
+    if a.manifeste == 'cloud':
+        global MAN, ETAT_F
+        MAN = json.load(open(os.path.join(ICI, 'manifest_cloud.json')))
+        ETAT_F = os.path.join(ICI, 'etat_cloud.json')
 
     etat = charge(ETAT_F, {})
     ancres = charge(os.path.join(OUT, 'ancres.json'), {})
@@ -615,11 +716,12 @@ def main():
         if faits:
             horo = time.strftime('%Y%m%d_%H%M%S')
             n = CFG['taille_lot_apercu']
+            par = {x['nom']: x for x in MAN['sprites']}
             for j in range(0, len(faits), n):
-                apercu(faits[j:j + n], os.path.join(OUT, '_apercus', f'{a.lot or "seul"}_{horo}_{j // n + 1:02d}.png'))
+                apercu(faits[j:j + n], os.path.join(out_of(par[faits[j]]), '_apercus', f'{a.lot or "seul"}_{horo}_{j // n + 1:02d}.png'))
             sec = [etat[x]['secondes'] for x in faits if 'secondes' in etat[x]]
             with open(os.path.join(ICI, 'JOURNAL.md'), 'a', encoding='utf-8') as jf:
-                jf.write(f"- {time.strftime('%Y-%m-%d %H:%M')} · cloud/diffusers · lot {a.lot or 'seul'} · {len(faits)} produits ({', '.join(faits)}) · {sum(sec) / max(1, len(sec)):.0f} s par image · poids max {max((os.path.getsize(os.path.join(OUT, x + '.png')) for x in faits), default=0) // 1000} Ko\n")
+                jf.write(f"- {time.strftime('%Y-%m-%d %H:%M')} · cloud/diffusers · lot {a.lot or 'seul'} · {len(faits)} produits ({', '.join(faits)}) · {sum(sec) / max(1, len(sec)):.0f} s par image · poids max {max((os.path.getsize(os.path.join(out_of(par[x]), x + '.png')) for x in faits), default=0) // 1000} Ko\n")
         ko = [k for k, v in etat.items() if v.get('statut') == 'echec']
         print(f'Terminé : {len(faits)} produits en {time.time() - t_lot:.0f} s. Échecs : {ko or "aucun"}')
         return 0

@@ -469,6 +469,12 @@ n('broyeur_plastique', 'plastic granulator shredder: a heavy green steel machine
 n('sechoir_granules', 'plastic pellet drying system: a tall silver stainless steel conical drying hopper on a frame with insulated pipes, a blower and a small control box, transparent hose to a machine, ' + T13O, largeur=192, contenu=184, lot='plastiques')
 n('poste_cao_ingenieur', 'engineer workstation: a white desk with two big monitors showing a 3D computer model of a plastic part, a keyboard, a desk lamp, a small 3D printer with a green printed prototype, rolled drawings, an office chair, ' + T13O, largeur=256, contenu=246, lot='plastiques')
 
+
+# ---- scieries industrielles (cloud, ne remplacent pas bat_scierie du Mac)
+T13S = ("no floor, no base slab, no road, no fence, nothing else around it, " + "highly detailed realistic 3D game render in the style of a modern isometric real-time strategy game, rich believable materials, warm afternoon sunlight from the upper left, strong readable silhouette, seen from high above in isometric view, no lettering, no flags")
+n('scierie_parc_bois', 'huge open-air sawmill log yard without any roof or building: several enormous tall stacks of round logs piled up to ten metres high with visible bark and cut ends, long tall neat piles of sawn timber boards and beams separated by stickers, a big yellow log loader with a grapple arm lifting a bundle of logs, a gantry crane with a log grapple on steel rails, a few logs lying on the ground, ' + T13S, largeur=640, contenu=620, lot='scierie')
+n('scierie_hall_sciage', 'industrial sawmill sawing hall: a large covered steel and timber hall with a pitched corrugated metal roof, open at the front showing a long log infeed conveyor carrying round logs into a big band saw line and a gang saw, at the exit side tall stacks of freshly sawn planks, boards and timber beams on pallets, a sawdust conveyor and a sawdust cyclone silo beside the hall, a worker in a hard hat and orange vest at the control cabin, ' + T13S, largeur=512, contenu=500, lot='scierie')
+
 json.dump({'sprites': M, 'planches': PLANCHES,
            'test': ['camion_rouge_ouvert', 'machine_assemblage', 'poses/ouvrier_gilet_orange_porte_carton'],
            'test_cloud': ['bat_usine_plastique', 'camion_citerne_blanc', 'extrudeuse_plastique']},

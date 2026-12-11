@@ -72,3 +72,5 @@ le texte ne pilote pas l'angle ; `asset_qa.py` n'est pas applicable tel quel (il
 corrigerait l'angle mais coûte 210 à 230 s par image. (d) Quelques logos de calandre et écrans CAO à micro-texte illisible restent sur les camions et le poste CAO (illisibles à l'échelle du jeu).
 (e) Le 4B distillé en 4 pas plafonne : pas de contrôle fin de la composition, pas de texte lisible, symétries et architecture approximatives de près ; GPU ou API payante apporterait 1024+ natif,
 des pas supplémentaires, un modèle plus grand (licence à vérifier) et des centaines d'images par heure, pas un saut de style.
+- 2026-12-11 18:38 · cloud/diffusers · lot seul · 1 produits (chariot_elevateur_bigbag) · 71 s par image · poids max 18 Ko
+- 2026-12-11 18:39 · cloud/diffusers · lot seul · 2 produits (scierie_parc_bois, scierie_hall_sciage) · 74 s par image · poids max 105 Ko
