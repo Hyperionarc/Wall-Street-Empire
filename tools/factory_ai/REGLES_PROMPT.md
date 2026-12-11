@@ -25,3 +25,5 @@ Principe : un sujet = une phrase concrète (matières nommées, petits élément
 ## Journal des règles (une ligne par défaut constaté)
 - 2026-12-11 · seau au lieu d'un bac ; dalle claire découpée en morceaux ; chariot : charge dans l'habitacle ; scierie du Mac = abri minuscule (échelle).
 - 2026-12-11 · scierie : le sol de sable demandé est découpé (le parc flotte) ; objets sans sol = propre. Sprites sans 'dalle' : accepté pour les grands parcs.
+- 2026-12-11 · batch p1/p2a (19 sprites, 0 raté) : la tuile de terrain marche (gisements, derrick, pompe) mais BiRefNet perd la dalle quand elle est claire ou de la même teinte que l'objet (puits_gaz, gisement_nickel_chrome) :
+  imposer « dark brown soil tile with a thick grey edge » ; sel/potasse : bord de dalle effiloché à gauche (accepté). Vitesse mesurée : 48 à 90 s par image selon la charge de l'hôte.

@@ -595,7 +595,7 @@ def main_diffusers(a, cibles, etat, ancres, ancres_gab):
     P.embeddings([prompt_pour(s, tour, libre_sans_ref=True) for s in cibles])
 
     if a.choix_auto:       # lot sans supervision : N candidats, détourage et choix automatiques ; on ne regarde que la planche d'ensemble
-        seeds_de = {s['nom']: seeds_pour(s, a.choix_auto, tour) for s in cibles}
+        seeds_de = {s['nom']: seeds_pour(s, min(a.choix_auto, s.get('candidats', a.choix_auto)), tour) for s in cibles}   # champ `candidats` du manifeste : 1 à 3 selon la complexité
         for i, sp in enumerate(cibles):
             for sd in seeds_de[sp['nom']]:
                 genere_brut(P, sp, sd, tour, a, etat)

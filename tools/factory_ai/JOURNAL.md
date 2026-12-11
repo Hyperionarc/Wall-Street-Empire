@@ -75,3 +75,4 @@ des pas supplémentaires, un modèle plus grand (licence à vérifier) et des ce
 - 2026-12-11 18:38 · cloud/diffusers · lot seul · 1 produits (chariot_elevateur_bigbag) · 71 s par image · poids max 18 Ko
 - 2026-12-11 18:39 · cloud/diffusers · lot seul · 2 produits (scierie_parc_bois, scierie_hall_sciage) · 74 s par image · poids max 105 Ko
 - 2026-12-11 19:02 · cloud/diffusers · lot p1 · 5 produits (puits_petrole, puits_petrole_pompe, puits_gaz, gisement_petrole, gisement_gaz) · 73 s par image · poids max 35 Ko
+- 2026-12-11 19:50 · cloud/diffusers · lot p2a · 14 produits (gisement_argile, gisement_bauxite, gisement_charbon, gisement_cuivre, gisement_fer, gisement_graphite, gisement_lithium, gisement_nickel_chrome, gisement_or, gisement_phosphate, gisement_potasse, gisement_sel, gisement_silice, gisement_zinc) · 87 s par image · poids max 53 Ko
