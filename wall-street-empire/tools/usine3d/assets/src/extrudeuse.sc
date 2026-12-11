@@ -1,0 +1,16 @@
+# Extrudeuse-granuleuse : moteur et reducteur, fourreau chauffant, tremie, bac de refroidissement, granulateur.
+# Script de modelisation maison (licence du jeu). Metres, Z vers le haut, longueur de la ligne sur X.
+bati = box(4.2,0.9,0.5,z0=0.0) | bevel(vertical,0.05,2) | mat("bati", color=(0.85,0.88,0.92), metallic=0.1, roughness=0.5)
+moteur = box(1.0,0.8,0.8,z0=0.5) | bevel(vertical,0.1,2) | move(-1.6,0,0) | mat("moteur", color=(0.1,0.55,0.55), metallic=0.1, roughness=0.45)
+reducteur = box(0.6,0.7,0.6,z0=0.55) | bevel(vertical,0.08,2) | move(-0.85,0,0) | mat("reducteur", color=(0.3,0.33,0.38), metallic=0.4, roughness=0.4)
+fourreau = cyl(0.2,1.8,segs=10,axis=x,at=[(0.45,0,0.95)]) | mat("fourreau", color=(0.78,0.8,0.84), metallic=0.7, roughness=0.3)
+colliers = cyl(0.23,0.16,segs=8,axis=x,at=[(-0.1,0,0.95),(0.4,0,0.95),(0.9,0,0.95)]) | mat("colliers", color=(1.0,0.5,0.08), metallic=0.2, roughness=0.4)
+tete = box(0.4,0.5,0.5,z0=0.7) | move(1.55,0,0) | mat("tete", color=(0.3,0.33,0.38), metallic=0.4, roughness=0.4)
+tremie = cone(0.12,0.4,0.6,segs=8) | move(-0.2,0,1.5) | mat("tremie", color=(0.1,0.55,0.55), metallic=0.1, roughness=0.45)
+bac = box(1.6,0.55,0.35,z0=0.5) | move(2.7,0,0) | mat("bac", color=(0.2,0.5,0.9), metallic=0.1, roughness=0.4)
+eau = box(1.5,0.5,0.03,z0=0.82) | move(2.7,0,0) | mat("eau", color=(0.5,0.8,1.0), metallic=0.0, roughness=0.1, alpha=0.7)
+joncs = box(1.1,0.03,0.02,z0=0.84,at=[(2.7,-0.15,0),(2.7,0.0,0),(2.7,0.15,0)]) | mat("joncs", color=(0.95,0.92,0.85), metallic=0.0, roughness=0.5)
+granulateur = box(0.7,0.7,0.8,z0=0.5) | bevel(vertical,0.08,2) | move(3.9,0,0) | mat("granulateur", color=(0.99,0.78,0.08), metallic=0.0, roughness=0.5)
+goulotte = box(0.3,0.3,0.4,z0=0.0) | move(3.9,0,0) | mat("goulotte", color=(0.3,0.33,0.38), metallic=0.4, roughness=0.4)
+pupitre = box(0.35,0.1,0.28,z0=1.0) | move(-1.1,-0.7,0) | mat("pupitre", color=(0.9,0.92,0.95), metallic=0.1, roughness=0.5)
+pylone = box(0.08,0.08,1.0,z0=0.0) | move(-1.1,-0.7,0) | mat("pylone", color=(0.25,0.27,0.3), metallic=0.1, roughness=0.6)

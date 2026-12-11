@@ -1,0 +1,18 @@
+# Presse a injecter : bati, groupe de fermeture (plateaux, colonnes, moule), groupe d'injection (fourreau chauffant, tremie), carter jaune, pupitre.
+# Script de modelisation maison (licence du jeu). Metres, Z vers le haut, longueur de la machine sur X.
+bati = box(3.6,0.9,0.7,z0=0.0) | bevel(vertical,0.05,2) | mat("bati", color=(0.88,0.9,0.93), metallic=0.1, roughness=0.5)
+socle = box(3.7,1.0,0.12,z0=0.0) | mat("socle", color=(0.25,0.27,0.3), metallic=0.1, roughness=0.6)
+plateaux = box(0.18,0.95,0.95,z0=0.7,at=[(-1.5,0,0),(0.0,0,0)]) | mat("plateaux", color=(0.3,0.33,0.38), metallic=0.5, roughness=0.4)
+colonnes = cyl(0.045,1.7,segs=6,axis=x,at=[(-0.75,0.32,1.0),(-0.75,-0.32,1.0),(-0.75,0.32,1.4),(-0.75,-0.32,1.4)]) | mat("colonnes", color=(0.85,0.87,0.9), metallic=0.8, roughness=0.25)
+moule = box(0.5,0.62,0.62,z0=0.9) | move(-0.75,0,0) | mat("moule", color=(0.95,0.5,0.1), metallic=0.3, roughness=0.4)
+fourreau = cyl(0.17,1.6,segs=10,axis=x,at=[(1.0,0,1.2)]) | mat("fourreau", color=(0.75,0.78,0.82), metallic=0.7, roughness=0.3)
+colliers = cyl(0.19,0.14,segs=10,axis=x,at=[(0.55,0,1.2),(0.95,0,1.2),(1.35,0,1.2)]) | mat("colliers", color=(1.0,0.5,0.08), metallic=0.2, roughness=0.4)
+chariot = box(1.3,0.5,0.4,z0=0.7) | move(1.15,0,0) | mat("chariot", color=(0.12,0.42,0.85), metallic=0.1, roughness=0.45)
+moteur = box(0.8,0.7,0.7,z0=0.85) | bevel(vertical,0.08,2) | move(2.0,0,0) | mat("moteur", color=(0.12,0.42,0.85), metallic=0.1, roughness=0.45)
+tremie = cone(0.1,0.35,0.5,segs=8) | move(1.5,0,1.65) | mat("tremie", color=(0.12,0.42,0.85), metallic=0.1, roughness=0.45)
+carter = box(1.2,1.05,0.06,z0=1.9) | move(-0.75,0,0) | mat("carter", color=(0.99,0.78,0.08), metallic=0.0, roughness=0.5)
+montants = box(0.06,0.06,1.0,z0=0.9,at=[(-1.35,0.5,0),(-1.35,-0.5,0),(-0.15,0.5,0),(-0.15,-0.5,0)]) | mat("montants", color=(0.99,0.78,0.08), metallic=0.0, roughness=0.5)
+vitre = box(1.2,0.03,0.9,z0=0.95) | move(-0.75,-0.52,0) | mat("vitre", color=(0.6,0.85,0.95), metallic=0.0, roughness=0.1, alpha=0.4)
+pylone = box(0.1,0.1,1.1,z0=0.0) | move(-1.5,-0.75,0) | mat("pylone", color=(0.25,0.27,0.3), metallic=0.1, roughness=0.6)
+pupitre = box(0.4,0.1,0.3,z0=1.1) | move(-1.5,-0.75,0) | mat("pupitre", color=(0.9,0.92,0.95), metallic=0.1, roughness=0.5)
+ecran = box(0.32,0.02,0.2,z0=1.15) | move(-1.5,-0.82,0) | mat("ecran", color=(0.1,0.7,0.5), metallic=0.0, roughness=0.3, emissive=(0.1,0.6,0.4))

@@ -361,7 +361,7 @@
       K.pallet(pal, 0, 0, 0)
       const st = this.plan.byId[id]
       const def = this.plan.spec.stages && this.plan.spec.stages[st.input] || { shape: 'crate', color: '#c49a63' }
-      const geo = K.product(def)
+      const geo = this._geoProduit(st.input, def)
       const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 })
       for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) { const pm = new T.Mesh(geo, m); pm.position.set(-0.28 + (i % 2) * 0.56, 0.14 + k * 0.4, -0.28 + Math.floor(i / 2) * 0.56); pm.scale.setScalar(0.8); pm.castShadow = true; pal.add(pm) }
       K.conveyor(g, [V(p0.x, 0, p0.z), V(p4.x, 0, p4.z)], { y: BELT_Y })
@@ -452,7 +452,8 @@
         K.pallet(p, 0, 0, 0)
         this.shipPallets.push(p)
       }
-      this.shipBoxGeo = K.product(this.plan.spec.stages && this.plan.spec.stages[this.plan.byId[this.plan.sink].stage] || { shape: 'box', color: '#c49a63' })
+      const sinkStage = this.plan.byId[this.plan.sink].stage
+      this.shipBoxGeo = this._geoProduit(sinkStage, this.plan.spec.stages && this.plan.spec.stages[sinkStage] || { shape: 'box', color: '#c49a63' })
       this.shipBoxMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })
       this.shipFill = new T.InstancedMesh(this.shipBoxGeo, this.shipBoxMat, 3 * 16)
       this.shipFill.castShadow = true
@@ -595,6 +596,17 @@
       K.freeze(g)
     }
 
+    /* ---- product geometry of a stage: the 3D model declared in spec.assets[stage] = { id, taille, couleur } when it exists
+       (FS.Assets3D, see assets3d.js; couleur: 'stage' tints the main material with the stage colour), else the drawn K.product */
+    _geoProduit(stage, def) {
+      const a = this.plan.spec.assets && this.plan.spec.assets[stage]
+      if (a && FS.Assets3D) {
+        const g = FS.Assets3D.geometrie(a.id, { taille: a.taille, couleur: a.couleur === 'stage' ? def.color : a.couleur })
+        if (g) return g
+      }
+      return K.product(def)
+    }
+
     /* ---- tokens: one instanced mesh per product stage */
     _tokens() {
       const stages = Object.assign({}, this.plan.spec.stages || {})
@@ -604,7 +616,7 @@
       for (const s of this.plan.stations) { if (s.stage) keys.add(s.stage); if (s.input) keys.add(s.input) }
       for (const k of keys) {
         const def = stages[k] || { shape: 'crate', color: '#c49a63' }
-        const im = new T.InstancedMesh(K.product(def), mat, 4096)
+        const im = new T.InstancedMesh(this._geoProduit(k, def), mat, 4096)
         im.castShadow = true
         im.receiveShadow = true
         im.count = 0

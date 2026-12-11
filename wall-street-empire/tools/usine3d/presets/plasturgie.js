@@ -34,8 +34,8 @@
 //     au format de FS.Bureau.concevoir (+ `etat: 'stock'` : déjà livrés, essais faits) que l'interface doit créer puis passer à l'état 'stock'.
 FactorySkill.define({
   id: 'plasturgie',
-  prompt: 'une usine de plasturgie qui injecte des boîtiers et pièces techniques pour un carnet de commandes d’environ 41 500 pièces par jour',
-  title: 'Plasturgie : boîtiers et pièces techniques',
+  prompt: 'une usine de plastiques et composants, dérivée du pétrole, qui fabrique pièces plastiques, emballages, jouets et cartes électroniques pour un carnet de commandes d’environ 41 500 pièces par jour',
+  title: 'Plastiques et composants',
   product: { name: 'série de 12 coups (48 pièces)', unit: 'pièces', perToken: 48 },
   demand: { perDay: 41500, season: [0.98, 1, 1.03, 1.02, 1.02, 1, 0.92, 0.85, 1.04, 1.06, 1.05, 0.98] },
   calendar: { shifts: 2, hoursPerShift: 8, startHour: 6 },
@@ -84,5 +84,15 @@ FactorySkill.define({
       { nom: 'Boîtier B, capot', piece: 'boitier-b', cx: 1, cavites: 4, materiau: 'acier', etat: 'stock' },
       { nom: 'Boîtier C, bac technique', piece: 'boitier-c', cx: 3, cavites: 4, materiau: 'acier', etat: 'stock' },
     ],
+  },
+  // modèles 3D (assets/glb, fabriqués par assets/fabriquer.mjs) : étape de production -> modèle, taille en unités du jeu (plus grande dimension) ;
+  // couleur: 'stage' teinte la matière principale avec la couleur de l'étape ; sans modèle ou si le chargement échoue, le dessin de `stages` reste
+  assets: {
+    resine: { id: 'sac', taille: 0.74, couleur: 'stage' },
+    granules: { id: 'sac', taille: 0.74 },
+    moulees: { id: 'boitier', taille: 0.7, couleur: 'stage' },
+    ebavurees: { id: 'boitier', taille: 0.7, couleur: 'stage' },
+    controlees: { id: 'boitier', taille: 0.7, couleur: 'stage' },
+    cartons: { id: 'carton', taille: 0.58 },
   },
 })
