@@ -11,6 +11,14 @@
 Chaîne par sprite : entrée (gabarit sur fond uni) -> mflux -> détourage -> recadrage sur l'ancre
 -> ombre -> assets/factory_hd/<nom>.png + ombres/<nom>.png + ancres.json.
 Reprise : un sprite déjà « ok » dans etat.json est sauté (sauf --forcer).
+
+Moteur « diffusers » (PRODUCTEUR CLOUD : Linux, CPU, sans GPU ; voir AGENT.md) :
+    python batch.py --moteur diffusers --lot test                      # 3 sprites (manifeste : test_cloud)
+    python batch.py --moteur diffusers --lot plastiques --limite 20    # essais auto (3 seeds max), contrôle auto
+    python batch.py --moteur diffusers --lot plastiques --candidats 3  # BOUCLE D'AMÉLIORATION : 3 seeds, pas de choix auto
+    python batch.py --moteur diffusers --retenir bat_usine_plastique=143:8 --retenir ...   # finalise le candidat choisi (seed:note)
+    python batch.py --moteur diffusers --seul X --tour 2 --candidats 3 # nouveau prompt (prompts_cloud.json, variante 2), seeds décalées
+    python batch.py --moteur diffusers --retenir X=143 --raffiner      # passe de raffinement 1024 (expérimental)
 """
 import argparse, json, os, shutil, subprocess, sys, time
 import numpy as np
@@ -90,10 +98,20 @@ def refs_style(maxi=2):
     return [os.path.join(STYLE, f) for f in sorted(os.listdir(STYLE)) if f.endswith('.png')][:maxi]
 
 
-def prompt_pour(sp):
+PROMPTS_CLOUD = charge(os.path.join(ICI, 'prompts_cloud.json'), {})   # {nom: [sujet du tour 1, sujet du tour 2, ...]} (boucle d'amélioration)
+
+
+def sujet_du_tour(sp, tour=0):
+    """tour 0 : sujet du manifeste ; tour N : variante N de prompts_cloud.json (la dernière disponible si N la dépasse)."""
+    v = PROMPTS_CLOUD.get(sp['nom'], [])
+    return v[min(tour, len(v)) - 1] if tour and v else sp['sujet']
+
+
+def prompt_pour(sp, tour=0, libre_sans_ref=False):
     style = CFG['style'].format(fond=CFG['fond'])
-    tete = CFG['consigne_gabarit'] if sp['gabarit'] else (CFG['consigne_libre'] if refs_style() else '')
-    return tete.format(sujet=sp['sujet']) + (sp['sujet'] + ', ' if not tete else '') + style
+    sujet = sujet_du_tour(sp, tour)
+    tete = CFG['consigne_gabarit'] if sp['gabarit'] else (CFG['consigne_libre'] if (refs_style() and not libre_sans_ref) else '')
+    return tete.format(sujet=sujet) + (sujet + ', ' if not tete else '') + style
 
 
 # ---------------------------------------------------------------- génération
@@ -142,17 +160,71 @@ def detoure_cle(im, tol=26):
     return out
 
 
+def retire_ombre(dec, rgb_origine):
+    """Enlève l'ombre portée au sol qui reste collée à l'objet après le détourage.
+    Un pixel est « ombre » s'il a la teinte du fond en plus sombre (gris neutre, 45 à 97 % du fond). On ne retire que les
+    plages d'ombre minces, en bordure du silhouette (au moins 70 % de leurs pixels à moins de 10 px du vide) : une dalle
+    ou une pièce grise pleine, qui a de la profondeur, est conservée."""
+    try:
+        from scipy import ndimage as ndi
+    except Exception:
+        return dec
+    rgb = np.asarray(rgb_origine.convert('RGB')).astype(float)
+    bord = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    fond = np.median(bord, axis=0)
+    rapport = rgb / np.maximum(fond, 1)
+    lum = rapport.mean(axis=2)
+    neutre = (rapport.max(axis=2) - rapport.min(axis=2)) < 0.07
+    g = rgb.mean(axis=2)
+    texture = np.sqrt(np.maximum(ndi.uniform_filter(g * g, 3) - ndi.uniform_filter(g, 3) ** 2, 0))
+    pas_de_texture = texture < 3.5
+    a = np.asarray(dec.getchannel('A')).astype(float)
+    plein = a > 12
+    ombre = plein & neutre & (lum > 0.45) & (lum < 0.97) & pas_de_texture
+    if not ombre.any():
+        return dec
+    dist = ndi.distance_transform_edt(plein)           # distance au vide
+    lab, n = ndi.label(ombre)
+    retire = np.zeros_like(plein)
+    for i in range(1, n + 1):
+        m = lab == i
+        if m.sum() >= 40 and (dist[m] <= 10).mean() >= 0.7:
+            retire |= m
+    if not retire.any():
+        return dec
+    retire = ndi.binary_dilation(retire, iterations=1)
+    a2 = a.copy()
+    a2[retire] = 0
+    a2 = ndi.gaussian_filter(a2, 0.6)
+    out = dec.copy()
+    out.putalpha(Image.fromarray(np.clip(a2, 0, 255).astype('uint8')))
+    print(f'   ombre au sol retirée : {int(retire.sum())} px')
+    return out
+
+
 def detoure(im, simuler):
+    dec = None
     if not simuler:
         try:
             from rembg import remove, new_session
             global _SESSION                              # BiRefNet (licence MIT) ; le modèle par défaut de rembg, BRIA RMBG, est réservé à l'usage non commercial
             if '_SESSION' not in globals():
-                _SESSION = new_session(CFG.get('detourage', 'birefnet-general'))
-            return remove(im, session=_SESSION).convert('RGBA')
+                try:                                     # sans « arena » mémoire : 8 Go de pic au lieu de 13 Go+ (mesuré sur CPU)
+                    import onnxruntime as ort
+                    so = ort.SessionOptions()
+                    so.enable_cpu_mem_arena = False
+                    so.enable_mem_pattern = False
+                    _SESSION = new_session(CFG.get('detourage', 'birefnet-general'), sess_opts=so)
+                except TypeError:
+                    _SESSION = new_session(CFG.get('detourage', 'birefnet-general'))
+            dec = remove(im, session=_SESSION).convert('RGBA')
         except Exception as e:                      # rembg absent ou en échec : repli
             print('   (rembg indisponible, repli sur la clé de fond :', str(e)[:80], ')')
-    return detoure_cle(im)
+    if dec is None:
+        dec = detoure_cle(im)
+    if CFG.get('_retire_ombre') and not simuler:
+        dec = retire_ombre(dec, im)
+    return dec
 
 
 def controle(decoupe, T):
@@ -273,25 +345,28 @@ def planches(ancres):
 def apercu(noms, chemin, cols=5):
     """Planche de contrôle : à gauche le gabarit (s'il existe), à droite le rendu, sur fond vert."""
     cw, ch = 560, 330
+    cols = max(1, min(cols, len(noms)))
     rows = (len(noms) + cols - 1) // cols
     im = Image.new('RGBA', (cols * cw, rows * ch), (120, 150, 110, 255))
     d = ImageDraw.Draw(im)
     par_nom = {s['nom']: s for s in MAN['sprites']}
 
-    def pose(p, x, y, po=None):
+    def pose(p, x, y, po=None, L=275):
         s = Image.open(p).convert('RGBA')
-        k = min(1.0, 270 / s.width, 290 / s.height)
+        k = min(1.0, (L - 5) / s.width, 290 / s.height)
         t = (max(1, round(s.width * k)), max(1, round(s.height * k)))
         if po and os.path.exists(po):
-            im.alpha_composite(Image.open(po).convert('RGBA').resize(t, Image.LANCZOS), (x + (275 - t[0]) // 2, y + ch - 18 - t[1]))
-        im.alpha_composite(s.resize(t, Image.LANCZOS), (x + (275 - t[0]) // 2, y + ch - 18 - t[1]))
+            im.alpha_composite(Image.open(po).convert('RGBA').resize(t, Image.LANCZOS), (x + (L - t[0]) // 2, y + ch - 18 - t[1]))
+        im.alpha_composite(s.resize(t, Image.LANCZOS), (x + (L - t[0]) // 2, y + ch - 18 - t[1]))
 
     for i, nom in enumerate(noms):
         x, y = (i % cols) * cw, (i // cols) * ch
         gab = par_nom[nom]['gabarit']
         if gab:
             pose(gab_png(gab), x, y)
-        pose(os.path.join(OUT, nom + '.png'), x + 280, y, os.path.join(OUT, 'ombres', nom + '.png'))
+            pose(os.path.join(OUT, nom + '.png'), x + 280, y, os.path.join(OUT, 'ombres', nom + '.png'))
+        else:                                                   # sans gabarit : rendu seul, centré, plus grand
+            pose(os.path.join(OUT, nom + '.png'), x, y, os.path.join(OUT, 'ombres', nom + '.png'), L=cw)
         d.text((x + 6, y + 4), nom, fill=(255, 255, 255))
         d.line([(x, y), (x, y + ch)], fill=(90, 115, 85))
     mkdir_pour(chemin)
@@ -307,6 +382,189 @@ def ollama_residents():
     return [l.split()[0] for l in r.stdout.strip().splitlines()[1:] if l.strip()]
 
 
+# ---------------------------------------------------------------- moteur diffusers (PRODUCTEUR CLOUD)
+CAND = os.path.join(TRAV, 'cand')
+
+
+def seeds_pour(sp, n, tour):
+    return [CFG['seed'] + tour * 1000 + k * 101 for k in range(n)]
+
+
+def taille_gen(sp, a):
+    w, h = sp.get('gen_w', CFG['taille']), sp.get('gen_h', CFG['taille'])
+    if a.taille:
+        k = a.taille / max(w, h)
+        w, h = round(w * k / 16) * 16, round(h * k / 16) * 16
+    return w, h
+
+
+SUFFIXE_TAILLE = ''     # '_1024' quand --taille 1024 : les rendus 1024 ne se mélangent pas avec les rendus 768
+
+
+def chemin_brut(nom, seed, tour=0, suffixe=''):
+    suffixe = SUFFIXE_TAILLE + suffixe
+    return os.path.join(TRAV, 'brut', f'{nom}__{seed}{suffixe}.png')
+
+
+def genere_brut(P, sp, seed, tour, a, etat):
+    """Génère (ou relit) le rendu brut d'un sprite pour une seed ; journalise les secondes dans etat.json."""
+    brut = chemin_brut(sp['nom'], seed)
+    if os.path.exists(brut) and not a.forcer:
+        return brut
+    w, h = taille_gen(sp, a)
+    prompt = prompt_pour(sp, tour, libre_sans_ref=True)
+    ref = Image.open(prepare_entree(sp)) if sp['gabarit'] else None
+    t0 = time.time()
+    img = P.generer(prompt, seed, w, h, image=ref)
+    sec = round(time.time() - t0, 1)
+    mkdir_pour(brut)
+    img.save(brut)
+    j = etat.setdefault(sp['nom'], {}).setdefault('generations', {})
+    j[str(seed)] = {'secondes': sec, 'taille': f'{w}x{h}', 'mode': 'edition' if ref else 'texte', 'tour': tour, 'pic_ram_mo': P.pic}
+    print(f'   {sp["nom"]} seed {seed} : {sec:.0f} s ({w}x{h}, {"édition" if ref else "texte"}, pic RAM {P.pic} Mo)', flush=True)
+    return brut
+
+
+def planche_candidats(nom, seeds, chemin, notes=None):
+    """Planche de choix : les candidats bruts côte à côte (512 px de large chacun), seed écrite en haut."""
+    ims = [(s, Image.open(chemin_brut(nom, s)).convert('RGB')) for s in seeds if os.path.exists(chemin_brut(nom, s))]
+    if not ims:
+        return
+    T = 512
+    feuille = Image.new('RGB', (T * len(ims), T + 18), (30, 30, 30))
+    d = ImageDraw.Draw(feuille)
+    for i, (s, im) in enumerate(ims):
+        feuille.paste(im.resize((T, round(T * im.height / im.width))) if im.width >= im.height else im.resize((round(T * im.width / im.height), T)), (i * T, 18))
+        d.text((i * T + 6, 3), f'{nom}  seed {s}', fill=(255, 255, 255))
+    mkdir_pour(chemin)
+    feuille.save(chemin)
+    print('   planche de choix ->', os.path.relpath(chemin, RACINE))
+
+
+def finalise(sp, brut, seed, ancres, ancres_gab, etat, essai, t0, extra=None):
+    """Détourage + ombre au sol retirée + contrôle + cadrage + écriture du contrat (png palette, ombre, ancre)."""
+    nom = sp['nom']
+    im = Image.open(brut)
+    t1 = time.time()
+    dec = detoure(im, False)
+    print('   chrono détourage : %.1f s' % (time.time() - t1))
+    raison = controle(dec, im.width)
+    if raison is not None:
+        return False, raison
+    spr, omb, info = cadre(sp, dec, ancres_gab)
+    assert omb.size == spr.size
+    poids = sauve_png(spr, os.path.join(OUT, nom + '.png'))
+    sauve_png(omb, os.path.join(OUT, 'ombres', nom + '.png'))
+    if poids > 150_000:
+        print(f'   ! {nom}.png pèse {poids // 1000} Ko (> 150 Ko) : à signaler dans JOURNAL.md')
+    ancres[nom + '.png'] = info
+    gen = etat.get(nom, {}).get('generations', {}).get(str(seed), {})
+    prev = etat.get(nom, {})
+    etat[nom] = dict(prev, statut='ok', seed=seed, essais=essai, secondes=gen.get('secondes', round(time.time() - t0, 1)), simule=False,
+                     moteur='diffusers', poids_ko=poids // 1000, **(extra or {}))
+    return True, ''
+
+
+def raffine(P, sp, brut, seed, tour, a, etat):
+    """Passe de raffinement (expérimentale) : rendu agrandi à 1024 puis édition « ajoute du détail »."""
+    sortie = chemin_brut(sp['nom'], seed, suffixe='_raf')
+    if os.path.exists(sortie) and not a.forcer:
+        return sortie
+    im = Image.open(brut).convert('RGB')
+    T = a.taille or 1024
+    k = T / max(im.size)
+    im = im.resize((round(im.width * k / 16) * 16, round(im.height * k / 16) * 16), Image.LANCZOS)
+    prompt = CFG['consigne_raffinage'].format(sujet=sujet_du_tour(sp, tour)) + CFG['style'].format(fond=CFG['fond'])
+    P.embeddings([prompt])
+    t0 = time.time()
+    out = P.generer(prompt, seed, im.width, im.height, image=im)
+    sec = round(time.time() - t0, 1)
+    out.save(sortie)
+    etat.setdefault(sp['nom'], {}).setdefault('raffinage', {})[str(seed)] = {'secondes': sec, 'taille': f'{im.width}x{im.height}'}
+    print(f'   raffinage {sp["nom"]} seed {seed} : {sec:.0f} s ({im.width}x{im.height})', flush=True)
+    return sortie
+
+
+def main_diffusers(a, cibles, etat, ancres, ancres_gab):
+    global SUFFIXE_TAILLE
+    SUFFIXE_TAILLE = f'_{a.taille}' if a.taille and a.taille != CFG['taille'] and not a.raffiner else ''
+    CFG['_retire_ombre'] = True
+    from moteur_diffusers import Producteur
+    t_lot = time.time()
+    tour = a.tour
+    P = Producteur(CFG)
+    faits = []
+    sauve = lambda: (ecrit(ETAT_F, etat), ecrit(os.path.join(OUT, 'ancres.json'), ancres))
+    par_nom = {s['nom']: s for s in MAN['sprites']}
+
+    # --- retenir : finalise des candidats déjà générés (sans modèle de génération), éventuellement avec raffinement
+    if a.retenir:
+        choix = []
+        for r in a.retenir:
+            nom, _, reste = r.partition('=')
+            seed, _, note = reste.partition(':')
+            choix.append((par_nom[nom], int(seed), note))
+        if a.raffiner:
+            P.embeddings([CFG['consigne_raffinage'].format(sujet=sujet_du_tour(sp, tour)) + CFG['style'].format(fond=CFG['fond']) for sp, _, _ in choix])
+        for i, (sp, seed, note) in enumerate(choix):
+            t0 = time.time()
+            brut = chemin_brut(sp['nom'], seed)
+            if a.raffiner:
+                brut = raffine(P, sp, brut, seed, tour, a, etat)
+            ok, raison = finalise(sp, brut, seed, ancres, ancres_gab, etat, 1, t0,
+                                  {'note': note, 'tour': tour, 'raffine': bool(a.raffiner)} if note or a.raffiner else {'tour': tour})
+            if not ok:
+                etat.setdefault(sp['nom'], {})['raison'] = raison
+                print(f'[{i + 1}/{len(choix)}] {sp["nom"]} : refusé au contrôle ({raison})')
+            else:
+                faits.append(sp['nom'])
+                print(f'[{i + 1}/{len(choix)}] {sp["nom"]} : ok (seed {seed})')
+            sauve()
+        return faits, t_lot
+
+    # --- temps 1 : tous les textes du lot (la boucle d'amélioration réécrit les prompts entre deux passes)
+    P.embeddings([prompt_pour(s, tour, libre_sans_ref=True) for s in cibles])
+
+    if a.candidats:        # boucle d'amélioration : N candidats par sprite, pas de choix automatique
+        for i, sp in enumerate(cibles):
+            nom = sp['nom']
+            seeds = seeds_pour(sp, a.candidats, tour)
+            for sd in seeds:
+                genere_brut(P, sp, sd, tour, a, etat)
+                sauve()
+            planche_candidats(nom, seeds, os.path.join(CAND, f'{nom}_tour{tour}.png'))
+            etat.setdefault(nom, {}).setdefault('statut', 'candidats')
+            etat[nom]['candidats'] = seeds
+            sauve()
+            print(f'[{i + 1}/{len(cibles)}] {nom} : {len(seeds)} candidats', flush=True)
+        return faits, t_lot
+
+    # --- essais automatiques : une passe de génération (modèle chargé), puis détourage/contrôle, puis nouvelle passe pour les ratés
+    reste = {s['nom']: s for s in cibles}
+    t_debut = {n: time.time() for n in reste}
+    for essai in range(CFG['essais_max']):
+        if not reste:
+            break
+        seeds = {n: seeds_pour(s, CFG['essais_max'], tour)[essai] for n, s in reste.items()}
+        for n, s in reste.items():
+            genere_brut(P, s, seeds[n], tour, a, etat)
+            sauve()
+        P.decharge_modele()                       # libère ~8 Go avant le détourage (BiRefNet)
+        suivant = {}
+        for n, s in reste.items():
+            ok, raison = finalise(s, chemin_brut(n, seeds[n]), seeds[n], ancres, ancres_gab, etat, essai + 1, t_debut[n], {'tour': tour})
+            if ok:
+                faits.append(n)
+                print(f'[ok] {n} (essai {essai + 1}, seed {seeds[n]})', flush=True)
+            else:
+                print(f'[raté] {n} essai {essai + 1} : {raison}', flush=True)
+                suivant[n] = s
+                etat.setdefault(n, {}).update(statut='echec', raison=str(raison), essais=essai + 1)
+            sauve()
+        reste = suivant
+    return faits, t_lot
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--lot', default=None, help='test, lot1, lot2, phase1 (lot1 + lot2), optionnel ou tout')
@@ -315,6 +573,12 @@ def main():
     ap.add_argument('--forcer', action='store_true')
     ap.add_argument('--simuler', action='store_true', help='sans mflux : le gabarit sert de rendu')
     ap.add_argument('--planches', action='store_true')
+    ap.add_argument('--moteur', choices=['mflux', 'diffusers'], default='mflux', help='mflux (Mac, défaut) ou diffusers (Linux CPU, producteur cloud)')
+    ap.add_argument('--candidats', type=int, default=0, help='diffusers : N candidats par sprite (boucle d\'amélioration), choix à la main avec --retenir')
+    ap.add_argument('--tour', type=int, default=0, help='diffusers : tour d\'amélioration (variante de prompt dans prompts_cloud.json, seeds décalées)')
+    ap.add_argument('--retenir', action='append', help='diffusers : nom=seed[:note] à finaliser (détourage, cadrage, écriture)')
+    ap.add_argument('--raffiner', action='store_true', help='diffusers : avec --retenir, passe de raffinement 1024 (expérimental)')
+    ap.add_argument('--taille', type=int, default=0, help='diffusers : taille de génération (768 par défaut ; 1024 possible, ~2x plus lent)')
     ap.add_argument('--arreter-ollama', action='store_true', help='décharge les modèles Ollama résidents avant le lot')
     a = ap.parse_args()
 
@@ -326,7 +590,8 @@ def main():
     if a.seul:
         cibles = [s for s in MAN['sprites'] if s['nom'] in a.seul]
     elif a.lot == 'test':
-        cibles = [s for s in MAN['sprites'] if s['nom'] in MAN['test']]
+        cle = 'test_cloud' if (a.moteur == 'diffusers' and MAN.get('test_cloud')) else 'test'
+        cibles = [s for s in MAN['sprites'] if s['nom'] in MAN[cle]]
     elif a.lot == 'phase1':          # tout l'usine, dans l'ordre du manifeste, sans les sprites optionnels
         cibles = [s for s in MAN['sprites'] if s['lot'] in ('lot1', 'lot2')]
     elif a.lot:
@@ -335,10 +600,29 @@ def main():
         cibles = []
     if a.simuler:
         cibles = [s for s in cibles if s['gabarit']]
-    if not a.forcer:
+    if a.retenir:
+        cibles = []
+    if not a.forcer and not a.retenir:
         cibles = [s for s in cibles if etat.get(s['nom'], {}).get('statut') != 'ok']
     if a.limite:
         cibles = cibles[:a.limite]
+
+    if a.moteur == 'diffusers':
+        if not (cibles or a.retenir):
+            print('Rien à produire.')
+            return 0
+        faits, t_lot = main_diffusers(a, cibles, etat, ancres, ancres_gab)
+        if faits:
+            horo = time.strftime('%Y%m%d_%H%M%S')
+            n = CFG['taille_lot_apercu']
+            for j in range(0, len(faits), n):
+                apercu(faits[j:j + n], os.path.join(OUT, '_apercus', f'{a.lot or "seul"}_{horo}_{j // n + 1:02d}.png'))
+            sec = [etat[x]['secondes'] for x in faits if 'secondes' in etat[x]]
+            with open(os.path.join(ICI, 'JOURNAL.md'), 'a', encoding='utf-8') as jf:
+                jf.write(f"- {time.strftime('%Y-%m-%d %H:%M')} · cloud/diffusers · lot {a.lot or 'seul'} · {len(faits)} produits ({', '.join(faits)}) · {sum(sec) / max(1, len(sec)):.0f} s par image · poids max {max((os.path.getsize(os.path.join(OUT, x + '.png')) for x in faits), default=0) // 1000} Ko\n")
+        ko = [k for k, v in etat.items() if v.get('statut') == 'echec']
+        print(f'Terminé : {len(faits)} produits en {time.time() - t_lot:.0f} s. Échecs : {ko or "aucun"}')
+        return 0
 
     if cibles and not a.simuler:
         res = ollama_residents()
@@ -401,9 +685,9 @@ def main():
     if faits and not a.simuler:   # journal automatique : une ligne par exécution
         sec = [etat[n]['secondes'] for n in faits if 'secondes' in etat[n]]
         with open(os.path.join(ICI, 'JOURNAL.md'), 'a', encoding='utf-8') as jf:
-            jf.write(f"- {time.strftime('%Y-%m-%d %H:%M')} · lot {a.lot or 'seul'} · {len(faits)} produits · échecs : {', '.join(n for n, v in etat.items() if v['statut'] == 'echec') or 'aucun'} · {sum(sec) / max(1, len(sec)):.0f} s par image · poids max {max((os.path.getsize(os.path.join(OUT, n + '.png')) for n in faits), default=0) // 1000} Ko\n")
-    ok = sum(1 for v in etat.values() if v['statut'] == 'ok')
-    ko = [k for k, v in etat.items() if v['statut'] == 'echec']
+            jf.write(f"- {time.strftime('%Y-%m-%d %H:%M')} · lot {a.lot or 'seul'} · {len(faits)} produits · échecs : {', '.join(n for n, v in etat.items() if v.get('statut') == 'echec') or 'aucun'} · {sum(sec) / max(1, len(sec)):.0f} s par image · poids max {max((os.path.getsize(os.path.join(OUT, n + '.png')) for n in faits), default=0) // 1000} Ko\n")
+    ok = sum(1 for v in etat.values() if v.get('statut') == 'ok')
+    ko = [k for k, v in etat.items() if v.get('statut') == 'echec']
     print(f'Terminé : {len(faits)} produits en {time.time() - t_lot:.0f} s. Total ok : {ok}/{len(MAN["sprites"])}. Échecs : {ko or "aucun"}')
     return 1 if (cibles and not faits) else 0
 

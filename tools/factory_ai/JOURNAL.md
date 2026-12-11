@@ -32,3 +32,4 @@
 - 2026-11-17 23:42 · lot seul · 2 produits · échecs : lampe_plafond_suspendue · 46 s par image · poids max 107 Ko
 - 2026-11-17 23:46 · lot seul · 3 produits · échecs : lampe_plafond_suspendue · 47 s par image · poids max 122 Ko
 - 2026-11-17 23:47 · lot seul · 1 produits · échecs : lampe_plafond_suspendue · 42 s par image · poids max 84 Ko
+- 2026-12-11 15:05 · cloud/diffusers · lot test · 3 produits (bat_usine_plastique, camion_citerne_blanc, extrudeuse_plastique) · 50 s par image · poids max 69 Ko

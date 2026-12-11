@@ -2,10 +2,11 @@
 
 Ce dossier produit les sprites « rendu maquette 3D » du jeu avec un modèle d'images local,
 FLUX.2 [klein] 4B (licence Apache 2.0, usage commercial permis) piloté par mflux.
-Deux rôles. Commence par déterminer le tien : `uname -sm`.
+Trois rôles. Commence par déterminer le tien : `uname -sm`.
 
-- `Darwin arm64` (le MacBook de Rémy) : tu es le **PRODUCTEUR**.
-- Autre chose (session cloud, Linux) : tu es l'**INTÉGRATEUR**. mflux ne tourne pas chez toi,
+- `Darwin arm64` (le MacBook de Rémy) : tu es le **PRODUCTEUR** (mflux).
+- Linux (session cloud) : tu es l'**INTÉGRATEUR**, et tu peux aussi être **PRODUCTEUR CLOUD**
+  (moteur `diffusers` sur CPU, voir plus bas : faisable, lent). mflux ne tourne pas sous Linux,
   n'essaie pas de l'installer.
 
 Le lien entre les agents est le dépôt, branche `assets/factory-sprites`. Personne ne copie-colle.
@@ -44,6 +45,32 @@ Fais `git pull` avant chaque lot et lis `RETOURS.md` s'il existe : il contient l
 6. Les variantes de couleur ne se génèrent pas : elles se déclinent par code à partir d'un sprite validé.
 
 Fin de lot : `JOURNAL.md` contient date, lot, nombre produit, échecs, secondes par image, changements faits.
+
+## PRODUCTEUR CLOUD (Linux, CPU, sans GPU) : faisable, lent
+
+Mesuré sur 4 CPU / 15 Go de RAM : **110 à 140 s par image 768 en texte-vers-image, 210 à 230 s en édition avec gabarit**
+(1024 : environ deux fois plus). Une planche de 20 sprites à 3 candidats = 2 à 3 heures. Tout tourne en arrière-plan.
+
+- Environnement : `/root/imggen/venv` (torch CPU, diffusers 0.43 `Flux2KleinPipeline`, rembg + onnxruntime), poids dans
+  `HF_HOME=/root/imggen/hf` (23 Go, hors dépôt). Ne committe ni le venv ni les poids. Lancer avec `/root/imggen/venv/bin/python`.
+- `moteur_diffusers.py` charge le modèle **en deux temps** (obligatoire : l'encodeur de texte et le transformeur pèsent ~8 Go chacun) :
+  1) embeddings de tous les textes du lot (cache `travail/emb/`), encodeur libéré ; 2) transformeur + VAE, gardés en mémoire pour tout le lot
+  (processus long). Garde-fou à 13 Go de RAM (pic mesuré 9,8 Go). Avant le détourage, le transformeur est déchargé.
+- Détourage : rembg / BiRefNet (MIT). Il écarte déjà l'ombre portée ; `retire_ombre()` retire en plus les plages d'ombre grise minces restées
+  collées au socle. Si rembg manque : repli sur la clé de fond (`detoure_cle`) puis `retire_ombre`.
+- Contrat inchangé : PNG palette 256 couleurs, `ombres/<nom>.png`, `ancres.json`, mêmes tailles. `etat.json` garde par seed les secondes et la RAM
+  (`generations`) ; relancer saute les sprites `ok` et les rendus bruts déjà présents (`travail/brut/`).
+- Commandes (toujours `nohup … > journal.log 2>&1 &`, puis surveiller le journal sans `sleep` en chaîne) :
+  - `batch.py --moteur diffusers --lot test` : 3 sprites (clé `test_cloud` du manifeste, pour ne pas écraser les sprites du Mac).
+  - `batch.py --moteur diffusers --lot plastiques` : lot de l'usine « plastiques et composants » (19 sprites), essais automatiques (3 seeds max).
+  - **Boucle d'amélioration** (niveau visé : jeu de stratégie récent, matières lisibles, petits détails crédibles, lumière haut-gauche) :
+    1. `--candidats 3` : 3 seeds par sprite, planche de choix dans `travail/cand/<nom>_tour<N>.png` ;
+    2. regarder les candidats (Read) et noter /10 : matières, détails, lumière, netteté, silhouette, angle 2:1, ni texte ni ombre au sol ;
+    3. `--retenir nom=seed:note` finalise le meilleur (détourage, cadrage, écriture) ; si aucun n'atteint 8/10, réécrire le sujet dans
+       `prompts_cloud.json` (`{nom: [sujet tour 1, sujet tour 2, ...]}`) et relancer `--tour 1` (seeds décalées de 1000 par tour), 3 tours max ;
+    4. expérimental : `--retenir nom=seed --raffiner` (agrandit à 1024 puis édition « ajoute du détail »), `--taille 1024`.
+- Contrôle de la planche avant de pousser : `python3 asset_qa.py assets/factory_hd` (pente 0,50 ± 0,03 pour les bâtiments sur socle), sprite > 150 Ko à signaler.
+- Limites assumées : modèle 4B distillé en 4 pas, 768 px, pas de cohérence entre sprites ; voir `JOURNAL.md` pour le bilan honnête.
 
 ## INTÉGRATEUR : marche à suivre
 
