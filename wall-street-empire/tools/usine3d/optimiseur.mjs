@@ -187,7 +187,7 @@ export function alertes(banc, reglage, ref) {
   const { plan, G } = banc, al = []
   const manuel = plan.stations.filter((d) => G.isManual(d)).map((d) => d.id)
   const rob = manuel.filter((id) => reglage.config.robot[id])
-  if (manuel.length && rob.length === manuel.length) al.push({ code: 'tout-robot', niveau: manuel.length >= 2 ? 'haute' : 'moyenne', texte: 'Tous les postes manuels (' + rob.join(', ') + ') sont robotisés dans la meilleure solution : coin de l\'espace. Vérifier ROBOT (capex 140 k€, ctK 0,55, crew 0,25) dans gestion.js.' })
+  if (manuel.length && rob.length === manuel.length) al.push({ code: 'tout-robot', niveau: manuel.length >= 2 ? 'haute' : 'moyenne', texte: 'Tous les postes manuels (' + rob.join(', ') + ') sont robotisés dans la meilleure solution : coin de l\'espace. Vérifier ROBOT (COEF.robot : capex, ctK, rodage, maintenance qualifiée) dans gestion.js.' })
   else if (rob.length) al.push({ code: 'robot-partiel', niveau: 'info', texte: 'Postes robotisés dans la meilleure solution : ' + rob.join(', ') + '.' })
   const hauts = [], bas = []
   for (const d of plan.stations) {
@@ -204,8 +204,11 @@ export function alertes(banc, reglage, ref) {
   if (p.cover >= top.cover[top.cover.length - 1]) al.push({ code: 'stock-maximal', niveau: 'haute', texte: 'Stock cible au maximum de la plage (' + p.cover + ' jours) : stock de sécurité massif gagnant, coût de possession trop faible ?' })
   const E = banc.E, remiseRentable = 1 - E.material / E.price
   if (p.brade > 0) al.push({ code: 'brade-actif', niveau: remiseRentable > 0.4 ? 'haute' : 'moyenne', texte: 'Bradage actif dans la meilleure solution (seuil ' + p.brade + ' jours, remise jusqu\'à ' + Math.round(p.remiseMax * 100) + ' %).' })
-  if (remiseRentable > banc.K.PARAMS.liquidateAt) al.push({ code: 'brade-rentable', niveau: 'haute', texte: 'Une remise de ' + Math.round(banc.K.PARAMS.liquidateAt * 100) + ' % (liquidation totale) laisse un prix de ' + (E.price * (1 - banc.K.PARAMS.liquidateAt)).toFixed(2) + ' € > coût matière ' + E.material + ' € : produire pour brader est rentable (le bradage ne coûte jamais). À corriger : prix / matière, ou remise de liquidation.' })
-  else al.push({ code: 'brade-seuil', niveau: 'info', texte: 'Le bradage reste au-dessus du coût matière jusqu\'à −' + Math.round(remiseRentable * 100) + ' % de remise (au-delà, il vend à perte).' })
+  // coût de l'érosion du prix (carnet.js : bradeErosion, bradeRecup) : chaque pièce bradée fait perdre ≈ prix x érosion / récupération sur les ventes des mois suivants
+  const KP = banc.K.PARAMS, coutErosion = E.price * (KP.bradeErosion || 0) / Math.max(0.05, KP.bradeRecup || 1)
+  const gainBrade = E.price * (1 - KP.liquidateAt) - E.material
+  if (gainBrade - coutErosion > 0) al.push({ code: 'brade-rentable', niveau: 'haute', texte: 'Une remise de ' + Math.round(banc.K.PARAMS.liquidateAt * 100) + ' % (liquidation totale) laisse un prix de ' + (E.price * (1 - KP.liquidateAt)).toFixed(2) + ' € > coût matière ' + E.material + ' € + érosion du prix ' + coutErosion.toFixed(2) + ' € : produire pour brader reste rentable. À corriger : érosion (carnet.js), prix / matière.' })
+  else al.push({ code: 'brade-seuil', niveau: 'info', texte: 'Bradage : gain brut ' + (gainBrade).toFixed(2) + ' € par pièce à la liquidation totale, érosion du prix ' + coutErosion.toFixed(2) + ' € par pièce bradée : produire pour brader perd de l\'argent.' })
   return al
 }
 

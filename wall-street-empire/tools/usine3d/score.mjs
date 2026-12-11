@@ -13,7 +13,11 @@
 // configuration, 100 à 150 ms l'appel) ; le monde est le carnet de commandes (carnet.js, graine donnée). Les décisions du
 // réglage ne décalent jamais le calendrier de demande : mêmes graines = même monde pour tous.
 //
-// Critère J (en €) = Σ résultats mensuels (carnet.js, achats, reventes et indemnités compris)
+// La journée d'usine est CELLE DU JEU : FS.Gestion.jourUsine (gestion.js) : capacité de l'oracle (rodage des robots interpolé), équipes (prime de nuit, fatigue),
+// climat social, levier Production (pleine capacité / stock cible), bradage et son érosion du prix, achats et reventes de matériel. Aucune règle n'est
+// recopiée ici : un changement de coefficient dans gestion.js ou carnet.js se voit tout de suite dans le score et dans l'optimiseur.
+//
+// Critère J (en €) = Σ flux de trésorerie mensuels (carnet.js : M.flux = résultat + amortissement + achats/reventes de matériel ; l'amortissement n'est PAS une sortie d'argent)
 //                  + stock final valorisé au plus bas du coût matière et du prix de liquidation (prix x « clearance » 0,6 de gestion.js) : jamais de marge
 //                    comptée sur du stock invendu + valeur de reprise des machines (55 % du prix d'achat)
 //                  − pénalités de service (PEN × prix × pièces livrées en deçà de 95 % du carnet à livrer, chaque mois).
@@ -37,7 +41,7 @@ export const HYP = {
   penalite: 0.2, // part du prix de vente perdue par pièce livrée en dessous du seuil
   plafondDecouvert: 1.5e6, // faillite si la trésorerie passe sous −plafond
   penaliteFaillite: 1e6, // retranchée de J, une fois, en cas de faillite (la simulation va à son terme : pas de falaise)
-  bruitProd: 0.03, // variation journalière de la production (±3 %, comme dans le jeu)
+  // (l'aléa journalier de la capacité, ±3 %, est dans gestion.js : COEF.prod.bruit)
   graines: 8, // nombre de graines de notation par défaut
   mois: 12,
 }
@@ -82,16 +86,19 @@ export function creerBanc(preset = 'textile', opt = {}) {
   const cacheMax = opt.cacheMax || 4000
   const cache = new Map()
   const stats = { appels: 0, ms: 0, hits: 0, maxMs: 0 }
-  const cle = (cfg) => plan.stations.map((d) => d.id + ':' + cfg.servers[d.id] + (cfg.robot && cfg.robot[d.id] ? 'R' : '')).join('|')
+  const cle = (cfg, niveau) => plan.stations.map((d) => d.id + ':' + cfg.servers[d.id] + (cfg.robot && cfg.robot[d.id] ? 'R' : '')).join('|') + (niveau ? '#rodage' : '') + ((cfg.shifts || 0) >= 3 ? '#3x8' : '')
 
-  /** l'oracle : FS.forecast, une fois par configuration (équipes exclues : la sortie est proportionnelle au nombre d'équipes) */
-  function oracle(cfg) {
-    const k = cle(cfg)
+  /**
+   * l'oracle : FS.forecast (release 'capacity' : on mesure la CAPACITÉ, même si le préréglage lâche ses matières au rythme de la demande), une fois par
+   * configuration. La sortie est proportionnelle au nombre d'équipes SAUF en 3x8 (usure des machines : mtbf réduit) ; niveau 1 = robots neufs (rodage).
+   */
+  function oracle(cfg, niveau = 0) {
+    const k = cle(cfg, niveau)
     let r = cache.get(k)
     if (r) { stats.hits++; return r }
     const t0 = performance.now()
-    const over = G.overrides(plan, { servers: cfg.servers, ct: {}, buffer: {}, robot: cfg.robot || {}, hr: Object.assign({}, G.HR0) })
-    r = FS.forecast(plan, over, { days: 4, warm: 0.4 })
+    const over = G.overrides(plan, { servers: cfg.servers, ct: {}, buffer: {}, robot: cfg.robot || {}, hr: Object.assign({}, G.HR0), shifts: cfg.shifts, rodage: niveau })
+    r = FS.forecast(plan, over, { days: 4, warm: 0.4, release: 'capacity' })
     r._eco = {}
     const dt = performance.now() - t0
     stats.appels++; stats.ms += dt; stats.maxMs = Math.max(stats.maxMs, dt)
@@ -99,9 +106,9 @@ export function creerBanc(preset = 'textile', opt = {}) {
     if (cache.size > cacheMax) cache.delete(cache.keys().next().value)
     return r
   }
-  /** compte de résultat par jour pour (configuration, équipes) */
+  /** compte de résultat par jour pour (configuration, équipes), en régime établi et sans tension sociale */
   function eco(cfg, shifts) {
-    const res = oracle(cfg)
+    const res = oracle(Object.assign({}, cfg, { shifts }))
     let e = res._eco[shifts]
     if (!e) e = res._eco[shifts] = G.economics(plan, spec, { servers: cfg.servers, robot: cfg.robot || {}, hr: Object.assign({}, G.HR0), shifts }, res)
     return e
@@ -182,22 +189,20 @@ export function simuler(banc, reglage, opt = {}) {
   const mensuel = []
   let tresoMin = s.cash, faillite = false, deficit = 0, excedent = 0
 
-  function changer(nouv, raison) { // achats, reventes, embauches, indemnités : comme gestion.commit()
-    const d = G.cashDelta(plan, spec, cfg, nouv, s.P, E.wage)
-    if (d.buy > 0) K.mouvement(s, 'Achat', -d.buy)
-    if (d.resale > 0) K.mouvement(s, 'Revente de matériel', d.resale)
-    if (d.hiring > 0) K.mouvement(s, 'Embauche et formation', -d.hiring)
-    if (d.severance > 0) K.mouvement(s, 'Indemnités de licenciement', -d.severance)
+  function changer(nouv, raison) { // achats, reventes, embauches, indemnités, climat social, rodage : EXACTEMENT comme gestion.commit()
+    const d = G.changement(K, s, plan, spec, cfg, nouv, E.wage)
     if (d.buy || d.resale || d.hiring || d.severance) decisions.push({ m: s.m, t: raison, net: Math.round(d.net) })
     cfg = nouv
     tresoMin = Math.min(tresoMin, s.cash)
   }
+  const S = { co: s } // état de l'entreprise : le score ne simule ni approvisionnement ni bureau d'études (matières payées à la production)
 
   for (let m = 0; m < mois; m++) {
     if (m === 0) changer(cible0, 'réglage initial')
     // ---- décisions du début de mois (le joueur voit : commandes du mois, retard, stock, prévision brouillée du mois suivant)
     let res = banc.oracle(cfg)
-    const capJ = (n, r) => (r || res).perDay * n / specSh
+    // capacité par jour avec n équipes : la sortie de l'oracle (2x8) à l'échelle, fatigue et climat social compris ; en 3x8 l'usure fait un autre oracle
+    const capJ = (n, r) => (r || banc.oracle(Object.assign({}, cfg, { shifts: n }))).perDay * n / specSh * G.climat(n, s.social.tension).prodK
     const D = s.mois.plannedOrders, Dn = K.prevision(s)
     const besoin = (D + s.backlog + (pol.cover * Dn) / J - s.stock) / J // pièces/jour à produire pour finir le mois au stock cible
     const ok = (n) => capJ(n) >= besoin * (1 - pol.tol)
@@ -237,25 +242,24 @@ export function simuler(banc, reglage, opt = {}) {
       const exces = s.stock - (pol.brade * Dn) / J
       if (exces > 1) { const rem = Math.min(pol.remiseMax, (K.PARAMS.liquidateAt * exces) / s.stock); if (rem > 0.005) { K.liquider(s, rem); decisions.push({ m: s.m, t: 'bradage ' + Math.round(rem * 100) + ' %' }) } }
     }
-    // ---- production du mois
-    const cap = capJ(cfg.shifts, res)
-    const rate = pol.pilote ? Math.min(cap, Math.max(0, besoin * (1 + pol.marge))) : cap
-    const e = banc.eco(cfg, cfg.shifts)
-    const cost = { materialPerUnit: e.materialPerUnit, labor: e.labor, other: e.other }
+    // ---- production du mois : la journée d'usine du jeu (levier Production : pleine capacité, ou produire jusqu'au stock cible)
+    const robots = G.hasRobots ? G.hasRobots(cfg) : Object.values(cfg.robot || {}).some(Boolean)
+    const jc = Object.assign({}, cfg, { prod: pol.pilote ? { mode: 'stock', cible: pol.cover, marge: pol.marge } : { mode: 'pleine' } })
     const m0 = s.m
     for (let d = 0; d < J; d++) {
-      K.jour(s, rate * (1 - HYP.bruitProd + 2 * HYP.bruitProd * bruit(seed, m * J + d)), cost)
+      const r0 = banc.oracle(cfg, 0), r1 = robots && s.rodage > 1e-6 ? banc.oracle(cfg, 1) : null
+      G.jourUsine(S, { plan, spec, cfg: jc, res0: r0, res1: r1, bruit: bruit(seed, m * J + d) })
       if (s.cash < tresoMin) tresoMin = s.cash
       if (s.cash < -HYP.plafondDecouvert) { faillite = true }
     }
     const M = s.hist[s.hist.length - 1]
-    mensuel.push({ m: m0, equipes: cfg.shifts, service: M.service, resultat: M.result, stock: M.stockEnd, retard: M.backlogEnd, treso: M.cashEnd, commandes: M.orders, produit: M.produced })
+    mensuel.push({ m: m0, equipes: cfg.shifts, service: M.service, resultat: M.result, flux: M.flux, stock: M.stockEnd, retard: M.backlogEnd, treso: M.cashEnd, commandes: M.orders, produit: M.produced, social: M.social, rodage: M.rodage, prix: M.prixMoyen })
   }
   // ---- mesures
   const H = s.hist
   let penal = 0
   for (const M of H) penal += HYP.penalite * E.price * Math.max(0, HYP.seuilService * (M.orders + M.carry) - M.shipped)
-  const marge = H.reduce((a, M) => a + M.result, 0)
+  const marge = H.reduce((a, M) => a + M.flux, 0) // flux de trésorerie : achats de matériel comptés le jour de l'achat, amortissement jamais
   const capexFin = G.snapshot(plan, spec, cfg)
   let valeurMachines = 0
   for (const id in capexFin.st) valeurMachines += capexFin.st[id].n * capexFin.st[id].unit * s.P.resale

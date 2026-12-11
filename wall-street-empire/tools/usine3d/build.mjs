@@ -13,7 +13,7 @@ const ids = fs.readdirSync(path.join(here, 'presets')).filter((f) => f.endsWith(
 const presets = ids.map((id) => `/* preset ${id} */\n` + read(`presets/${id}.js`)).join('\n')
 const html = `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Usine 3D</title><style>${read('engine/runtime/hud.css')}${read('engine/runtime/gestion.css')}${read('engine/runtime/atelier.css')}${read('engine/runtime/juice.css')}</style></head><body>
+<title>Usine 3D</title><style>${read('engine/runtime/hud.css')}${read('engine/runtime/gestion.css')}${read('engine/runtime/appro_ui.css')}${read('engine/runtime/atelier.css')}${read('engine/runtime/juice.css')}</style></head><body>
 <script>${js(read('engine/vendor/three.bundle.js'))}</script>
 <script>${js(read('engine/runtime/des.js'))}</script>
 <script>${js(read('engine/runtime/look.js'))}</script>
@@ -25,6 +25,7 @@ const html = `<!doctype html>
 <script>${js(read('engine/runtime/appro.js'))}</script>
 <script>${js(read('engine/runtime/bureau.js'))}</script>
 <script>${js(read('engine/runtime/gestion.js'))}</script>
+<script>${js(read('engine/runtime/appro_ui.js'))}</script>
 <script>${js(read('engine/runtime/juice.js'))}</script>
 <script>
 (function () {
