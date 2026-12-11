@@ -31,3 +31,7 @@ Principe : un sujet = une phrase concrète (matières nommées, petits élément
 ## Defaut p2b (2026-12-11, planche mines)
 - Dalle perdue (mine_charbon fragmente, mine_potasse, mine_sel, mine_zinc sans tuile) : quand le sol est clair/gris ou que les structures sont grandes, BiRefNet coupe la dalle. Regle : "dark brown earth tile, thick side cross-section, buildings small and compact on top, ground fully covered with dark brown soil" (variantes tour 1 dans prompts_cloud.json).
 - Tuiles reussies : sol colore saturé (rouge bauxite, vert, sable) avec flanc brun epais.
+
+## Defaut p2c (planche carrieres + bacs)
+- Bacs : bons (caisse acier, contenu colore). Cailloux epars au pied sur bac_argile, bac_chrome, bac_phosphate : ajouter "no loose pieces outside the box" si reprise.
+- concasseur_recyclage : detourage en morceaux (68 %), a refaire avec un sujet compact (un seul batiment-concasseur, convoyeur court, dalle brune epaisse).

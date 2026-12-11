@@ -84,3 +84,4 @@ des pas supplémentaires, un modèle plus grand (licence à vérifier) et des ce
 - Faits : p1 (5/5), p2a (14/14), p2b (13/13, 3613 s, ~93 s par image). PNG tous < 150 Ko.
 - Defauts connus : puits_gaz et gisement_nickel_chrome (tuile perdue), mine_charbon (fragmente), mine_potasse/mine_sel/mine_zinc (sans tuile). Variantes tour 1 ecrites dans prompts_cloud.json (sol brun fonce, batiments compacts) ; a relancer avec `--seul NOM --tour 1 --choix-auto 3 --forcer` quand le CPU est libre.
 - Cadence : 3 graines x ~80 s = ~4 min par sprite : environ 7 h pour p2c a p4b.
+- 2026-12-11 21:41 · cloud/diffusers · lot p2c · 17 produits (carriere, carriere_argile, carriere_silice, camp_bucherons, bac_argile, bac_bauxite, bac_chrome, bac_graphite, bac_lithium, bac_nickel, bac_phosphate, bac_potasse, bac_sel, bac_silice, bac_soufre, bac_terres_rares, bac_zinc) · 60 s par image · poids max 89 Ko
