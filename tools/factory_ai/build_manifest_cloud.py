@@ -51,6 +51,127 @@ G = {
 for k, v in G.items():
     p2('gisement_' + k, v, 'terrain', 'p2a', cand=2)
 
+# ---------------------------------------------------------------- p2b : mines
+MINES = {
+ 'bauxite': 'bauxite open-pit mine: a stepped terraced pit with deep red-brown walls, a yellow articulated haul truck on a ramp, a short conveyor carrying red ore to a crusher, a heap of red-brown bauxite, a small office cabin',
+ 'charbon': 'underground coal mine: a tall steel headframe winding tower with a big winding wheel and a brick engine house, a conveyor carrying black coal to a large coal heap, small rail wagons full of coal on a short track, a coal loading hopper',
+ 'cuivre': 'copper open-pit mine: a stepped terraced pit with grey-green walls streaked with green and orange copper stains, a yellow excavator loading a big haul truck, a conveyor to a crusher, a heap of dark copper ore, a small office cabin',
+ 'cuivre_niveau3': 'large modern copper mine and concentrator: a huge deep terraced open pit with green-stained walls, several big yellow haul trucks, a large crusher building with long inclined conveyors, flotation tanks and a processing plant with a tall stack, a stockpile of copper concentrate under a roof',
+ 'fer': 'iron ore open-pit mine: a stepped terraced pit with rust-red banded walls, big yellow haul trucks, a conveyor to a loading silo, ore wagons on a rail track, a large heap of red iron ore',
+ 'graphite': 'graphite mine: a timber and steel headframe over a shaft, a conveyor carrying dark grey flaky ore to a processing shed, a heap of dark grey graphite ore, ore bins, a small ore cart on rails',
+ 'lithium': 'lithium brine extraction: a row of large rectangular evaporation basins filled with turquoise and milky blue brine with white salt crust edges, pumps with silver pipes between the basins, a small processing building with white storage tanks',
+ 'nickel_chrome': 'nickel and chromium mine: stepped open-cut terraces in greenish-grey rock, a yellow excavator and an ore truck, a small processing plant with a tall chimney and green-stained ore heaps, conveyors',
+ 'or': 'gold mine: a timber-framed tunnel entrance in a rocky hillside with rails and a loaded ore cart, a wooden headframe with a winch, a stamp mill building, a sluice box with water, a small heap of gold-bearing quartz rock',
+ 'phosphate': 'phosphate strip mine: a wide beige and brown open excavation, a large bucket-wheel excavator and a conveyor carrying beige ore to a washing plant, a heap of pale phosphate rock, a yellow haul truck',
+ 'potasse': 'potash mine: a concrete and steel shaft headframe tower, a conveyor carrying pink-orange potash to a large pink salt heap, a storage shed, a truck being loaded',
+ 'sel': 'salt mine: a steel shaft headframe with a winding wheel, a conveyor carrying white salt crystals to a large white salt heap, cut salt blocks stacked on pallets, a small ore cart on rails',
+ 'zinc': 'zinc mine: a steel headframe tower over a shaft, a conveyor carrying grey-blue ore to ore bins, a heap of grey-blue zinc ore, a processing shed with a tall chimney and a yellow ore truck',
+}
+for k, v in MINES.items():
+    p2('mine_' + k, v, 'terrain', 'p2b')
+
+# ---------------------------------------------------------------- p2c : carrieres, camps, bacs de matieres
+p2('carriere', 'stone quarry: a deep stepped limestone pit with pale grey cut rock walls and benches, a yellow excavator loading a yellow dump truck, a conveyor with a crusher, a heap of crushed grey gravel, a small office cabin', 'terrain', 'p2c')
+p2('carriere_argile', 'clay pit: a shallow stepped orange-brown clay pit with smooth cut walls, a yellow excavator and a yellow dump truck, a small muddy pool, heaps of raw clay, a small office cabin', 'terrain', 'p2c')
+p2('carriere_silice', 'silica sand quarry: a pale cream-white sand pit with terraced sandy walls, a yellow excavator, a conveyor carrying white sand to a washing plant with tanks, a big heap of fine white sand, a dump truck', 'terrain', 'p2c')
+p2('concasseur_recyclage', 'rubble recycling crushing plant: a feed hopper, a jaw crusher on a steel frame, an inclined conveyor to two piles of grey gravel and beige sand, a heap of broken concrete with rebar, a yellow wheel loader, a small control cabin', 'terrain', 'p2c')
+p2('camp_bucherons', 'lumberjack camp: two rustic log cabins with shingle roofs, big stacks of fresh round logs, a small open sawing shed with a chainsaw bench, a forest green tent, a wood splitting block with an axe, a campfire pit, a pickup truck loaded with logs', 'terrain', 'p2c')
+BACS = {
+ 'argile': 'wet orange-brown raw clay lumps', 'bauxite': 'red-brown bauxite stones', 'chrome': 'shiny dark grey chromite ore chunks with metallic glints',
+ 'graphite': 'dark grey shiny flaky graphite chunks', 'lithium': 'pale grey and pinkish lithium ore chunks with crystalline faces', 'nickel': 'green-grey nickel ore lumps with green stains',
+ 'phosphate': 'beige and brown phosphate pebbles', 'potasse': 'pink and orange potash crystals', 'sel': 'coarse white salt crystals', 'silice': 'fine pale yellow silica sand',
+ 'soufre': 'bright yellow sulphur lumps', 'terres_rares': 'dark brown and grey rare earth ore chunks with a faint purple sheen', 'zinc': 'grey-blue zinc ore chunks',
+}
+for k, v in BACS.items():
+    p2('bac_' + k, 'square steel box container with four straight vertical riveted steel walls on a black base frame, not a bucket and not a barrel, filled to the brim with ' + v + ', a few pieces spilled at the foot', 'objet', 'p2c', cand=2)
+
+# ---------------------------------------------------------------- p3a : energie, usines, data centers
+p2('centrale_solaire', 'solar power plant: several long rows of blue photovoltaic panels on steel frames with walkways between them, a small white inverter building with a transformer, a fence, cables on posts, green grass between the rows', 'terrain', 'p3a')
+p2('eolienne', 'single large white three-blade wind turbine on a tall tubular tower with a nacelle, a concrete foundation with a small grey transformer cabin and a service door, green grass tile', 'terrain', 'p3a')
+p2('pylone_electrique', 'high voltage electricity pylon: a tall grey steel lattice tower with three cross arms, insulator strings and sagging power lines going away on both sides, a small fenced substation yard at the foot with a transformer, green grass tile', 'terrain', 'p3a')
+p2('centrale_charbon', 'coal-fired power station: a huge boiler house with a tall concrete chimney, two big hyperbolic cooling towers with steam, a coal conveyor from a black coal stockyard, a switchyard with transformers and pylons', 'terrain', 'p3a')
+p2('centrale_nucleaire', 'nuclear power plant: two white containment domes, a turbine hall, two hyperbolic cooling towers with white steam, a blue-grey administration building, a switchyard with transformers, a fenced perimeter', 'terrain', 'p3a')
+p2('usine_petite_f1', 'small factory: a brick workshop with a sawtooth roof, a short chimney, a loading door with a pallet and a small delivery van, a small silo, a few pipes and a stack of crates', 'terrain', 'p3a')
+p2('usine_moyenne_f2', 'medium factory: a long grey steel production hall with a pitched roof and skylights, a brick administration annex, a chimney, two storage silos, a loading dock with two trucks, pipe racks', 'terrain', 'p3a')
+p2('usine_grande_f3', 'large factory complex: three connected production halls with sawtooth roofs, a tall chimney, a cooling tower, several storage tanks and silos, loading docks with trucks, a pipe bridge, a small office building', 'terrain', 'p3a')
+p2('usine_f4_mega', 'giant industrial megafactory: a huge production complex with several long halls, a tall glass and steel headquarters tower, tall chimneys, cooling towers, tank farm, rail siding with wagons, a large logistic yard with many trucks and a helipad', 'terrain', 'p3a')
+p2('fonderie', 'steel foundry: a dark industrial hall with a tall furnace building, glowing orange molten metal ladle crane, two tall chimneys with smoke, stacks of steel ingots and scrap piles, a gantry crane', 'terrain', 'p3a')
+p2('entrepot', 'warehouse: a large grey and blue logistics warehouse with a flat roof and skylights, a row of loading dock doors with trucks backed against them, wooden pallets with boxes, a small office annex', 'terrain', 'p3a')
+p2('data_center', 'data center: a windowless modern light grey building with dark horizontal bands, rooftop cooling units and chillers in rows, backup diesel generators and a transformer yard, a small entrance with a glass lobby', 'terrain', 'p3a')
+p2('data_center_campus', 'hyperscale data center campus: three long parallel technical halls with flat light grey roofs covered in aligned cooling units, windowless facades with dark bands, a blue glass administration building, backup generators, a substation, a few trucks', 'terrain', 'p3a')
+p2('centre_rd', 'research and development center: a modern glass and white concrete laboratory building with a curved roof, a lab wing with rooftop ventilation, a prototype workshop with a roller door, a round glass atrium, a small test track with a car, green lawns', 'terrain', 'p3a')
+
+# ---------------------------------------------------------------- p3b : ports, chantiers, services
+p2('terminal_portuaire', 'container port terminal: a quay with two big blue ship-to-shore container gantry cranes, stacks of colourful containers, straddle carriers, trucks, a small control tower and an office, asphalt yard', 'terrain', 'p3b')
+p2('grue_portique', 'container gantry crane: a huge blue and white steel quay crane with a long boom, a spreader lifting a container, on rails at the water edge of a concrete quay with bollards', 'terrain', 'p3b')
+p2('chantier_petit', 'small boat yard: a slipway with a small boat hull on cradles, a work shed, a mobile crane, wooden boat parts and tools, a few workers in hard hats', 'terrain', 'p3b')
+p2('chantier_moyen', 'medium shipyard: a covered ship hall with a ship hull under construction, a slipway into the water, a tower crane, steel plate stacks, workers in hard hats, a small office', 'terrain', 'p3b')
+p2('chantier_bloc', 'shipyard block assembly area: large painted steel ship hull blocks on supports, a gantry crane, welding stations with sparks, stacks of steel plates, workers in hard hats', 'terrain', 'p3b')
+p2('chantier_naval', 'large shipyard: a giant dry dock with a half built ship hull, two huge gantry cranes, steel plate storage, a paint hall, workers and a few trucks', 'terrain', 'p3b')
+p2('chantier_ponton', 'shipyard pontoon: a floating concrete and steel pontoon with a boat moored, a mobile crane, bollards and cables, small workers cabins, water around', 'terrain', 'p3b')
+p2('chantier_portique', 'shipyard travelling portal crane: a huge yellow steel portal gantry on rails over a ship hull block on the quay, welders and workers, stacks of steel beams', 'terrain', 'p3b')
+p2('chantier_stock', 'shipyard material storage yard: stacks of steel plates and beams, pipes, big paint drums on pallets, a yellow forklift and a small crane, a warehouse shed', 'terrain', 'p3b')
+p2('chantier_travelift', 'boat travel lift: a big blue mobile boat hoist straddling a white yacht lifted out of the water in slings, a quay with boat stands and a small workshop', 'terrain', 'p3b')
+p2('navire_cargo', 'bulk cargo ship: a medium bulk carrier with a white superstructure at the stern, a blue hull with a red waterline, four open cargo hatches with deck cranes, moored at a concrete quay', 'terrain', 'p3b')
+p2('port_porte_conteneurs', 'container ship: a large container vessel loaded with stacked colourful containers, a white bridge superstructure, moored at a quay beside a gantry crane', 'terrain', 'p3b')
+p2('station_tv', 'television station: a modern white broadcast studio building with a big satellite dish and a tall red and white lattice antenna mast, a van with a mast, a small glass lobby', 'terrain', 'p3b')
+p2('agence_immo', 'real estate agency: a modern two-storey white and glass office building with a canopy, large glass shopfront with window listings, small trees in planters, a parked car', 'terrain', 'p3b')
+p2('banque', 'bank headquarters: a classical stone building with tall columns, wide stone steps, a dome and a vault tower, a small plaza with a fountain and a parked armoured van', 'terrain', 'p3b')
+p2('yacht_club', 'yacht club: a white seaside clubhouse with a terrace and blue awnings, a wooden pier with several moored sailing boats and a motor yacht, flag poles without flags, a small marina', 'terrain', 'p3b')
+p2('stade_sport', 'sports stadium: an oval stadium with tiered grandstands and a partial roof, a green football pitch with white lines, floodlight towers, ticket gates and a small parking area', 'terrain', 'p3b')
+
+# ---------------------------------------------------------------- p3c : fermes
+p2('fcattle', 'cattle farm plot: a green pasture with about eight black and white dairy cows grazing, a red barn, a water trough, a wooden fence, a hay feeder and a small milking shed', 'terrain', 'p3c')
+p2('fchicken', 'chicken farm plot: a long white poultry house with a corrugated roof, a fenced yard with many white and brown hens, two feed silos, wooden egg crates by the door', 'terrain', 'p3c')
+p2('fpig', 'pig farm plot: a brick pig house with a metal roof, muddy pens with pink pigs and long feeding troughs, a feed silo, a wooden fence', 'terrain', 'p3c')
+p2('fsheep', 'sheep farm plot: a green hillside pasture with about ten woolly white sheep, a small stone sheepfold with a corrugated roof, round hay bales, a wooden fence, a shepherd hut', 'terrain', 'p3c')
+p2('tracteur', 'farm tractor: a big green modern tractor with large rear wheels and a cab, hitched to a trailer loaded with hay bales, parked on a dirt and grass tile', 'terrain', 'p3c', cand=2)
+p2('hangar_ferme', 'farm hangar: a large red wooden barn with a grey metal gabled roof, big open doors showing hay bales and a tractor, a tall galvanised grain silo beside it', 'terrain', 'p3c', cand=2)
+
+# ---------------------------------------------------------------- p4a : machines d'usine (objets isolés, canevas des sprites du Mac)
+def m(nom, sujet, lot='p4a', cand=3, genre='objet', **kw):
+    f1(nom, sujet, genre, lot, ref=nom, cand=cand, **kw)
+
+m('presse', 'blue four-column industrial hydraulic press with a heavy upper platen, steel columns with chrome rods, yellow and black hazard stripes on the base, hydraulic cylinder and hoses, a control panel with a screen')
+m('malaxeur_industriel', 'industrial mixer: a large horizontal stainless steel mixing drum with a hatch and a feed hopper, a heavy electric motor with a belt guard, a steel frame, discharge chute and a control cabinet')
+m('cuve_inox', 'two big stainless steel cylindrical process tanks with conical bottoms, ladders, a walkway, silver pipes with valves, a pump and a control box, polished brushed steel')
+m('reacteur_chimique', 'vertical chemical reactor vessels: two tall steel vessels with a ladder and a walkway platform, insulated pipes in silver and blue, valves, a pressure gauge, a stirring motor on top')
+m('four_industriel', 'industrial heat treatment furnace: a heavy steel box furnace with a thick door and glowing orange viewing window, a short chimney, a control cabinet, gas pipes with valves, a loading trolley')
+m('four_rotatif_ciment', 'cement rotary kiln: a long thick slightly inclined steel kiln drum with riding rings on concrete support piers, a burner hood at the lower end, a preheater tower with cyclones, a dust filter')
+m('ligne_conditionnement', 'industrial packaging line: a product feeding belt conveyor, a hopper, a white and grey filling and sealing machine with a glass guard, a conveyor carrying finished cardboard boxes, a signal tower light')
+m('machine_assemblage', 'white and grey industrial assembly machine: a rectangular enclosure with a glass window showing robotic parts, a touchscreen control panel, a signal tower light with green amber and red lamps, a conveyor entry and exit')
+m('machine_decoupe_laser', 'industrial laser cutting machine: a large white and grey enclosed gantry machine with a sheet metal table, a laser head, a glass viewing window, an extraction duct, a control console with a screen')
+m('bobineuse_filature', 'industrial yarn spinning and winding machine: a long machine with a row of bobbins and yarn cones with colourful thread, guide rollers, a motor housing, a control panel')
+m('scie_industrielle', 'industrial sawmill line: a log feed table carrying tree trunks into a big band saw with a steel frame, a roller conveyor carrying sawn planks, a sawdust extraction duct, an operator cabin')
+m('robot_6_axes', 'six-axis industrial robot arm, orange with turquoise joints, on a round steel base plate, a gripper, cables along the arm, a safety fence post nearby')
+m('machine_a_coudre_industrielle', 'industrial sewing machine on a sturdy grey work table with a foot pedal, a spool of thread, fabric under the needle, a lamp arm')
+m('machine_a_coudre_cuir', 'heavy industrial leather sewing machine on a sturdy table, brown leather pieces under the needle, spools of thread, a work lamp')
+m('table_de_coupe_tissu', 'long cutting table covered with several layers of colourful fabric, a hand fabric cutting machine, rulers and scissors, a roll of fabric at one end')
+m('raffinerie_unite_distillation', 'oil refinery distillation unit: one very tall steel distillation column with ladders and platforms, a smaller column, silver pipe racks with orange valves, a heat exchanger and a small control building')
+m('reservoir_stockage_petrole', 'oil storage tank farm: three large white cylindrical storage tanks with floating roofs and spiral staircases, a low containment wall, silver pipes with red valves, a pump house')
+m('torchere_raffinerie', 'tall flare stack of a refinery: a tall slim steel stack with a lit orange flame and black smoke, guy wires, a ladder, a knock-out drum and pipes at the base', largeur=128)
+m('raffinerie_petrole', 'oil refinery complex: a tall steel distillation column with ladders, several smaller columns, a cluster of white spherical and cylindrical storage tanks, silver pipes with orange valves, a flare stack with a small flame, a pipe rack, a small control building, a tanker truck at a loading gantry')
+
+# ---------------------------------------------------------------- p4b : interieur d'usine, marchandises sur palettes, accessoires
+m('quai_chargement', 'factory loading dock: a grey sectional door half open, a black dock shelter, a steel dock leveller ramp, yellow bollards, a rubber bumper, a wall light', lot='p4b', cand=2)
+m('rack_stockage', 'industrial pallet rack: blue steel uprights and orange beams, three levels loaded with wooden pallets of cardboard boxes wrapped in stretch film', lot='p4b', cand=2)
+m('rack_vide', 'empty industrial pallet rack: blue steel uprights and orange beams, three levels, a few empty wooden pallets on the lower level', lot='p4b', cand=2)
+m('transpalette', 'red hand pallet truck with a black handle and steel forks, a wooden pallet with two cardboard boxes on the forks', lot='p4b', cand=1)
+m('chariot_elevateur', 'yellow forklift truck with a black lifting mast made of two vertical uprights and grey forks, a driver in a yellow hard hat and orange vest seated in the cab, the forks empty and slightly raised, a flashing beacon on the roof', lot='p4b', cand=2)
+m('chariot_elevateur_charge', 'yellow forklift truck with a black lifting mast made of two vertical uprights, a driver in a yellow hard hat and orange vest seated in the cab, a wooden pallet loaded with cardboard boxes on the forks in front of the mast, slightly raised, the cab contains only the driver', lot='p4b', cand=2)
+m('planches_bois', 'tall neat stack of timber planks strapped on a wooden pallet, pale pine wood with visible grain, steel straps', lot='p4b', cand=1)
+m('plaques_acier', 'stack of large steel plates strapped with steel bands on a wooden pallet, dark grey rolled steel with a light rust edge', lot='p4b', cand=1)
+m('peaux_cuir', 'stack of tanned brown leather hides folded on a wooden pallet, glossy leather texture, a strap', lot='p4b', cand=1)
+m('rouleaux_tissu', 'wooden pallet with four large rolls of colourful fabric wrapped in clear film, red blue yellow and green cloth', lot='p4b', cand=1)
+m('rouleaux_caoutchouc', 'wooden pallet with four large rolls of black rubber sheet, matt black rubber with a fine texture, strapped', lot='p4b', cand=1)
+m('bobine_acier', 'shiny coil of steel sheet standing on a wooden pallet, polished silver steel strip wound tightly, steel bands', lot='p4b', cand=1)
+m('bobine_cuivre', 'large wooden cable drum wound with bright orange copper cable, on a wooden pallet', lot='p4b', cand=1)
+m('palette_cartons', 'wooden pallet stacked with kraft cardboard boxes wrapped in clear stretch film, taped boxes, plain brown', lot='p4b', cand=1)
+m('palette_vide', 'empty wooden EUR pallet, pale wood with chamfered corners and nails', lot='p4b', cand=1)
+m('mannequin_couture', "tailor's dressmaker mannequin in a half-finished dress with pins, on a tripod stand, beige fabric", lot='p4b', cand=1)
+m('extincteur', 'red fire extinguisher with a black hose and a pressure gauge standing on a floor stand', lot='p4b', cand=1)
+m('panneau_securite', 'yellow triangular safety warning sign with a pictogram of an electric spark on a metal post, no text', lot='p4b', cand=1)
+
 if __name__ == '__main__':
     json.dump({'sprites': M}, open(os.path.join(ICI, 'manifest_cloud.json'), 'w'), indent=1, ensure_ascii=False)
     print(len(M), 'sprites cloud')

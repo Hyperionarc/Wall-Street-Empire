@@ -78,6 +78,16 @@ Ne lancer le détourage (BiRefNet, 8 Go) qu'**après** la génération (ou dans 
   ne sait pas le corriger par le texte seul ; les échelles en pixels sont celles de `contenu_px`, pas des mètres : l'intégrateur doit les recaler.
 - Limites assumées : modèle 4B distillé en 4 pas, 768 px, pas de cohérence de style entre sprites ; voir `JOURNAL.md` pour le bilan honnête.
 
+### Lot complet cloud (manifeste cloud, sans supervision image par image)
+
+- `manifest_cloud.json` (généré par `build_manifest_cloud.py`, prompts par `regles_prompt.py`, règles dans `REGLES_PROMPT.md`) liste les sprites à refaire d'après `AUDIT_ASSETS.md`.
+  Sorties **sans écraser les sprites du Mac** : `assets/factory_hd_cloud/` (noms de factory_hd) et `assets/phase2_hd_cloud/` (noms de phase2_hd), même structure
+  (`<nom>.png`, `ombres/`, `ancres.json`, `_apercus/`). Canevas et ancre = ceux du sprite d'origine (champ `ref`). L'échange se fait par simple copie, sprite par sprite, quand Rémy a tranché.
+- État : `etat_cloud.json` (reprise). Un batch : `./produire_cloud.sh <lot> <candidats>` en tâche de fond (`nohup`), le journal se termine par `FIN <lot>` : une seule attente.
+  `--choix-auto N` génère N seeds, note chaque rendu brut (`score_brut` : détail, cadrage), détoure le meilleur, refuse un détourage en morceaux ou coupé et passe au suivant.
+- Contrôle humain : une seule planche d'ensemble par batch (`<sortie>/_apercus/`), puis reprise des seuls sprites fautifs (`--seul nom --forcer --tour 1`, max 2 tours) après ajout des défauts dans `REGLES_PROMPT.md`.
+- Les sprites du lot « plastiques » et les scieries (noms nouveaux) sont dans `assets/factory_hd/` : aucun nom du Mac n'est écrasé.
+
 ## INTÉGRATEUR : marche à suivre
 
 - Les sprites HD arrivent dans `assets/factory_hd/` avec le même contrat que `assets/factory/` :

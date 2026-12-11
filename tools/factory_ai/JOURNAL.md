@@ -74,3 +74,4 @@ corrigerait l'angle mais coûte 210 à 230 s par image. (d) Quelques logos de ca
 des pas supplémentaires, un modèle plus grand (licence à vérifier) et des centaines d'images par heure, pas un saut de style.
 - 2026-12-11 18:38 · cloud/diffusers · lot seul · 1 produits (chariot_elevateur_bigbag) · 71 s par image · poids max 18 Ko
 - 2026-12-11 18:39 · cloud/diffusers · lot seul · 2 produits (scierie_parc_bois, scierie_hall_sciage) · 74 s par image · poids max 105 Ko
+- 2026-12-11 19:02 · cloud/diffusers · lot p1 · 5 produits (puits_petrole, puits_petrole_pompe, puits_gaz, gisement_petrole, gisement_gaz) · 73 s par image · poids max 35 Ko
