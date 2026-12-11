@@ -48,8 +48,10 @@ Fin de lot : `JOURNAL.md` contient date, lot, nombre produit, échecs, secondes 
 
 ## PRODUCTEUR CLOUD (Linux, CPU, sans GPU) : faisable, lent
 
-Mesuré sur 4 CPU / 15 Go de RAM : **110 à 140 s par image 768 en texte-vers-image, 210 à 230 s en édition avec gabarit**
-(1024 : environ deux fois plus). Une planche de 20 sprites à 3 candidats = 2 à 3 heures. Tout tourne en arrière-plan.
+Mesuré sur 4 CPU / 15 Go de RAM : **~50 s par image 768 en texte-vers-image une fois les poids en cache disque (82 à 130 s pour la première),
+210 à 230 s en édition avec gabarit** ; 1024 : 109 s en texte-vers-image ; raffinage 1024 : 211 s. Détourage : 16 à 21 s par sprite.
+Une planche de 19 sprites à 3 candidats = 40 min de génération + 5 min de détourage. Tout tourne en arrière-plan.
+Ne lancer le détourage (BiRefNet, 8 Go) qu'**après** la génération (ou dans un processus séparé : `--retenir`), jamais en même temps qu'une génération longue.
 
 - Environnement : `/root/imggen/venv` (torch CPU, diffusers 0.43 `Flux2KleinPipeline`, rembg + onnxruntime), poids dans
   `HF_HOME=/root/imggen/hf` (23 Go, hors dépôt). Ne committe ni le venv ni les poids. Lancer avec `/root/imggen/venv/bin/python`.
@@ -70,7 +72,11 @@ Mesuré sur 4 CPU / 15 Go de RAM : **110 à 140 s par image 768 en texte-vers-im
        `prompts_cloud.json` (`{nom: [sujet tour 1, sujet tour 2, ...]}`) et relancer `--tour 1` (seeds décalées de 1000 par tour), 3 tours max ;
     4. expérimental : `--retenir nom=seed --raffiner` (agrandit à 1024 puis édition « ajoute du détail »), `--taille 1024`.
 - Contrôle de la planche avant de pousser : `python3 asset_qa.py assets/factory_hd` (pente 0,50 ± 0,03 pour les bâtiments sur socle), sprite > 150 Ko à signaler.
-- Limites assumées : modèle 4B distillé en 4 pas, 768 px, pas de cohérence entre sprites ; voir `JOURNAL.md` pour le bilan honnête.
+- Leçons du premier lot (détail dans `JOURNAL.md`) : écrire la matière et les petits détails dans le sujet ; ne pas demander de dalle de sol
+  (BiRefNet la découpe de façon irrégulière : mieux vaut « no floor, no base slab » pour les petits objets) ; « bac » donne un seau, il faut
+  « square steel box container with straight riveted walls, not a bucket » ; l'angle de caméra dérive (pente 0,33 à 0,75, pas 0,50) et le modèle
+  ne sait pas le corriger par le texte seul ; les échelles en pixels sont celles de `contenu_px`, pas des mètres : l'intégrateur doit les recaler.
+- Limites assumées : modèle 4B distillé en 4 pas, 768 px, pas de cohérence de style entre sprites ; voir `JOURNAL.md` pour le bilan honnête.
 
 ## INTÉGRATEUR : marche à suivre
 

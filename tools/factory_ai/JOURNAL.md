@@ -33,3 +33,42 @@
 - 2026-11-17 23:46 · lot seul · 3 produits · échecs : lampe_plafond_suspendue · 47 s par image · poids max 122 Ko
 - 2026-11-17 23:47 · lot seul · 1 produits · échecs : lampe_plafond_suspendue · 42 s par image · poids max 84 Ko
 - 2026-12-11 15:05 · cloud/diffusers · lot test · 3 produits (bat_usine_plastique, camion_citerne_blanc, extrudeuse_plastique) · 50 s par image · poids max 69 Ko
+- 2026-12-11 15:50 · cloud/diffusers · lot plastiques · 15 produits (bat_silo_naphta, bat_halle_presses, bat_entrepot_quai, bat_bureau_etudes, camion_citerne_bleu, camion_livraison_blanc, camion_livraison_rouge, big_bag_granules, palette_pieces_plastique, presse_injection_robot, chariot_elevateur_bigbag, armoire_commande_machine, broyeur_plastique, sechoir_granules, poste_cao_ingenieur) · 48 s par image · poids max 45 Ko
+- 2026-12-11 15:55 · cloud/diffusers · lot plastiques · 1 produits (bac_granules_plastique) · 43 s par image · poids max 18 Ko
+- 2026-12-11 15:56 · cloud/diffusers · lot plastiques · 2 produits (bat_entrepot_quai, bat_bureau_etudes) · 50 s par image · poids max 42 Ko
+- 2026-12-11 16:00 · cloud/diffusers · lot seul · 1 produits (poste_cao_ingenieur) · 48 s par image · poids max 17 Ko
+
+## 2026-12-11 · PRODUCTEUR CLOUD (Linux, CPU 4 coeurs, 15 Go, sans GPU) · lot « plastiques » (usine plastiques et composants)
+
+**Moteur** : `batch.py --moteur diffusers` + `moteur_diffusers.py` (FLUX.2 klein 4B via diffusers 0.43, bf16). Modèle chargé en deux temps (encodeur de texte puis
+libéré, transformeur + VAE gardés pour tout le lot), embeddings en cache disque (`travail/emb/`), état et secondes par seed dans `etat.json` (`generations`),
+garde-fou RAM 13 Go. Détourage rembg/BiRefNet (sans « arena » mémoire : 8 Go au lieu de 13 Go+ qui faisaient sauter le garde-fou), retrait de l'ombre au sol
+(BiRefNet l'écarte déjà ; `retire_ombre` achève les plages minces), puis cadrage, palette 256 couleurs, `ombres/<nom>.png`, `ancres.json` comme avant.
+Boucle d'amélioration : `--candidats 3` -> planche de choix `travail/cand/<nom>_tour<N>.png` -> notes /10 -> `--retenir nom=seed:note` ; nouveau prompt dans
+`prompts_cloud.json` + `--tour N` si aucun candidat n'atteint 8/10.
+
+**Temps mesurés** : 48 images 768 texte-vers-image du lot : 48,8 s en moyenne (première image 82 à 129 s, poids pas encore en cache) ; 1024 texte-vers-image : 109 s ;
+raffinage 1024 (édition) : 211 s ; embedding de texte 2 à 5 s (cache chaud) ; détourage 16 à 21 s ; pic RAM de génération 9,5 Go (RSS), détourage 8 Go.
+
+**Production** : 19 sprites ok sur 19 (aucun raté), 3 candidats chacun (57 rendus + 3 du tour 1 du bac + 3 du tour 1 du poste CAO). Tous < 70 Ko (max : `bat_usine_plastique` 69 Ko). Planche d'aperçu :
+`assets/factory_hd/_apercus/test_cloud_20261211_01.png` (les 3 sprites d'essai) ; planches d'équipe dans le scratchpad de la session.
+Notes retenues (moyenne ~8,3/10) : usine plastique 8, silo naphta 8,5, halle presses 8, entrepôt quai 8, bureau d'études 8,5, citernes 8,5 et 8, livraison 8 et 8,
+extrudeuse 8,5, presse + robot 8, broyeur 8,5, séchoir 8,5, bac granulés 8,5 (tour 1), big bag 8,5, palette pièces 8,5, chariot 8, armoire 8,5, poste CAO 8,5 (tour 1).
+
+**Réglages gagnants** : style = sujet détaillé (matières nommées, petits éléments : tuyaux, lucarnes, palettes, ouvriers) + « highly detailed realistic 3D game render in the style of
+a modern isometric real-time strategy game, rich believable materials, warm afternoon sunlight from the upper left » ; 768 px, 4 pas, 3 seeds (42, 143, 244) ; sujet sans gabarit.
+Véhicules : axe haut-gauche -> bas-droite, cabine en bas à droite (obtenu 6 fois sur 6).
+**Ratés corrigés par réécriture du prompt (tour 1)** : `bac_granules_plastique` (le modèle dessinait un seau : « square steel box container with four straight vertical riveted walls,
+not a bucket »), `poste_cao_ingenieur` (la dalle de sol claire était découpée en morceaux irréguliers : « no floor, no base slab »).
+**Reprises de choix** : `bat_entrepot_quai` seed 143 -> 42 (la camionnette blanche posée sur la dalle claire disparaissait au détourage).
+
+**Expériences** : (1) 1024 natif : 2,2 fois plus lent, la composition change (objet plus grand dans le cadre) mais le sprite final fait au plus 576 px : aucun gain net. (2) Raffinage
+(agrandir à 1024 puis édition « add fine detail ») : 211 à 237 s, image quasi identique, arêtes à peine plus nettes : pas rentable. Retenu : 768 + choix parmi 3 seeds.
+
+**Limites constatées (bilan honnête)** : (a) niveau « jeu de stratégie récent » atteint sur les matières, les petits détails et la lumière ; le rendu est plus réaliste et plus riche que les sprites
+« jouet » du Mac (`machine_injection_plastique`, `bat_scierie`) : le style diffère, à décider. (b) Cohérence : chaque rendu est indépendant, la lumière varie légèrement (vignette chaude dans
+le coin de la seed 42) et la taille relative des objets n'est pas métrique : `contenu_px` fixe la largeur, l'intégrateur doit recaler. (c) Angle : pente des arêtes de 0,33 à 0,75 au lieu de 0,50 :
+le texte ne pilote pas l'angle ; `asset_qa.py` n'est pas applicable tel quel (il mesure une dalle ; plusieurs sprites n'en ont plus après détourage). Une édition à partir d'un gabarit en losange
+corrigerait l'angle mais coûte 210 à 230 s par image. (d) Quelques logos de calandre et écrans CAO à micro-texte illisible restent sur les camions et le poste CAO (illisibles à l'échelle du jeu).
+(e) Le 4B distillé en 4 pas plafonne : pas de contrôle fin de la composition, pas de texte lisible, symétries et architecture approximatives de près ; GPU ou API payante apporterait 1024+ natif,
+des pas supplémentaires, un modèle plus grand (licence à vérifier) et des centaines d'images par heure, pas un saut de style.
