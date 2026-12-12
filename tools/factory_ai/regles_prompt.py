@@ -22,9 +22,21 @@ GENRES = {
     # objet très haut (éolienne) : petit socle compact en losange, l'objet dépasse largement de la dalle
     'haut': ("single isolated tall object standing on a small compact diorama base tile seen as a diamond, with crisp straight edges and a visible thickness, "
              "the object rises far above the tile, nothing else around it, no sky, no horizon, "),
+    # planche d'ouvriers i1 : quatre silhouettes du MEME personnage côte à côte (le découpage est fait par batch.spr_planche)
+    'planche': ("a horizontal row of exactly four separate full-body figures of the very same worker, evenly spaced with clear empty gaps between them so that they never touch or overlap, "
+                "each figure fully visible from head to feet, all four at the same size, all facing the lower right, nothing else in the image, no floor, no base slab, "),
+    'planche_animal': ("a horizontal row of exactly four separate full-body views of the very same animal, evenly spaced with clear empty gaps between them so that they never touch or overlap, "
+                       "each animal fully visible from head to feet, all four at the same scale, no floor, no base slab, no grass, no fence, nothing else in the image, "),
     'personnage': "a single person, full body, in the correct place and pose described, no floor, no base slab, nothing else around, ",
 }
 
 
+# texture de sol (lot i1) : vue de dessus, plane, sans perspective ; batch.spr_texture la rend sans bord puis la couche en losange 2:1
+TAIL_SOL = ("flat orthographic top-down view filling the entire frame edge to edge, perfectly even soft lighting, no cast shadows, no objects, no people, no perspective, "
+            "seamless tileable surface texture, highly detailed realistic material, no lettering, no logo, no text")
+
+
 def prompt(sujet, genre='objet'):
+    if genre == 'sol':
+        return sujet.rstrip(' ,.') + ', ' + TAIL_SOL
     return sujet.rstrip(' ,.') + ', ' + GENRES[genre] + STYLE

@@ -217,6 +217,91 @@ ferme('bat_chai_vigneron', 'winemaker cellar house, about 12 metres long and 8 m
       'a small stainless steel wine tank by the wall, oak barrels at the door, ' + ouv(5), 500, lot='p5b', cand=3)
 
 
+# ---------------------------------------------------------------- i1 : INTERIEUR d'usine, meme style que les exterieurs cloud valides (lot du 2026-12-12)
+# Ecarts constates (voir tools/factory_ai/INTEGRATION_CLOUD.md) : ouvriers raides (planches de 4 poses), convoyeurs lisses, murs = dalles grises unies, bureau en verre jouet,
+# arbres/herbe/sol vectoriels. Sorties dans assets/factory_hd_cloud sous les memes noms que le Mac (contrat identique) ; ref = canevas et ancre du sprite du Mac.
+def i1(nom, sujet, genre='objet', lot='i1b', ref=None, cand=2, **kw):
+    f1(nom, sujet, genre, lot, ref=ref or nom, cand=cand, **kw)
+
+
+def planche(nom, sujet, lot='i1a', cand=3, **kw):
+    """Planche de 4 poses d'un meme ouvrier (marche, porte un carton, a la machine, debout) -> 4 vignettes 128x200 comme les planches du Mac."""
+    f1(nom, sujet, 'planche', lot, largeur=512, cand=cand, planche=4, gen_w=1024, gen_h=448, hauteur=200, contenu_px=500, multi=True, **kw)
+
+
+POSES4 = ('the first figure walks forward with a brisk stride, arms swinging; the second figure stands holding a kraft cardboard box with both hands at chest height; '
+          'the third figure stands beside a small grey control pedestal with a screen and presses a button with one hand; the fourth figure stands relaxed upright with both arms by the sides. ')
+planche('ouvrier_gilet_orange', 'four poses of the same factory worker, a man in a yellow hard hat, a bright orange high-visibility vest with silver bands over a dark navy work jacket, navy work trousers, black safety boots, grey work gloves, realistic human proportions, 1.75 m tall. ' + POSES4)
+planche('ouvrier_gilet_bleu', 'four poses of the same factory worker, a man in a yellow hard hat, a blue high-visibility vest with silver bands over a dark grey work jacket, dark grey work trousers, black safety boots, work gloves, realistic human proportions, 1.75 m tall. ' + POSES4)
+planche('ouvrier_f1', 'four poses of the same woman factory worker with a ponytail, a white hard hat, a lime yellow high-visibility vest over a grey long-sleeved work shirt, dark blue work trousers, black safety boots, realistic human proportions, 1.65 m tall. ' + POSES4, lot='i1a2')
+planche('ouvrier_h1', 'four poses of the same technician, a man in a white hard hat and safety glasses, navy blue coveralls with grey reflective stripes, brown leather work boots, realistic human proportions, 1.80 m tall. ' + POSES4, lot='i1a2')
+
+def perso(nom, sujet, lot='i1a', cand=2, **kw):
+    f1(nom, sujet, 'personnage', lot, largeur=128, cand=cand, ajuster='hauteur', hauteur=200, contenu_px=139, **kw)
+    M[-1]['echelle_px_par_m'] = 64.0
+    M[-1]['gen_w'], M[-1]['gen_h'] = 576, 768
+
+perso('ingenieur_tablette', 'a male engineer standing upright, a white laboratory coat over a shirt and dark trousers, holding a tablet in one hand, short dark hair, black shoes, realistic human proportions, 1.78 m tall')
+perso('employe_bureau_1_1', 'an office worker seated on a black ergonomic office chair at a white desk, typing on a keyboard, two flat monitors on the desk, wearing a blue shirt, seen three quarters from behind-left, the desk is part of the figure, nothing else', cand=2)
+perso('employe_bureau_2_1', 'a woman office worker seated on a black ergonomic office chair at a white desk, looking at a laptop, wearing a grey blazer, long brown hair, a coffee mug on the desk, the desk is part of the figure, nothing else', cand=2)
+perso('employe_bureau_3_1', 'a man office worker seated on a black ergonomic office chair at a white desk, holding a phone to his ear, wearing a white shirt and dark tie, a monitor and papers on the desk, the desk is part of the figure, nothing else', cand=2)
+
+# --- sols (textures couchees en losange 256x128 par batch.spr_texture) ; un seul rendu 512 suffit (~25 s)
+def sol(nom, sujet, lot='i1d'):
+    e = {'nom': nom, 'lot': lot, 'gabarit': None, 'sujet': prompt(sujet, 'sol'), 'genre': 'sol', 'candidats': 1, 'sortie': 'factory_hd_cloud',
+         'largeur': 256, 'contenu_px': 256, 'echelle_px_par_m': 64.0, 'texture_sol': True, 'gen_w': 512, 'gen_h': 512}
+    M.append(e)
+
+sol('sol_beton_tuile', 'polished light grey industrial concrete floor with fine speckled aggregate, faint trowel swirls, tiny hairline cracks and light tyre scuffs, slightly warm grey')
+sol('herbe_tuile', 'short mown natural lawn grass seen from above, individual fine blades, natural variation between fresh green and slightly yellow-green patches, a few tiny clover leaves')
+sol('sol_epoxy_gris', 'smooth grey epoxy resin workshop floor with a subtle satin sheen, faint scuff marks and very fine speckles')
+sol('sol_moquette_bureau', 'office carpet tiles, blue-grey low pile commercial carpet with a fine woven texture')
+sol('sol_parquet_bureau', 'light oak wood plank floor with visible grain, long planks laid side by side with fine seams')
+sol('sol_asphalte_tuile', 'dark grey road asphalt with fine aggregate, small cracks and slightly lighter worn patches')
+
+# --- convoyeurs (le jeu pose les cartons lui-meme : variantes vides ; droit/coin = versions chargees)
+TAIL_CONV = 'galvanised light grey steel side frames with a yellow safety edge stripe, a matt dark grey rubber belt with fine texture, rollers visible at the ends, sturdy steel legs with foot plates'
+i1('convoyeur_droit', 'straight industrial belt conveyor section, long axis running from the upper left to the lower right of the image, ' + TAIL_CONV + ', two kraft cardboard boxes riding on the belt', cand=3)
+i1('convoyeur_vide_droit_nord_est', 'straight industrial belt conveyor section with an empty belt, long axis running from the lower left to the upper right of the image, ' + TAIL_CONV, cand=2)
+i1('convoyeur_vide_droit_sud_est', 'straight industrial belt conveyor section with an empty belt, long axis running from the upper left to the lower right of the image, ' + TAIL_CONV, cand=2)
+i1('convoyeur_coin', 'industrial belt conveyor 90 degree curved bend, the belt curves through a quarter circle with curved steel guard rails, ' + TAIL_CONV + ', one kraft cardboard box on the belt, the two ends point to the lower left and to the lower right', cand=3)
+i1('convoyeur_vide_coin_ne', 'empty industrial belt conveyor with a sharp 90 degree corner, shaped like a sideways V, the corner at the left of the image and two straight arms of equal length going to the upper right and to the lower right, ' + TAIL_CONV, cand=3)
+i1('convoyeur_vide_coin_nw', 'empty industrial belt conveyor with a sharp 90 degree corner, shaped like a V, the corner at the bottom of the image and two straight arms of equal length going to the upper left and to the upper right, ' + TAIL_CONV, cand=3)
+i1('convoyeur_vide_coin_se', 'empty industrial belt conveyor with a sharp 90 degree corner, shaped like a sideways V, the corner at the right of the image and two straight arms of equal length going to the upper left and to the lower left, ' + TAIL_CONV, cand=3)
+i1('convoyeur_vide_coin_sw', 'empty industrial belt conveyor with a sharp 90 degree corner, shaped like an upside-down V, the corner at the top of the image and two straight arms of equal length going to the lower left and to the lower right, ' + TAIL_CONV, cand=3)
+f1('convoyeur_montee', 'inclined industrial cleated belt conveyor rising from the lower left to the upper right, a dark rubber belt with raised cleats between steel truss side rails with a yellow edge stripe, two support legs of different heights, a motor drive at the top end, three kraft cardboard boxes riding up the belt',
+   'objet', 'i1b', largeur=256, cand=3)
+M[-1]['contenu_px'] = 250
+
+# --- murs et coque du batiment (pieces du bas ; les murs du Mac sont des dalles grises unies)
+TAIL_MUR = 'a section of factory perimeter wall about 4 metres long and 2.4 metres high, a grey concrete block plinth topped with vertical ribbed light grey steel cladding panels and a thin galvanised coping, a long strip of blue tinted glazing high on the wall, '
+i1('mur_bas_ne', TAIL_MUR + 'the wall runs from the upper left to the lower right of the image', cand=2)
+i1('mur_bas_nw', TAIL_MUR + 'the wall runs from the lower left to the upper right of the image', cand=2)
+i1('mur_bas_droite', 'a section of factory perimeter wall with a wide blue steel roller shutter door closed in the middle, concrete pilasters on both sides, ribbed light grey steel cladding, yellow safety bollards at the foot, a small wall lamp above the door, the wall runs from the upper left to the lower right of the image', cand=3)
+i1('mur_bas_gauche', 'a section of factory perimeter wall with a wide blue steel roller shutter door closed in the middle, concrete pilasters on both sides, ribbed light grey steel cladding, yellow safety bollards at the foot, a small wall lamp above the door, the wall runs from the lower left to the upper right of the image', cand=3)
+i1('mur_bas_ouverture_ne', 'a section of factory perimeter wall with a wide open rectangular gateway in the middle showing the dark interior, a steel lintel above, concrete block plinth and ribbed light grey steel cladding, the wall runs from the upper left to the lower right of the image', cand=2)
+i1('coin_mur_n', 'the outside corner of a factory building wall, two wall faces meeting at a right angle with a concrete corner column, grey concrete block plinth and ribbed light grey steel cladding, a thin galvanised coping, about 2.4 metres high, the corner edge points toward the viewer', cand=2)
+i1('coin_mur_s', 'the inside corner of a factory building wall seen from above, two wall faces meeting at a right angle at the back, grey concrete block plinth and ribbed light grey steel cladding, a thin galvanised coping, about 2.4 metres high, the corner is at the far back and the wall faces are visible from the inside', cand=2)
+
+# --- bureau, mobilier, armoires, decor exterieur de la vue usine
+i1('bureau_vitre', 'a glass-walled office cabin built on a light grey floor slab, transparent glass walls with thin dark steel frames, inside three white desks with monitors and black office chairs, a whiteboard with colourful charts on a wall, two employees seated at the desks and one standing at the whiteboard, a green plant in a corner', lot='i1c', cand=3)
+def meuble(nom, sujet, larg, lot='i1c', cand=2):
+    f1(nom, sujet, 'objet', lot, largeur=larg + 16, cand=cand)
+    M[-1]['contenu_px'] = larg
+meuble('bureau_double', 'two white office desks pushed together facing each other with two flat monitors, keyboards, a desk lamp, paper trays, a phone and two black ergonomic chairs, no people', 170)
+meuble('table_reunion', 'oval meeting table in light oak with six black chairs around it, open laptops, a carafe of water and a few papers, no people', 210)
+meuble('planche_dessin_bureau_etudes', 'engineering drafting table with a tilted board holding a large blueprint, an articulated lamp, rulers and a coffee mug, a tall stool beside it, no people', 140)
+meuble('armoire_classeurs', 'two tall grey metal filing cabinets side by side with drawers and handles, a stack of binders and a small potted plant on top', 100)
+meuble('imprimante_plotter', 'large format plotter printer on a stand with a roll of paper and a printed blueprint coming out, light grey casing with a small touchscreen', 100)
+meuble('casiers_vestiaire', 'a row of five grey metal staff lockers with vents and number-free doors, a wooden bench in front', 120)
+meuble('plante_bureau', 'large green potted indoor plant in a grey cylindrical planter, glossy leaves', 70, cand=1)
+i1('armoire_commande_machine', 'tall grey industrial machine control cabinet with a hinged door, a small window with a screen, green and red indicator lamps, a yellow warning sticker, cable trunking on top', lot='i1c', cand=2)
+i1('armoire_electrique', 'grey steel electrical distribution cabinet with louvres, a red warning triangle sticker, thick cables entering from the top, closed hinged doors', lot='i1c', cand=2)
+i1('caisses_composants', 'wooden pallet with open cardboard boxes filled with colourful small electronic and plastic components, red blue yellow white parts', lot='i1c', cand=2)
+i1('arbre', 'a single broadleaf deciduous tree with a thick brown trunk and a full rounded dense dark and medium green leafy crown with visible leaf clusters, small root flare at the base', lot='i1c', cand=3)
+i1('buisson', 'a single round dense green shrub bush with layered leafy foliage, small and compact', lot='i1c', cand=2)
+
+
 # ---------------------------------------------------------------- r1 : reprises (2026-12-12), variantes de prompt par tour -> prompts_cloud.json
 # REPRISES[nom] = [(sujet tour 1, genre), (sujet tour 2, genre)] ; REGLAGES[nom] = champs du manifeste (taille, facteur_largeur, canevas de generation).
 # Lancer : batch.py --moteur diffusers --manifeste cloud --seul N1 --seul N2 ... --tour 1 --choix-auto 3 --forcer  (puis --tour 2 pour les ratés).
@@ -300,7 +385,51 @@ for k, v in BACS.items():
          ('square steel box container with four straight vertical riveted steel walls on a black base frame, not a bucket and not a barrel, filled to the brim with ' + v + ', all the material stays inside the box, no loose pieces outside the box, the ground around the box is perfectly clean and empty', 'objet'),
          ('a closed-corner square steel bin with straight riveted walls on a black pallet frame, heaped with ' + v + ' only inside the bin, nothing spilled, nothing outside the box, clean empty surroundings', 'objet')]
 
-REGLAGES = {'pylone_electrique': {'gen_w': 576, 'gen_h': 768}, 'eolienne': {'gen_w': 576, 'gen_h': 768},
+# ---------------------------------------------------------------- f2 : fermes d'elevage a grande echelle SANS animaux (les animaux = sprites isoles du lot f2b, poses en masse par le jeu : HERD)
+# Demande du patron : ~1000 poules, impossible a peindre dans la parcelle. Parcelle 1024 px qui remplit le cadre : batiments longs et nombreux, cour vide, abreuvoirs, silos, camion.
+ELEV1 = ('single solid square diorama ground tile seen as a diamond, dark brown earth with a thick grey stone edge, thick visible side cross-section, the whole flat top surface covered with the farm, '
+         'the farm fills the entire diamond tile from corner to corner, dense and richly detailed, everything fully inside the diamond, no animals of any kind, nobody in the picture')
+REPRISES['fchicken'] = [
+ ('large-scale industrial poultry farm: three very long parallel white poultry houses side by side with pale grey corrugated metal roofs, roof ridge ventilators, skylights, rows of ventilation flaps and many small doors along the walls, '
+  'two tall galvanised feed silos with ladders at the end of the houses, one white delivery truck parked on a dirt track, a big empty wire-fenced dirt and grass yard in front of the houses with long rows of feeders and drinking troughs, '
+  'stacked plastic egg crates beside the doors, a gravel path, ' + ELEV1, 'terrain'),
+ ('huge chicken farm seen from above: three long parallel industrial chicken sheds with ribbed grey metal roofs and long ridge vents, two big grey feed silos, a white delivery truck on a dirt road, a large empty fenced outdoor run in front with rows of water troughs and feeders, '
+  'piles of egg crates, small pop holes along the sheds, ' + ELEV1, 'terrain')]
+REPRISES['fcattle'] = [
+ ('large-scale dairy cattle farm: two long red cattle barns with grey corrugated roofs and open sides side by side, a modern milking parlour, three tall galvanised feed silos, round hay bales and a silage clamp covered with black plastic and tyres, a big green pasture divided into paddocks by wooden fences with water troughs and hay feeders, '
+  'a dirt lane, a white milk tanker truck parked by the parlour, ' + ELEV1, 'terrain'),
+ ('huge cattle ranch seen from above: long red barns with grey metal roofs, a milking shed, grain silos, stacks of round hay bales, wide fenced paddocks of green grass with water troughs and hay racks, a dirt track and a milk tanker truck, ' + ELEV1, 'terrain')]
+REPRISES['fpig'] = [
+ ('large-scale pig farm: three long parallel brick pig houses with dark corrugated metal roofs, ridge vents and rows of barred windows, many concrete-walled pens with long stainless feeding troughs and muddy straw floors between the houses, three tall galvanised feed silos, '
+  'a livestock lorry parked on a concrete apron, a gravel path, ' + ELEV1, 'terrain'),
+ ('huge industrial piggery seen from above: long red brick barns with dark metal roofs, dozens of open-air concrete pens with troughs and mud, big feed silos, a livestock truck, a gravel track, ' + ELEV1, 'terrain')]
+REPRISES['fsheep'] = [
+ ('large-scale sheep farm: a long stone sheepfold with a brown tiled roof and a second long timber lambing shed with a corrugated roof, a wide green hillside pasture divided by dry stone walls and wooden fences with water troughs, hay racks, many round hay bales, '
+  'a shepherd hut on wheels, a stone farmhouse, a dirt track, ' + ELEV1, 'terrain'),
+ ('huge sheep farm seen from above: long stone barns with tiled roofs, a timber shearing shed, broad green fenced pastures with stone walls, troughs, hay racks and round hay bales, a shepherd hut, a dirt lane, ' + ELEV1, 'terrain')]
+
+# animaux isoles (4 poses sur une planche -> <nom>_1..4.png) : fond detoure, sans sol, ombre ; le jeu les place en masse
+def animal(nom, sujet, poses, larg_px, longueur_m, cand=3, lot='f2b', gen=(1024, 384)):
+    e = {'nom': nom, 'lot': lot, 'gabarit': None, 'sujet': prompt(sujet + ' ' + poses, 'planche_animal'), 'genre': 'planche_animal', 'candidats': cand,
+         'sortie': 'phase2_hd_cloud', 'largeur': 512, 'contenu_px': 500, 'echelle_px_par_m': round(larg_px / longueur_m, 1), 'planche': 4, 'separees': True, 'multi': True,
+         'gen_w': gen[0], 'gen_h': gen[1], 'larg_px': larg_px, 'longueur_m': longueur_m}
+    M.append(e)
+
+P4 = 'first: standing upright and alert, side view facing the lower right; second: pecking at the ground with the head down; third: walking forward with one foot lifted; fourth: seen from behind, standing.'
+animal('poule_blanche', 'four views of the same white laying hen, pure white feathers, a red comb and wattle, orange beak and legs, realistic plump body, 45 cm long.', P4, 128, 0.45)
+animal('poule_brune', 'four views of the same brown laying hen, rich chestnut brown feathers with darker tail feathers, a red comb and wattle, yellow legs, realistic plump body, 45 cm long.', P4, 128, 0.45)
+animal('coq', 'four views of the same rooster, white and copper-red feathers, a large red comb, long curved dark green tail feathers, 60 cm tall.', P4, 140, 0.5, cand=2)
+P4Q = 'first: standing, side view facing the lower right; second: grazing with the head down to the ground; third: walking forward; fourth: lying down resting with the legs folded.'
+animal('vache', 'four views of the same black and white Holstein dairy cow, large udder, short horns stubs, glossy coat with sharp patches, realistic anatomy, 2.4 m long.', P4Q, 240, 2.4, gen=(1280, 384))
+animal('porc', 'four views of the same pink farm pig, a plump body, floppy ears, curly tail, short legs, pale pink skin with fine bristles, 1.6 m long.', P4Q, 190, 1.6)
+animal('mouton', 'four views of the same woolly white sheep, thick curly cream-white fleece, a dark grey face and dark legs, small ears, 1.2 m long.', P4Q, 170, 1.2)
+
+REPRISES['convoyeur_vide_coin_sw'] = [
+ ('empty industrial belt conveyor bent at a right angle like a roof ridge, an upside-down letter V: the bend is at the far back (top) of the image, one arm comes forward toward the lower left and the other arm comes forward toward the lower right, a flat dark rubber belt with yellow edge stripes and no panel between the arms, ' + TAIL_CONV, 'objet'),
+ ('two straight belt conveyors joined at a right angle at their far ends, drawn like a capital letter A without the crossbar, apex at the top of the image, the arms spreading to the lower left and lower right, dark rubber belt, yellow edge stripes, steel legs', 'objet')]
+
+REGLAGES = {'fchicken': {'gen_w': 1024, 'gen_h': 1024, 'facteur_largeur': 1.0}, 'fcattle': {'gen_w': 1024, 'gen_h': 1024}, 'fpig': {'gen_w': 1024, 'gen_h': 1024}, 'fsheep': {'gen_w': 1024, 'gen_h': 1024},
+            'pylone_electrique': {'gen_w': 576, 'gen_h': 768}, 'eolienne': {'gen_w': 576, 'gen_h': 768},
             'centrale_charbon': {'facteur_largeur': 1.3}, 'grue_portique': {'facteur_largeur': 1.7}, 'chantier_portique': {'facteur_largeur': 1.6}}
 for e in M:
     e.update(REGLAGES.get(e['nom'], {}))

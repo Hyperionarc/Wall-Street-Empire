@@ -131,6 +131,8 @@ def prompt_pour(sp, tour=0, libre_sans_ref=False):
     style = CFG['style'].format(fond=CFG['fond'])
     sujet = sujet_du_tour(sp, tour)
     tete = CFG['consigne_gabarit'] if sp['gabarit'] else (CFG['consigne_libre'] if (refs_style() and not libre_sans_ref) else '')
+    if sp.get('texture_sol'):          # texture plane : ni vue iso ni « objet isolé » de la config
+        return sujet
     return tete.format(sujet=sujet) + (sujet + ', ' if not tete else '') + style
 
 
@@ -265,16 +267,16 @@ def controle(decoupe, T):
 
 
 # ---------------------------------------------------------------- cadrage, ancre, ombre
-def ombre_auto(spr, ancre):
-    """Ombre portée vers le bas-droite déduite de la silhouette (sprites sans gabarit)."""
+def ombre_auto(spr, ancre, court=False):
+    """Ombre portée vers le bas-droite déduite de la silhouette (sprites sans gabarit). court=True : ombre courte et douce (personnages 128 px de large)."""
     a = spr.getchannel('A')
     w, h = a.size
-    k = 0.42
+    k = 0.30 if court else 0.42
     hh = max(1, round(h * k))
     plat = a.resize((w, hh), Image.BILINEAR)
-    marge = round(h * 0.45)
+    marge = round(h * (0.2 if court else 0.45))
     toile = Image.new('L', (w + marge, h), 0)
-    cis = plat.transform((w + marge, hh), Image.AFFINE, (1, 0.95, -marge * 0.98, 0, 1, 0), Image.BILINEAR)
+    cis = plat.transform((w + marge, hh), Image.AFFINE, (1, 0.55 if court else 0.95, -marge * (0.55 if court else 0.98), 0, 1, 0), Image.BILINEAR)
     toile.paste(cis, (0, ancre[1] - hh + 4))
     toile = toile.crop((0, 0, w, h)).filter(ImageFilter.GaussianBlur(3))
     z = np.zeros((h, w), 'uint8')
@@ -358,7 +360,7 @@ def cadre(sp, decoupe, ancres_gab):
     spr.alpha_composite(obj, ((L - obj.width) // 2, max(0, bas - obj.height)))
     ancre = (L // 2, bas)
     info = {'largeur': L, 'hauteur': H, 'ancre_x': ancre[0], 'ancre_y': ancre[1], 'echelle_px_par_m': sp['echelle_px_par_m']}
-    return spr, ombre_auto(spr, ancre), info
+    return spr, ombre_auto(spr, ancre, court=(L <= 128)), info
 
 
 # ---------------------------------------------------------------- planches et aperçus
@@ -510,19 +512,164 @@ def score_brut(chemin):
     return round(detail * 10 - pen, 1)
 
 
+def sauve_precedent(sp):
+    """Avant d'écrire un sprite, copie la version déjà présente dans travail/prev/ (jamais perdre une meilleure version : voir restaure_precedent.py)."""
+    sortie = out_of(sp)
+    for sous in ('', 'ombres'):
+        p = os.path.join(sortie, sous, sp['nom'] + '.png')
+        if os.path.exists(p):
+            d = os.path.join(TRAV, 'prev', sp['sortie'] if sp.get('sortie') else 'factory_hd', sous)
+            os.makedirs(d, exist_ok=True)
+            shutil.copy(p, os.path.join(d, f"{sp['nom']}__{time.strftime('%H%M%S')}.png"))
+
+
+def spr_planche(dec, sp):
+    """Planche d'ouvriers : sépare les N silhouettes (de gauche à droite), les met à la même échelle et les range en vignettes 128x200
+    (même contrat que les planches du Mac : marche, porte_carton, machine, debout ; ancre par vignette 48,155)."""
+    from scipy import ndimage as ndi
+    n = sp['planche']
+    a = np.asarray(dec.getchannel('A')) > 12
+    lab, nn = ndi.label(ndi.binary_dilation(a, iterations=8))
+    if nn < n:
+        return None, f'{nn} silhouettes au lieu de {n}'
+    tail = np.bincount(lab.ravel())[1:]
+    gros = np.argsort(tail)[::-1][:n] + 1
+    if tail[gros - 1].min() < 0.25 * tail[gros - 1].max():
+        return None, 'silhouette trop petite ou fusionnée'
+    cx = {int(l): ndi.center_of_mass(lab == l)[1] for l in gros}
+    ordre = sorted(gros, key=lambda l: cx[int(l)])
+    H, W = sp.get('vignette', (200, 128))
+    spr = Image.new('RGBA', (W * n, H), (0, 0, 0, 0))
+    omb = Image.new('RGBA', (W * n, H), (0, 0, 0, 0))
+    haut = sp.get('hauteurs', [158] * n)
+    for i, l in enumerate(ordre):
+        m = (ndi.binary_dilation(lab == l, iterations=8))
+        piece = Image.fromarray((np.asarray(dec) * m[..., None]).astype('uint8'), 'RGBA')
+        piece = piece.crop(bbox_alpha(piece))
+        k = haut[i] / piece.height
+        piece = piece.resize((max(1, round(piece.width * k)), haut[i]), Image.LANCZOS)
+        if piece.width > W - 4:
+            piece = piece.resize((W - 4, max(1, round(piece.height * (W - 4) / piece.width))), Image.LANCZOS)
+        v = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        v.alpha_composite(piece, (max(0, min(W - piece.width, sp.get('ancre_x', 48) - piece.width // 2)), sp.get('pied', 163) - piece.height))
+        spr.alpha_composite(v, (i * W, 0))
+        omb.alpha_composite(ombre_auto(v, (sp.get('ancre_x', 48), sp.get('ancre_y', 155)), court=True), (i * W, 0))
+    return (spr, omb, {'largeur': W * n, 'hauteur': H, 'ancre_x': sp.get('ancre_x', 48), 'ancre_y': sp.get('ancre_y', 155),
+                       'planche': f'{n} vignettes de {W}x{H} : ' + sp.get('poses', 'marche, porte_carton, machine, debout'), 'ancre': 'par vignette',
+                       'source': 'cloud (diffusers)'}), None
+
+
+def spr_planche_separee(dec, sp):
+    """Planche d'animaux : N silhouettes (gauche -> droite) enregistrées une par une (<nom>_1.png ... <nom>_N.png, sans sol, ancre aux pieds, ombre) + <nom>.png = les N poses côte à côte.
+    Échelle commune : la largeur moyenne des poses vaut sp['larg_px'] ; les poses gardent leurs proportions relatives."""
+    from scipy import ndimage as ndi
+    n = sp['planche']
+    a = np.asarray(dec.getchannel('A')) > 12
+    lab, nn = ndi.label(ndi.binary_dilation(a, iterations=6))
+    if nn < n:
+        return None, f'{nn} silhouettes au lieu de {n}'
+    tail = np.bincount(lab.ravel())[1:]
+    gros = np.argsort(tail)[::-1][:n] + 1
+    if tail[gros - 1].min() < 0.2 * tail[gros - 1].max():
+        return None, 'silhouette trop petite ou fusionnée'
+    ordre = sorted(gros, key=lambda l: ndi.center_of_mass(lab == l)[1])
+    pieces = []
+    for l in ordre:
+        m = ndi.binary_dilation(lab == l, iterations=6)
+        p = Image.fromarray((np.asarray(dec) * m[..., None]).astype('uint8'), 'RGBA')
+        pieces.append(p.crop(bbox_alpha(p)))
+    k = sp.get('larg_px', 128) / (sum(p.width for p in pieces) / len(pieces))
+    pieces = [p.resize((max(1, round(p.width * k)), max(1, round(p.height * k))), Image.LANCZOS) for p in pieces]
+    sorties = []
+    for i, p in enumerate(pieces):
+        W, H = p.width + 12, p.height + 12
+        v = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        v.alpha_composite(p, (6, 4))
+        pied = H - 8 - round(p.height * 0.04)
+        sorties.append((f'{sp["nom"]}_{i + 1}', v, ombre_auto(v, (W // 2, pied), court=True),
+                        {'largeur': W, 'hauteur': H, 'ancre_x': W // 2, 'ancre_y': pied, 'echelle_px_par_m': sp.get('echelle_px_par_m', 64.0),
+                         'longueur_reelle_m': sp.get('longueur_m'), 'pose': sp.get('poses_noms', ['debout', 'marche', 'pose3', 'pose4'])[i], 'source': 'cloud (diffusers)'}))
+    H = max(s[1].height for s in sorties)
+    feuille = Image.new('RGBA', (sum(s[1].width for s in sorties), H), (0, 0, 0, 0))
+    ofeuille = Image.new('RGBA', feuille.size, (0, 0, 0, 0))
+    x = 0
+    for _, v, o, _ in sorties:
+        feuille.alpha_composite(v, (x, H - v.height)); ofeuille.alpha_composite(o, (x, H - v.height)); x += v.width
+    return sorties, feuille, ofeuille
+
+
+def spr_texture(brut, sp):
+    """Tuile de sol : texture plane vue du dessus, rendue sans bord (fondu par décalage), puis couchée en losange 256x128 (2x2 cases du jeu)."""
+    im = Image.open(brut).convert('RGB')
+    S = min(im.size)
+    im = im.crop(((im.width - S) // 2, (im.height - S) // 2, (im.width + S) // 2, (im.height + S) // 2)).resize((512, 512), Image.LANCZOS)
+    t = np.asarray(im).astype(float)
+    h = 256
+    w = np.clip(1 - np.abs(np.arange(512) - 256) / 256.0, 0, 1)    # 1 au centre, 0 aux bords
+    wx = w[None, :, None]
+    t = t * wx + np.roll(t, h, axis=1) * (1 - wx)
+    wy = w[:, None, None]
+    t = t * wy + np.roll(t, h, axis=0) * (1 - wy)
+    tex = Image.fromarray(np.clip(t, 0, 255).astype('uint8')).resize((sp.get('tex_px', 512), sp.get('tex_px', 512)), Image.LANCZOS)
+    # sol vu en iso 2:1 : u (vers le bas-droite), v (vers le bas-gauche) -> x = 128 + 128 (u - v), y = 64 (u + v), sur-échantillonné x2
+    SS = 2
+    W2, H2 = 256 * SS, 128 * SS
+    n = tex.width
+    ys, xs = np.mgrid[0:H2, 0:W2]
+    u = (ys / (64.0 * SS) + (xs - 128.0 * SS) / (128.0 * SS)) / 2
+    v = (ys / (64.0 * SS) - (xs - 128.0 * SS) / (128.0 * SS)) / 2
+    mask = (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
+    ti = np.asarray(tex)
+    uu = np.clip((u * (n - 1)).round().astype(int), 0, n - 1)
+    vv = np.clip((v * (n - 1)).round().astype(int), 0, n - 1)
+    rgb = ti[vv, uu]
+    rgba = np.dstack([rgb, (mask * 255).astype('uint8')])
+    spr = Image.fromarray(rgba, 'RGBA').resize((256, 128), Image.LANCZOS)
+    omb = Image.new('RGBA', spr.size, (0, 0, 0, 0))
+    return spr, omb, {'largeur': 256, 'hauteur': 128, 'ancre_x': 128, 'ancre_y': 128, 'echelle_px_par_m': 64.0, 'source': 'cloud (diffusers, texture couchée en losange)'}
+
+
 def finalise(sp, brut, seed, ancres, ancres_gab, etat, essai, t0, extra=None):
     """Détourage + ombre au sol retirée + contrôle + cadrage + écriture du contrat (png palette, ombre, ancre)."""
     nom = sp['nom']
     im = Image.open(brut)
-    t1 = time.time()
-    dec = detoure(im, False)
-    print('   chrono détourage : %.1f s' % (time.time() - t1))
-    raison = controle(dec, im.width) or fragmente(dec, sp)
-    if raison is not None:
-        return False, raison
-    spr, omb, info = cadre(sp, dec, ancres_gab)
+    if sp.get('texture_sol'):
+        spr, omb, info = spr_texture(brut, sp)
+    else:
+        t1 = time.time()
+        dec = detoure(im, False)
+        print('   chrono détourage : %.1f s' % (time.time() - t1))
+        raison = controle(dec, im.width)
+        if raison is not None:
+            return False, raison
+        if sp.get('planche') and sp.get('separees'):
+            r = spr_planche_separee(dec, sp)
+            if r[0] is None:
+                return False, r[1]
+            sorties, spr, omb = r
+            sortie = out_of(sp)
+            sauve_precedent(sp)
+            for nm, v, o, inf in sorties:
+                sauve_png(v, os.path.join(sortie, nm + '.png')); sauve_png(o, os.path.join(sortie, 'ombres', nm + '.png'))
+                ancres_de(sortie)[nm + '.png'] = inf
+            poids = sauve_png(spr, os.path.join(sortie, nom + '.png'))
+            sauve_png(omb, os.path.join(sortie, 'ombres', nom + '.png'))
+            ancres_de(sortie)[nom + '.png'] = {'largeur': spr.width, 'hauteur': spr.height, 'planche': 'poses côte à côte (planche de contrôle) : voir ' + nom + '_1..N.png', 'source': 'cloud (diffusers)'}
+            etat[nom] = dict(etat.get(nom, {}), statut='ok', seed=seed, essais=essai, simule=False, moteur='diffusers', poids_ko=poids // 1000, **(extra or {}))
+            return True, ''
+        if sp.get('planche'):
+            r, raison = spr_planche(dec, sp)
+            if r is None:
+                return False, raison
+            spr, omb, info = r
+        else:
+            raison = fragmente(dec, sp)
+            if raison is not None:
+                return False, raison
+            spr, omb, info = cadre(sp, dec, ancres_gab)
     assert omb.size == spr.size
     sortie = out_of(sp)
+    sauve_precedent(sp)
     poids = sauve_png(spr, os.path.join(sortie, nom + '.png'))
     sauve_png(omb, os.path.join(sortie, 'ombres', nom + '.png'))
     if poids > 150_000:
