@@ -216,6 +216,106 @@ ferme('bat_chai_vigne', 'small winery cellar, about 8 metres long and 6 metres w
 ferme('bat_chai_vigneron', 'winemaker cellar house, about 12 metres long and 8 metres wide, pale stone walls with a stone arched entrance, a red clay tiled roof with a ridge 6 metres high, '
       'a small stainless steel wine tank by the wall, oak barrels at the door, ' + ouv(5), 500, lot='p5b', cand=3)
 
+
+# ---------------------------------------------------------------- r1 : reprises (2026-12-12), variantes de prompt par tour -> prompts_cloud.json
+# REPRISES[nom] = [(sujet tour 1, genre), (sujet tour 2, genre)] ; REGLAGES[nom] = champs du manifeste (taille, facteur_largeur, canevas de generation).
+# Lancer : batch.py --moteur diffusers --manifeste cloud --seul N1 --seul N2 ... --tour 1 --choix-auto 3 --forcer  (puis --tour 2 pour les ratés).
+def tuile(couleur):
+    return ('standing on a single solid square diorama ground tile seen as a diamond, the tile is dark brown earth with a thick grey stone edge, crisp straight edges and a thick visible side cross-section, '
+            f'the whole flat top surface is covered with {couleur}, everything on it is small and compact and placed fully inside the diamond near its centre')
+
+
+SANS_BETE = 'no animals of any kind, no people, '
+REPRISES = {
+ # 1. parcelles d'elevage : aucun animal (le jeu les dessine par code)
+ 'fcattle': [
+  ('cattle farm plot with an empty pasture: fresh green grass, a red wooden barn with a grey roof, an open-sided cow shelter with straw, a long wooden water trough, a hay rack full of hay, two round hay bales, a wooden fence along the tile edges, a gravel path, ' + SANS_BETE + 'only grass, buildings and fences', 'terrain'),
+  ('dairy farm plot, a quiet empty green meadow: a red barn, a small milking shed, a stone water trough, round hay bales stacked in a pyramid, a wooden post fence around the field, a dirt track, ' + SANS_BETE + 'nothing alive on the grass', 'terrain')],
+ 'fchicken': [
+  ('poultry farm plot with an empty yard: a long white poultry house with a corrugated grey roof, a bare dirt yard enclosed by a wooden fence and wire mesh, two galvanised feed silos, round empty feeders on the ground, stacked wooden egg crates by the door, a small water trough, straw on the ground, ' + SANS_BETE + 'only buildings, fences and equipment', 'terrain'),
+  ('free-range poultry farm plot, empty: a white and grey poultry house with ramps and small doors, a fenced dirt run with wooden perches and nesting boxes, two feed silos, a water trough, straw bales, grass border, ' + SANS_BETE + 'nothing alive in the yard', 'terrain')],
+ 'fpig': [
+  ('pig farm plot with empty pens: a brick pig house with a metal roof, muddy empty pens separated by wooden fences, long empty wooden feeding troughs, a galvanised feed silo, straw bales, a muddy brown yard, ' + SANS_BETE + 'only buildings, fences and troughs', 'terrain'),
+  ('pig farm plot, empty and quiet: a red brick barn with a dark roof, concrete pens with straw bedding and low walls, a steel feeding trough, a feed silo, a wooden fence, bare muddy earth, ' + SANS_BETE + 'nothing alive in the pens', 'terrain')],
+ 'fsheep': [
+  ('sheep farm plot with an empty meadow: a green hillside pasture, a small stone sheepfold with a corrugated roof, round hay bales, a wooden hay rack, a water trough, a wooden fence along the tile edges, a small shepherd hut, ' + SANS_BETE + 'only grass, stone, wood and hay', 'terrain'),
+  ('upland pasture plot, empty: a green grass meadow with a low dry-stone wall, a small stone shelter with a slate roof, round hay bales, a wooden gate and fence, a feeding rack, ' + SANS_BETE + 'nothing alive on the meadow', 'terrain')],
+ # 2. echecs repetes : sujet compact, un seul objet
+ 'concasseur_recyclage': [
+  ('rubble recycling plant: one single compact grey jaw crusher machine on a steel frame with a feed hopper and one short inclined conveyor ending in one pile of grey gravel, one small yellow wheel loader beside it, ' + tuile('beige crushed rubble and gravel') + ', one single object, nothing scattered, no loose pieces outside the tile', 'terrain'),
+  ('one single mobile rubble crusher machine: a grey steel jaw crusher with a feed hopper, a short conveyor and one heap of crushed concrete, compact, one object only, a thick slab of dark brown earth with a thick grey edge beneath it', 'terrain')],
+ 'pylone_electrique': [
+  ('one single tall high-voltage electricity pylon made of grey galvanised steel lattice, a tapered body with two cross arms and insulator strings, only this one tower, the entire pylon fully visible with empty space all around it, the four legs stand directly on the plain background, no ground, no wires, no cables, no substation', 'objet'),
+  ('a lone steel lattice transmission tower, slim tapered grey galvanised framework with two horizontal cross arms holding glass insulators, seen entirely inside the image with a wide empty margin, the four feet stand directly on the plain background, nothing else, no wires', 'objet')],
+ # 3. dalle perdue : dalle brune a bord gris epais, sol colore sature
+ 'puits_gaz': [
+  ('natural gas wellhead: a heavy steel christmas tree wellhead with blue valves, a short silver pipe manifold, two white horizontal pressure vessels, a tall thin flare stack with a small flame, a small control cabin, ' + tuile('vivid ochre-yellow sand and gravel'), 'terrain'),
+  ('gas production well pad: one steel wellhead with blue wheel valves and silver pipes, one white spherical tank, a slim flare stack with a small flame, a small blue cabin, ' + tuile('bright orange-red sandy soil'), 'terrain')],
+ 'gisement_nickel_chrome': [
+  ('nickel and chromium deposit: three low greenish-grey serpentine rock outcrops with dark metallic chromite veins and a few green nickel-stained stones, ' + tuile('vivid emerald-green stained soil'), 'terrain'),
+  ('nickel ore field: low dark green rock outcrops with black chromite veins and piles of pale green ore, ' + tuile('bright teal-green gravel and soil'), 'terrain')],
+ 'mine_charbon': [
+  ('coal mine: one compact steel headframe winding tower with a winding wheel, a small brick engine house, one short conveyor to one black coal heap, two small coal wagons on a short rail track, ' + tuile('jet-black coal dust with scattered shiny coal lumps'), 'terrain'),
+  ('coal mine: a compact steel headframe, a small engine house, a conveyor to a heap of black coal, a rail wagon, ' + tuile('dark slate-grey gravel mixed with black coal'), 'terrain')],
+ 'mine_potasse': [
+  ('potash mine: one compact steel headframe tower, a short inclined conveyor carrying pink-orange potash to one pink heap, one small white shed, one small truck, ' + tuile('vivid pink and orange potash salt crystals'), 'terrain'),
+  ('potash mine: a small concrete headframe, a conveyor to a heap of pink crystals, a small white shed, ' + tuile('saturated salmon-pink gravel'), 'terrain')],
+ 'mine_sel': [
+  ('salt mine: one compact steel shaft headframe with a winding wheel, a short conveyor carrying white salt to one white salt heap, a few stacked salt blocks, ' + tuile('glittering white salt crust with pale pink patches'), 'terrain'),
+  ('salt mine: a small timber and steel headframe, a conveyor to a white salt pile, a few salt blocks, ' + tuile('pale turquoise and white salt flats'), 'terrain')],
+ 'mine_zinc': [
+  ('zinc mine: one compact steel headframe tower, a small processing building with one short chimney, a short conveyor, one small yellow dump truck, ' + tuile('vivid blue-grey stained rock gravel with yellow ochre patches'), 'terrain'),
+  ('zinc mine: a small steel headframe, a processing shed with a short chimney, a short conveyor, a yellow truck, ' + tuile('saturated olive-green and slate-blue gravel'), 'terrain')],
+ # 4. plus grands / plus propres
+ 'eolienne': [
+  ('one very large white modern three-blade wind turbine with a very tall slender tubular tower, long blades with a big rotor, a nacelle, a small concrete foundation ring and a small grey transformer cabin at the foot, the base tile is compact and topped with short green grass', 'haut'),
+  ('a giant three-bladed white wind turbine, extremely tall thin tower, three long slim blades, a compact little grass and concrete base with a tiny service door', 'haut')],
+ 'centrale_nucleaire': [
+  ('nuclear power plant with a regular symmetrical layout: two identical large white hyperboloid concrete cooling towers with white steam plumes, one cylindrical concrete reactor containment building with a rounded dome, a low rectangular turbine hall between them, a small switchyard with transformers, light grey paved plant ground', 'terrain'),
+  ('nuclear power station: two identical hyperboloid cooling towers side by side with steam, a big cylindrical reactor building with a dome in front, a flat turbine hall, tidy rectangular layout, grey concrete ground with a little grass edge', 'terrain')],
+ 'centrale_charbon': [
+  ('large coal-fired power station: a very tall slender concrete chimney stack, a huge boiler house with pipes and a steel frame, a long inclined coal conveyor on a steel gantry from a big black coal heap, one hyperbolic cooling tower with white steam, a turbine hall, transformers, big and imposing', 'terrain'),
+  ('big coal power plant: a tall red and white striped chimney, a massive grey boiler building, a coal conveyor bridge leading to a large black coal stockpile, a cooling tower with steam, a switchyard, big industrial scale', 'terrain')],
+ 'banque': [
+  ('one single neoclassical bank building in pale limestone: a central portico with six tall columns and a triangular pediment, a wide stone staircase in front, symmetrical wings with tall windows, a flat roof with a small green copper dome, a clean pale stone plaza, no vehicles, no dark objects, no other buildings, nothing else on the tile', 'terrain'),
+  ('a grand classical stone bank: eight tall Corinthian columns, a pediment, wide marble steps, symmetrical facade, a low dome, plain pale paving around, the only object on the tile, no cars, no fountain', 'terrain')],
+ 'grue_portique': [
+  ('container port quay: a huge tall blue and white ship-to-shore gantry crane with a long boom reaching over the quay edge, standing on rails on a concrete quay tile, stacks of colourful shipping containers beside it, yellow bollards, one straddle carrier, a strip of blue water at the quay edge, big industrial scale', 'terrain'),
+  ('container terminal corner: a giant blue gantry crane lifting a container, a concrete quay with rails, neat stacks of red blue and green shipping containers, a small truck, water along one edge', 'terrain')],
+ 'chantier_portique': [
+  ('large shipyard portal crane area: a huge yellow travelling portal gantry crane on rails straddling a big painted ship hull block, stacks of steel plates and beams, welding sparks, workers in hard hats, concrete yard, big industrial scale', 'terrain'),
+  ('shipyard yard with a giant yellow gantry crane spanning a large red ship hull section on blocks, steel plate stacks, a small cabin, workers in orange vests, grey concrete ground', 'terrain')],
+ # 5. petits correctifs
+ 'table_de_coupe_tissu': [
+  ('a simple fabric cutting table: a plain long light wooden workbench with straight legs, one single large roll of colourful floral fabric lying on it, one pair of metal scissors and a yellow tape measure, nothing else, clean and uncluttered', 'objet'),
+  ('plain wooden cutting table with one rolled bolt of blue striped cloth and a big pair of tailor scissors on top, simple, uncluttered, only these items', 'objet')],
+ 'bat_chai_vigneron': [
+  ('winemaker cellar house, about 12 metres long and 8 metres wide, pale stone walls with a stone arched entrance, a red clay tiled roof with a ridge 6 metres high, a small stainless steel wine tank by the wall, oak barrels at the door, '
+   'exactly one single farm worker 1.75 m tall in blue overalls stands next to the door, nobody else in the whole image, the door is just taller than the worker', 'ferme'),
+  ('winemaker cellar house, about 12 metres long and 8 metres wide, pale stone walls, a stone arched entrance, a red clay tiled roof, a few oak barrels beside the door, one lone worker in blue overalls near the door and no other person anywhere', 'ferme')],
+}
+for k, v in BACS.items():
+    if k in ('argile', 'chrome', 'phosphate'):
+        REPRISES['bac_' + k] = [
+         ('square steel box container with four straight vertical riveted steel walls on a black base frame, not a bucket and not a barrel, filled to the brim with ' + v + ', all the material stays inside the box, no loose pieces outside the box, the ground around the box is perfectly clean and empty', 'objet'),
+         ('a closed-corner square steel bin with straight riveted walls on a black pallet frame, heaped with ' + v + ' only inside the bin, nothing spilled, nothing outside the box, clean empty surroundings', 'objet')]
+
+REGLAGES = {'pylone_electrique': {'gen_w': 576, 'gen_h': 768}, 'eolienne': {'gen_w': 576, 'gen_h': 768},
+            'centrale_charbon': {'facteur_largeur': 1.3}, 'grue_portique': {'facteur_largeur': 1.7}, 'chantier_portique': {'facteur_largeur': 1.6}}
+for e in M:
+    e.update(REGLAGES.get(e['nom'], {}))
+    e['reprise'] = e['nom'] in REPRISES
+
+
+def ecrit_prompts():
+    f = os.path.join(ICI, 'prompts_cloud.json')
+    P = json.load(open(f)) if os.path.exists(f) else {}
+    for nom, v in REPRISES.items():
+        P[nom] = [prompt(s, g) for s, g in v]
+    json.dump(P, open(f, 'w'), indent=1, ensure_ascii=False)
+
+
 if __name__ == '__main__':
     json.dump({'sprites': M}, open(os.path.join(ICI, 'manifest_cloud.json'), 'w'), indent=1, ensure_ascii=False)
-    print(len(M), 'sprites cloud')
+    ecrit_prompts()
+    print(len(M), 'sprites cloud,', len(REPRISES), 'reprises')

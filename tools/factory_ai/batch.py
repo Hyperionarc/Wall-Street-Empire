@@ -333,7 +333,8 @@ def cadre(sp, decoupe, ancres_gab):
         ref = Image.open(refp).convert('RGBA')
         bb = bbox_alpha(ref)
         k = (bb[2] - bb[0]) * sp.get('facteur_largeur', 1.0) / obj.width
-        w = max(1, round(obj.width * k))
+        w = max(1, min(ref.width - 2, round(obj.width * k)))   # jamais plus large que le canevas d'origine
+        k = w / obj.width
         obj = obj.resize((w, max(1, round(obj.height * k))), Image.LANCZOS)
         haut = max(0, obj.height - (bb[3] - bb[1]))
         spr = Image.new('RGBA', (ref.width, ref.height + haut), (0, 0, 0, 0))
