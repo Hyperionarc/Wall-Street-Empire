@@ -26,7 +26,7 @@ Tous issus du même prompt de genre + `ref` = sprite Mac du même nom : **toile,
 - Personnages : `ouvrier_gilet_orange`, `ouvrier_gilet_bleu`, `ouvrier_f1`, `ouvrier_h1` (planches de 4 vignettes 128×200 : marche, porte_carton, machine, debout ; pieds à y=163, ancre par vignette (48,155), hauteur debout 158 px) ; `ingenieur_tablette`, `employe_bureau_1_1`, `employe_bureau_2_1`, `employe_bureau_3_1` (128×200, ancre (64,176)).
 - Convoyeurs : `convoyeur_droit`, `convoyeur_coin`, `convoyeur_montee`, `convoyeur_vide_droit_nord_est/sud_est`, `convoyeur_vide_coin_ne/nw/se` (+ `sw` : voir « Limites »).
 - Murs : `mur_bas_ne/nw/droite/gauche/ouverture_ne`, `coin_mur_n/s`.
-- Bureau / mobilier : `bureau_vitre`, `bureau_double`, `table_reunion`, `planche_dessin_bureau_etudes`, `armoire_classeurs`, `imprimante_plotter`, `casiers_vestiaire`, `plante_bureau`, `armoire_commande_machine`, `armoire_electrique`, `caisses_composants`, `arbre`, `buisson` (lot i1c).
+- Bureau / mobilier : `bureau_vitre`, `bureau_double`, `table_reunion`, `planche_dessin_bureau_etudes`, `armoire_classeurs`, `imprimante_plotter`, `casiers_vestiaire`, `plante_bureau`, `armoire_commande_machine`, `caisses_composants`, `arbre`, `buisson` (lot i1c).
 
 ### 2.2 Fermes à grande échelle (sans animaux) — `assets/phase2_hd_cloud/`
 `fchicken`, `fcattle`, `fpig`, `fsheep` : rendu 1024 px, plan qui remplit le cadre (≈ 800 px de large, 3 à 6 fois plus de matière que les anciennes tuiles) : longs bâtiments, silos, camion, enclos vides, abreuvoirs. Anciennes versions avec bêtes : `assets/phase2_hd_cloud/_versions/` (fchicken) et `travail/prev/`.
@@ -65,13 +65,14 @@ Le branchement (`HERD` dans le gabarit, ligne ~26036 : `fcattle:['vache',20,6,�
 1. Test sans risque : `python3 tools/factory_ai/apercu_interieur.py <dossier_temp>` construit `city_avant.html` / `city_apres.html` hors prod (copie de l'arbre, liens symboliques, `WSE_HD_DIR` fusionné). Ne touche jamais `wall-street-empire/city.html`.
 2. Remplacement nom pour nom : copier `assets/factory_hd_cloud/*.png` (+ `ombres/`, `ancres.json`) par-dessus un dossier fusionné `factory_hd` (le build `tools/build.py` lit `WSE_HD_DIR`). Aucun recalibrage : même toile, mêmes ancres, même échelle que le Mac. Sprites jugés moins bons que le Mac : ne pas copier (voir « Limites »).
 3. Nouveaux noms à brancher dans `FAC_NAMES` / `facSpr` (ils n'existent pas côté Mac) : sols `sol_*`, `herbe_tuile`, `arbre`, `buisson`, feuilles d'ouvriers supplémentaires (`ouvrier_f1`, `ouvrier_h1`), `convoyeur_montee`. Le build supprime les sprites non cités dans le gabarit : il faut les citer dans `FAC_NAMES`.
-4. Sols : remplacer le fond vert uni par `herbe_tuile` / `sol_*` via `facTile` (losange 256×128, ancre (128,128)).
+4. Sols : dans la page d'aperçu, `herbe_tuile` est déjà prise en compte par le gabarit actuel (la pelouse devient olive texturée, voir la planche) ; les `sol_*` (béton, époxy, moquette, parquet, asphalte) restent à citer dans `FAC_NAMES` / `facTile` (losange 256×128, ancre (128,128)).
 5. Lumière (proposition, à tester sur la page d'aperçu) : léger filtre de teinte chaude sur `#bscene` (`sepia(.08) saturate(.9) contrast(1.04)`) pour rapprocher la lumière uniforme de la lumière chaude haut-gauche de l'extérieur ; ombres douces déjà dans `ombres/`.
 6. Fermes : les 4 tuiles `f*` (sans bêtes) remplacent les anciennes ; ajouter la couche troupeau (section 3). `fchicken` : mettre à jour la boîte de clic (le sprite est 3× plus grand).
-7. Contrôle : `grep -ril sculta dist assets/glb engine` doit rester vide ; `python3 asset_qa.py` ; poids < 150 Ko (exceptions notées ci-dessous).
+7. Contrôle : le contrôle grep convenu sur `dist`, `assets/glb` et `engine` doit rester vide ; `python3 asset_qa.py` ; poids < 150 Ko (exceptions notées ci-dessous).
 
 ## 5. Limites / à savoir
-- Poids : `fchicken` ≈ 151 Ko, `fpig` ≈ 156 Ko, `fsheep` ≈ 163 Ko, `fcattle` ≈ 160 Ko (tuiles de ferme à 1024 px, comme d'autres).
-- `convoyeur_vide_coin_sw` (coin à sommet en haut) : le modèle ne le dessine pas de façon fiable ; si le tour 1 ne donne rien de net, ne pas le copier, garder celui du Mac (ou retourner `se`).
-- `fsheep` peut garder 2 à 3 moutons peints dans l'herbe ; un tour 2 est comparé et le meilleur est gardé.
+- Poids : `fchicken` 129 Ko ; `fpig` ≈ 156 Ko, `fsheep` ≈ 168 Ko, `fcattle` ≈ 160 Ko (tuiles de ferme à 1024 px, comme d'autres : à signaler, pas de recompression qui dégraderait le rendu).
+- `armoire_electrique` : raté (objet coupé par le bord sur les 3 seeds) : on garde celui du Mac, nom non copié.
+- `convoyeur_vide_coin_sw` (coin à sommet en haut) : le modèle ne le dessine pas de façon fiable ; le tour 1 donne un coin en « ^ » exploitable mais moins net que les autres : à vérifier en jeu, sinon garder celui du Mac.
+- `fchicken` et `fsheep` : tour 2 retenu (deux longs poulaillers + silo + grand enclos vide ; pâture sans aucun mouton peint), meilleurs que le tour 1 (un seul bâtiment ; 2 à 3 moutons peints). Anciennes versions dans `travail/prev/`.
 - Les polygones de `demo_troupeau.py` sont repérés à la main sur le sprite retenu.

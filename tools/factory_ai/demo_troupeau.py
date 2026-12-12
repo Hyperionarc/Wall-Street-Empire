@@ -12,7 +12,8 @@ BG = (118, 150, 112)
 # espece -> (parcelle, [(sprite, poids)], effectif affiché, largeur px d'une bête, polygones du sol libre, polygones exclus, distance mini)
 CFG = {
     'fchicken': ('fchicken', [('poule_blanche', 0.55), ('poule_brune', 0.40), ('coq', 0.05)], 280, 17,
-                 [[(290, 590), (420, 690), (560, 640), (700, 545), (770, 440), (700, 400), (560, 395), (500, 350), (420, 420), (385, 470), (340, 545)]], [], 9),
+                 [[(345, 545), (430, 470), (520, 410), (600, 390), (700, 435), (722, 462), (650, 560), (520, 655), (420, 690), (350, 630)], [(130, 470), (190, 475), (230, 520), (320, 610), (380, 670), (320, 650), (200, 570), (140, 510)]],
+                 [[(625, 405), (670, 365), (715, 385), (715, 425), (660, 435)]], 10),
     'fcattle': ('fcattle', [('vache', 1.0)], 32, 52,
                 [[(270, 410), (385, 355), (450, 320), (520, 290), (600, 300), (700, 360), (780, 400), (600, 500), (470, 550), (380, 500)]],
                 [[(515, 330), (560, 290), (640, 300), (645, 350), (590, 400), (525, 375)]], 30),
@@ -20,7 +21,7 @@ CFG = {
              [[(300, 430), (380, 395), (430, 330), (490, 300), (560, 330), (600, 380), (560, 420), (520, 440)], [(230, 470), (300, 440), (370, 490), (300, 520)], [(440, 560), (520, 500), (600, 540), (500, 620)]],
              [[(510, 400), (580, 365), (640, 410), (630, 455), (570, 495), (510, 470)]], 20),
     'fsheep': ('fsheep', [('mouton', 1.0)], 80, 34,
-               [[(100, 390), (200, 345), (300, 330), (360, 375), (450, 450), (500, 520), (400, 610), (250, 520)], [(440, 410), (520, 350), (640, 330), (740, 380), (600, 490), (540, 520)]],
+               [[(70, 405), (150, 410), (330, 455), (300, 530), (270, 550), (190, 500), (110, 445)], [(330, 595), (400, 645), (470, 600), (540, 545), (500, 515), (420, 525), (345, 560)], [(480, 455), (570, 400), (700, 335), (740, 385), (600, 500), (540, 530)]],
                [], 20),
 }
 POIDS_POSE = [0.30, 0.35, 0.20, 0.15]
@@ -82,9 +83,31 @@ def compose(espece, n=None, graine=7):
     return img.convert('RGB'), len(pts)
 
 
+def planche_tout(sortie):
+    """Les 4 parcelles avec leur troupeau, en 2 x 2 (compteurs en légende)."""
+    from PIL import ImageFont
+    cases = []
+    for e in ('fchicken', 'fcattle', 'fpig', 'fsheep'):
+        im, k = compose(e)
+        from PIL import ImageChops
+        bb = ImageChops.difference(im.convert('RGB'), Image.new('RGB', im.size, BG)).getbbox() or (0, 0) + im.size
+        cases.append((e, k, im.crop(bb)))
+    cw = max(c[2].width for c in cases) + 20; ch = max(c[2].height for c in cases) + 50
+    s_ = 1
+    pl = Image.new('RGB', (cw * 2, ch * 2), BG)
+    d = ImageDraw.Draw(pl)
+    for i, (e, k, im) in enumerate(cases):
+        x, y = (i % 2) * cw + 10, (i // 2) * ch + 40
+        pl.paste(im, (x, y), im if im.mode == 'RGBA' else None)
+        d.text((x, y - 28), f'{e} : {k} betes affichees', fill=(255, 255, 255))
+    pl.save(sortie); print('tout ->', sortie)
+
+
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     esp = args[0] if args else 'fchicken'
+    if esp == 'tout':
+        planche_tout(args[1] if len(args) > 1 else os.path.join(D, '_apercus', 'demo_troupeaux.png')); sys.exit(0)
     n = int(sys.argv[sys.argv.index('--n') + 1]) if '--n' in sys.argv else None
     sortie = args[1] if len(args) > 1 else os.path.join(D, '_apercus', f'demo_troupeau_{esp}.png')
     os.makedirs(os.path.dirname(sortie), exist_ok=True)

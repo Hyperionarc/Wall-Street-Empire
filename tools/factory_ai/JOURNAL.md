@@ -114,3 +114,7 @@ des pas supplémentaires, un modèle plus grand (licence à vérifier) et des ce
 - 2026-12-12 22:26 · cloud/diffusers · lot f2b · 6 produits (poule_blanche, poule_brune, coq, vache, porc, mouton) · 0 s par image · poids max 38 Ko
 - 2026-12-12 22:28 · cloud/diffusers · lot seul · 3 produits (convoyeur_vide_coin_ne, convoyeur_vide_coin_nw, convoyeur_vide_coin_se) · 44 s par image · poids max 11 Ko
 - 2026-12-12 22:43 · cloud/diffusers · lot seul · 3 produits (fcattle, fpig, fsheep) · 93 s par image · poids max 163 Ko
+- 2026-12-12 23:10 · cloud/diffusers · lot i1c · 12 produits (bureau_vitre, bureau_double, table_reunion, planche_dessin_bureau_etudes, armoire_classeurs, imprimante_plotter, casiers_vestiaire, plante_bureau, armoire_commande_machine, caisses_composants, arbre, buisson) · 52 s par image · poids max 15 Ko
+- 2026-12-12 23:16 · cloud/diffusers · lot i1a2 · 2 produits (ouvrier_f1, ouvrier_h1) · 43 s par image · poids max 18 Ko
+- 2026-12-12 23:21 · cloud/diffusers · lot seul · 1 produits (convoyeur_vide_coin_sw) · 80 s par image · poids max 10 Ko
+- 2026-12-12 23:32 · cloud/diffusers · lot seul · 2 produits (fchicken, fsheep) · 92 s par image · poids max 168 Ko
