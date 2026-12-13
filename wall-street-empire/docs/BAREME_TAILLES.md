@@ -81,9 +81,9 @@ Colonnes : clé du type, nom, emprise avant → après (largeur × profondeur), 
 | `fvine` | Vignoble | 2 × 2 | 3 × 3 | 9 | grand champ (passe 85 : double de surface, débit et prix × 9/4) |
 | `fcorn` | Culture de maïs | 2 × 2 | 3 × 3 | 9 | grand champ (passe 85 : double de surface, débit et prix × 9/4) |
 | `frapeseed` | Culture de colza | 2 × 2 | 3 × 3 | 9 | grand champ (passe 85 : double de surface, débit et prix × 9/4) |
-| `fcattle` | Élevage de bovins | 2 × 2 | 2 × 2 | 4 | exploitation |
-| `fchicken` | Élevage de poulets | 2 × 2 | 2 × 2 | 4 | exploitation |
-| `fpig` | Élevage de porcs | 2 × 2 | 2 × 2 | 4 | exploitation |
+| `fcattle` | Élevage de bovins | 2 × 2 | 6 × 6 | 36 | exploitation : nouveau sprite 3D posé sur le losange 6×6 (160 px par case) ; économie inchangée (le corps de ferme 6×6 vaut l'ancien 2×2) ; `?elevages=ancien` revient à 2 × 2 |
+| `fchicken` | Élevage de poulets | 2 × 2 | 6 × 6 | 36 | exploitation : nouveau sprite 3D posé sur le losange 6×6 (160 px par case) ; économie inchangée (le corps de ferme 6×6 vaut l'ancien 2×2) ; `?elevages=ancien` revient à 2 × 2 |
+| `fpig` | Élevage de porcs | 2 × 2 | 6 × 6 | 36 | exploitation : nouveau sprite 3D posé sur le losange 6×6 (160 px par case) ; économie inchangée (le corps de ferme 6×6 vaut l'ancien 2×2) ; `?elevages=ancien` revient à 2 × 2 |
 | `fsheep` | Élevage de moutons | 2 × 2 | 2 × 2 | 4 | exploitation |
 
 ## Extraction (sur son gisement)

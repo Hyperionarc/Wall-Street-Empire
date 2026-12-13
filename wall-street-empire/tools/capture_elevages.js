@@ -16,7 +16,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await pg.evaluate(() => { ['caste', 'hint', 'endscr', 'modesel', 'win', 'mkview'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); window.WSE.setSpeed(1); });
   const spots = await pg.evaluate(({ FARMS, RIV, DAY }) => { const W = window.WSE, S = W.S, N = W.N, o = {};
     const room = (x0, y0, m) => { for (let y = y0; y < y0 + m; y++) for (let x = x0; x < x0 + m; x++) { if (x >= N || y >= N) return false; const j = y * N + x, d = S.dep[j]; if (W.ZONE[j] !== 0 || S.grid[j] || (d && !W.CROPS[d.k]) || (S.npcFarm && S.npcFarm[j])) return false; } return true; };
-    FARMS.forEach(k => { let best = null; for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (!room(x, y, 4) || W.footprintError(x, y, k)) continue; const d = Math.abs(x - 75) + Math.abs(y - 69); if (!best || d < best[0]) best = [d, x, y]; }
+    FARMS.forEach(k => { let best = null; for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (!room(x, y, (W.TYPES[k].w || 2) + 2) || W.footprintError(x, y, k)) continue; const d = Math.abs(x - 75) + Math.abs(y - 69); if (!best || d < best[0]) best = [d, x, y]; }
       if (!best || !W.place(best[1], best[2], k)) return; const c = S.grid[best[2] * N + best[1]]; try { W.autoConnect(c.x, c.y); } catch (e) { } c.util = 1; if (RIV) { const r = (S.rivals || [])[0]; if (r) c.owner = r.id || r.name || 'r0'; c.rvb = 1; } o[k] = [c.x, c.y, c.w, c.h]; });
     for (let i = 0; i < 3; i++) W.step(); if (DAY != null) S.day = DAY; return o; }, { FARMS, RIV: args.includes('--rival'), DAY });
   const files = [];

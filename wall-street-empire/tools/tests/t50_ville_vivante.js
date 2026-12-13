@@ -63,9 +63,10 @@ exports.run = async (t, L) => {
   t.check('logements du joueur : maison n1 → n2 → n3 → immeuble n1 → n2 → tour de logements selon les étages', JSON.stringify(lv.res) === JSON.stringify(['maison_n1', 'maison_n2', 'maison_n3', 'immeuble_n1', 'immeuble_n2', 'tour_logements']), lv.res.join(' '));
   t.check('siège social, supermarché, hypermarché : sprite du niveau (n1, n2, n3 ; passe 78 : bâtiment seul bat_* sur toute la parcelle) ; tour tech et tour de location HD', lv.hq.join() === 'siege_hq_n1,siege_hq_n2,siege_hq_n3' && lv.s2.join() === 'bat_supermarche,bat_supermarche_n2,bat_supermarche_n3' && lv.s3.join() === 'bat_hypermarche,bat_hypermarche_n2,bat_hypermarche_n3' && lv.tech === 'tour_tech' && lv.off === 'tour_bureaux', JSON.stringify(lv));
   t.check('fermes : détails sur les élevages, le blé et la vigne', ['fcattle', 'fsheep', 'fpig', 'fchicken', 'fwheat', 'fvine'].every(k => lv.farm.includes(k)), lv.farm.join(','));
+  const window_NV = await pg.evaluate(() => !!(window.WSE.elev && window.WSE.elev.NV));
   const fm = await pg.evaluate(() => { const W = window.WSE, T = window.T; const c = T.onDep('fcattle', 'wheat'); if (!c) return null; W.centerOn(c.x + 1, c.y + 1); return { x: c.x, y: c.y, w: c.w, h: c.h }; });
   if (fm) { await pg.waitForTimeout(500); const n0 = await pg.evaluate(() => window.WSE.vv.draws()); await pg.waitForTimeout(300); const n1 = await pg.evaluate(() => window.WSE.vv.draws());
-    t.check('élevage posé : ferme 2×2, animaux et auge dessinés (seulement dans l\'emprise : points entre 0 et 2 cases)', fm.w === 2 && fm.h === 2 && n1 > n0, JSON.stringify(fm)); }
+    t.check('élevage posé : ferme 2×2 (6×6 avec les nouveaux sprites), animaux et auge dessinés', fm.w === (window_NV ? 6 : 2) && fm.h === (window_NV ? 6 : 2) && n1 > n0, JSON.stringify(fm)); }
 
   // ---- 6. Déterminisme et sauvegarde
   const sv = await pg.evaluate(() => { window.WSE.save(); const s = localStorage.getItem('wse-city-v8'); return { has: /_sv|"hv"/.test(s), len: s.length }; });

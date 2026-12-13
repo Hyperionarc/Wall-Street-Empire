@@ -325,6 +325,11 @@ P2_NAMES += ['caserne_pompiers', 'commissariat', 'banque', 'data_center_campus',
 P2_NAMES += ['port_porte_conteneurs']
 P2_NAMES += ['ferme_algues']   # ferme d'algues high-tech (docs/journal/algues.md) : bassins raceway, photobioréacteurs, hall technique et cuves, 3D procédurale (tools/sprites_procedural)
 P2_PXCASE_OVR = {'port_porte_conteneurs': 210, 'fchicken': 256, 'fcattle': 256, 'fpig': 256, 'fsheep': 256}   # élevages 3D (docs/journal/elevages.md) : 256 px par case comme les sprites qu'ils remplacent
+# Nouvelles fermes d'élevage 6×6 (cochons, poulets, bovins ; extérieur posé sur le losange du jeu + coupe intérieure) : fichiers de assets/phase2_hd_cloud/pilote/, NOUVEAUX NOMS (les anciens fcattle / fchicken / fpig ne sont jamais écrasés).
+# Retour à l'ancien rendu : WSE_ELEVAGES=ancien python3 wall-street-empire/tools/build.py (le jeu reprend les anciens sprites 2×2 et son dessin d'avant), ou city.html?elevages=ancien à l'ouverture.
+ELEV_MODE = 'ancien' if os.environ.get('WSE_ELEVAGES', 'nouveau') == 'ancien' else 'nouveau'
+ELEV_NV_NAMES = ['ferme_bovins_ext', 'ferme_poulets_ext', 'ferme_cochons_ext', 'ferme_bovins_int', 'ferme_poulets_int', 'ferme_cochons_int']
+if ELEV_MODE == 'nouveau': P2_NAMES += ELEV_NV_NAMES
 P2_POSES = ['poses/ouvrier_%s_%s' % (w, p) for w in ('h1', 'h2', 'h3', 'f1', 'f2', 'f3') for p in ('marche', 'debout')]
 # Abords du Mall : les ouvriers en gilet de chantier (poses/ouvrier_*) ne servent plus au mall : remplacés par l'atlas de la foule (foule_atlas, ci-dessous) ; non embarqués.
 # Responsable Mouvements : vues de dos des véhicules (commande n° 17 bis / n° 19) : branchées automatiquement dès que le PNG est déposé dans assets/factory_hd
@@ -466,6 +471,7 @@ def _defringe(im):
     if not fix.any(): return im, 0
     out = a.copy(); out[fix, :3] = C[fix]
     return Image.fromarray(np.uint8(np.clip(out, 0, 255)), 'RGBA'), int(fix.sum())
+P2_FP.update({'ferme_bovins_ext': 6, 'ferme_poulets_ext': 6, 'ferme_cochons_ext': 6, 'ferme_bovins_int': 8, 'ferme_poulets_int': 8, 'ferme_cochons_int': 8})   # fermes 6×6 : 160 px par case (pleine définition, pas de réduction) ; coupes intérieures : pleine définition aussi
 P2_FP['port_porte_conteneurs'] = 4.45   # emprise 1,7 × 7,2 cases : (1,7 + 7,2) / 2 cases de losange
 P2_DEFRINGE = {}
 _pm = os.path.join(ROOT, 'tools', 'sprites_procedural', 'meta.json')
@@ -484,7 +490,7 @@ def _p2enc(name, im, dim):
     if name in P2_FDM and pc > P2_PXCASE_FDM: k = P2_PXCASE_FDM / pc   # front de mer : 230 px par case (agrandissement ≤ 1,6 à zoom 1,4 et dpr 2, sous le seuil de 1,7 de la charte), budget de la version publiable
     sm = im if k > 0.97 else im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
     bf = io.BytesIO(); sm.save(bf, 'WEBP', quality=(int(os.environ.get('WSE_P2_Q', '90')) if sm.width * sm.height > 60000 else 92), alpha_quality=100, method=6 if name in P2_FDM or name in P2_CN else 4); return 'data:image/webp;base64,' + base64.b64encode(bf.getvalue()).decode()   # les petits sprites (véhicules, personnages, objets) gardent la haute qualité : la compression forte y crée des halos
-for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'factory_hd')):
+for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'factory_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd_cloud', 'pilote')):
     _aj = os.path.join(_d, 'ancres.json'); _anc = json.load(open(_aj)) if os.path.exists(_aj) else {}
     for _n in P2_NAMES:
         _f = os.path.join(_d, _n + '.png')
@@ -542,7 +548,7 @@ if os.path.exists(_ma) and os.path.exists(_mm):
     mach_uri = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); mach_meta = open(_mm, encoding='utf-8').read().strip()
     print('machines agricoles :', len(json.loads(mach_meta)['frames']), 'vues', len(mach_uri) // 1024, 'Ko')
 tpl = tpl.replace('__MACHMETA_JSON__', mach_meta).replace('__MACHATLAS_DATA__', mach_uri)
-out = tpl.replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__GUIDEALIAS_JSON__', json.dumps(guidealias)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
+out = tpl.replace('__ELEV_NV__', ELEV_MODE).replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__GUIDEALIAS_JSON__', json.dumps(guidealias)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
 # Multijoueur (phase 1) : module client inséré dans la portée du jeu à la place du marqueur (fichier facultatif : sans lui, le jeu reste solo)
 _mpf = os.path.join(ROOT, 'multiplayer.js')
 if os.path.exists(_mpf) and '/*__MP_JS__*/' in out:

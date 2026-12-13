@@ -103,3 +103,22 @@ Test `t140_fermes_echelles.js` : bêtes, éleveur, balles, annexes.
 très différentes (0,21 à 0,36 px écran par px source, écart 1,68) : l'ouvrier peint y fait 9,6 px (poulailler) à 13,7 px (bergerie) pour 15,8 px attendus, le tracteur peint du hangar
 28 px contre 40 px pour celui de l'atlas, les moutons peints de la bergerie 16 px contre 9 px pour ceux de la carte. Voir la liste dans le rapport de la passe (régénérer à une seule échelle : losange de
 512 px = 1 case de 10 m, ouvrier de 1,75 m = 58 px, poule 0,42 m = 14 px, vache 1,45 m au garrot = 48 px).
+
+
+## Passe « nouvelles fermes 6×6 » (13/12/2026) : cochons, poulets, bovins (extérieur + intérieur 3D)
+**Ce qui change.** `fcattle`, `fchicken`, `fpig` passent de 2×2 à **6×6** (barème, placement, agrandissement par rangées à partir du corps 6×6) et prennent les sprites 3D rendus dans le cloud
+(`assets/phase2_hd_cloud/pilote/ferme_{bovins,poulets,cochons}_{ext,int}.png`, losange de 960 px pour 6 cases = 160 px par case, pente 2:1, ancre = sommet bas). `fsheep` reste en 2×2 avec son
+ancien sprite (pas encore de nouveau sprite). Les anciens PNG (`assets/phase2_hd/fcattle.png`…) ne sont ni modifiés ni supprimés : ils servent de repli.
+**Interrupteur** : `ELEV_NV` (gabarit). Ancien rendu = `WSE_ELEVAGES=ancien python3 wall-street-empire/tools/build.py` (ou `city.html?elevages=ancien` à l'ouverture, `?elevages=nouveau` pour forcer le nouveau).
+Dans l'ancien mode, rien n'est embarqué des nouveaux sprites et tout redevient 2×2 ; une ferme 6×6 sauvegardée est relue comme une grande ferme agrandie (aucune case perdue).
+**Économie** : un corps de ferme 6×6 vaut EXACTEMENT l'ancien 2×2 (même prix de pose, mêmes têtes, mêmes recettes, mêmes emplois, même entretien) : `T.ek = 4/36` ramène les cases à l'échelle de l'ancien barème dans
+`farmCosts` (une case ajoutée vaut 1/9 de l'ancienne case : prix, rendement et entretien au prorata). `farmAreaK` = surface / 36. Rien d'autre ne bouge (têtes `live.head`, taux, caste).
+**Sauvegardes** : une ferme sauvegardée sans le marqueur `e6` (donc posée avant cette passe) garde sa base 2×2 (`c.leg`, `T.legT` = copie 2×2 du type), son ancien sprite, ses bêtes dessinées d'avant et son
+ancienne économie, même agrandie (`fpMigrate` ne la fait pas passer en 6×6, ce qui lui ferait perdre rendement et cases). Les fermes posées depuis portent `e6` (champ `e6` de la case sauvegardée).
+**Bêtes dessinées par le code** : les sprites portent déjà leurs bêtes peintes (≈ 35 vaches au pré, ≈ 50 porcs au parc) ; le code n'en dessine PAS par-dessus (elles se superposeraient) : vaches et porcs masqués
+sur le corps de ferme 6×6. Le poulailler du sprite n'a aucune poule peinte dehors : les poules dessinées restent, sur la cour de gravier seulement (`FARM_ZONE6.fchicken`), à l'effectif de jeu × 0,28 plafonné à 300
+(`elevHens` ; 1000 poules de jeu → 280 à l'écran). Sur les pâturages annexés (cases ajoutées, sans bêtes peintes) le code garde ses bêtes (≈ 0,9 vache et 1,2 porc par case ; poules dans la limite des 300). L'éleveur,
+les balles et les véhicules de `VV_FARM` ne sont plus posés (déjà peints). L'effectif de jeu n'est jamais modifié par l'affichage.
+**Intérieur** : l'onglet « Intérieur » des trois élevages affiche la coupe 3D (`ferme_*_int.png`, 1280×800) dans le canvas de la fenêtre ; image fixe, donc plus de bêtes animées, de ramassage d'œufs ni de traite dans cet onglet
+(alerte « À l'arrêt / Stock plein » et légende conservées). Les élevages anciens (c.leg) et les moutons gardent la scène animée.
+**Captures réelles du jeu** : `assets/_apercus_jeu/` (`tools/capture_elevages_nv.js`). **Limites** : voir le rapport de la passe (poules approximatives, coupe intérieure statique, porcs du parc à remplacer côté Mac).

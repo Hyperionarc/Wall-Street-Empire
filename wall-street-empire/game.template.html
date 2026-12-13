@@ -2122,6 +2122,13 @@ const TYPES = {
   sport:   { name: 'Équipement sportif', sub: 'Attractivité du quartier', cost: 3000000, color: '#7fe0a0', jobs: 3, upkeep: 2500, tier: 1 },
   npc:     { name: 'Immeuble',      sub: 'Ville existante', cost: 0,     color: '#8f9acb', jobs: 0,  upkeep: 0 }
 };
+/* Nouvelles fermes d'élevage (cochons, poulets, bovins) : sprites 3D rendus à la projection du jeu, posés sur une emprise 6×6 (losange de 960 px pour 6 cases, 160 px par case),
+   avec leur coupe intérieure. INTERRUPTEUR : ELEV_NV = true (nouveau rendu 6×6) ou false (ancien rendu 2×2, tout comme avant). Se règle au build (WSE_ELEVAGES=ancien python3 wall-street-empire/tools/build.py)
+   ou à l'ouverture (city.html?elevages=ancien ou ?elevages=nouveau). Économie : le corps de ferme 6×6 vaut exactement l'ancien 2×2 (même prix, mêmes têtes, mêmes recettes ; T.ek = 4/36 ramène
+   les cases à l'échelle de l'ancien barème dans farmCosts) ; fsheep reste en 2×2 (pas encore de sprite). Une ferme d'une ancienne sauvegarde (sans c.e6) reste à l'ancienne base 2×2 (c.leg, T.legT). */
+const ELEV_NV = (() => { let v = '__ELEV_NV__' !== 'ancien'; try { const q = new URLSearchParams(location.search).get('elevages'); if (q === 'ancien') v = false; else if (q === 'nouveau') v = true; } catch (e) {} return v; })();
+const ELEV_T = ['fcattle', 'fchicken', 'fpig'], ELEV_SPR = { fcattle: 'ferme_bovins_ext', fchicken: 'ferme_poulets_ext', fpig: 'ferme_cochons_ext' }, ELEV_INT = { fcattle: 'ferme_bovins_int', fchicken: 'ferme_poulets_int', fpig: 'ferme_cochons_int' };
+if (ELEV_NV) ELEV_T.forEach(k => { const T = TYPES[k]; T.legT = Object.create(T); T.legT.w = 2; T.legT.h = 2; T.legT.ek = 1; T.w = 6; T.h = 6; T.ek = 4 / 36; });
 const INDUSTRIAL = ['well', 'gwell', 'miron', 'mcoal', 'mcopper', 'mgold', 'foundry', 'f1', 'f2', 'f3', 'f4'];
 const FACT_ORDER = ['foundry', 'f1', 'f2', 'f3', 'f4'];
 const DEM_PER_POP = { basic: 0.014, std: 0.005, lux: 0.0018 };
@@ -2227,7 +2234,8 @@ const FARM_COST = {
   live: { cour: 4, cJ: 4.5, p: 0.3, f: 0.08, D0: 10, fleets: [{ n: 'petit matériel', M: 30, m: 2.5, o: 1, l: 0.45 }, { n: 'gros matériel', M: 90, m: 6, o: 1, l: 0.36 }] } };
 const isFarmT = t => { const T = TYPES[t]; return !!(T && T.ext && isFarmK(T.ext)); };
 const farmBaseA = T => (T.w || 1) * (T.h || 1);
-const farmAreaK = c => { const T = TYPES[c.t]; return T && T.ext && isFarmK(T.ext) && c.w && c.h ? (c.w * c.h) / farmBaseA(T) : 1; };
+const farmTof = c => { const T = TYPES[c.t]; return T && c.leg && T.legT ? T.legT : T; };   // type « vu par la ferme » : une ancienne ferme d'élevage (c.leg) garde la base 2×2 d'avant les nouvelles fermes 6×6
+const farmAreaK = c => { const T = farmTof(c); return T && T.ext && isFarmK(T.ext) && c.w && c.h ? (c.w * c.h) / farmBaseA(T) : 1; };
 const FARM_DM = new Map();
 function farmDist(w, h, bw, bh) {   // distance moyenne (en cases) des cases de l'emprise au centre du corps de ferme (coin nord) : trajets des tracteurs, des bêtes et des ouvriers
   const k = w + 'x' + h + 'x' + bw + 'x' + bh; let d = FARM_DM.get(k); if (d != null) return d; let s = 0; const cx = bw / 2, cy = bh / 2;
@@ -2235,7 +2243,7 @@ function farmDist(w, h, bw, bh) {   // distance moyenne (en cases) des cases de 
   d = s / Math.max(1, w * h); FARM_DM.set(k, d); return d;
 }
 function farmCosts(T, w, h) {   // postes de coûts d'une ferme w×h (unités u et j) ; kU, kJ : multiplicateurs de T.upkeep et T.jobs (définis pour B cases)
-  const B = farmBaseA(T), P = FARM_COST[T.live ? 'live' : 'crop'], A = w * h, d = farmDist(w, h, T.w || 1, T.h || 1), u$ = T.upkeep / B, j$ = T.jobs / B * WAGE_K;
+  const ek = T.ek || 1, B = farmBaseA(T) * ek, P = FARM_COST[T.live ? 'live' : 'crop'], A = w * h * ek, d = farmDist(w, h, T.w || 1, T.h || 1) * Math.sqrt(ek), u$ = T.upkeep / B, j$ = T.jobs / B * WAGE_K;   // ek : échelle économique des cases (nouvelles fermes 6×6 : 4/36, le corps de ferme vaut l'ancien 2×2)
   const fuel = A * P.f * (1 + d / P.D0), inp = A * P.p; let best = null;
   P.fleets.forEach((F, i) => { const nM = Math.max(1, Math.ceil(A / F.M)), U = P.cour + nM * F.m + inp + fuel, J = P.cJ + nM * F.o + A * F.l, cost = U * u$ + J * j$;
     if (!best || cost < best.cost - 1e-9) best = { fleet: i, fn: F.n, nM, U, J, cost, cour: P.cour, mach: nM * F.m, inp, fuel, jC: P.cJ, jM: nM * F.o, jO: A * F.l }; });
@@ -2244,8 +2252,8 @@ function farmCosts(T, w, h) {   // postes de coûts d'une ferme w×h (unités u 
 const farmSqWH = A => { const w = Math.max(1, Math.round(Math.sqrt(A))); return [w, Math.max(1, Math.round(A / w))]; };
 const farmCostKA = (T, A) => { const B = farmBaseA(T); if (A < B) return A / B; const s = farmSqWH(A); return farmCosts(T, s[0], s[1]).kU; };   // ferme carrée de A cases (bancs, tests)
 const farmOn = c => { const T = TYPES[c.t]; return !!(T && T.ext && isFarmK(T.ext)); };
-const farmCostK = c => { if (!farmOn(c)) return 1; const T = TYPES[c.t], A = (c.w || 1) * (c.h || 1); return c.fpOld || A < farmBaseA(T) ? A / farmBaseA(T) : farmCosts(T, c.w || 1, c.h || 1).kU; };   // entretien
-const farmJobsK = c => { if (!farmOn(c)) return 1; const T = TYPES[c.t], A = (c.w || 1) * (c.h || 1); return c.fpOld || A < farmBaseA(T) ? A / farmBaseA(T) : farmCosts(T, c.w || 1, c.h || 1).kJ; };   // main-d'œuvre
+const farmCostK = c => { if (!farmOn(c)) return 1; const T = farmTof(c), A = (c.w || 1) * (c.h || 1); return c.fpOld || A < farmBaseA(T) ? A / farmBaseA(T) : farmCosts(T, c.w || 1, c.h || 1).kU; };   // entretien
+const farmJobsK = c => { if (!farmOn(c)) return 1; const T = farmTof(c), A = (c.w || 1) * (c.h || 1); return c.fpOld || A < farmBaseA(T) ? A / farmBaseA(T) : farmCosts(T, c.w || 1, c.h || 1).kJ; };   // main-d'œuvre
 const RAW_SRC = { algae: 'falgae', nickel: 'mnicr', chrome: 'mnicr', bauxite: 'mbauxite', lithium: 'mlithium', silica: 'qsilica', salt: 'qsalt', sulfur: 'gwell', phosphate: 'mphos', gas: 'gwell', zinc: 'mzinc', clay: 'qclay', potash: 'mpotash', graphite: 'mgraphite', wheat: 'fwheat', sugar: 'fsugar', cotton: 'fcotton', rubber: 'frubber', grapes: 'fvine', corn: 'fcorn', rapeseed: 'frapeseed', milk: 'fcattle', beef: 'fcattle', leather: 'fcattle', egg: 'fchicken', poultry: 'fchicken', pork: 'fpig', wool: 'fsheep', lamb: 'fsheep', wood: 'logging', gravel: 'qgravel', sand: 'qgravel', limestone: 'qlime', oil: 'well', iron: 'miron', coal: 'mcoal', copper: 'mcopper', gold: 'mgold' };
 // Produits finis : catégorie de vente, niveau d'usine, composants par cycle, prix de référence, R&D
 const PRODUCTS = {
@@ -2923,7 +2931,7 @@ function rvbMigrate() {
   rvbV++; return n;
 }
 // propriété transférée (faillite, rachat) : vers un autre rival, vers toi (rachat des actifs : la ferme devient la tienne) ou vers le producteur local de sa culture (liquidation)
-function rvbTransfer(from, to) { let n = 0; rvbAll().forEach(c => { if (c.owner !== from) return; n++; if (to === 'me') { delete c.owner; delete c.ownerName; delete c._rv; c.invest = TYPES[c.t].cost * (c.w * c.h) / farmBaseA(TYPES[c.t]); } else { c.owner = to || 'lc:' + TYPES[c.t].ext; c.ownerName = rvNameOf(c.owner); } }); if (n) rvbV++; return n; }
+function rvbTransfer(from, to) { let n = 0; rvbAll().forEach(c => { if (c.owner !== from) return; n++; if (to === 'me') { delete c.owner; delete c.ownerName; delete c._rv; c.invest = TYPES[c.t].cost * (c.w * c.h) / farmBaseA(farmTof(c)); } else { c.owner = to || 'lc:' + TYPES[c.t].ext; c.ownerName = rvNameOf(c.owner); } }); if (n) rvbV++; return n; }
 // Générateur pseudo-aléatoire déterministe (mulberry32) : la simulation ne doit jamais appeler Math.random (rejouable côté serveur)
 let _RS0 = 0x1badf00d;
 function rnd() { let a = (S ? (S.rs = ((S.rs == null ? _RS0 : S.rs) + 0x6D2B79F5) | 0) : (_RS0 = (_RS0 + 0x6D2B79F5) | 0)); let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -4377,7 +4385,7 @@ const volN0 = m2 => { const A = volParts(m2); return VOL_K * (A.p + A.s); };
   Object.keys(EXT_CAPEX).forEach(k => { if (TYPES[k]) TYPES[k].cost = EXT_CAPEX[k] * (CROPS[TYPES[k].ext] === k ? CROP_AREA : 1); });
   // passe 87 : surface variable. Le corps de ferme d'une culture (3×3) coûte FARM_CORPS_K de l'ancien prix (entrée en jeu accessible ; seul, il est peu rentable) ;
   // chaque case annexée coûte FARM_CELL_K de l'ancien prix par case (clôtures, drainage, plantation ou cheptel), plus le terrain. Élevage : prix du corps inchangé.
-  Object.keys(EXT_CAPEX).forEach(k => { const T = TYPES[k]; if (!T || !T.ext || !isFarmK(T.ext)) return; const old = T.cost; if (CROPS[T.ext] === k) T.cost = Math.round(old * FARM_CORPS_K / 10000) * 10000; T.cellCost = Math.round(old / farmBaseA(T) * FARM_CELL_K / 1000) * 1000; });   // passe 85 : cultures 3×3, prix d'entrée au prorata de la surface (2×2 -> 3×3)
+  Object.keys(EXT_CAPEX).forEach(k => { const T = TYPES[k]; if (!T || !T.ext || !isFarmK(T.ext)) return; const old = T.cost; if (CROPS[T.ext] === k) T.cost = Math.round(old * FARM_CORPS_K / 10000) * 10000; T.cellCost = Math.round(old / farmBaseA(T) * FARM_CELL_K / 1000) * 1000; if (T.legT) T.legT.cellCost = Math.round(old / farmBaseA(T.legT) * FARM_CELL_K / 1000) * 1000; });   // passe 85 : cultures 3×3, prix d'entrée au prorata de la surface (2×2 -> 3×3)
   // Méga-centre commercial (s4, 3×3) : mêmes rayons que s3, capacité ×4, capex et effectifs en proportion (la méga-usine f4 est définie plus haut)
   { const k4 = volN0(VOL_M2.s4) / volN0(VOL_M2.s3); TYPES.s4 = Object.assign({}, TYPES.s3, { name: 'Méga-centre commercial', sub: 'Base + manufact. + luxe, ×3 · périphérie', cost: Math.round(TYPES.s3.cost * k4 / 1e5) * 1e5, upkeep: Math.round(TYPES.s3.upkeep * k4), jobs: Math.round(TYPES.s3.jobs * k4), w: 3, h: 3, tier: 3, color: '#ff7ad0', ret: { m2: VOL_M2.s4, cap: Math.round(VOL_HEAD * volN0(VOL_M2.s4)), sells: TYPES.s3.ret.sells.slice() } }); }   // volumes de vente : capex, entretien et effectif au prorata de la clientèle nominale (≈ ×3,2 l'hypermarché ; avant : ×4 posé à la main)
   TIERS.forEach(x => { x.at *= SCALE_M; });
@@ -4977,7 +4985,9 @@ function mkCell(t, seed) {
   if (t === 'rd') floors = 4; if (t === 'dc') floors = 3;
   if (t === 'hq') floors = 7 + Math.floor(seed * 2.99);
   const T = TYPES[t];
-  return { t, seed, floors, lvl: 0, w: T.w || 1, h: T.h || 1, x: 0, y: 0, born: performance.now(), alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, crew: 1, wage: 1, dept: null, train: { prod: 0, buy: 0, stock: 0, sell: 0 }, qual: 0, eff: 0, invest: T.cost, days: 0, cm: [0, 0, 0, 0, 0, 0, 0, 0, 0], hist: [], ad: { tv: 0, radio: 0, net: 0 }, aw: 0 };
+  const C0 = { t, seed, floors, lvl: 0, w: T.w || 1, h: T.h || 1, x: 0, y: 0, born: performance.now(), alertUntil: -1, conn: true, rev: 0, out: 0, prod: null, crew: 1, wage: 1, dept: null, train: { prod: 0, buy: 0, stock: 0, sell: 0 }, qual: 0, eff: 0, invest: T.cost, days: 0, cm: [0, 0, 0, 0, 0, 0, 0, 0, 0], hist: [], ad: { tv: 0, radio: 0, net: 0 }, aw: 0 };
+  if (ELEV_NV && T.legT) C0.e6 = 1;   // nouvelle ferme d'élevage 6×6 (c.e6, sauvegardé : sans ce marqueur, une ferme chargée reste à l'ancienne base 2×2)
+  return C0;
 }
 
 // Gisements : amas fixes près du départ, puis amas aléatoires répartis sur la carte
@@ -5986,7 +5996,8 @@ function cellExtra(c) {
   if (c.fert) o.fe = 1;   // passe 33 : engrais activé sur la ferme
   if (c.ag) { const ag = agPack(c); if (ag) o.ag = ag; }   // agriculture visible : semis et moisson au choix du joueur (absent = automatique selon la saison)
   if (c.am && ALG_MODE[c.am] && c.am !== 'auto') o.am = c.am;   // ferme d'algues : valorisation choisie (absent = automatique)
-  if (isFarmT(c.t) && !c.fpOld && (c.w !== (TYPES[c.t].w || 1) || c.h !== (TYPES[c.t].h || 1))) o.fw = [c.w, c.h];   // passe 87 : ferme agrandie (emprise w×h ; absent = corps de ferme seul)
+  if (c.e6) o.e6 = 1;   // nouvelle ferme d'élevage 6×6
+  if (isFarmT(c.t) && !c.fpOld && (c.w !== (farmTof(c).w || 1) || c.h !== (farmTof(c).h || 1))) o.fw = [c.w, c.h];   // passe 87 : ferme agrandie (emprise w×h ; absent = corps de ferme seul)
   if (c.firm) o.fm = c.firm | 0; if (c.isale != null) o.is = c.isale ? 1 : 0;   // passe 32 : société propriétaire, vente interne
   if (c.ci != null) o.ci = Math.round(c.ci * 1e4) / 1e4;   // indice de fréquentation : relu par crewEff avant son recalcul
   if (c.inv) { const iv = {}; Object.keys(c.inv).forEach(g => { if (c.inv[g] > 0.5) iv[g] = Math.round(c.inv[g]); }); if (Object.keys(iv).length) o.inv = iv; }
@@ -6092,7 +6103,8 @@ function load() {
       if (r[20] && typeof r[20] === 'object') { const e2 = r[20]; if (e2.bd != null) c.bday = e2.bd | 0; if (e2.fc != null) c.fcap = +e2.fc; if (Array.isArray(e2.wk)) c.works = { k: e2.wk[0] === 2 ? 'prog' : e2.wk[0] ? 'new' : 'up', to: e2.wk[1] | 0, due: e2.wk[2] | 0, cost: +e2.wk[3] || 0, t0: e2.wk[4] | 0 }; if (e2.bn) c.bn = String(e2.bn); if (e2.pg && PROG[e2.pg]) c.prog = e2.pg; }
       if (r[20] && typeof r[20] === 'object' && Array.isArray(r[20].gp) && r[0] === 'dc') { const q = r[20].gp; c.gf = clamp(+q[0] || 0, 0, 1); c.gn = clamp(+q[1] || 0, 0, 5); if (q[2] === 0) c.gpb = 0; }   // passe 73 : GPU du campus (absent = flotte d'origine complète)
       if (r[20] && typeof r[20] === 'object' && Array.isArray(r[20].dcp) && r[0] === 'dc') { const q = r[20].dcp; c.bat = clamp(q[0] | 0, 0, 3); if (q[1] === 0) c.gb = 0; c.soc = Math.max(0, +q[2] || 0); c.ct = clamp(+q[3] || 1, DC_CT_MIN, 1); if (Array.isArray(q[4])) c.uph = q[4].slice(-30).map(v => clamp((+v || 0) / 1000, 0, 1)); if (q[5] === 1) c.tb = 1; }
-      if (r[20] && typeof r[20] === 'object') { if (r[20].fm > 0) c.firm = r[20].fm | 0; if (r[20].is != null) c.isale = r[20].is ? 1 : 0; if (r[20].fe) c.fert = 1; if (r[20].am && ALG_MODE[r[20].am]) c.am = r[20].am; if (Array.isArray(r[20].fw) && isFarmT(r[0])) { const T7 = TYPES[r[0]]; c.w = clamp(r[20].fw[0] | 0, T7.w || 1, N - (i % N)); c.h = clamp(r[20].fw[1] | 0, T7.h || 1, N - ((i / N) | 0)); } if (r[20].hd != null) c.hd = clamp(+r[20].hd || 0.2, 0.2, 1); if (r[20].sk > 0) c.sickUntil = r[20].sk | 0; if (r[20].ag) agUnpack(c, r[20].ag); }
+      if (ELEV_T.includes(r[0])) { if (r[20] && typeof r[20] === 'object' && r[20].e6) c.e6 = 1; else { delete c.e6; if (ELEV_NV) { c.leg = 1; c.w = 2; c.h = 2; } } }   // nouvelles fermes d'élevage 6×6 : une ferme sans marqueur (ancienne sauvegarde) garde sa base 2×2 (c.leg)
+      if (r[20] && typeof r[20] === 'object') { if (r[20].fm > 0) c.firm = r[20].fm | 0; if (r[20].is != null) c.isale = r[20].is ? 1 : 0; if (r[20].fe) c.fert = 1; if (r[20].am && ALG_MODE[r[20].am]) c.am = r[20].am; if (Array.isArray(r[20].fw) && isFarmT(r[0])) { const T7 = farmTof(c); c.w = clamp(r[20].fw[0] | 0, T7.w || 1, N - (i % N)); c.h = clamp(r[20].fw[1] | 0, T7.h || 1, N - ((i / N) | 0)); } if (r[20].hd != null) c.hd = clamp(+r[20].hd || 0.2, 0.2, 1); if (r[20].sk > 0) c.sickUntil = r[20].sk | 0; if (r[20].ag) agUnpack(c, r[20].ag); }
       if (Array.isArray(r[15])) { c.train = {}; DEPTS.forEach(([k], i) => { c.train[k] = clamp(r[15][i] | 0, 0, 3); }); }
       if (Array.isArray(r[13])) { if (r[13][0] === 0) c.imp = false; if (r[13][1] > 0) c.pf = pxFree(+r[13][1]); if (Array.isArray(r[13][2]) && r[13][2].length) { c.shelf = {}; r[13][2].forEach(k => { c.shelf[k] = false; }); } } c.born = 0; c.x = i % N; c.y = Math.floor(i / N); return c;
     });
@@ -6171,6 +6183,7 @@ function fpMigrate(grid, dep, nf) {
     let ox0 = c.x, oy0 = c.y, ox1 = c.x, oy1 = c.y; old.forEach(j => { const X = j % N, Y = (j / N) | 0; ox0 = Math.min(ox0, X); oy0 = Math.min(oy0, Y); ox1 = Math.max(ox1, X); oy1 = Math.max(oy1, Y); });
     const ow = ox1 - ox0 + 1, oh = oy1 - oy0 + 1;
     if (old.length === w * h && ow === w && oh === h && ox0 === c.x && oy0 === c.y) continue;   // emprise déjà conforme
+    if (ELEV_T.includes(c.t) && old.length === ow * oh && ox0 === c.x && oy0 === c.y && (c.leg || (!ELEV_NV && c.e6))) { c.w = ow; c.h = oh; continue; }   // nouvelles fermes d'élevage 6×6 : une ancienne ferme (base 2×2, c.leg) garde son emprise et son ancienne base ; une ferme 6×6 relue sans les nouvelles fermes reste une ferme agrandie
     if (isFarmK(T.ext) && c.w >= w && c.h >= h && (c.w > w || c.h > h) && old.length === c.w * c.h && ow === c.w && oh === c.h && ox0 === c.x && oy0 === c.y) continue;   // passe 87 : ferme agrandie, emprise sauvegardée (fw) cohérente avec ses cases
     if (isFarmK(T.ext) && (c.w > w || c.h > h)) { c.w = w; c.h = h; }   // emprise sauvegardée incohérente : on repart du corps de ferme
     const farm = isFarmK(T.ext), mine = new Set(old), free = j => { const o = grid[j]; if (mine.has(j)) return 0; if (farm && (ZONE[j] !== 0 || (nf && nf[j]))) return -1; if (dep && dep[j] && !(farm && CROPS[dep[j].k])) return -1;   /* passe 85 : une culture 2×2 -> 3×3 s'agrandit en campagne, aussi sur une terre agricole libre */ if (!o) return ZONE[j] === 3 || isRoadPos(j % N, (j / N) | 0) ? -1 : 0; return o.t === 'npc' && o.k !== 'mon' ? 1 : -1; };
@@ -10103,7 +10116,7 @@ const FP_BAREME = {
   s1: [1, 1], smode: [1, 1], spharma: [1, 1], slux: [1, 1], stech: [2, 1], shome: [2, 1], ssport: [2, 1], sbrico: [2, 1], sauto: [2, 2], s2: [2, 2], s3: [3, 3], s4: [3, 3], ewh: [2, 2],   // commerce
   f1: [1, 1], foundry: [1, 1], wh: [1, 1], f2: [2, 1], btp: [2, 1], plant: [2, 1], f3: [2, 2], port: [2, 2], f4: [3, 3], nuclear: [3, 3], solar: [5, 4], wind: [1, 1]   // industrie, logistique, énergie
 };
-Object.keys(TYPES).forEach(k => { if (!FP_BAREME[k] && (TYPES[k].ext)) FP_BAREME[k] = CROPS[TYPES[k].ext] === k ? [3, 3] : isFarmK(TYPES[k].ext) ? [2, 2] : [1, 1]; });   // cultures 3×3 (passe 85), élevages 2×2 ; mines, puits, carrières, camp de bûcherons 1×1 (sur leur gisement)
+Object.keys(TYPES).forEach(k => { if (!FP_BAREME[k] && (TYPES[k].ext)) FP_BAREME[k] = CROPS[TYPES[k].ext] === k ? [3, 3] : isFarmK(TYPES[k].ext) ? (ELEV_NV && TYPES[k].legT ? [6, 6] : [2, 2]) : [1, 1]; });   // cultures 3×3 (passe 85), élevages 2×2 ; mines, puits, carrières, camp de bûcherons 1×1 (sur leur gisement)
 function fpRules() {   // écarts entre TYPES et le barème (liste vide = barème respecté)
   const bad = []; Object.keys(TYPES).forEach(k => { const T = TYPES[k], b = FP_BAREME[k]; if (!b) bad.push(k + ' absent du barème'); else if ((T.w || 1) !== b[0] || (T.h || 1) !== b[1]) bad.push(`${k} ${T.w || 1}×${T.h || 1} au lieu de ${b[0]}×${b[1]}`); });
   return bad;
@@ -15923,7 +15936,15 @@ function updSite(sc, c, dt) {
     }
   });
 }
+function drawFarmInt(sc, c, g) {   // coupe intérieure 3D d'une nouvelle ferme d'élevage (assets/phase2_hd_cloud/pilote/ferme_*_int.png) : image fixe, alerte et légende comme les autres sites
+  const e = P2_IMG[sc.hd]; if (e && e.ok) g.drawImage(e.im, 0, 0, sc.W, sc.H);
+  const al = sc.exh ? 'Gisement épuisé' : sc.full ? 'Stock plein' : c.limit === 'staff' && sc.stall > 3 ? 'Manque de personnel' : sc.stall > 3 ? 'À l\'arrêt' : null;
+  if (al) alertIcon(g, sc.W * 0.5, sc.H * 0.1, sc.time, al, sc.ls || 1);
+  g.textAlign = 'left'; const nm = DEPOSITS[sc.ext];
+  setCap(`${f1(c.out)} ${nm ? nm.name : ''}/jour · troupeau ${Math.round((c.hd == null ? 0.2 : c.hd) * 100)} % · ${sc.nW} ouvriers${al ? ' · ' + al.toLowerCase() : ''}`);
+}
 function drawSite(sc, c, g) {
+  if (sc.hd) { drawFarmInt(sc, c, g); return; }
   g.drawImage(sc.bg, 0, 0);
   const P = (x, y, z) => isoP(sc, x, y, z), t = sc.time, ph = sc.ph, eff = sc.eff, act = eff > 0.05, sk = sc.sk, wh = sk === 'wh', k = sc.tw / 44, objs = [], yc = sc.yc, xe = sc.xe, T = sc.T, ls = sc.ls || 1;
   const col = sc.col, pit = sc.pit, zf = pit ? -pit.d : 0;
@@ -18186,6 +18207,7 @@ function sceneReset(c, keepCam) {
   el('bstage').classList.toggle('plan', isP);
   const sv = keepCam ? { z: scam.z, x: scam.x, y: scam.y } : null;
   scene = isP ? mkPlanScene(c) : c._rvF ? mkFac(c) : (T.ext || c.t === 'wh' || c.t === 'ewh') ? mkSite(c) : (T.ret && c.t !== 'immo') ? mkRetail(c) : (T.rec) ? mkFac(c) : BLD[c.t] ? mkBld(c) : mkOffice(c);
+  { const hn = scene.kind === 'site' && elevNV(c) && vvOk(ELEV_INT[c.t]) ? ELEV_INT[c.t] : null; if (hn) { const d = P2DIM[hn]; scene.hd = hn; scene.W = d[0]; scene.H = d[1]; } }   // nouvelles fermes d'élevage 6×6 : l'onglet Intérieur montre la coupe 3D du bâtiment (image fixe, sans les bêtes animées du dessin vectoriel d'avant)
   scene.cid = c.t + c.x + '_' + c.y; scene.H = scene.H || SCH; el('bscene').width = scene.W || SCW; el('bscene').height = scene.H; capLast = ''; el('bcap').textContent = '';
   if (isP) { facBtns(); camLayout(); if (sv) { scam.z = sv.z; scam.x = sv.x; scam.y = sv.y; camClamp(); camApply(); } else camHome(); planFrame(scene, c, 0); }
   else { const cv = el('bscene'); cv.style.width = cv.style.height = cv.style.transform = ''; scam.z = 1; scam.x = 0; scam.y = 0; const sw = el('bsw'); if (sw) setTimeout(() => { sw.scrollLeft = Math.max(0, (sw.scrollWidth - sw.clientWidth) / 2); }, 0); }
@@ -18543,7 +18565,7 @@ function farmCellErr(x, y) {   // passe 87 (gardé pour les autres appels) : rai
   const d = S.dep[j]; if (d && !CROPS[d.k]) return d.k === 'wood' ? 'une forêt' : 'un gisement'; if (S.npcFarm && S.npcFarm[j]) return 'les terres de ' + S.npcFarm[j].o; return '';
 }
 function farmCellPrice(c, X, Y) {
-  const T = TYPES[c.t], u = landUseOf(c.t) || landNatUse(X, Y), land = S.pland && S.pland[idx(X, Y)] ? 0 : Math.round(landPrice(X, Y, u) * (u === 'ext' ? LM_EXT : 1));
+  const T = farmTof(c), u = landUseOf(c.t) || landNatUse(X, Y), land = S.pland && S.pland[idx(X, Y)] ? 0 : Math.round(landPrice(X, Y, u) * (u === 'ext' ? LM_EXT : 1));
   return { build: Math.round((T.cellCost || T.cost / farmBaseA(T)) * casteCost(c.t) * Math.max(1, cpi())), land };
 }
 function farmBldErr(a, c) {   // un bâtiment sur le chemin peut-il être racheté et rasé ? '' si oui
@@ -18697,7 +18719,7 @@ function farmQOk() {
 // économie de la ferme selon sa surface, aux cours du jour : recettes et coûts variables ∝ surface, salaires et entretien selon les postes physiques (farmCosts) de la nouvelle emprise.
 // Le seuil de rentabilité n'est que CALCULÉ (première surface, en grandissant par le côté le plus court, où l'EBITDA devient positif) ; rien n'est imposé. P : plan évalué (gain, amortissement).
 function farmEcon(c, P) {
-  const T = TYPES[c.t], B = farmBaseA(T), A = (c.w || 1) * (c.h || 1), cp = Math.max(1, cpi()), K0U = farmCostK(c), K0J = farmJobsK(c), C0 = farmCosts(T, Math.max(T.w || 1, c.w || 1), Math.max(T.h || 1, c.h || 1));
+  const T = farmTof(c), B = farmBaseA(T), A = (c.w || 1) * (c.h || 1), cp = Math.max(1, cpi()), K0U = farmCostK(c), K0J = farmJobsK(c), C0 = farmCosts(T, Math.max(T.w || 1, c.w || 1), Math.max(T.h || 1, c.h || 1));
   let rev = c.pRev || 0, vc = Math.max(0, c.inCost || 0) + (c.transport || 0), wag = c.wages || 0, upk = c.upk || 0, est = false;
   if (!(rev > 0)) { est = true; const Pr = (S.price[T.ext] || GOODS[T.ext].base) + Object.keys(T.co || {}).reduce((s, g) => s + T.co[g] * (S.price[g] || GOODS[g].base), 0), q = T.rate * farmAreaK(c);
     rev = q * Pr; vc = T.live ? q * T.live.feed * (S.price.wheat || GOODS.wheat.base) : 0; wag = jobsOf(c) * WAGE_K * cp; upk = upkOf0(c); }
@@ -18715,7 +18737,7 @@ function farmEcon(c, P) {
   return { A, B, rev, vc, fc: wag + upk, wag, upk, est, eb, ebC: eb / A, be, ebAt, marg, dEb, pay, n, q: Q, C: C0, posts, mx: N * N, jobs: jobsOf(c) };
 }
 function farmSizeHTML(c) {
-  const T = TYPES[c.t], live = !!T.live, rows = farmRows(), bud = fgN === 'max' ? S.cash : null, Pf = farmGrowPlan(c, rows, 'free', bud), Px = farmGrowPlan(c, rows, 'clear', bud), E = farmEcon(c, Pf.ok ? Pf : Px.ok ? Px : null), C = E.C;
+  const T = farmTof(c), live = !!T.live, rows = farmRows(), bud = fgN === 'max' ? S.cash : null, Pf = farmGrowPlan(c, rows, 'free', bud), Px = farmGrowPlan(c, rows, 'clear', bud), E = farmEcon(c, Pf.ok ? Pf : Px.ok ? Px : null), C = E.C;
   const ha = a => fmt(Math.round(a * HA_CASE)), cap = live ? Math.round(T.live.head * farmAreaK(c)) : 0, km = d => (d * 0.15).toFixed(1).replace('.', ','), mo = v => money(v * DM);
   const what = live ? 'pâturages et fourrage' : T.ext === 'grapes' ? 'vignes' : 'champs';
   const beTxt = E.be === Infinity ? `<b>pas rentable au cours actuel, quelle que soit la surface</b> (le cours ne couvre pas les coûts par case)` : E.be <= E.B ? `<b>rentable dès le corps de ferme</b> au cours du jour` : `<b>rentable à partir de ${fmt(E.be)} cases (${ha(E.be)} ha)</b> au cours du jour`;
@@ -26001,7 +26023,8 @@ function drawF3Duo(a) {   // grande usine : deux halls f2 (2×1) sur les deux ra
 }
 const dcVec = a => a.t === 'dc' && !a.lg && !vvOk('data_center_campus');   // passe 99 : le campus 5×4 a son sprite HD (data_center_campus) ; l'ancien data center compact (a.lg) garde data_center
 const FDM_SHOP_T = { slux: 1, smode: 1, spharma: 1, s1: 1 };
-function vvP2Name(a) { if (FDM_C[a.y * N + a.x] === 2 && FDM_SHOP_T[a.t] && vvOk('fdm_facade_boutique')) return 'fdm_facade_boutique';   /* front de mer : ta boutique sur un lot du quai prend la façade de quai */ if (a.t === 'dc') return a.lg || !vvOk('data_center_campus') ? 'data_center' : 'data_center_campus'; if (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t])) return P2_REPLI[a.t]; for (const T of [VV_LVL_BAT, VV_LVL]) { const L = T[a.t]; if (L) { const n = L[Math.min(L.length - 1, a.lvl || 0)]; if (vvOk(n)) return n; } } return P2_TYPE[a.t]; }
+const elevNV = a => ELEV_NV && !a.leg && !!ELEV_SPR[a.t] && vvOk(ELEV_SPR[a.t]);   // nouvelle ferme d'élevage 6×6 dont le sprite 3D est chargé (sinon : ancien rendu)
+function vvP2Name(a) { if (elevNV(a)) return ELEV_SPR[a.t]; if (FDM_C[a.y * N + a.x] === 2 && FDM_SHOP_T[a.t] && vvOk('fdm_facade_boutique')) return 'fdm_facade_boutique';   /* front de mer : ta boutique sur un lot du quai prend la façade de quai */ if (a.t === 'dc') return a.lg || !vvOk('data_center_campus') ? 'data_center' : 'data_center_campus'; if (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t])) return P2_REPLI[a.t]; for (const T of [VV_LVL_BAT, VV_LVL]) { const L = T[a.t]; if (L) { const n = L[Math.min(L.length - 1, a.lvl || 0)]; if (vvOk(n)) return n; } } return P2_TYPE[a.t]; }
 function vvHq(a) { const n = ['siege_hq_n1', 'siege_hq_n1', 'siege_hq_n2', 'siege_hq_n2', 'siege_hq_n3'][Math.min(4, a.lvl || 0)]; return vvOk(n) ? n : null; }
 function vvLvl(a, fl) {   // sprite de niveau d'un immeuble du joueur, ou null
   let n = null;
@@ -26037,7 +26060,9 @@ const HERD = { fcattle: ['vache', 20, 6, 0.22, 0.16], fsheep: ['mouton', 12, 12,
 // passe 85 : cultures 3×3 (sprites 768 px restaurés) : zone du champ en cases d'une emprise 3×3 (grange, silo et tracteur dans le coin nord-est : u grand, v petit) ;
 // une ancienne culture 2×2 gardée telle quelle (fpOld) affiche le même sprite réduit : même zone, mise à l'échelle par a.w / 3
 const FARM_ZONE3 = { crop: [[0.1, 0.1], [1.2, 0.1], [1.2, 0.78], [2.9, 0.78], [2.9, 2.86], [0.1, 2.86]] };
-function farmZone(a) { if (a._zp) return a._zp; const T = TYPES[a.t], c3 = T && CROPS[T.ext] === a.t, Zn = c3 ? FARM_ZONE3.crop : FARM_ZONE[a.t] || (a.t === 'fvine' ? FARM_ZONE.vine : FARM_ZONE.crop), k = c3 ? 3 : 2, sx = a.w / k, sy = a.h / k; return Zn.map(q => [q[0] * sx, q[1] * sy]); }
+// nouvelles fermes d'élevage 6×6 : zones libres du sprite (en cases d'une emprise 6×6, u le long de x, v le long de y) où des bêtes dessinées peuvent circuler sans passer sur un bâtiment ni sur un véhicule peint
+const FARM_ZONE6 = { fchicken: [[0.35, 4.1], [2.1, 4.1], [2.1, 5.45], [0.35, 5.45]], fcattle: [[0.2, 0.2], [5.8, 0.2], [5.8, 5.8], [0.2, 5.8]], fpig: [[0.2, 0.2], [5.8, 0.2], [5.8, 5.8], [0.2, 5.8]] };
+function farmZone(a) { if (a._zp) return a._zp; const T = TYPES[a.t], c3 = T && CROPS[T.ext] === a.t, n6 = ELEV_NV && !a.leg && FARM_ZONE6[a.t], Zn = n6 || (c3 ? FARM_ZONE3.crop : FARM_ZONE[a.t] || (a.t === 'fvine' ? FARM_ZONE.vine : FARM_ZONE.crop)), k = n6 ? 6 : c3 ? 3 : 2, sx = a.w / k, sy = a.h / k; return Zn.map(q => [q[0] * sx, q[1] * sy]); }
 function fxFill(a, P, col) { ctx.fillStyle = col; ctx.beginPath(); P.forEach((q, i) => { const s = iso(a.x + q[0], a.y + q[1]); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); }); ctx.closePath(); ctx.fill(); }
 const fxWind = (T, u, v) => Math.sin(T * 1.6 - (u * 1.1 + v * 0.8) * 3.4) * 0.68 + Math.sin(T * 0.85 - (v - u) * 2.3 + 1.3) * 0.32;   // vagues de vent qui traversent le champ (de -1 à 1)
 // passe 88 : fermes de centaines de cases. Les effets vivants (tiges au vent, rangs, ceps, bêtes, meules) ne sont calculés que dans la fenêtre visible de l'écran (coordonnées
@@ -26131,8 +26156,18 @@ function herdList(a, now, Wn) {   // Wn : fenêtre visible (dessin) ; absente = 
   }
   return L.sort((p, q) => p[0] - q[0]);
 }
+/* Nouvelles fermes d'élevage 6×6 : leur sprite porte déjà ses bêtes peintes (≈ 35 vaches au pré, ≈ 50 porcs au parc) : le code ne dessine PAS de vaches ni de porcs par-dessus le corps de ferme (elles se superposeraient
+   aux bêtes peintes). Les poulaillers du sprite n'ont aucune poule peinte dehors : les poules dessinées restent, sur la cour libre seulement, à l'effectif de jeu × 0,28 plafonné à 300. Sur les pâturages annexés
+   (cases ajoutées, sans bêtes peintes) le code garde ses bêtes, à une densité voisine de celle du sprite (≈ 0,9 vache et 1,2 porc par case). L'effectif de jeu (farmAreaK × têtes × troupeau) n'est pas modifié. */
+const ELEV_DENS = { fcattle: 0.9, fpig: 1.2 }, ELEV_HEN_K = 0.28, ELEV_HEN_MAX = 300;
+const elevHens = (a, area) => Math.min(ELEV_HEN_MAX, Math.round(ELEV_HEN_K * TYPES[a.t].live.head * (area == null ? farmAreaK(a) : area) * (a.hd == null ? 0.2 : a.hd)));
+function elevAnnex(a, fe) {   // bêtes dessinées sur les cases de pâturage annexées d'une nouvelle ferme 6×6
+  if (a.t === 'fchicken') return Math.max(0, Math.min(ELEV_HEN_MAX - elevHens(a, 1), elevHens(a, (fe.A - fe.B) / fe.B)));
+  return Math.round((ELEV_DENS[a.t] || 1) * (fe.A - fe.B));
+}
 function fxHerd(a, now) {   // élevages visibles : bêtes dessinées en code (mêmes vaches, cochons, moutons et poules que la scène intérieure), à l'échelle de la carte (≈ 8,5 px par mètre de haut)
-  const H = HERD[a.t]; if (!H) return; const T = now / 1000, M = FARM_M, shF = a.t === 'fsheep' ? lvShorn() : 0;
+  const H = HERD[a.t]; if (!H) return;
+  if (ELEV_NV && !a.leg && ELEV_T.includes(a.t) && a._hn == null) { if (a.t !== 'fchicken') return; a = Object.assign({}, a, { _hn: elevHens(a) }); }   /* corps de ferme 6×6 : vaches et porcs masqués (déjà peints), poules limitées à la cour libre */ const T = now / 1000, M = FARM_M, shF = a.t === 'fsheep' ? lvShorn() : 0;
   herdList(a, now, fxWin(a)).forEach(q => { const i = q[6], mv = q[7], h = hash(a.x + i, a.y + 3 * i, 96), o = { f: q[3] ? 1 : -1, fx: 0.85, ph: T * 6 + i, sd: i + 1 };
     if (a.t === 'fchicken') lvHen(ctx, q[1], q[2], M, Object.assign(o, { col: h < 0.7 ? 0 : 1, pose: mv ? 'walk' : 'peck', pk: Math.max(0, Math.sin(T * 7 + i * 1.7)) }));
     else if (a.t === 'fcattle') lvCow(ctx, q[1], q[2], M, Object.assign(o, { br: h < 0.7 ? 0 : 1, pose: mv ? 'walk' : 'graze', ph: T * 2 + i }));
@@ -26316,7 +26351,7 @@ const FARM_ANNEX = { fwheat: ['bat_ferme_hangar', 'bat_ferme_bovins'], fcorn: ['
   fcotton: ['bat_ferme_hangar', 'bat_ferme_bovins'], frubber: ['bat_ferme_hangar'], fvine: ['bat_chai_vigne', 'bat_chai_vigneron'], fcattle: ['bat_ferme_stabulation_ronde', 'bat_ferme_etable_traversante', 'bat_ferme_traite'],
   fsheep: ['bat_ferme_bergerie', 'bat_ferme_moutons'], fpig: ['bat_ferme_porcherie', 'bat_ferme_porcs'], fchicken: ['bat_ferme_poulailler', 'bat_ferme_poulets'] };
 function farmExt(a) {
-  const T = TYPES[a.t]; if (!T || !T.ext || !isFarmK(T.ext) || a.fpOld) return null; const bw = T.w || 1, bh = T.h || 1; if (!(a.w >= bw && a.h >= bh) || (a.w === bw && a.h === bh)) return null;
+  const T = farmTof(a); if (!T || !T.ext || !isFarmK(T.ext) || a.fpOld) return null; const bw = T.w || 1, bh = T.h || 1; if (!(a.w >= bw && a.h >= bh) || (a.w === bw && a.h === bh)) return null;
   if (a._fe && a._fe.w === a.w && a._fe.h === a.h) return a._fe;
   const A = a.w * a.h, B = bw * bh, nA = Math.min(4 + Math.floor((A - B) / 90), Math.floor((A - B) / (T.live ? 8 : 12))), slots = [];   // passe 88 : une annexe de plus tous les 90 cases au-delà des 4 premières (grande exploitation)
   for (let k = 0; k < Math.max(a.w, a.h); k++) { if (bw + 2 * k < a.w) slots.push([bw + 2 * k, 0]); if (bh + 2 * k < a.h) slots.push([0, bh + 2 * k]); }
@@ -26344,10 +26379,10 @@ function farmExtFx(a, fe, now) {
       ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#5a3c20'; ctx.lineWidth = 2.2; ctx.stroke(pst); ctx.strokeStyle = 'rgba(170,128,80,.95)'; ctx.lineWidth = 1.8; ctx.stroke(rail); ctx.restore();
     } }
   fe.ann.forEach(q => { if (!q[2] || !vvOk(q[2])) return; vvDraw(q[2], iso(a.x + q[0], a.y + q[1]), 1, null, [1, 1]); });   // annexes HD, une case chacune
-  if (T.live && z >= 0.4) { const H = HERD[a.t]; if (H) { hrd._hn = Math.round(H[2] * (fe.A - fe.B) / 4); fxHerd(hrd, now); } }   // troupeau des pâturages annexés : têtes ∝ surface
+  if (T.live && z >= 0.4) { const H = HERD[a.t]; if (H) { hrd._hn = ELEV_NV && !a.leg && ELEV_T.includes(a.t) ? elevAnnex(a, fe) : Math.round(H[2] * (fe.A - fe.B) / 4); fxHerd(hrd, now); } }   // troupeau des pâturages annexés : têtes ∝ surface
 }
 function fxClipPath(a, P) { ctx.beginPath(); P.forEach((q, i) => { const s = iso(a.x + q[0], a.y + q[1]); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); }); ctx.closePath(); }
-function vvFarm(a) { const L = VV_FARM[a.t]; if (!L || a.w < 2 || a.h < 2) return; if (agCropOf(a) && agStage(a).k !== 'recolte') return; const k = a.w / 2; L.forEach((it, i) => { if (!it) return; const s = VV_SPOT[i], q = iso(a.x + s[0] * k, a.y + s[1] * k); vvSpr(it[0], q.x, q.y, it[1], hash(a.x + i, a.y, 83) < 0.5); }); }
+function vvFarm(a) { const L = VV_FARM[a.t]; if (!L || a.w < 2 || a.h < 2 || (ELEV_NV && !a.leg && ELEV_T.includes(a.t))) return;   /* nouvelles fermes 6×6 : l'éleveur, les véhicules et les balles sont déjà peints dans le sprite */ if (agCropOf(a) && agStage(a).k !== 'recolte') return; const k = a.w / 2; L.forEach((it, i) => { if (!it) return; const s = VV_SPOT[i], q = iso(a.x + s[0] * k, a.y + s[1] * k); vvSpr(it[0], q.x, q.y, it[1], hash(a.x + i, a.y, 83) < 0.5); }); }
 // Circulation : [sprite, avant vers le bas à gauche (1) ou à droite (0), utilitaire]
 const VV_CARS = [['veh_argent', 0], ['veh_blanc', 0], ['veh_bleu', 0], ['veh_jaune', 0], ['veh_noir', 0], ['veh_orange', 1], ['veh_rouge', 1], ['veh_vert', 0], ['voiture_ville_a', 1], ['voiture_ville_b', 1], ['veh_pickup', 0], ['veh_camionnette', 0, 1], ['camion_ville', 1, 1]];
 /* ---------- Responsable Véhicules : jeu de véhicules unifié (docs/journal/vehicules.md) ----------
@@ -27194,6 +27229,7 @@ window.WSE.air = { timeline: airTimeline, state: airState, anim: t => { AIRANIM.
 window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { layout: () => mbLayout(), foule: now => mbFoule(now == null ? performance.now() : now, 0, 0), act: () => mbAct(), park: () => MB_PARK, MB, MKT: MB_MKT, atlas: () => mbAtlasOk(), cells: () => FOULE && Object.keys(FOULE.pos), cell: n => FOULE && FOULE.pos[n] }, hall: { cells: () => MH.cells, pts: () => { const cv = el('mhcv'); if (!cv) return []; const r = cv.getBoundingClientRect(); return MH.cells.map(c => { const [z0, z1] = MH_ZW(c.s.lvl), m = mhW(c.s, (c.s.a0 + c.s.a1) / 2, (z0 + z1) / 2); return { i: c.i, st: c.st, lvl: c.s.lvl, x: r.left + MH.tx + m[0] * MH.s, y: r.top + MH.ty + m[1] * MH.s, tile: c.tile || null, b: c.b ? { x: c.b.x, y: c.b.y, t: c.b.t } : null, riv: c.r ? c.r.id : null }; }); },
   sel: () => MH.sel, select: i => mhSelect(i), install: k => mhInstall(k), act: () => MH.act, people: () => MH.ppl.length, traffic: mhTraffic, view: () => ({ s: MH.s, tx: MH.tx, ty: MH.ty, z: MH.z }), frame: dt => mhFrame(dt || 0.03), tip: i => mhTip(MH.cells[i]) },
   tool: () => tool, pos: mallPos, open: mallOpen, close: mallClose, isOpen: () => mallOn, data: mallData, html: mallHTML, act: mallAct, spot: mallSpot, bonus: mallBonus, pole: poleAt, dist: mallDist, traffic: trafficAt, trafficBase, upkOf, poleUm, ensure: mallEnsure, rect: mallRect, popE, render: { cache: () => _mbC[0], builds: () => _mbC.n | 0, geo: mbGeo, MBX, draw: drawMallBig }, K: { MALL_R, MALL_TRF, POLE_N, POLE_TRF, POLE_UPK, CITY_D0, POPE_REF, MALL_SH, MB_H: MB.H, BIG: MALL_BIG } };   // passe 44 : Mall central et pôle commercial
+window.WSE.elev = { NV: ELEV_NV, T: ELEV_T, SPR: ELEV_SPR, INT: ELEV_INT, hens: elevHens, annex: elevAnnex, ZONE6: FARM_ZONE6, DENS: ELEV_DENS, HEN_K: ELEV_HEN_K, HEN_MAX: ELEV_HEN_MAX, nv: elevNV, tof: farmTof, costs: (T_, w_, h_) => farmCosts(T_, w_, h_), herd: (a, now) => herdList(a, now || 0, null) };   // nouvelles fermes d'élevage 6×6 (interrupteur, tests et captures)
 window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAudit, spr: fpSprCheck, city: fpTestCity, snap: snapAt, periOk, periDist, migrate: fpMigrate, monLink, monMulti, monFront };   // barème des tailles et grille stricte
 window.WSE.mpq = { MPQ, MPC, MP_BEACH, MP_LOTS, MP_ROADS, MP_YARD, MP_SZ, yard: mpYardState, bathers: mpBathers, season: mpSeason, beachN: mpBeachN, pair: fdmPair, clear: mpClear, set: mpSet };   // marina et plage : tests (t135)
 window.WSE.cn = { HULL: CN_HULL, KIND: CN_KIND, DECO: CN_DECO, STAGE: CN_STAGE, stage: cnStage, txt: cnStageTxt, ok: cnOk, dir: cnDir, orders: cnOrders, yardC: MP_YARD_C };   // chantier naval HD : tests (t137)
