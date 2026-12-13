@@ -19,7 +19,7 @@ def nom_jeu(type_jeu):
     return K.C['types_sprites'].get(type_jeu)
 
 
-def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe='', post=None):
+def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe='', post=None, palette=True):
     sc, meta = SP.SCENES[nom]()
     cam = sc.cam
     gab = sc.rendu().convert('RGB')
@@ -81,10 +81,10 @@ def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe='', post=None):
     if miroir:      # le build retourne ce nom de sprite : on livre le miroir pour que la lumière reste haut-gauche dans le jeu
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
     # palette 256 couleurs (contrat) ; l'alpha est conservé par quantification RGBA
-    q = im.quantize(colors=256, method=Image.FASTOCTREE, dither=Image.NONE)
+    q = im.quantize(colors=256, method=Image.FASTOCTREE, dither=Image.NONE) if palette else im      # palette=False : PNG RGBA pleine qualité (phase créative, aucune contrainte de poids)
     os.makedirs(os.path.join(sortie), exist_ok=True)
     fich = os.path.join(sortie, nom + suffixe + '.png')
-    q.save(fich, optimize=True)
+    q.save(fich, optimize=False, compress_level=3) if not palette else q.save(fich, optimize=True)
     # ancres + meta
     kx = cam.kx
     fx = (lambda x: im.width - x) if miroir else (lambda x: x)

@@ -33,10 +33,11 @@ def finaliser_ext(cle, vehs):
         sd = int(f[:-4].split('_')[-1]); sortie = os.path.join(T, 'cand', f'{cle}_ext_{sd}'); mes = {}
         def post(im, sc, meta):
             im = FP.corrige_sol(im, sc, mes)
+            if meta.get('acces'): im = FP.forcer_acces(im, sc, meta)
             vl = [dict(v) for v in meta['vehicules']]
             im = FP.pose_vehicules(im, sc, vl, vehs); meta['vehicules_poses'] = vl
             return im
-        fich, m = PF.finalise(nom, sd, sortie=sortie, brut=f, post=post)
+        fich, m = PF.finalise(nom, sd, sortie=sortie, brut=f, post=post, palette=False)
         mj = os.path.join(sortie, '_meta', nom + '.json'); M = json.load(open(mj)); M['sol_couleur'] = mes; json.dump(M, open(mj, 'w'), indent=1)
         _, Rg = VR.regles(fich); Rc = VF.verifier_ferme(cle, nom, None, vehs, d=sortie)
         # les vues intérieures ne sont pas encore là : F9 sera recalculé à la sélection
@@ -51,7 +52,10 @@ def finaliser_int(cle):
     for f in sorted(glob.glob(os.path.join(T, 'out', f'{cle}_int_*.png'))):
         sd = int(f[:-4].split('_')[-1]); im = Image.open(f).convert('RGB')
         d = os.path.join(T, 'cand', f'{cle}_int_{sd}'); os.makedirs(d, exist_ok=True)
-        im = im.resize((1280, 800), Image.LANCZOS); im.save(os.path.join(d, f'ferme_{cle}_int.png'), optimize=True)
+        im = im.resize((1280, 800), Image.LANCZOS)
+        import scenes_fermes as SF
+        sc_i, _ = SF.interieur(cle); ima = FP.detoure_interieur(im, sc_i)          # fond transparent, sans ombre portée de la scène
+        ima.save(os.path.join(d, f'ferme_{cle}_int.png'), compress_level=3)
         txt = [t for t in VF.ocr(im) if t[1] >= 0.45 and len(t[0].strip()) >= 2]
         res.append(dict(seed=sd, fichier=os.path.join(d, f'ferme_{cle}_int.png'), texte=txt, ok=not txt))
     return res

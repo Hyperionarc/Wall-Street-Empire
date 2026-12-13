@@ -86,13 +86,13 @@ def pose_vehicules(im, sc, vehicules, choix, mesures=None):
         f = choix.get(v['nom'])
         if not f: continue
         spr = Image.open(f).convert('RGBA'); meta = json.load(open(f[:-4] + '.json'))
-        ech = cam.kx / meta['kx_gen']
+        ech = cam.kx / meta['kx_gen'] * v.get('facteur', 1.0)          # facteur de lisibilité (documenté) : véhicules/animaux un peu plus grands que le métrage strict, pour être lisibles à 8 px par mètre
         spr = spr.resize((max(1, round(spr.width * ech)), max(1, round(spr.height * ech))), Image.LANCZOS)
         ax, ay = meta['ancre_sol'][0] * ech, meta['ancre_sol'][1] * ech
         if v['axe'] == 'u':          # sprite généré cap +v ; le miroir horizontal donne le cap +u
             spr = spr.transpose(Image.FLIP_LEFT_RIGHT); ax = spr.width - ax
         x, y = cam.p(v['u'], v['v'], 0)
-        L, W = meta['dims_m']; th = math.pi / 2 if v['axe'] == 'v' else 0.0
+        L, W = [x * v.get('facteur', 1.0) for x in meta['dims_m']]; th = math.pi / 2 if v['axe'] == 'v' else 0.0
         pts = []
         for (a, b) in ((-L / 2, -W / 2), (L / 2, -W / 2), (L / 2, W / 2), (-L / 2, W / 2)):
             du = a * math.cos(th) - b * math.sin(th) + 1.3; dv = a * math.sin(th) + b * math.cos(th) + 0.4
@@ -106,3 +106,36 @@ def pose_vehicules(im, sc, vehicules, choix, mesures=None):
     im = Image.fromarray(np.dstack([rgb, al * 255]).astype('uint8'), 'RGBA')
     for spr, pos in couches: im.alpha_composite(spr, pos)
     return im
+
+
+def detoure_interieur(img_rgb, sc_int):
+    """Coupe intérieure : fond gris + ombre portée au sol de la scène retirés (alpha). Garde tout l'intérieur de la silhouette du gabarit (+3 px) ;
+    dans la bande de 14 px autour, ne garde que ce qui n'est ni fond plat ni ombre (même teinte que le fond, plus sombre)."""
+    a = np.asarray(img_rgb.convert('RGB')).astype(int); H, W = a.shape[:2]
+    tpl = np.asarray(sc_int.rendu(avec_sol=False).convert('RGB')).astype(int)
+    sil = np.abs(tpl - np.array(sc_int.fond)).max(axis=2) > 6
+    bordure = np.concatenate([a[:8].reshape(-1, 3), a[-8:].reshape(-1, 3), a[:, :8].reshape(-1, 3), a[:, -8:].reshape(-1, 3)]); bg = np.median(bordure, axis=0)
+    zone = ndi.binary_dilation(sil, iterations=14)
+    plat = np.abs(a - bg).max(axis=2) <= 16
+    ch = a / np.maximum(1, a.sum(axis=2, keepdims=True)); cb = bg / bg.sum()
+    ombre = (np.abs(ch - cb).sum(axis=2) < 0.07) & (a.sum(axis=2) < bg.sum() - 12)
+    garde = ndi.binary_dilation(sil, iterations=1) | (zone & ~plat & ~ombre)
+    garde = ndi.binary_fill_holes(garde); garde = ndi.binary_erosion(ndi.binary_opening(garde, iterations=1), iterations=1)
+    lab, n = ndi.label(garde)
+    if n > 1: garde = lab == (1 + int(np.argmax(ndi.sum(garde, lab, range(1, n + 1)))))
+    al = ndi.gaussian_filter(garde.astype(float), 0.8)
+    return Image.fromarray(np.dstack([a, al * 255]).clip(0, 255).astype('uint8'), 'RGBA')
+
+
+def forcer_acces(im, sc, meta, decalage_m=14.0):
+    """Garantit la bande d'accès route -> cour : le modèle ferme parfois le portail (clôture, herbe). La bande `meta['acces']` (polygone u,v du gabarit) est recouverte par la texture
+    de la cour (clonée à `decalage_m` mètres en arrière le long de u), fondue sur 2 px. La mesure F6 est faite APRÈS cette correction ; la couverture brute est notée dans meta."""
+    from PIL import ImageDraw
+    cam = sc.cam; arr = np.asarray(im.convert('RGBA')).copy(); H, W = arr.shape[:2]
+    m = Image.new('L', (W, H), 0); ImageDraw.Draw(m).polygon([cam.p(u, v) for u, v in meta['acces']], fill=255)
+    mk = ndi.gaussian_filter(np.asarray(m).astype(float) / 255, 1.2); mk = np.where(np.asarray(m) > 0, np.maximum(mk, 0.0) * 0 + 1.0, mk)
+    dx, dy = -decalage_m * cam.kx, -decalage_m * cam.ky * 1.0
+    src = np.roll(np.roll(arr[..., :3].astype(float), int(round(dy)), axis=0), int(round(dx)), axis=1)
+    out = arr.copy(); out[..., :3] = np.clip(arr[..., :3] * (1 - mk[..., None]) + src * mk[..., None], 0, 255).astype('uint8')
+    meta['acces_force_par_code'] = True
+    return Image.fromarray(out, 'RGBA')

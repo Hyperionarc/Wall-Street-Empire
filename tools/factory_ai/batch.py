@@ -444,22 +444,27 @@ def chemin_brut(nom, seed, tour=0, suffixe=''):
     return os.path.join(TRAV, 'brut', f'{nom}__{seed}{suffixe}.png')
 
 
-def genere_brut(P, sp, seed, tour, a, etat):
-    """Génère (ou relit) le rendu brut d'un sprite pour une seed ; journalise les secondes dans etat.json."""
-    brut = chemin_brut(sp['nom'], seed)
+def genere_brut(P, sp, seed, tour, a, etat, echelle=1.0):
+    """Génère (ou relit) le rendu brut d'un sprite pour une seed ; journalise les secondes dans etat.json.
+    echelle < 1 : APERÇU (taille et gabarit réduits, fichier `..._apercuNNN.png`), sert seulement à filtrer les candidats avant le rendu pleine qualité."""
+    brut = chemin_brut(sp['nom'], seed, suffixe=(f'_apercu{echelle:g}' if echelle < 1 else ''))
     if os.path.exists(brut) and not a.forcer:
         return brut
     w, h = taille_gen(sp, a)
     prompt = prompt_pour(sp, tour, libre_sans_ref=True)
     ref = Image.open(prepare_entree(sp)) if sp['gabarit'] else None
+    if echelle < 1:
+        w, h = max(128, round(w * echelle / 16) * 16), max(128, round(h * echelle / 16) * 16)
+        if ref is not None:
+            ref = ref.resize((max(128, round(ref.width * echelle / 16) * 16), max(128, round(ref.height * echelle / 16) * 16)), Image.LANCZOS)
     t0 = time.time()
     img = P.generer(prompt, seed, w, h, image=ref)
     sec = round(time.time() - t0, 1)
     mkdir_pour(brut)
     img.save(brut)
     j = etat.setdefault(sp['nom'], {}).setdefault('generations', {})
-    j[str(seed)] = {'secondes': sec, 'taille': f'{w}x{h}', 'mode': 'edition' if ref else 'texte', 'tour': tour, 'pic_ram_mo': P.pic}
-    print(f'   {sp["nom"]} seed {seed} : {sec:.0f} s ({w}x{h}, {"édition" if ref else "texte"}, pic RAM {P.pic} Mo)', flush=True)
+    j[str(seed) + ('_apercu' if echelle < 1 else '')] = {'secondes': sec, 'taille': f'{w}x{h}', 'mode': 'edition' if ref else 'texte', 'tour': tour, 'pic_ram_mo': P.pic}
+    print(f'   {sp["nom"]} seed {seed} : {sec:.0f} s ({w}x{h}{" aperçu" if echelle < 1 else ""}, {"édition" if ref else "texte"}, pic RAM {P.pic} Mo)', flush=True)
     return brut
 
 
@@ -742,6 +747,44 @@ def main_diffusers(a, cibles, etat, ancres, ancres_gab):
     # --- temps 1 : tous les textes du lot (la boucle d'amélioration réécrit les prompts entre deux passes)
     P.embeddings([prompt_pour(s, tour, libre_sans_ref=True) for s in cibles])
 
+    if a.choix_auto and a.apercu:    # VITESSE : N aperçus à échelle réduite, classés par score_brut ; rendu PLEINE QUALITÉ du seul meilleur (puis du suivant si le contrôle le refuse)
+        seeds_de = {s['nom']: seeds_pour(s, min(a.choix_auto, s.get('candidats', a.choix_auto)), tour) for s in cibles}
+        ordre = {}
+        for i, sp in enumerate(cibles):
+            nom = sp['nom']
+            for sd in seeds_de[nom]:
+                genere_brut(P, sp, sd, tour, a, etat, echelle=a.apercu)
+                sauve()
+            notes = sorted(((score_brut(chemin_brut(nom, sd, suffixe=f'_apercu{a.apercu:g}')), sd) for sd in seeds_de[nom]), reverse=True)
+            ordre[nom] = [sd for _, sd in notes]
+            etat.setdefault(nom, {})['notes_apercu'] = {str(sd): sc for sc, sd in notes}
+            print(f'[aperçus {i + 1}/{len(cibles)}] {nom} : ordre {ordre[nom]}', flush=True)
+        reste = {s['nom']: s for s in cibles}
+        t_debut = {n: time.time() for n in reste}
+        for rang in range(max(len(v) for v in ordre.values())):
+            if not reste:
+                break
+            for n, s in reste.items():
+                if rang < len(ordre[n]):
+                    genere_brut(P, s, ordre[n][rang], tour, a, etat)
+                    sauve()
+            P.decharge_modele()                       # libère ~8 Go avant le détourage (BiRefNet)
+            suivant = {}
+            for n, s in reste.items():
+                if rang >= len(ordre[n]):
+                    etat[n].update(statut='echec', raison='tous les candidats refusés')
+                    continue
+                sd = ordre[n][rang]
+                ok, raison = finalise(s, chemin_brut(n, sd), sd, ancres, ancres_gab, etat, rang + 1, t_debut[n], {'tour': tour, 'apercu': a.apercu})
+                if ok:
+                    faits.append(n); print(f'[ok] {n} seed {sd} (rang {rang + 1} des aperçus)', flush=True)
+                else:
+                    print(f'   {n} seed {sd} refusé : {raison}', flush=True); suivant[n] = s
+                    etat.setdefault(n, {}).update(statut='echec', raison=str(raison))
+                sauve()
+            reste = suivant
+        return faits, t_lot
+
     if a.choix_auto:       # lot sans supervision : N candidats, détourage et choix automatiques ; on ne regarde que la planche d'ensemble
         seeds_de = {s['nom']: seeds_pour(s, min(a.choix_auto, s.get('candidats', a.choix_auto)), tour) for s in cibles}   # champ `candidats` du manifeste : 1 à 3 selon la complexité
         for i, sp in enumerate(cibles):
@@ -824,6 +867,7 @@ def main():
     ap.add_argument('--retenir', action='append', help='diffusers : nom=seed[:note] à finaliser (détourage, cadrage, écriture)')
     ap.add_argument('--raffiner', action='store_true', help='diffusers : avec --retenir, passe de raffinement 1024 (expérimental)')
     ap.add_argument('--taille', type=int, default=0, help='diffusers : taille de génération (768 par défaut ; 1024 possible, ~2x plus lent)')
+    ap.add_argument('--apercu', type=float, default=0, help='diffusers + --choix-auto : échelle (ex. 0.5) des aperçus de filtrage ; seul le meilleur aperçu reçoit le rendu pleine qualité (voir VITESSE.md)')
     ap.add_argument('--arreter-ollama', action='store_true', help='décharge les modèles Ollama résidents avant le lot')
     a = ap.parse_args()
     if a.manifeste == 'cloud':

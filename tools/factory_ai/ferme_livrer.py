@@ -10,10 +10,11 @@ from dossiers_fermes import DOSSIERS
 T = FP.T; PIL_D = FP.PIL_D; CAND = os.path.join(PIL_D, 'candidats')
 
 
-def livrer(cle, refaire_vehicules=True):
+def livrer(cle, graine_ext=None):
     D = DOSSIERS[cle]; nom_e = f'ferme_{cle}_ext'; nom_i = f'ferme_{cle}_int'
     vehs, rv = FF.choisir_vehicules(cle)
     ext = FF.finaliser_ext(cle, vehs)
+    if graine_ext: ext.sort(key=lambda r: (r['n_ko'] > 0, r['seed'] != graine_ext, r['n_ko'], r['seed']))      # choix visuel du patron/agent parmi les candidats conformes
     ints = FF.finaliser_int(cle)
     os.makedirs(CAND, exist_ok=True); os.makedirs(os.path.join(PIL_D, '_meta'), exist_ok=True); os.makedirs(FP.VEH_D, exist_ok=True)
     # véhicules retenus -> pilote/vehicules/
@@ -54,6 +55,6 @@ def livrer(cle, refaire_vehicules=True):
 
 if __name__ == '__main__':
     os.makedirs(os.path.join(PIL_D, '_apercus'), exist_ok=True)
-    rap = livrer(sys.argv[1])
+    rap = livrer(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else None)
     for x in rap['geom'] + rap['contenu']: print(f"{x['code']:12s} {'OUI' if x['ok'] else 'NON'}  {str(x['mesure'])[:60]}")
     print(rap['choix'])

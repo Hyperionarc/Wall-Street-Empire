@@ -102,10 +102,10 @@ def regles(chemin):
         r('R13', 'flanc / débord du rendu brut FLUX (mesuré AVANT correction ; > 0,5 % = corrigé par découpe sur le losange, > 3 % = rejet)', '≤ 3 % (corrigé si > 0,5 %)', f"{fl:.2f} % " + ('(conforme brut)' if fl <= 0.5 else '(corrigé par recadrage)' if fl <= 3 else '(REJET)'), fl <= 3)
     ko = os.path.getsize(chemin) / 1024
     lim = K.C['sorties']['poids_max_ko_grandes_parcelles'] if (meta and max(meta['emprise']) >= 3) else K.C['sorties']['poids_max_ko']
-    r('R14', 'poids du PNG', f'≤ {lim} Ko', round(ko, 1), ko <= lim, 'Ko')
+    r('R14', 'poids du PNG (INFO, non bloquant : phase créative sans limite de poids, ordre du patron ; l\'optimisation viendra plus tard)', f'info (limite future {lim} Ko)', round(ko, 1), True, 'Ko')
     nbc = len(im.getcolors(1 << 16) or []) if im.mode == 'P' else 99999
     ko = os.path.getsize(chemin) / 1024
-    r('R15', 'PNG palette ≤ 256 couleurs', '≤ 256', nbc if im.mode == 'P' else f'mode {im.mode}', im.mode == 'P' and nbc <= 256)
+    r('R15', 'PNG : palette 256 couleurs (INFO, non bloquant : qualité maximale = PNG pleine couleur autorisé)', 'info', nbc if im.mode == 'P' else f'mode {im.mode} (pleine couleur)', True)
     return nom, R
 
 

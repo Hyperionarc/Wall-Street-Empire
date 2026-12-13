@@ -6,11 +6,11 @@ HERBE = (135, 146, 82)         # moyenne du sol du jeu mesurée sur capture (Lab
 DOSSIERS = {
     'cochons': dict(
         nom='fpig', titre='Ferme de cochons (naisseur-engraisseur, plain-pied)', emprise=(6, 6),
-        bat=dict(bu0=8.0, bv0=10.0, L=40.0, W=13.0, egout=3.6, faite=6.0, mur=(172, 100, 78), toit=(122, 128, 126), faitage='u'),
-        portes_x=[6.0, 19.0, 32.0],          # portes à double battant sur le long pan avant (+y)
-        quai=dict(x0=26.0, x1=36.0, prof=4.0, haut=1.1),    # quai relevé le long du long pan avant, rampe vers +y
-        silos=[('grain', 56.5, 10.5, 1.9, 9.0), ('grain', 56.5, 16.5, 1.9, 9.0), ('aliment', 56.5, 22.5, 1.5, 7.5)],
-        vehicules=[('camion_betail', 38.0, 36.0, 'v'), ('tracteur', 22.0, 48.0, 'u'), ('remorque_balles', 14.0, 48.0, 'u')],
+        bat=dict(bu0=6.0, bv0=12.0, L=48.0, W=16.0, egout=3.8, faite=6.8, mur=(172, 100, 78), toit=(122, 128, 126), faitage='u'),
+        portes_x=[5.0, 17.0, 29.0],          # portes à double battant sur le long pan avant (+y)
+        quai=dict(x0=34.0, x1=44.0, prof=4.0, haut=1.1),    # quai relevé le long du long pan avant, rampe vers +y
+        silos=[('grain', 57.8, 13.5, 1.9, 9.0), ('grain', 57.8, 19.5, 1.9, 9.0), ('aliment', 57.8, 25.5, 1.5, 7.5)],
+        vehicules=[('camion_betail', 45.0, 38.5, 'v', 1.1), ('tracteur', 31.5, 50.5, 'u', 1.4), ('remorque_balles', 23.0, 50.5, 'u', 1.4)],
         equipements=[
             ('Bâtiment d\'élevage unique, toit à 2 pans fibrociment, ventilation faîtière', True, True),
             ('Boxes à caillebotis + cloisons basses', False, True),
@@ -25,7 +25,7 @@ DOSSIERS = {
             ('Cuve à lisier ronde (+ tuyau vers le bâtiment)', True, False),
             ('Courettes bétonnées irrégulières près des portes', True, False),
             ('Ouvrier (1,75 m)', False, True)],
-        betail='porc', n_ext=14, n_int=46),
+        betail='porc', n_ext=16, n_int=48, E_porc_ext=1.8, E_porc_int=1.35, graine_gabarit=8),
     'poulets': dict(
         nom='fchicken', titre='Ferme de poulets (pondeuses/chair en bâtiments industriels)', emprise=(6, 6),
         bat=dict(bu0=5.0, bv0=7.0, L=50.0, W=12.0, egout=3.0, faite=5.0, mur=(206, 202, 190), toit=(126, 132, 134), faitage='u'),

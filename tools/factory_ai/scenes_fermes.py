@@ -55,20 +55,27 @@ def ouvrier(s, u, v, th=0.0, prof=0.0):
     s.ell(u, v, 1.62, 0.12, 0.12, 0.13, th, (222, 180, 150), prof=prof + 0.02)
 
 
-def porcs(s, zones, n, rnd):
+ROBES = [((228, 152, 148), False, 5), ((238, 176, 168), False, 3), ((206, 124, 112), False, 1), ((166, 98, 66), False, 2), ((236, 220, 210), True, 2), ((226, 168, 160), True, 1)]      # rose, rose clair, rose soutenu, Duroc brun, Pietrain blanc + noir, rose tacheté noir
+
+
+def robe(rnd):
+    r = rnd.choices(ROBES, [x[2] for x in ROBES])[0]; return r[0], r[1]
+
+
+def porcs(s, zones, n, rnd, E=1.0):
     """Porcs en groupes irréguliers : ~70 % en grappes serrées, ~30 % isolés (un troupeau réel n'est ni en grille ni en nuage uniforme)."""
     out = []
     for poly in zones:
         n_g = max(1, round(n * 0.7 / len(zones))); n_i = max(1, round(n * 0.3 / len(zones)))
-        pts = grappes(poly, n_g, 1.35, rnd, k=2, sigma=1.1)
+        pts = grappes(poly, n_g, 1.15 * E, rnd, k=2, sigma=0.9 * E)
         us = [p[0] for p in poly]; vs = [p[1] for p in poly]; t = 0
         while len(pts) < n_g + n_i and t < 5000:
             t += 1; u, v = rnd.uniform(min(us), max(us)), rnd.uniform(min(vs), max(vs))
-            if dans(poly, u, v) and all(math.hypot(u - a, v - b) >= 3.0 for a, b in pts): pts.append((u, v))
+            if dans(poly, u, v) and all(math.hypot(u - a, v - b) >= 2.7 * E for a, b in pts): pts.append((u, v))
         for (u, v) in pts:
             pose = rnd.choice(['stand', 'stand', 'lie', 'eat', 'walk'])
-            col = rnd.choice([(226, 150, 146), (232, 164, 156), (210, 130, 120), (238, 178, 168), (160, 106, 86)])
-            pig(s, u, v, rnd.uniform(0, 2 * math.pi), rnd.random(), pose, col); out.append((u, v, pose))
+            col, tach = robe(rnd)
+            pig(s, u, v, rnd.uniform(0, 2 * math.pi), rnd.random(), pose, col, E=E, taches=tach); out.append((u, v, pose))
     return out
 
 
@@ -109,14 +116,16 @@ def quai_ext(s, b, q, y=None, mur=(150, 150, 146)):
     s.rampe(u0, v + q['prof'], u1, v + q['prof'] + 4.5, q['haut'], 'v+', (176, 176, 170))
 
 
-def auvent(s, u0, v0, u1, v1, nb=9, rnd=None):
+def auvent(s, u0, v0, u1, v1, nb=12, rnd=None):
     for (a, b) in ((u0, v0), (u1, v0), (u0, v1), (u1, v1)):
         s.ecyl((a, b, 0), (a, b, 3.2), 0.12, (110, 82, 58), prof=a + b)
-    for i in range(3):
+    k = 0
+    for i in range(4):
         for j in range(3):
-            if i * 3 + j >= nb: break
-            u = u0 + 1.6 + i * (u1 - u0 - 3.2) / 2; v = v0 + 1.4 + j * (v1 - v0 - 2.8) / 2
-            s.ecyl((u, v, 0), (u, v, 1.25), 0.78, (200, 170, 92), prof=u + v + 0.3, capcol=(218, 188, 108))
+            if k >= nb: break
+            u = u0 + 1.8 + i * (u1 - u0 - 3.6) / 3; v = v0 + 1.8 + j * (v1 - v0 - 3.6) / 2; k += 1
+            for z in (0, 1.4) if (i + j) % 2 == 0 else (0,):
+                s.ecyl((u, v, z), (u, v, z + 1.4), 0.92, (200, 170, 92), prof=u + v + 0.3 + z * 0.1, capcol=(218, 188, 108))
     s.obox((u0 + u1) / 2, (v0 + v1) / 2, 3.2, u1 - u0 + 1.0, v1 - v0 + 1.0, 0.25, 0, (130, 134, 134), toit=(150, 154, 154), prof=60)
 
 
@@ -129,26 +138,33 @@ def balles_stock(s, u0, v0, cols, rangs, h=3):
 
 
 # ------------------------------------------------------------------ EXTÉRIEUR
-def exterieur(cle, seed=3):
-    D = DOSSIERS[cle]; rnd = random.Random(seed); b = D['bat']
+def exterieur(cle, seed=None):
+    D = DOSSIERS[cle]; seed = seed if seed is not None else D.get('graine_gabarit', 3); rnd = random.Random(seed); b = D['bat']
     w, h = D['emprise']; W_, H_ = 1024, 640
     wc = (W_ - 64) * 2 / (w + h)
     cam = Cam(w, h, wc, W_, H_, marge_bas=24); s = Scene3(cam, fond=CLE, sol=HERBE); meta = dict(vehicules=[], animaux=[], zones={})
     # chemin d'accès : du bord u=60 (route) jusqu'à la cour, portail
     if cle == 'cochons':
-        s.plat(34, 26, 60, 56, GRAVIER); s.plat(52, 41, 60, 49, (170, 168, 160)); meta['acces'] = [(52, 41), (60, 41), (60, 49), (52, 49)]; meta['cour'] = [(34, 26), (52, 26), (52, 56), (34, 56)]
-        s.plat_poly([(10, 23), (24, 23), (27, 28), (21, 31.5), (12, 30)], BETON, 'courette_a'); s.plat_poly([(26, 23), (33, 23), (34.5, 27.5), (30, 30), (26, 27)], TERRE, 'courette_b')
-        s.plat(5, 58, 11, 59.5, GRAVIER)
-        u0, v0, u1, v1 = bat_ext(s, b, portes=[b['bu0'] + x - b['bu0'] for x in D['portes_x']])
+        Ep = D['E_porc_ext']
+        s.plat(4, 42, 60, 58, GRAVIER); s.plat(34, 30, 60, 58, GRAVIER); s.plat(52, 44, 60, 52, (170, 168, 160))
+        meta['acces'] = [(52, 44), (60, 44), (60, 52), (52, 52)]; meta['cour'] = [(34, 34), (52, 34), (52, 58), (34, 58)]
+        A = [(9, 28), (23, 28), (26, 33), (20, 36.5), (11, 35)]; B = [(26, 28), (32, 28), (33.5, 32.5), (29.5, 35), (25.5, 32)]
+        s.plat_poly(A, BETON, 'courette_a'); s.plat_poly(B, TERRE, 'courette_b')
+        s.plat(3, 58.5, 9, 59.7, GRAVIER)
+        portes = [x for x in D['portes_x']]
+        u0, v0, u1, v1 = bat_ext(s, b, portes=portes)
         silos_ext(s, D['silos'], vers=lambda v: (u1 + 0.3, v, 5.2))
         quai_ext(s, b, D['quai'])
-        s.cyl_v(10, 37, 3.8, 3.0, (160, 160, 154), cone=0.35)                          # cuve à lisier ronde
-        s.tube((9, 33.5, 1.0), (10, 30.5, 0.8), 6, (110, 80, 50), prof=60)
-        auvent(s, 40, 44, 52, 54, rnd=rnd)
-        for poly, n in (([(10.5, 23.8), (23, 23.8), (25.5, 28), (20.5, 30.5), (12, 29.5)], 8), ([(26.8, 23.8), (32.5, 23.8), (33.5, 27.3), (30, 29.3), (26.5, 27)], 5)):
-            meta['animaux'] += porcs(s, [poly], n, rnd)
-        s.barriere([(10, 31), (21, 32.5), (27.5, 28), (24, 23.5)], h=1.2); s.barriere([(26, 27), (30, 30.5), (34.8, 27.6)], h=1.2)
-        s.barriere([(60, 26), (60, 41)], h=1.4); s.barriere([(60, 49), (60, 56)], h=1.4)
+        s.cyl_v(6.5, 39.5, 3.5, 3.2, (160, 160, 154), cone=0.35)                          # cuve à lisier ronde
+        s.tube((7.5, 36.0, 1.0), (9.5, 31.5, 0.8), 6, (110, 80, 50), prof=60)
+        auvent(s, 5, 45, 20, 57, nb=9, rnd=rnd)
+        for poly, n in ((A, 9), (B, 5)):
+            meta['animaux'] += porcs(s, [poly], n, rnd, E=Ep)
+        s.barriere([(9, 36), (20, 37.5), (26.5, 33.5), (23, 28.5)], h=1.2); s.barriere([(25.5, 32.5), (29.5, 35.5), (34, 33)], h=1.2)
+        for v_ in (44.0, 52.0): s.ecyl((60, v_, 0), (60, v_, 2.2), 0.18, (90, 90, 90), prof=60 + v_)               # piliers du portail (accès route ouvert entre les deux)
+        meta['emprises'] = [('batiment', [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), ('quai', [(u0 + D['quai']['x0'], v1), (u0 + D['quai']['x1'], v1), (u0 + D['quai']['x1'], v1 + 8.5), (u0 + D['quai']['x0'], v1 + 8.5)]),
+                            ('silos', [(55.9, 11.6), (59.7, 11.6), (59.7, 27.4), (55.9, 27.4)]), ('auvent', [(5, 45), (20, 45), (20, 57), (5, 57)]), ('cuve', [(3, 36), (10, 36), (10, 43), (3, 43)]),
+                            ('courette_a', A), ('courette_b', B), ('cour_gravier', [(34, 34), (60, 34), (60, 58), (34, 58)])]
     elif cle == 'poulets':
         s.plat(4, 40, 60, 58, GRAVIER); s.plat(52, 47, 60, 55, (170, 168, 160)); meta['acces'] = [(52, 47), (60, 47), (60, 55), (52, 55)]; meta['cour'] = [(4, 40), (52, 40), (52, 58), (4, 58)]
         s.plat(2, 19, 58, 25, GRAVIER)
@@ -184,7 +200,7 @@ def exterieur(cle, seed=3):
             vache(s, u, v, rnd.uniform(0, 6.28), pose=rnd.choice(['stand', 'stand', 'lie'])); meta['animaux'].append((u, v, 'vache'))
         s.barriere([(6, 33), (42, 33), (42, 51), (6, 51), (6, 33)], h=1.5, col=(120, 124, 128))
     # silo / bâtiments dessinés ; les véhicules sont posés ensuite (sprites séparés, à l'échelle) : zone réservée
-    for (nom, u, v, ax) in D['vehicules']: meta['vehicules'].append(dict(nom=nom, u=u, v=v, axe=ax))
+    for (nom, u, v, ax, *fc) in D['vehicules']: meta['vehicules'].append(dict(nom=nom, u=u, v=v, axe=ax, facteur=(fc[0] if fc else 1.0)))
     meta['bat'] = dict(b); meta['hauteur_max_m'] = max([x[4] for x in D['silos']] + [b['faite']])
     return s, meta
 
@@ -230,7 +246,7 @@ def interieur(cle, seed=5):
         s.tube((0, W / 2, 3.0), (L + 4, W / 2, 3.0), 8, (170, 174, 178), prof=905)                                 # ligne d'alimentation (liaison silos)
         s.tube((0, 0.6, 0.8), (L, 0.6, 0.8), 3, (60, 120, 170), prof=-20)                                           # ligne d'abreuvoirs
         n = 0
-        for poly in pens: n += len(porcs(s, [poly], max(2, D['n_int'] // len(pens) + rnd.randint(-1, 2)), rnd))
+        for poly in pens: n += len(porcs(s, [poly], max(2, D['n_int'] // len(pens) + rnd.randint(-1, 2)), rnd, E=D['E_porc_int']))
         ouvrier(s, 22, W / 2, prof=500)
     elif cle == 'poulets':
         for y in (2.2, 4.4, 7.6, 9.8):
@@ -277,9 +293,11 @@ def interieur(cle, seed=5):
         poly = [(2, 0.6), (Lb - 2, 0.6), (Lb - 2, 17), (2, 17)]
         for (u, v) in grappes(poly, D['n_int'], 2.8, rnd, k=5, sigma=4.5):
             vache(s, u, v, rnd.choice([0, math.pi, math.pi / 2, -math.pi / 2, rnd.uniform(0, 6.28)]), pose=rnd.choice(['stand', 'lie', 'lie']))
-    # quai de chargement visible dans la coupe, au pied du mur avant retiré
+    # quai de chargement : MÊME position que dehors (mêmes x0..x1 le long du long pan avant, même rampe) ; porte du long pan avant ouverte entre deux jambages
     q = D['quai']
-    if cle != 'bovins': s.obox(q['x0'] + (q['x1'] - q['x0']) / 2, W + 1.8, 0, q['x1'] - q['x0'], 3.6, q['haut'], 0, (170, 170, 164), toit=(196, 196, 190), prof=250); s.rampe(q['x0'], W + 3.6, q['x1'], W + 8.0, q['haut'], 'v+', (176, 176, 170)) if False else None
+    if cle != 'bovins':
+        for x in (q['x0'] + 1.0, q['x1'] - 1.0): s.obox(x, W - 0.1, 0, 0.3, 0.3, 3.2, 0, (70, 60, 52), prof=210)
+        quai_ext(s, dict(bu0=0.0, bv0=0.0, W=W), q)
     return s, dict(L=L, W=W)
 
 

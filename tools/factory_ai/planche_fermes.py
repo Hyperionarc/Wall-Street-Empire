@@ -19,7 +19,7 @@ def trois(sortie=None):
         fe = os.path.join(PIL_D, f'ferme_{cle}_ext.png'); fi = os.path.join(PIL_D, f'ferme_{cle}_int.png')
         if not os.path.exists(fe) and not os.path.exists(fi): continue
         a = ext_sur_fond(fe, W) if os.path.exists(fe) else Image.new('RGB', (W, 512), BG)
-        b = Image.open(fi).convert('RGB').resize((W, round(W * 0.625)), Image.LANCZOS) if os.path.exists(fi) else Image.new('RGB', (W, 512), BG)
+        b = ext_sur_fond(fi, W) if os.path.exists(fi) else Image.new('RGB', (W, 512), BG)
         lignes.append((titres[cle], a, b))
     h = 40 + sum(max(a.height, b.height) + 44 for _, a, b in lignes)
     im = Image.new('RGB', (2 * W + 30, h), BG); d = ImageDraw.Draw(im)

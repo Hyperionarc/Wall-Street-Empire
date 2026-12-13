@@ -41,7 +41,8 @@ def main():
             print(f"OK {os.path.basename(j['out'])} {round(time.time() - t0)} s", flush=True)
         except Exception as e:
             print('ERREUR', f, repr(e), flush=True)
-        os.replace(f, f + '.fait')
+        try: os.replace(f, f + '.fait')
+        except FileNotFoundError: pass
     print('FIN', flush=True)
 
 

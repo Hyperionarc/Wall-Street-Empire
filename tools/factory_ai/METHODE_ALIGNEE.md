@@ -112,3 +112,28 @@ Constat dans le jeu : l'avant montre le flanc de terre et des sprites trop grand
 - **Ce qui se généralise tel quel** : contrat, contrôleur (R1–R15), imbrication, rendu dans le jeu, détourage, choix automatique. Coût mesuré ≈ 5–6 min par sprite (2 seeds) soit ≈ 16 à 19 h de CPU pour 190 (≈ 8 h avec 1 seed).
 - **Ce qui ne se généralise pas encore** : chaque type demande un gabarit de volumes (30–60 lignes dans `scenes_pilote.py`). Pour les bâtiments sur emprise carrée on peut le produire par recette paramétrique (halls, tours, silos, cours) à partir des emprises du contrat ; les sprites sans emprise (personnages, bêtes, véhicules, sols) ont besoin d'un contrat d'ancrage séparé. Estimation du nombre de sprites « emprise » : non mesurée.
 - Avant de lancer un lot, retirer de `PROC_META` les noms remplacés (sinon le jeu garde l'ancien losange) et respecter `miroir_build`.
+
+## 8. Fermes d'élevage : dossier de conception, extérieur + intérieur (2026-12-13, session « trois fermes »)
+
+**Principe.** Un seul « dossier de conception » par ferme (`dossiers_fermes.py`, tableau lisible dans `DOSSIERS_FERMES.md`, colonnes « visible dehors / visible dedans ») alimente les DEUX gabarits
+(`scenes_fermes.py` : `exterieur()` à la projection du jeu, sol plat 6x6 ; `interieur()` : coupe iso, toit et murs avant retirés, fiche 16:10). Mêmes dimensions du bâtiment, mêmes portes, même quai
+(mêmes x0..x1 le long du long pan avant, même rampe), mêmes silos : c'est le même bâtiment. FLUX.2 klein en mode référence : l'extérieur reçoit le gabarit ; la coupe reçoit le gabarit de coupe
+ET l'image extérieure retenue (2 références, ~350 s au lieu de ~160 s).
+
+**Véhicules et tracteur = sprites séparés** (`scenes_objets.py`, `prompts_objets.py`) générés en 1024x768 sur un gabarit de camion à UNE cabine (1 pare-brise dessiné), détourés (`fermes_post.finalise_objet`),
+puis posés à l'échelle métrique avec ombre. Raison mesurée : dans la scène 1024x640 un camion ne fait que 64 px, le modèle en inventait une 2e cabine. Facteur de lisibilité documenté (dossier) :
+tracteur et remorque x1,4, camion x1,1 ; porcs x1,8 dans la scène (1,6 m réel = 13 px à 8 px/m : illisible).
+
+**Corrections automatiques** (`fermes_post.py`) : (1) herbe calée sur le sol du jeu (Lab moyen mesuré sur capture du jeu : L 58,3 a -14,5 b 32,4 ; écart Delta E76 des sprites avant calage 20 à 30, après 2 à 6) ;
+(2) bande d'accès route -> cour recouverte par la texture de la cour si le modèle a fermé le portail (`forcer_acces`, noté dans le meta) ; (3) coupe intérieure détourée (fond transparent, ombre au sol retirée,
+`detoure_interieur`) ; (4) rien ne dépasse sous les arêtes basses du losange (clôtures au bord coupées, pilote_final).
+
+**Qualité maximale (ordre du patron).** Phase créative sans contrainte de poids : PNG RGBA pleine couleur (pas de palette 256), aucune recompression destructive. Les règles R14 (poids) et R15 (palette)
+de `verifier_regles.py` restent mesurées A TITRE D'INFO et ne bloquent plus ; l'optimisation de taille (150 Ko, 16 Mo du build) viendra séparément.
+
+**Contrôles de contenu** (`verifier_fermes.py`, tourne avec le venv : scipy, skimage, rapidocr) : F1a/b/c un seul bâtiment d'élevage avec vrai toit ; F2 pas de texte/logo (OCR rapidocr, confiance >= 0,45) ;
+F3 une seule cabine (heuristique vitrage : surfaces gris sombre compactes hors zone cabine) ; F5a/b régularité du bétail (CV du plus proche voisin >= 0,35, groupés + isolés) ; F5c idem sur les porcs rendus ;
+F6 accès continu bord -> cour ; F7 écart de teinte du sol avec le jeu <= 6 ; F8a/b/c/d équilibre et taux d'occupation (emprise bâtie >= 30 % du losange, >= 8 % par quart) ; F9 mêmes murs dehors/dedans
+(écart a*b* <= 14) ; F9b format 16:10.
+**Non mesurables automatiquement** (candidats fournis, 2 par vue) : cohérence fine des équipements entre les deux vues, objets en trop (ex. silos fantômes derrière le bâtiment : FLUX en a ajouté dans 3 rendus
+sur 3 quand le gabarit contenait des arbres en cylindres ; arbres retirés du gabarit), plausibilité des détails, logo sans lettres.

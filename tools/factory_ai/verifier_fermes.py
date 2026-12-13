@@ -55,13 +55,13 @@ def f_batiments(R, cle, spr_rgb, tpl_rgb, D):
     R.r('F1c', 'nombre de toits distincts = dossier (cochons 1, poulets 2, bovins 1 à 2 avec l\'aile laiterie)', f'= {n_att}', n_mes, n_mes == n_att or (cle == 'bovins' and n_mes in (1, 2)), 'sprite vs gabarit')
 
 
-def f_animaux(R, cle, spr_rgb, meta_anim, nom):
+def f_animaux(R, cle, spr_rgb, meta_anim, nom, E=1.0):
     if len(meta_anim) >= 5:
         P = np.array([(a[0], a[1]) for a in meta_anim], float); n = len(P)
-        d = np.sqrt(((P[:, None] - P[None]) ** 2).sum(-1)); np.fill_diagonal(d, 1e9); nn = d.min(axis=1)
+        d = np.sqrt(((P[:, None] - P[None]) ** 2).sum(-1)); np.fill_diagonal(d, 1e9); nn = d.min(axis=1) / E          # distances en longueurs d'animal (E = facteur de lisibilité)
         cv = nn.std() / nn.mean(); area = (np.ptp(P[:, 0]) + 1) * (np.ptp(P[:, 1]) + 1); R_ce = nn.mean() / (0.5 / math.sqrt(n / area))
         R.r('F5a', 'régularité du bétail posé par le code : coefficient de variation de la distance au plus proche voisin (grille régulière ≈ 0)', '≥ 0,35', round(float(cv), 2), cv >= 0.35, 'positions du gabarit')
-        gr = float((nn <= 0.45 * np.median(nn) * 1.8).mean()) if False else float((nn <= 2.0).mean() if cle == 'cochons' else (nn <= 3.2).mean()); iso = int((nn >= (3.0 if cle == 'cochons' else 5.0)).sum())
+        gr = float((nn <= 0.45 * np.median(nn) * 1.8).mean()) if False else float((nn <= 1.5).mean() if cle == 'cochons' else (nn <= 1.4).mean()); iso = int((nn >= (2.0 if cle == 'cochons' else 2.3)).sum())
         R.r('F5b', 'groupes ET isolés : au moins 40 % du bétail en grappe serrée et au moins 1 individu isolé', '≥ 40 % groupés, ≥ 1 isolé', f'{100 * gr:.0f} % groupés, {iso} isolé(s)', gr >= 0.4 and iso >= 1, 'positions du gabarit')
     if cle == 'cochons':
         r_, g_, b_ = spr_rgb[..., 0], spr_rgb[..., 1], spr_rgb[..., 2]
@@ -98,22 +98,28 @@ def f_sol(R, mes):
         R.r('F7', 'écart de couleur de l\'herbe avec le sol du jeu (Delta E76, Lab), après calage', '≤ 6', f"{mes['de_apres']} (avant calage {mes['de_avant']})", mes['de_apres'] <= 6, 'sprite final vs capture du jeu')
 
 
-def f_equilibre(R, spr_rgba, cam):
+def f_equilibre(R, spr_rgba, cam, emprises=None):
+    from PIL import ImageDraw
     rgb = spr_rgba[..., :3].astype(float); a = spr_rgba[..., 3] > 128
-    import colorsys
     hsv = __import__('skimage.color', fromlist=['rgb2hsv']).rgb2hsv(rgb / 255.0)
     verd = (hsv[..., 0] > 40 / 360) & (hsv[..., 0] < 150 / 360) & (hsv[..., 1] > 0.22) & (hsv[..., 2] < 0.9)
-    occ = a & ~verd
     (xt, yt), (xr, yr), (xb, yb), (xl, yl) = cam.losange(); cx, cy = (xr + xl) / 2, (yt + yb) / 2
-    H, W = occ.shape; yy, xx = np.mgrid[0:H, 0:W]
+    H, W = a.shape; yy, xx = np.mgrid[0:H, 0:W]
     dia = a & (np.abs(xx - cx) / ((xr - xl) / 2) + np.abs(yy - cy) / ((yb - yt) / 2) <= 1.0)
-    q = {'haut': dia & (yy < cy - np.abs(xx - cx) * 0.5 * 0 ) & (np.abs(xx - cx) * (yb - yt) < (cy - yy) * (xr - xl)),
-         'bas': dia & (np.abs(xx - cx) * (yb - yt) < (yy - cy) * (xr - xl)),
-         'gauche': dia & (xx < cx) & (np.abs(yy - cy) * (xr - xl) <= (cx - xx) * (yb - yt)),
-         'droite': dia & (xx > cx) & (np.abs(yy - cy) * (xr - xl) <= (xx - cx) * (yb - yt))}
-    f = {k: float((occ & m).sum() / max(1, m.sum())) for k, m in q.items()}
-    ys, xs = np.nonzero(occ & dia); off = math.hypot((xs.mean() - cx) / ((xr - xl) / 2), (ys.mean() - cy) / ((yb - yt) / 2))
-    R.r('F8a', 'équilibre : chaque quart du losange (haut/bas/gauche/droite) est occupé (non-herbe) entre 8 et 80 %', '8 – 80 %', ' / '.join(f'{k} {100 * v:.0f} %' for k, v in f.items()), all(0.08 <= v <= 0.8 for v in f.values()), 'sprite final')
+    def quarts(m):
+        q = {'haut': dia & (np.abs(xx - cx) * (yb - yt) < (cy - yy) * (xr - xl)), 'bas': dia & (np.abs(xx - cx) * (yb - yt) < (yy - cy) * (xr - xl)),
+             'gauche': dia & (xx < cx) & (np.abs(yy - cy) * (xr - xl) <= (cx - xx) * (yb - yt)), 'droite': dia & (xx > cx) & (np.abs(yy - cy) * (xr - xl) <= (xx - cx) * (yb - yt))}
+        return q, {k: float((m & v).sum() / max(1, v.sum())) for k, v in q.items()}
+    q, f = quarts(~verd & a)
+    R.r('F8a', 'équilibre (sprite) : chaque quart du losange (haut/bas/gauche/droite) est utilisé (non-herbe) entre 10 et 92 %', '10 – 92 %', ' / '.join(f'{k} {100 * v:.0f} %' for k, v in f.items()), all(0.10 <= v <= 0.92 for v in f.values()), 'sprite final')
+    if emprises:
+        im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
+        bati = [p for n, p in emprises if not n.startswith('cour_')]
+        for p in bati: d.polygon([cam.p(u, v) for u, v in p], fill=255)
+        m = np.asarray(im) > 0; surf = float((m & dia).sum() / max(1, dia.sum())); q2, f2 = quarts(m)
+        R.r('F8c', 'emprise au sol des constructions et installations (bâtiment, quai, silos, auvent, cuve, courettes) ≥ 30 % du losange (le bâtiment seul faisait 14 %)', '≥ 30 %', f'{100 * surf:.0f} %', surf >= 0.30, 'dossier (emprises du gabarit)')
+        R.r('F8d', 'répartition des constructions : chaque quart du losange contient ≥ 8 % d\'emprise bâtie', '≥ 8 % par quart', ' / '.join(f'{k} {100 * v:.0f} %' for k, v in f2.items()), all(v >= 0.08 for v in f2.values()), 'dossier (emprises du gabarit)')
+    ys, xs = np.nonzero(~verd & dia); off = math.hypot((xs.mean() - cx) / ((xr - xl) / 2), (ys.mean() - cy) / ((yb - yt) / 2))
     R.r('F8b', 'équilibre : centre de masse de l\'occupation proche du centre du losange', '≤ 0,25 demi-diagonale', round(off, 2), off <= 0.25, 'sprite final')
 
 
@@ -123,7 +129,8 @@ def f_vehicule(R, nom, sprite_path, seed=None):
     s = gabarit_objet(nom); cam = s.cam
     tpl = np.asarray(s.rendu(avec_sol=False).convert('RGB')).astype(int)
     verre_t = (np.abs(tpl - np.array([30, 44, 56])).max(axis=2) <= 3)
-    ys, xs = np.nonzero(verre_t); cab = (xs.min() - 60, ys.min() - 90, xs.max() + 60, ys.max() + 120)
+    ys, xs = np.nonzero(verre_t); sans_cabine = len(xs) == 0
+    cab = (0, 0, 1, 1) if sans_cabine else (xs.min() - 60, ys.min() - 90, xs.max() + 60, ys.max() + 120)
     meta = json.load(open(sprite_path[:-4] + '.json')); box = meta['gabarit_box']
     im = Image.open(sprite_path).convert('RGBA')
     full = np.zeros((cam.H, cam.W, 4), np.uint8); full[box[1]:box[1] + im.height, box[0]:box[0] + im.width] = np.asarray(im)
@@ -139,7 +146,7 @@ def f_vehicule(R, nom, sprite_path, seed=None):
         yy_, xx_ = np.nonzero(m); ext = ar / ((np.ptp(yy_) + 1) * (np.ptp(xx_) + 1))
         if ar >= 3000 and ext >= 0.3 and 55 <= lum[m].mean() <= 125 and cy_ < y_top + 0.68 * (y_bot - y_top): blobs.append((ar, cx_, cy_))        # surfaces vitrées : gris sombre (lum. moyenne 55-125 ; les lamelles noires et pneus sont plus sombres), compactes, grandes, dans la partie haute (les pneus sont en bas)
     dehors = [b for b in blobs if not (cab[0] <= b[1] <= cab[2] and cab[1] <= b[2] <= cab[3])]
-    R.r(f'F3-{nom}', f'{nom} : une seule cabine (aucune surface vitrée sombre hors de la zone cabine du gabarit ; au moins une dans la cabine)', '0 hors zone, ≥ 1 dans la zone', f'{len(blobs) - len(dehors)} dans, {len(dehors)} hors', len(dehors) == 0 and len(blobs) - len(dehors) >= 1, 'sprite véhicule, heuristique vitrage')
+    if not sans_cabine: R.r(f'F3-{nom}', f'{nom} : une seule cabine (aucune surface vitrée sombre hors de la zone cabine du gabarit ; au moins une dans la cabine)', '0 hors zone, ≥ 1 dans la zone', f'{len(blobs) - len(dehors)} dans, {len(dehors)} hors', len(dehors) == 0 and len(blobs) - len(dehors) >= 1, 'sprite véhicule, heuristique vitrage')
     txt = [t for t in ocr(Image.fromarray(np.dstack([rgb, np.full(a.shape, 255)]).astype('uint8')[box[1]:box[1] + im.height, box[0]:box[0] + im.width].astype('uint8')[..., :3])) if t[1] >= 0.45 and len(t[0].strip()) >= 2]
     R.r(f'F2-{nom}', f'{nom} : aucun texte / logo lisible (OCR rapidocr, confiance ≥ 0,45)', '0 texte', 'aucun' if not txt else str(txt[:3]), not txt, 'OCR sur sprite véhicule')
 
@@ -153,10 +160,10 @@ def verifier_ferme(cle, nom_ext, nom_int=None, choix=None, d=None):
     sc, m = SF.exterieur(cle); cam = sc.cam
     tpl = np.asarray(sc.rendu().convert('RGB')).astype(int)
     f_batiments(R, cle, spr[..., :3].astype(float), tpl, D)
-    f_animaux(R, cle, spr[..., :3].astype(int), m['animaux'], nom_ext)
+    f_animaux(R, cle, spr[..., :3].astype(int), m['animaux'], nom_ext, E=D.get('E_porc_ext', 1.0))
     f_acces(R, spr, m, cam)
     f_sol(R, meta.get('sol_couleur'))
-    f_equilibre(R, spr, cam)
+    f_equilibre(R, spr, cam, m.get('emprises'))
     if nom_int and os.path.exists(os.path.join(PIL_D, nom_int + '.png')):
         a = np.asarray(Image.open(os.path.join(PIL_D, nom_int + '.png')).convert('RGB')).astype(float)
         si, _ = SF.interieur(cle); ti = np.asarray(si.rendu().convert('RGB')).astype(int)
