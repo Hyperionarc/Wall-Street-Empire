@@ -20,3 +20,10 @@ Idée : après l'élevage en plein air, deux niveaux supérieurs qui concentrent
 
 ## Visuels
 Même méthode que le pilote aligné (gabarit à la projection du jeu, proportions mesurées, aucune couche de terre sous le bâtiment). Une planche de propositions avant intégration.
+
+## Contraintes propres aux tours (à traiter APRÈS l'essai à plat)
+Raison donnée par Rémy : l'élévation cache ce qui est derrière (terrain, bâtiments) et crée des contraintes de vue isométrique.
+- Ordre de profondeur : la tour passe devant tout ce qui est au nord/ouest de son emprise ; vérifier le tri de profondeur du jeu pour un objet de plusieurs cases de haut.
+- Zone masquée : calculer la zone cachée derrière une tour de N étages (hauteur × pente) ; options : interdire la construction dans cette zone, ou rendre la tour semi-transparente au survol/sélection, ou bouton « vue dégagée ».
+- Hauteur maximale autorisée dans le contrat de jeu (contrat_jeu.json) et test d'imbrication avec des voisins derrière.
+- Rotation de la vue : à examiner si le jeu a une caméra tournante.
