@@ -87,15 +87,16 @@ def f_zones_porcs(R, spr_rgba, meta, cam):
     if not z: return
     H, W = spr_rgba.shape[:2]; im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
     for poly in z['gravier']: d.polygon([cam.p(u, v) for u, v in poly], fill=255)
-    pts = [cam.p(u, v, 0) for u, v in z['auvent']] + [cam.p(u, v, z['haut_auvent']) for u, v in z['auvent']]
-    from scipy.spatial import ConvexHull
-    pa = np.array(pts); hull = ConvexHull(pa); d.polygon([tuple(pa[i]) for i in hull.vertices], fill=255)
+    if z.get('auvent'):
+        pts = [cam.p(u, v, 0) for u, v in z['auvent']] + [cam.p(u, v, z['haut_auvent']) for u, v in z['auvent']]
+        from scipy.spatial import ConvexHull
+        pa = np.array(pts); hull = ConvexHull(pa); d.polygon([tuple(pa[i]) for i in hull.vertices], fill=255)
     for u, v in ((52, 44), (60, 44), (60, 52), (52, 52)): pass
     zone = (np.asarray(im) > 0) & (spr_rgba[..., 3] > 128)
     m = masque_pigment(spr_rgba[..., :3]) & zone
     lab_, n = ndi.label(ndi.binary_dilation(m, iterations=2)); tailles = ndi.sum(m, lab_, range(1, n + 1)) if n else []
     gros = [int(t) for t in tailles if t >= 70]
-    R.r('F10a', 'aucun porc hors des zones autorisées : 0 tache « couleur de porc » (≥ 70 px) sur la cour de gravier, le quai ou sous l\'auvent', '0 tache', f'{len(gros)} tache(s)' + (f' ({sum(gros)} px)' if gros else ''), len(gros) == 0, 'sprite final, zones du gabarit')
+    R.r('F10a', 'aucun porc hors des zones autorisées : 0 tache « couleur de porc » (≥ 70 px) sur la cour de gravier et le quai (cour d\'accès) ; dans le parc, aucun porc placé sous l\'abri ni sur les auges (positions du gabarit)', '0 tache', f'{len(gros)} tache(s)' + (f' ({sum(gros)} px)' if gros else ''), len(gros) == 0, 'sprite final, zones du gabarit')
 
 
 def f_races(R, spr_rgba, meta_anim, cam, nom):
@@ -138,6 +139,25 @@ def f_quai(R, cle, spr_ext, cam_e, spr_int, cam_i):
     R.r('F11b', 'quai : la rampe de béton clair est présente à l\'emplacement prévu dehors ET dedans, et la porte de quai est sombre dehors', 'rampe ≥ 40 % clair (2 vues), porte ≥ 35 % sombre (ext)', ' / '.join(f'{k} {("n/a" if v is None else str(round(100 * v)) + " %")}' for k, v in mes.items()), ok, 'sprites ext + coupe (proxy couleur)')
 
 
+def f_parc(R, spr_rgba, meta, cam):
+    """Grand parc à porcs : surface du parc, nombre de porcs visibles (à la taille d'affichage de la carte), variété des poses, longueur d'un porc à l'écran."""
+    P = meta.get('parc')
+    if not P: return
+    aire = 0.5 * abs(sum(P[i][0] * P[(i + 1) % len(P)][1] - P[(i + 1) % len(P)][0] * P[i][1] for i in range(len(P)))); part = aire / (cam.Lu * cam.Lv)
+    R.r('F12a', 'taux d\'occupation du terrain par le parc à porcs (aire du parc / aire du losange)', '≥ 35 %', f'{100 * part:.0f} %', part >= 0.35, 'dossier (emprise du parc)')
+    H, W = spr_rgba.shape[:2]; ech = 792 / W                                    # taille d'affichage de la carte : losange 6x6 = 792 px de large dans le jeu (TW 132)
+    im = Image.fromarray(spr_rgba[..., :3]).resize((round(W * ech), round(H * ech)), Image.LANCZOS); rgb = np.asarray(im).astype(int); pig = masque_pigment(rgb)
+    vis = 0; poses = set(); Hh, Ww = pig.shape
+    for a in meta['animaux']:
+        x, y = cam.p(a[0], a[1], 0.4); x, y = int(x * ech), int(y * ech)
+        fen = pig[max(0, y - 14):y + 6, max(0, x - 18):x + 18]
+        if fen.size and fen.mean() >= 0.10: vis += 1; poses.add(a[2])
+    R.r('F12b', 'nombre de porcs visibles dans le parc à la taille d\'affichage de la carte (fenêtre sur chaque porc : ≥ 10 % de pixels « couleur de porc »)', '≥ 40', vis, vis >= 40, 'sprite final réduit à 792 px')
+    R.r('F12c', 'activité : au moins 4 poses différentes visibles (debout, marche, à l\'auge, couché)', '≥ 4', f'{len(poses)} ({", ".join(sorted(poses))})', len(poses) >= 4, 'sprite final + dossier')
+    L_px = 1.6 * 1.8 * cam.kx * ech * 1.4                                         # longueur d'un porc adulte (1,6 m x facteur 1,8) projetée à l'écran, approximée sur l'axe iso
+    R.r('F12d', 'lisibilité à la taille d\'affichage : longueur d\'un porc à l\'écran', '≥ 14 px', f'{L_px:.0f} px', L_px >= 14, 'échelle de la caméra')
+
+
 def f_acces(R, spr_rgba, meta, cam):
     """Chemin d'accès continu : composante « revêtue » (peu saturée, non verte) qui touche l'arête du losange (route) ET couvre la cour."""
     rgb = spr_rgba[..., :3].astype(float); a = spr_rgba[..., 3] > 128
@@ -175,7 +195,7 @@ def f_equilibre(R, spr_rgba, cam, emprises=None):
              'gauche': dia & (xx < cx) & (np.abs(yy - cy) * (xr - xl) <= (cx - xx) * (yb - yt)), 'droite': dia & (xx > cx) & (np.abs(yy - cy) * (xr - xl) <= (xx - cx) * (yb - yt))}
         return q, {k: float((m & v).sum() / max(1, v.sum())) for k, v in q.items()}
     q, f = quarts(~verd & a)
-    R.r('F8a', 'équilibre (sprite) : chaque quart du losange (haut/bas/gauche/droite) est utilisé (non-herbe) entre 10 et 92 %', '10 – 92 %', ' / '.join(f'{k} {100 * v:.0f} %' for k, v in f.items()), all(0.10 <= v <= 0.92 for v in f.values()), 'sprite final')
+    R.r('F8a', 'équilibre (sprite) : chaque quart du losange (haut/bas/gauche/droite) est utilisé (non-herbe) à ≥ 10 % (le parc remplit le haut par conception)', '≥ 10 %', ' / '.join(f'{k} {100 * v:.0f} %' for k, v in f.items()), all(0.10 <= v for v in f.values()), 'sprite final')
     if emprises:
         im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
         bati = [p for n, p in emprises if not n.startswith('cour_')]
@@ -227,6 +247,7 @@ def verifier_ferme(cle, nom_ext, nom_int=None, choix=None, d=None):
     f_animaux(R, cle, spr[..., :3].astype(int), m['animaux'], nom_ext, E=D.get('E_porc_ext', 1.0))
     f_acces(R, spr, m, cam)
     f_zones_porcs(R, spr, m, cam)
+    f_parc(R, spr, m, cam)
     if cle == 'cochons':
         n, n_pie = f_races(R, spr, m['animaux'], cam, nom_ext)
         R.r('F10b', 'mêmes races dehors/dedans : aucun porc pie noir et blanc dehors (fenêtres noir ET blanc sur les porcs du gabarit)', '0 fenêtre pie', f'{n_pie} / {n}', n_pie == 0, 'sprite final (proxy couleur)')

@@ -81,6 +81,51 @@ def porcs(s, zones, n, rnd, E=1.0, dessiner=True):
     return out
 
 
+
+PARC = [(1, 1), (59, 1), (59, 23.2), (1, 23.2)]
+BAUGE = [(36, 11), (42, 9.5), (48, 11.5), (49.5, 16.5), (43, 18.8), (36.5, 16)]
+TROUGHS = (24, 31, 38)
+ABRI = (8, 3.5, 19, 10.5)
+
+
+def parc_porcs(s, rnd, E, n, dessiner=True, occ=()):
+    """Troupeau du grand parc : ~9 à l'auge, ~7 dans la bauge, le reste en grappes irrégulières + isolés ; poses variées. Rien sous l'abri, ni sur les auges."""
+    out = []; excl = lambda u, v: (u > 44 and v > 5.5) or (ABRI[0] - 3 <= u <= ABRI[2] + 1 and ABRI[1] - 3 <= v <= ABRI[3] + 1.0) or (19 <= u <= 45 and 3.6 <= v <= 5.2)
+    from PIL import ImageDraw
+    from scipy.spatial import ConvexHull
+    cam = s.cam; Hh, Ww = cam.H, cam.W; mk = Image.new('L', (Ww, Hh), 0); dr = ImageDraw.Draw(mk)
+    for pts in occ:
+        pa = np.array([cam.p(*p) for p in pts]); hl = ConvexHull(pa); dr.polygon([tuple(pa[i]) for i in hl.vertices], fill=255)
+    mk = np.asarray(mk) > 0
+    def cache(u, v):                                                # le porc serait (en partie) derrière le bâtiment ou un silo : on ne le place pas
+        x, y = cam.p(u, v, 0); x, y = int(x), int(y)
+        return any(0 <= yy < Hh and 0 <= xx < Ww and mk[yy, xx] for xx, yy in ((x, y), (x, y - 14), (x, y - 26), (x - 22, y - 10), (x + 22, y - 10), (x + 22, y - 24), (x - 22, y - 24)))
+    ok = lambda u, v: all(math.hypot(u - a[0], v - a[1]) >= 2.1 for a in out) and not cache(u, v)
+    def ajoute(u, v, pose, th):
+        col, _ = robe(rnd); ph = rnd.random()
+        if dessiner: pig(s, u, v, th, ph, pose, col, E=E)
+        out.append((u, v, pose, col, th, ph))
+    for cu in TROUGHS:                                              # à l'auge, la tête vers l'auge (cap -v)
+        for k in range(3):
+            u = cu - 1.6 + k * 1.7 + rnd.uniform(-0.15, 0.15); v = 6.9 + rnd.uniform(-0.15, 0.2)
+            if ok(u, v): ajoute(u, v, 'eat', -math.pi / 2)
+    t = 0; nb = 0
+    while nb < 7 and t < 4000:                                      # dans la boue, couchés
+        t += 1; u, v = rnd.uniform(36, 44), rnd.uniform(9.5, 18.8)
+        if dans(BAUGE, u, v) and ok(u, v): ajoute(u, v, 'lie', rnd.uniform(0, 6.28)); nb += 1
+    zone = [(1.5, 3), (58.5, 3), (58.5, 18.6), (1.5, 18.6)]
+    cs = [(uc + rnd.uniform(-1.5, 1.5), vc + rnd.uniform(-1.2, 1.2)) for uc in (6, 15, 24, 33, 42, 52) for vc in (5.5, 11, 16.5)]
+    cs = [c for c in cs if dans(zone, *c) and not excl(*c) and not dans(BAUGE, *c)]; rnd.shuffle(cs)
+    t = 0; n_g = int((n - len(out)) * 0.62)
+    while len(out) < len(TROUGHS) * 3 + nb + n_g and t < 40000:    # grappes serrées
+        t += 1; cu, cv = rnd.choice(cs); u, v = rnd.gauss(cu, 3.4), rnd.gauss(cv, 2.6)
+        if dans(zone, u, v) and not excl(u, v) and not dans(BAUGE, u, v) and ok(u, v): ajoute(u, v, rnd.choice(['stand', 'walk', 'walk', 'lie', 'lie', 'stand', 'lie']), rnd.uniform(0, 6.28))
+    t = 0
+    while len(out) < n and t < 40000:                               # isolés, répartis sur tout le parc
+        t += 1; u, v = rnd.uniform(2, 58), rnd.uniform(3, 18.6)
+        if dans(zone, u, v) and not excl(u, v) and not dans(BAUGE, u, v) and all(math.hypot(u - a[0], v - a[1]) >= 4.5 for a in out): ajoute(u, v, rnd.choice(['stand', 'walk', 'lie', 'stand']), rnd.uniform(0, 6.28))
+    return out
+
 # ------------------------------------------------------------------ éléments extérieurs communs
 def bat_ext(s, b, mur=None, portes=(), pignon_porte=False, vent=True):
     u0, v0, u1, v1 = b['bu0'], b['bv0'], b['bu0'] + b['L'], b['bv0'] + b['W']
@@ -148,30 +193,36 @@ def exterieur(cle, seed=None, sans_porcs=None):
     cam = Cam(w, h, wc, W_, H_, marge_bas=24); s = Scene3(cam, fond=CLE, sol=HERBE); meta = dict(vehicules=[], animaux=[], zones={})
     # chemin d'accès : du bord u=60 (route) jusqu'à la cour, portail
     if cle == 'cochons':
-        Ep = D['E_porc_ext']
-        s.plat(4, 42, 60, 58, GRAVIER); s.plat(34, 30, 60, 58, GRAVIER); s.plat(52, 44, 60, 52, (170, 168, 160))
-        meta['acces'] = [(52, 44), (60, 44), (60, 52), (52, 52)]; meta['cour'] = [(34, 34), (52, 34), (52, 58), (34, 58)]
-        A = [(9, 28), (23, 28), (26, 33), (20, 36.5), (11, 35)]; B = [(26, 28), (32, 28), (33.5, 32.5), (29.5, 35), (25.5, 32)]
-        s.plat_poly(A, BETON, 'courette_a'); s.plat_poly(B, TERRE, 'courette_b')
-        s.plat(3, 58.5, 9, 59.7, GRAVIER)
+        Ep = D['E_porc_ext']; P = PARC
+        s.plat(1, 46.5, 60, 59, GRAVIER); s.plat(52, 48, 60, 56, (170, 168, 160))
+        meta['acces'] = [(52, 48), (60, 48), (60, 56), (52, 56)]; meta['cour'] = [(30, 46.5), (52, 46.5), (52, 59), (30, 59)]
+        s.plat(1, 1, 59, 23.2, TERRE)                                     # grand parc de terre battue (partie HAUTE du terrain)
+        s.plat(20, 3.0, 44, 6.4, BETON)                                                                     # dalle des auges
+        s.plat_poly(BAUGE, (66, 50, 36), 'bauge')                                                           # bauge / boue
+        s.barriere([(1, 23.2), (59, 23.2)], h=1.2, col=(120, 100, 80))
+        s.barriere([(30, 23.2), (30, 1)], h=1.2, col=(120, 100, 80))
+        for cu in TROUGHS: s.obox(cu, 4.4, 0, 4.4, 0.55, 0.42, 0, ACIER, toit=(210, 214, 218), prof=cu + 5.4)           # auges
+        for cu in (24, 31, 38): s.cyl_v(cu - 1.8, 2.6, 0.26, 1.0, (200, 160, 60), cone=0.3)                              # nourrisseurs
+        auvent(s, ABRI[0], ABRI[1], ABRI[2], ABRI[3], nb=0, rnd=rnd)                                       # abri ouvert (sans balles)
         portes = [x for x in D['portes_x']]
         u0, v0, u1, v1 = bat_ext(s, b, portes=portes)
         silos_ext(s, D['silos'], vers=lambda v: (u1 + 0.3, v, 5.2))
         quai_ext(s, b, D['quai'])
         qd = D['quai']; dep = (u0 + u1 + v0 + v1) / 2 + 0.01 + 6
         s.quad([(u0 + qd['x0'] + 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, 3.4), (u0 + qd['x0'] + 1.2, v1 + 0.03, 3.4)], (52, 48, 44), dep + 3)       # porte de quai (même que dedans)
-        s.cyl_v(6.5, 39.5, 3.5, 3.2, (160, 160, 154), cone=0.35)                          # cuve à lisier ronde
-        s.tube((7.5, 36.0, 1.0), (9.5, 31.5, 0.8), 6, (110, 80, 50), prof=60)
-        auvent(s, 5, 45, 20, 57, nb=9, rnd=rnd)
-        for poly, n in ((A, 9), (B, 5)):
-            meta['animaux'] += porcs(s, [poly], n, rnd, E=Ep, dessiner=not sans_porcs)
-        s.barriere([(9, 36), (20, 37.5), (26.5, 33.5), (23, 28.5)], h=1.2); s.barriere([(25.5, 32.5), (29.5, 35.5), (34, 33)], h=1.2)
-        for v_ in (44.0, 52.0): s.ecyl((60, v_, 0), (60, v_, 2.2), 0.18, (90, 90, 90), prof=60 + v_)               # piliers du portail (accès route ouvert entre les deux)
-        meta['porte_quai'] = [(u0 + qd['x0'] + 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, 3.4), (u0 + qd['x0'] + 1.2, v1 + 0.03, 3.4)]
-        meta['zones_sans_porcs'] = dict(gravier=[[(4, 42), (60, 42), (60, 58), (4, 58)], [(34, 30), (60, 30), (60, 58), (34, 58)]], auvent=[(5, 45), (20, 45), (20, 57), (5, 57)], haut_auvent=3.4)
-        meta['emprises'] = [('batiment', [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), ('quai', [(u0 + D['quai']['x0'], v1), (u0 + D['quai']['x1'], v1), (u0 + D['quai']['x1'], v1 + 8.5), (u0 + D['quai']['x0'], v1 + 8.5)]),
-                            ('silos', [(55.9, 11.6), (59.7, 11.6), (59.7, 27.4), (55.9, 27.4)]), ('auvent', [(5, 45), (20, 45), (20, 57), (5, 57)]), ('cuve', [(3, 36), (10, 36), (10, 43), (3, 43)]),
-                            ('courette_a', A), ('courette_b', B), ('cour_gravier', [(34, 34), (60, 34), (60, 58), (34, 58)])]
+        s.cyl_v(11.5, 51.0, 3.0, 3.0, (160, 160, 154), cone=0.35)                                         # cuve à lisier ronde, devant le bâtiment
+        s.tube((11.5, 48.2, 1.0), (11.5, v1 + 0.4, 0.9), 6, (110, 80, 50), prof=60)
+        balles_stock(s, 24, 53, 3, 2, h=2)                                                                  # balles rondes stockées sobrement
+        for v_ in (48.0, 56.0): s.ecyl((60, v_, 0), (60, v_, 2.2), 0.18, (90, 90, 90), prof=60 + v_)
+        occ = []
+        for (cx0, cx1, cy0, cy1, hz) in ((u0, u1, v0, v1, b['faite']),) + tuple((x[1] - x[3], x[1] + x[3], x[2] - x[3], x[2] + x[3], x[4]) for x in D['silos']):
+            occ.append([(a, c, z) for a in (cx0, cx1) for c in (cy0, cy1) for z in (0, hz)])
+        meta['occulteurs'] = occ; meta['animaux'] += parc_porcs(s, rnd, Ep, D['n_ext'], dessiner=not sans_porcs, occ=occ)
+        meta['parc'] = P; meta['porte_quai'] = [(u0 + qd['x0'] + 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, 3.4), (u0 + qd['x0'] + 1.2, v1 + 0.03, 3.4)]
+        meta['zones_sans_porcs'] = dict(gravier=[[(1, 46.5), (60, 46.5), (60, 59), (1, 59)], [(1, 42), (6, 42), (6, 46.5), (1, 46.5)]], auvent=[], haut_auvent=3.4)
+        meta['emprises'] = [('batiment', [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), ('quai', [(u0 + qd['x0'], v1), (u0 + qd['x1'], v1), (u0 + qd['x1'], v1 + 8.5), (u0 + qd['x0'], v1 + 8.5)]),
+                            ('silos', [(55.9, 25.6), (59.7, 25.6), (59.7, 41.4), (55.9, 41.4)]), ('parc', P), ('cuve', [(8, 48), (15, 48), (15, 54), (8, 54)]), ('balles', [(23, 52), (29, 52), (29, 57), (23, 57)]),
+                            ('camion', [(40, 48), (50, 48), (50, 57), (40, 57)]), ('cour_gravier', [(1, 46.5), (60, 46.5), (60, 59), (1, 59)])]
     elif cle == 'poulets':
         s.plat(4, 40, 60, 58, GRAVIER); s.plat(52, 47, 60, 55, (170, 168, 160)); meta['acces'] = [(52, 47), (60, 47), (60, 55), (52, 55)]; meta['cour'] = [(4, 40), (52, 40), (52, 58), (4, 58)]
         s.plat(2, 19, 58, 25, GRAVIER)

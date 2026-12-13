@@ -92,7 +92,7 @@ def _ferme(cle):
     from dossiers_fermes import DOSSIERS
     D = DOSSIERS[cle]; sc, m = SF.exterieur(cle); mur = D['bat']['mur']
     meta = dict(type=D['nom'], emprise=D['emprise'], face_l=list(mur), face_r=[round(c * 0.72) for c in mur], hauteur_max_m=m['hauteur_max_m'], zones={}, objets={}, ferme=cle, vehicules=m['vehicules'],
-                acces=m.get('acces'), cour=m.get('cour'), animaux=m.get('animaux', []), zones_sans_porcs=m.get('zones_sans_porcs'), porte_quai=m.get('porte_quai'))
+                acces=m.get('acces'), cour=m.get('cour'), animaux=m.get('animaux', []), zones_sans_porcs=m.get('zones_sans_porcs'), porte_quai=m.get('porte_quai'), occulteurs=m.get('occulteurs'))
     return sc, meta
 
 

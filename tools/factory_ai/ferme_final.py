@@ -37,7 +37,7 @@ def finaliser_ext(cle, vehs):
             if meta.get('porte_quai'): im = FP.peindre_porte_quai(im, sc.cam, meta['porte_quai'])
             if cle == 'cochons':
                 import porcs_lib as PL
-                im = PL.poser(im, sc.cam, meta['animaux'], D['E_porc_ext'])          # porcs = sprites du héros, uniquement dans les courettes
+                im = PL.poser(im, sc.cam, meta['animaux'], D['E_porc_ext'], occ=meta.get('occulteurs'))          # porcs = sprites du héros, uniquement dans les courettes
             vl = [dict(v) for v in meta['vehicules']]
             im = FP.pose_vehicules(im, sc, vl, vehs); meta['vehicules_poses'] = vl
             return im

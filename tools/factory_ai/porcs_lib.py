@@ -63,7 +63,7 @@ def recolore(im, col):
     return Image.fromarray(np.dstack([out, a[..., 3]]).clip(0, 255).astype('uint8'), 'RGBA')
 
 
-def poser(im, cam, animaux, E, facteur=1.0, rnd=None, zone_ok=None):
+def poser(im, cam, animaux, E, facteur=1.0, rnd=None, zone_ok=None, occ=None):
     """Colle les porcs (animaux = [(u, v, pose, col, th, phase)]) sur im (RGBA) à l'échelle métrique de la caméra × E ; ombre portée simple."""
     meta = json.load(open(os.path.join(LIB, 'bibliotheque.json'))); im = im.convert('RGBA'); sh = Image.new('RGBA', im.size, (0, 0, 0, 0)); couches = []
     for (u, v, pose, col, th, ph) in sorted(animaux, key=lambda a: a[0] + a[1]):
@@ -82,7 +82,15 @@ def poser(im, cam, animaux, E, facteur=1.0, rnd=None, zone_ok=None):
     al = np.asarray(im.getchannel('A')).astype(float) / 255; s_ = np.asarray(sh.getchannel('A')).astype(float) / 255 * (al > 0.5)
     rgb = np.asarray(im.convert('RGB')).astype(float) * (1 - 0.4 * s_[..., None])
     im = Image.fromarray(np.dstack([rgb, al * 255]).astype('uint8'), 'RGBA')
-    for spr, pos in couches: im.alpha_composite(spr, pos)
+    pl = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    for spr, pos in couches: pl.alpha_composite(spr, pos)
+    if occ:                                                         # bâtiment et silos devant le parc : les porcs passent derrière (masque = enveloppe convexe des volumes du gabarit)
+        from scipy.spatial import ConvexHull
+        mk = Image.new('L', im.size, 0); dr = ImageDraw.Draw(mk)
+        for pts in occ:
+            pa = np.array([cam.p(*p) for p in pts]); hl = ConvexHull(pa); dr.polygon([tuple(pa[i]) for i in hl.vertices], fill=255)
+        a = np.asarray(pl).copy(); a[np.asarray(mk) > 0, 3] = 0; pl = Image.fromarray(a, 'RGBA')
+    im.alpha_composite(pl)
     return im
 
 
