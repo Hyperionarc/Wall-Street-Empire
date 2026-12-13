@@ -39,10 +39,11 @@ def blobs_postes(rgb_v, sc, m, pz):
     return [(c[1], c[0]) for c in ndi.center_of_mass(obj, lab_, idx)] if idx else []
 
 
-def verifier(nom, d, vehs, mes_vide=None):
-    Rg, L = V2.verifier(nom, d, vehs, mes_vide, cle=CLE, scene=S3.exterieur_poulets3)
-    D = DOSSIERS[CLE]; meta = json.load(open(os.path.join(d, '_meta', nom + '.json')))
-    sc, m = S3.exterieur_poulets3(); cam = sc.cam
+def verifier(nom, d, vehs, mes_vide=None, cle=CLE, scene=None, autorises=AUTORISES):
+    scene = scene or S3.exterieur_poulets3
+    Rg, L = V2.verifier(nom, d, vehs, mes_vide, cle=cle, scene=scene)
+    D = DOSSIERS[cle]; meta = json.load(open(os.path.join(d, '_meta', nom + '.json')))
+    sc, m = scene(); cam = sc.cam
     spr = np.asarray(Image.open(os.path.join(d, nom + '.png')).convert('RGBA')); H, W = spr.shape[:2]
     fv = next((q for q in (os.path.join(d, nom + '_sans_poules.png'), os.path.join(d, '_meta', nom + '_sans_poules.png')) if os.path.exists(q)), ''); rgb_v = np.asarray(Image.open(fv).convert('RGB')) if fv else spr[..., :3]
     def st(code, enonce, seuil, mesure, ok, source, statut='VÉRIFIÉE'):
@@ -81,7 +82,7 @@ def verifier(nom, d, vehs, mes_vide=None):
     st('F14d3', 'équipement du parc dans le plan : mangeoires rondes + auges + abreuvoirs ronds, répartis (au moins 5 cases de 15 m différentes)', '≥ 4 mangeoires, ≥ 4 abreuvoirs, ≥ 5 cases',
        f"{len(m['feed'])} mangeoires, {len(m['augets'])} auges, {len(m['drink'])} abreuvoirs, {len({(int(u // 15), int(v // 15)) for _, u, v in postes})} cases", len(m['feed']) >= 4 and len(m['drink']) >= 4 and len({(int(u // 15), int(v // 15)) for _, u, v in postes}) >= 5, 'plan du gabarit')
     # aucun accessoire sans usage
-    hors = [x for x in m['equipements_gabarit'] if x not in AUTORISES]
+    hors = [x for x in m['equipements_gabarit'] if x not in autorises]
     tube = m['occulteurs']; silo = next(o for o in tube if o['nom'] == 'silo')
     st('F14e1', 'aucun accessoire sans usage dans le gabarit : tout élément dessiné est dans la liste (bâtiment, quai, escalier, butoirs, silo + vis, clôture, cabanes, mangeoires, auges, abreuvoirs, camion) ; pas de palettes, caisses, balles, cuve',
        '0 élément hors liste', f'{len(hors)} hors liste {hors}', not hors and 'cuve' not in [o['nom'] for o in tube] and all(o['nom'] in ('batiment', 'silo', 'quai', 'cabane', 'mangeoire', 'auge', 'abreuvoir') for o in tube), 'liste du gabarit')

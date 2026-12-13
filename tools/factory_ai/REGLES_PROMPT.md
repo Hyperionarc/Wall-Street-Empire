@@ -149,3 +149,18 @@ Règles ajoutées (code : `verifier_poulets3.py`, appliquées EN PLUS de F1..F13
 | F14e2 | pas de palette, caisse ni balle dans la cour : taches paille compactes sur l'image sans poules | 0 tache | 0 | VÉRIFIÉE (contrôle négatif : l'image v2 en donne 1) ; HYPOTHÈSE pour une caisse grise |
 
 Leçons v3 : (1) le nettoyage des « animaux peints par FLUX » effaçait les mangeoires et auges en acier galvanisé (gris clair) en y laissant des traînées : le test « blanc » exige maintenant r - b ≥ 8 (une poule blanche est chaude, l'acier est bleuté) ; (2) FLUX peint parfois un camion ou des poules dans la cour malgré le prompt (graines 401, 403, 402) : seule la graine propre est retenue ; (3) le test d'image F14d1 doit se faire sur l'image SANS poules.
+
+### F (suite) : poulets v4 (mangeoires jaunes, camion plein, bâtiment élargi, route, silo à grains + tracteur) — ordre patron
+Règles ajoutées (code : `verifier_poulets4.py`, en plus de F1..F14 ; tout est mesuré sur l'image SANS poules, le sprite ou la position posée) :
+
+| # | Règle | Seuil | Mesure (v4) | Statut |
+|---|---|---|---|---|
+| F15a | mangeoires JAUNES identifiables : objets compacts jaunes (teinte 38-65°, saturation ≥ 0,55) dans le parc ; abreuvoirs NON jaunes | ≥ 4 objets ; ≥ 70 % des mangeoires/auges ; ≤ 20 % des abreuvoirs | 10 objets ; 10/10 ; 0/7 | VÉRIFIÉE (couleur) ; HYPOTHÈSE : tache jaune hors plan (herbe sèche) |
+| F15b | camion PLEIN : aucun pixel opaque sur le bord de l'image (rien de coupé), aucun pixel transparent ou semi-transparent dans la silhouette ; l'ancien sprite doit échouer | bord 0, trous 0 ; ancien NON | 0 / 0 (ancien : bord 47, 5 655 px de trou) | VÉRIFIÉE (contrôle négatif sur l'ancien sprite) |
+| F15c | bâtiment plus grand et plus large qu'en v3 | L ≥ 52, W ≥ 14, surface ≥ 1,15 x v3 (dossier et image) | 52 x 14 = 728 m2 (x1,21) ; image x1,41 | VÉRIFIÉE |
+| F15d | une ou deux portes seulement côté cour | ≤ 2 (dossier et image) | 2 ; 2 | VÉRIFIÉE (dossier) ; image : taches sombres (contrôle positif : la v3 en donnait 3) |
+| F15e | ROUTE : asphalte sur ≥ 70 % du polygone, touche le bord du losange, avant du camion sur la route | ≥ 70 % | 93 % | VÉRIFIÉE |
+| F15f | TRACTEUR sur l'HERBE (≥ 80 % d'herbe sous son emprise, hors route) à ≤ 12 m du silo à grains | 80 % ; 12 m | 88 % ; 8,7 m | VÉRIFIÉE |
+| F15g | logistique lisible : vis du silo sur le mur avant (≤ 0,5 m), silo à ≤ 3 m du mur, camion sur la route et arrière à ≤ 1,5 m du quai, tracteur près des grains, rien hors liste | toutes vraies | toutes vraies | VÉRIFIÉE (gabarit + positions posées) |
+
+Leçons v4 : (1) le sprite du camion avait le toit de la benne et le panneau avant de la cabine TRANSPARENTS (le détourage d'origine les avait pris pour du fond) et le haut coupé : reconstruit dans `camion_betail_plein.png` (l'original reste pour les autres fermes) ; (2) `forcer_acces` copiait la texture 14 m en AVANT, c'est-à-dire du fond gris hors losange (le carré pâle des v2/v3) : v4 copie en arrière ; (3) le détourage prenait les tôles claires du toit qui dépasse du gabarit pour du fond (trous en pointillé) : réparé dans la zone du bâtiment (`repare_toit`) ; (4) le toit rendu par FLUX dépasse jusqu'à 20 px du gabarit pour un grand bâtiment : F13b mesure à 20 px des volumes ; (5) les mangeoires jaunes ressemblent à des poules brunes pour le détecteur : exclusion g ≥ 0,72 r.

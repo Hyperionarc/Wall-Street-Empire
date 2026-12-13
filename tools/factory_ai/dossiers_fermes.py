@@ -85,6 +85,31 @@ DOSSIERS = {
             ('Abris bas (cabanes à poules)', True, False),
             ('AUCUN accessoire sans usage (palettes, caisses, balles, cuve retirés)', True, False)],
         betail='poule', n_ext=125, n_int=150, E_poule=4.2),
+    'poulets_v4': dict(
+        nom='fchicken', titre='Ferme de poulets v4 (poulailler élargi, quai, route d\'accès, camion à l\'entrée, silo à grains + tracteur sur herbe, mangeoires jaunes)', emprise=(6, 6),
+        bat=dict(bu0=2.0, bv0=32.0, L=52.0, W=14.0, egout=4.0, faite=6.4, mur=(206, 202, 190), toit=(126, 132, 134), faitage='u'),
+        portes_x=[12.0],                                                         # UNE porte piéton ; avec la porte de quai : 2 portes côté cour
+        quai=dict(x0=38.0, x1=50.0, prof=3.5, haut=1.3),                         # quai côté route (à droite), face verticale ; PAS de rampe
+        parc=[(0.8, 0.8), (59.2, 0.8), (59.2, 46.7), (54.8, 46.7), (54.8, 31.2), (0.8, 31.2)],
+        silos=[('grains', 6.5, 49.8, 2.4, 9.0)],                                 # silo-trémie à grains relié au bâtiment par une vis de transfert
+        route=[(0.0, 55.5), (60.0, 55.5), (60.0, 60.0), (0.0, 60.0)],            # route d'accès le long du bord (bas), asphalte, mène au quai / au camion
+        tracteur=('tracteur', 15.0, 51.5, 'u', 1.15),                            # sur l'herbe, à côté du silo à grains
+        vehicules=[('camion_betail', 46.0, 54.4, 'v', 1.0)],                     # tout à l'entrée, côté route, arrière collé à la face du quai (v = 49,5), cabine vers la route
+        equipements=[
+            ('Un seul long poulailler industriel, ÉLARGI (52 x 14 m, +21 % de surface) : bardage clair, toit 2 pans', True, True),
+            ('Cheminées / extracteurs de ventilation sur le faîtage', True, True),
+            ('Deux portes seulement côté cour : porte de quai (au niveau du quai) + une porte piéton', True, True),
+            ('Quai de chargement surélevé (1,3 m, face verticale, escalier) côté route, porte du bâtiment au niveau du quai', True, True),
+            ('Route d\'accès en asphalte le long du bord, jusqu\'au quai', True, False),
+            ('Camion de ramassage, une seule cabine, à l\'entrée côté route, arrière collé au quai, prêt à partir', True, False),
+            ('Un silo à grains (trémie) relié au bâtiment par une vis de transfert', True, True),
+            ('Un tracteur garé sur l\'herbe à côté du silo à grains', True, False),
+            ('Grand parc en plein air, HERBE (haut et droite, >= 50 % de l\'emprise), clôturé', True, False),
+            ('Mangeoires rondes JAUNES à assiette, longues auges jaunes, abreuvoirs ronds gris-bleu : répartis dans le parc, poules autour', True, True),
+            ('Plus de 100 poules blanches et brunes (sprites) réparties sur tout le parc, derrière le bâtiment', True, False),
+            ('Abris bas (cabanes à poules)', True, False),
+            ('AUCUN accessoire sans usage (ni palettes, ni caisses, ni balles, ni cuve)', True, False)],
+        betail='poule', n_ext=125, n_int=150, E_poule=4.2),
     'bovins': dict(
         nom='fcattle', titre='Ferme bovine laitière (stabulation + salle de traite rotative)', emprise=(6, 6),
         bat=dict(bu0=4.0, bv0=25.0, L=36.0, W=22.0, egout=4.5, faite=7.5, mur=(150, 118, 84), toit=(128, 132, 130), faitage='u'),

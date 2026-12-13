@@ -12,7 +12,7 @@ ICI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ICI)
 import verifier_regles as VR, verifier_fermes as VF, fermes_post as FP
 import scenes_poulets2 as S2, poules_lib as PL
 from dossiers_fermes import DOSSIERS
-CLE = 'poulets_v2'; ECH = 792 / 1024
+CLE = 'poulets_v2'; ECH = 792 / 1024; EXCLURE_JAUNE = False; DIL_VOL = 6         # v4 : mangeoires jaunes (g >= 0,72 r) ne sont pas des poules brunes
 
 
 def poly_masque(cam, poly, shape):
@@ -30,6 +30,7 @@ def detecte_poules(rgb, zone, exclu, ech=ECH):
     z = np.asarray(Image.fromarray((zone & ~exclu).astype('uint8') * 255).resize(small.shape[1::-1], Image.NEAREST)) > 0
     lum, sat = lum_sat(small); r, g, b = small[..., 0], small[..., 1], small[..., 2]
     blanc = (lum > 185) & (sat < 0.22); brun = (r - g > 32) & (g - b > 0) & (lum < 175) & (r > 95)
+    if EXCLURE_JAUNE: brun &= (g < 0.72 * r)
     m = ndi.binary_opening(ndi.binary_closing((blanc | brun) & z, iterations=1), iterations=1)
     lab_, n = ndi.label(m); ar = ndi.sum(m, lab_, range(1, n + 1)) if n else np.array([])
     idx = [i + 1 for i, a in enumerate(ar) if 20 <= a <= 600]
@@ -41,8 +42,10 @@ def poules_brutes(rgb, zone, exclu, metal=False, amin=10):
     """Petites silhouettes d'animaux (blanches ou brun-roux, 6 à 900 px à 1024 px) peintes par FLUX dans le parc vide : liste de masques (labels) + nombre."""
     lum, sat = lum_sat(rgb); r, g, b = [rgb[..., i].astype(int) for i in range(3)]
     blanc = (lum > 172) & (sat < 0.25)
+    brun = ((r - g > 28) & (g - b > 0) & (lum < 170) & (r > 95))
+    if metal: brun &= (g < 0.72 * r)                                    # v3/v4 : pas les mangeoires jaunes
     if metal: blanc &= (r - b >= 8)                                      # v3 : l'acier galvanisé (mangeoires, auges) est gris bleuté (b > r) ; une poule blanche est neutre ou chaude
-    m = (blanc | ((r - g > 28) & (g - b > 0) & (lum < 170) & (r > 95))) & zone & ~exclu
+    m = (blanc | brun) & zone & ~exclu
     lab_, n = ndi.label(ndi.binary_closing(m, iterations=1)); ar = ndi.sum(m, lab_, range(1, n + 1)) if n else np.array([])
     gardes = [i + 1 for i, a in enumerate(ar) if amin <= a <= 900]
     return np.isin(lab_, gardes), len(gardes)
@@ -113,7 +116,7 @@ def verifier(nom, d, vehs, mes_vide=None, cle=CLE, scene=None):
     po = meta.get('poules', [])
     _, couche = PL.poser(Image.new('RGBA', (W, H), (0, 0, 0, 0)), cam, po, D['E_poule'], retourne_couche=True) if po else (None, np.zeros((H, W)))
     hens = ndi.binary_dilation(couche > 10, iterations=4)
-    vol = ndi.binary_dilation(np.asarray(sc.masque_volumes()) > 40, iterations=6)
+    vol = ndi.binary_dilation(np.asarray(sc.masque_volumes()) > 40, iterations=DIL_VOL)       # v4 : 20 px (le toit rendu par FLUX déborde de 15 à 20 px sur le grand bâtiment : même marge que les poules, 22 px)
     lab = rgb2lab(rgb.astype(float)[None] / 255.0)[0]; zone_herbe = ndi.binary_erosion(pz, iterations=10) & ~vol & ~hens & (al > 128)       # hors volumes du gabarit (bâtiment, cabanes, mangeoires), hors poules
     herbe = (lab[..., 1] < -2) & (lab[..., 2] > 8); ombre_h = (lab[..., 0] < 50) & (lab[..., 1] < 2) & (lab[..., 2] < 8)                       # herbe, et herbe à l'ombre (sombre, un peu bleutée)
     nue = ((np.hypot(lab[..., 1], lab[..., 2]) < 9) & (lab[..., 0] > 55)) | ((lab[..., 1] > 2) & (lab[..., 2] > 12))                          # gravier / béton clair, ou terre nue brun-rouge

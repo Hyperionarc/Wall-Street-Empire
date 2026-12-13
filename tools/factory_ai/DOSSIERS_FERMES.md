@@ -84,6 +84,29 @@ Généré par `python3 dossiers_fermes.py` : une seule source (`dossiers_fermes.
 | Abris bas (cabanes à poules) | oui | - |
 | AUCUN accessoire sans usage (palettes, caisses, balles, cuve retirés) | oui | - |
 
+## Ferme de poulets v4 (poulailler élargi, quai, route d'accès, camion à l'entrée, silo à grains + tracteur sur herbe, mangeoires jaunes)
+
+- Type du jeu : `fchicken`, emprise 6x6 cases (1 case = 10 m, soit 60 x 60 m).
+- Bâtiment d'élevage : 52 x 14 m, égout 4.0 m, faîtage 6.4 m, murs RGB (206, 202, 190), toit RGB (126, 132, 134).
+- Silos : grains (r 2.4 m, h 9.0 m).
+- Véhicules : camion_betail (cap v).
+
+| Équipement | Visible dehors | Visible dedans |
+|---|---|---|
+| Un seul long poulailler industriel, ÉLARGI (52 x 14 m, +21 % de surface) : bardage clair, toit 2 pans | oui | oui |
+| Cheminées / extracteurs de ventilation sur le faîtage | oui | oui |
+| Deux portes seulement côté cour : porte de quai (au niveau du quai) + une porte piéton | oui | oui |
+| Quai de chargement surélevé (1,3 m, face verticale, escalier) côté route, porte du bâtiment au niveau du quai | oui | oui |
+| Route d'accès en asphalte le long du bord, jusqu'au quai | oui | - |
+| Camion de ramassage, une seule cabine, à l'entrée côté route, arrière collé au quai, prêt à partir | oui | - |
+| Un silo à grains (trémie) relié au bâtiment par une vis de transfert | oui | oui |
+| Un tracteur garé sur l'herbe à côté du silo à grains | oui | - |
+| Grand parc en plein air, HERBE (haut et droite, >= 50 % de l'emprise), clôturé | oui | - |
+| Mangeoires rondes JAUNES à assiette, longues auges jaunes, abreuvoirs ronds gris-bleu : répartis dans le parc, poules autour | oui | oui |
+| Plus de 100 poules blanches et brunes (sprites) réparties sur tout le parc, derrière le bâtiment | oui | - |
+| Abris bas (cabanes à poules) | oui | - |
+| AUCUN accessoire sans usage (ni palettes, ni caisses, ni balles, ni cuve) | oui | - |
+
 ## Ferme bovine laitière (stabulation + salle de traite rotative)
 
 - Type du jeu : `fcattle`, emprise 6x6 cases (1 case = 10 m, soit 60 x 60 m).
