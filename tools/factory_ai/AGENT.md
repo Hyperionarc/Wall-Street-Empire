@@ -129,3 +129,6 @@ Objectif : valider la vue Dessus de la méga-usine entièrement assemblée, pas 
 
 ## Scènes haute définition (centre de R&D, écrans immersifs)
 Voir `SCENES.md` : `./produire_scenes.sh brouillons 45` puis choix de la graine sur la planche de contact, puis `./produire_scenes.sh finale <scène>:<graine>`. Jusqu'à une heure de calcul autorisée ; sortie `assets/scenes_hd/<scène>.jpg`.
+
+## Poids / mémoire (décision de Rémy)
+Aucune contrainte de poids en phase créative : qualité maximale d'abord (pas de limite 150 Ko, pas de plafond 16 Mo du build publiable : cette limite venait d'une règle d'artefact, pas d'une exigence du jeu). L'optimisation de taille se fait plus tard, séparément, par une passe dédiée (chargement à la demande, compression finale).
