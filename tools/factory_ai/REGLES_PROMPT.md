@@ -102,3 +102,34 @@ Génération : `batch.py --moteur diffusers --manifeste cloud --lot i1a|i1b|i1c|
 - **Bêtes isolées** (genre `planche_animal`) : une rangée de 4 vues de la même bête sur fond uni -> `<nom>_1..4.png` à échelle commune (`larg_px`), ancre aux pieds, ombre ; excellent (6 espèces / 6). Mille poules peintes dans un seul sprite sont impossibles : parcelle vide + bêtes posées par code (`demo_troupeau.py`).
 - **Garder la meilleure version** : `batch.py` sauvegarde l'ancien sprite dans `travail/prev/<sortie>/` avant écrasement ; revenir avec `--retenir nom=graine`.
 - Poids : les tuiles de ferme 1024 px dépassent 150 Ko (151 à 163 Ko), à signaler.
+
+## F. Ferme de poulets v2 (extérieur, 2026-12-13) : règles de contenu, chacune avec son test (`verifier_poulets2.py`, tableau : `assets/phase2_hd_cloud/pilote/_apercus/regles_ferme_poulets_v2.md`)
+Ordre de Rémy : UN seul bâtiment, grand parc d'HERBE en haut et à droite avec beaucoup de poules, logistique de l'autre côté. Méthode : gabarit sans poules ni camion -> FLUX (graine 301) -> poules et camion posés en sprites.
+Statut : **VÉRIFIÉE** = mesurée sur l'image ou sur la couche des poules ; **HYPOTHÈSE** = heuristique non validée ou non mesurable.
+
+| # | Règle | Seuil | Mesure (graine 301) | Statut |
+|---|---|---|---|---|
+| F1a/F1c | un vrai toit, un seul toit | ≥ 55 % ; 1 toit | 80 % ; 1 | VÉRIFIÉE |
+| F1b | pas de second bâtiment : pixels de toit sur l'herbe du gabarit (liserés de moins de 13 px ignorés : le toit rendu déborde du gabarit de quelques px) | ≤ 4 % | 0,0 % (sur l'image avant pose des poules) | VÉRIFIÉE |
+| F13a | parc ≥ 50 % de l'emprise 6x6 | ≥ 50 % | 53,1 % | VÉRIFIÉE (dossier) |
+| F13b | le parc est de l'herbe, ni gravier ni terre nue | ≥ 90 % herbe, ≤ 5 % gravier/terre | 99 % / 0,3 % | VÉRIFIÉE |
+| F13c | surface du parc réellement visible (hors ce que le bâtiment cache) | ≥ 30 % du losange | 37 % | VÉRIFIÉE |
+| F13d/e/f | nombre de poules posées ; poules DÉTECTÉES sur l'image à 792 px ; fiabilité du détecteur | ≥ 100 ; ≥ 60 ; ≥ 90 % de taches vraies et ≥ 60 % de poules retrouvées | 125 ; 103 ; 100 % / 94 % | VÉRIFIÉE |
+| F13g | FLUX n'a pas peint d'animaux dans le parc (doublons) : silhouettes détectées, effacées, recomptées | 0 restant | 0 restant (1 effacée) | VÉRIFIÉE |
+| F13h | répartition : cases de 15 m avec ≥ 2 poules, part max d'une case, CV du plus proche voisin | ≥ 85 % ; ≤ 20 % ; CV ≥ 0,25 | 100 % ; 15 % ; 0,35 | VÉRIFIÉE (le seuil 0,35 des cochons est impossible ici : distance minimale imposée entre sprites ; 0,25 ≫ grille ≈ 0) |
+| F13i/k | poules blanches ET brunes, ≥ 3 poses ; largeur à 792 px | ≥ 30 % chacune ; ≥ 12 px | 52 % / 42 %, 4 poses ; 13 px | VÉRIFIÉE |
+| F13j | aucune poule sur un volume du gabarit, dans la cour, ni devant la façade | 0 / 0 / 0 | 0 px / 0 px / 0 | VÉRIFIÉE (couche des poules) |
+| F13o | aucune poule sur le bâtiment TEL QUE FLUX L'A RENDU (toit et murs de l'image sans poules) | 0 px | 0 px | VÉRIFIÉE (a révélé des poules posées sur le bord du toit avec une marge de 3 px (vu à l'oeil) puis 1 px de recouvrement avec 16 px : marge portée à 22 px) |
+| F13l | un seul silo (corrélation de la vignette du silo sur toute l'image) | 0 doublon (pic ≥ 0,68) | 1 à sa place, 0 doublon | VÉRIFIÉE sur contrôle positif (copie collée = 1,00 ; fond ≤ 0,55) ; HYPOTHÈSE pour un vrai doublon FLUX (jamais vu) |
+| F13m + F3/F2 camion | un seul véhicule posé : le camion de ramassage (sprite) ; une seule cabine, sans texte | 1 ; 0 hors cabine | 1 ; 2 dans, 0 hors | VÉRIFIÉE (sprite du camion) |
+| F13n | pas de second camion ni de tracteur peint par FLUX dans la cour | regard humain | rien vu sur les 4 rendus | HYPOTHÈSE (non mesuré) |
+| F2 | aucun texte / logo (OCR) | 0 | 0 | VÉRIFIÉE |
+| F6, F7, R1…R15 | accès route -> cour ; teinte du sol = jeu ; géométrie du jeu (pente, losange, sol plat, ancre, IoU) | voir tableau | tous OUI | VÉRIFIÉE |
+
+Leçons de la mise au point (chacune mesurée ou vue sur l'image) :
+- **Une poule réelle (0,45 m) ne ferait que 3,6 px** : facteur de lisibilité 4,2 (13 px à 792 px) ; les porcs sont à 1,8 et les vaches à 1,5. Décision documentée, à valider par Rémy.
+- **FLUX ne doit pas dessiner les poules** (il en peint de minuscules, blanches, à l'emplacement des abreuvoirs) : parc vide dans le prompt, silhouettes résiduelles effacées (F13g), poules en sprites (4 poses x blanche/brune/coq).
+- **Le toit rendu par FLUX déborde du gabarit de 6 à 8 px** : les poules posées derrière le bâtiment finissent sur le toit si la marge est de 3 px ; marge de 22 px + test F13o sur l'image réelle (le test sur le gabarit seul passait à tort).
+- **Les clôtures du fond sont rendues en grillage translucide** (bandes gris clair visibles sur fond sombre) : bandes grises remplacées par l'herbe voisine ; herbe floue peinte hors du losange et fond gris effacés.
+- **Graines** : sur 4 rendus, 1 conforme (301) ; 302 lumière inversée (R11), 303 toit bleuté (F1a), 304 clôture sur le toit (F6). Candidat B = même rendu, autre tirage des poules.
+- **Hors périmètre** : le jeu dessine encore ses propres poules en code sur les fermes de poulets (commit « poules code x0,28 ») : à masquer comme pour les vaches et les cochons au moment de brancher ce sprite.

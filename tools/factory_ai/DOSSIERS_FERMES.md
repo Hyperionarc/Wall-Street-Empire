@@ -44,6 +44,26 @@ Généré par `python3 dossiers_fermes.py` : une seule source (`dossiers_fermes.
 | Tracteur (une cabine) + remorque de paille | oui | - |
 | Ouvrier (1,75 m) | - | oui |
 
+## Ferme de poulets v2 (un poulailler + grand parc herbeux plein air)
+
+- Type du jeu : `fchicken`, emprise 6x6 cases (1 case = 10 m, soit 60 x 60 m).
+- Bâtiment d'élevage : 50 x 12 m, égout 3.0 m, faîtage 5.0 m, murs RGB (206, 202, 190), toit RGB (126, 132, 134).
+- Silos : aliment (r 1.5 m, h 7.5 m).
+- Véhicules : camion_betail (cap v).
+
+| Équipement | Visible dehors | Visible dedans |
+|---|---|---|
+| Un seul long poulailler industriel (bardage clair, toit 2 pans) : le même que la coupe intérieure | oui | oui |
+| Cheminées / extracteurs de ventilation sur le faîtage | oui | oui |
+| Grand parc en plein air, HERBE (haut et droite de la parcelle, >= 50 % de l'emprise), clôturé | oui | - |
+| Plus de 100 poules blanches et brunes (sprites) réparties sur tout le parc, derrière le bâtiment | oui | - |
+| Abris bas (cabanes à poules), mangeoires rondes et abreuvoirs ronds dans le parc | oui | - |
+| Un silo d'aliment + vis de transfert vers le bâtiment | oui | oui |
+| Quai de chargement + rampe | oui | oui |
+| Camion de ramassage, une seule cabine, sans logo | oui | - |
+| Palettes de caisses d'oeufs, balles de paille, petite cuve d'eau | oui | - |
+| Lignes de mangeoires à poules, abreuvoirs, pondoirs, perchoirs (coupe verrouillée) | - | oui |
+
 ## Ferme bovine laitière (stabulation + salle de traite rotative)
 
 - Type du jeu : `fcattle`, emprise 6x6 cases (1 case = 10 m, soit 60 x 60 m).

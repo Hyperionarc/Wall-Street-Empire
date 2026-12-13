@@ -45,6 +45,26 @@ DOSSIERS = {
             ('Tracteur (une cabine) + remorque de paille', True, False),
             ('Ouvrier (1,75 m)', False, True)],
         betail='poule', n_ext=0, n_int=150),
+    'poulets_v2': dict(
+        nom='fchicken', titre='Ferme de poulets v2 (un poulailler + grand parc herbeux plein air)', emprise=(6, 6),
+        bat=dict(bu0=2.0, bv0=33.0, L=50.0, W=12.0, egout=3.0, faite=5.0, mur=(206, 202, 190), toit=(126, 132, 134), faitage='u'),       # même bâtiment (50 x 12, murs, toit) que la coupe intérieure verrouillée
+        portes_x=[10.0, 38.0],
+        quai=dict(x0=20.0, x1=30.0, prof=2.5, haut=1.1, rampe=3.0),
+        parc=[(0.8, 0.8), (59.2, 0.8), (59.2, 45.5), (53.5, 45.5), (53.5, 32.2), (0.8, 32.2)],     # polygone (u, v) en m : haut ET droite de la parcelle, derrière le bâtiment
+        silos=[('aliment', 5.0, 50.0, 1.5, 7.5)],                                                   # UN seul silo, en bas à gauche (logistique)
+        vehicules=[('camion_betail', 28.0, 54.6, 'v', 1.0)],                                         # UNE cabine (sprite déjà contrôlé F3)
+        equipements=[
+            ('Un seul long poulailler industriel (bardage clair, toit 2 pans) : le même que la coupe intérieure', True, True),
+            ('Cheminées / extracteurs de ventilation sur le faîtage', True, True),
+            ('Grand parc en plein air, HERBE (haut et droite de la parcelle, >= 50 % de l\'emprise), clôturé', True, False),
+            ('Plus de 100 poules blanches et brunes (sprites) réparties sur tout le parc, derrière le bâtiment', True, False),
+            ('Abris bas (cabanes à poules), mangeoires rondes et abreuvoirs ronds dans le parc', True, False),
+            ('Un silo d\'aliment + vis de transfert vers le bâtiment', True, True),
+            ('Quai de chargement + rampe', True, True),
+            ('Camion de ramassage, une seule cabine, sans logo', True, False),
+            ('Palettes de caisses d\'oeufs, balles de paille, petite cuve d\'eau', True, False),
+            ('Lignes de mangeoires à poules, abreuvoirs, pondoirs, perchoirs (coupe verrouillée)', False, True)],
+        betail='poule', n_ext=125, n_int=150, E_poule=4.2),
     'bovins': dict(
         nom='fcattle', titre='Ferme bovine laitière (stabulation + salle de traite rotative)', emprise=(6, 6),
         bat=dict(bu0=4.0, bv0=25.0, L=36.0, W=22.0, egout=4.5, faite=7.5, mur=(150, 118, 84), toit=(128, 132, 130), faitage='u'),
