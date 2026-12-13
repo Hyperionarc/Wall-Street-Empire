@@ -133,3 +133,19 @@ Leçons de la mise au point (chacune mesurée ou vue sur l'image) :
 - **Les clôtures du fond sont rendues en grillage translucide** (bandes gris clair visibles sur fond sombre) : bandes grises remplacées par l'herbe voisine ; herbe floue peinte hors du losange et fond gris effacés.
 - **Graines** : sur 4 rendus, 1 conforme (301) ; 302 lumière inversée (R11), 303 toit bleuté (F1a), 304 clôture sur le toit (F6). Candidat B = même rendu, autre tirage des poules.
 - **Hors périmètre** : le jeu dessine encore ses propres poules en code sur les fermes de poulets (commit « poules code x0,28 ») : à masquer comme pour les vaches et les cochons au moment de brancher ce sprite.
+
+### F (suite) : poulets v3 (quai, mangeoires, aucun accessoire inutile) — ordre patron
+Règles ajoutées (code : `verifier_poulets3.py`, appliquées EN PLUS de F1..F13 de la v2) :
+
+| # | Règle | Seuil | Mesure (v3) | Statut |
+|---|---|---|---|---|
+| F14a | QUAI surélevé le long du bâtiment, pas de RAMPE : dessus du quai clair, face verticale plus sombre | dessus clair ≥ 60 %, face ≤ 0,90 x dessus | 99 %, 0,79 | VÉRIFIÉE (contrôle négatif : la v2 à rampe donne 1,02 = NON) ; HYPOTHÈSE si FLUX invente une rampe ailleurs (contrôle visuel) |
+| F14b | camion une cabine collé au quai (arrière à ≤ 1,5 m de la face, centré sur le quai) | -0,2 ≤ jeu ≤ 1,5 m | 0,40 m | VÉRIFIÉE (position posée) |
+| F14c | porte du bâtiment au niveau du quai | bas de porte = hauteur du quai ± 0,05 m | 1,30 = 1,30 | VÉRIFIÉE (gabarit) |
+| F14d1 | mangeoires / auges / abreuvoirs VISIBLES dans le parc : objets compacts non-herbe sur l'image sans poules ; emplacements prévus occupés | ≥ 4 objets ; ≥ 70 % des emplacements | 33 objets ; 17/17 | VÉRIFIÉE pour le comptage ; HYPOTHÈSE sur la nature de l'objet (à l'oeil) |
+| F14d2 | des poules AUTOUR des postes (≥ 3 poules à ≤ 5 m) | ≥ 80 % des postes | 82 % (14/17) | VÉRIFIÉE (positions posées) ; 2 postes collés au toit n'ont pas de poules (derrière le bâtiment elles seraient cachées) |
+| F14d3 | équipement du plan : mangeoires rondes + auges + abreuvoirs ronds répartis | ≥ 4 + ≥ 4 ; ≥ 5 cases de 15 m | 8 + 2 auges + 7 ; 9 cases | VÉRIFIÉE (gabarit) |
+| F14e1 | AUCUN accessoire sans usage : tout ce que le gabarit dessine est dans la liste (bâtiment, quai, escalier, butoirs, silo + vis, clôture, cabanes, mangeoires, auges, abreuvoirs, camion) | 0 hors liste | 0 | VÉRIFIÉE |
+| F14e2 | pas de palette, caisse ni balle dans la cour : taches paille compactes sur l'image sans poules | 0 tache | 0 | VÉRIFIÉE (contrôle négatif : l'image v2 en donne 1) ; HYPOTHÈSE pour une caisse grise |
+
+Leçons v3 : (1) le nettoyage des « animaux peints par FLUX » effaçait les mangeoires et auges en acier galvanisé (gris clair) en y laissant des traînées : le test « blanc » exige maintenant r - b ≥ 8 (une poule blanche est chaude, l'acier est bleuté) ; (2) FLUX peint parfois un camion ou des poules dans la cour malgré le prompt (graines 401, 403, 402) : seule la graine propre est retenue ; (3) le test d'image F14d1 doit se faire sur l'image SANS poules.

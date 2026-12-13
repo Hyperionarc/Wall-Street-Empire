@@ -42,7 +42,7 @@ def zone_ok(P, u, v, recul=3.2, bord=1.2):
     return True
 
 
-def placer(cam, meta, E, n, graine=11, masque_vol=None):
+def placer(cam, meta, E, n, graine=11, masque_vol=None, par_poste=0):
     """Positions des poules. Retourne une liste de dicts (u, v, espece, pose, mir). masque_vol : masque écran (bool) des volumes (déjà dilaté)."""
     from scenes_poulets2 import masque_occulteurs
     rnd = random.Random(graine); P = meta['parc']; kx = cam.kx * E
@@ -51,33 +51,42 @@ def placer(cam, meta, E, n, graine=11, masque_vol=None):
     def spr(esp, pose):
         if (esp, pose) not in lib: lib[(esp, pose)] = charge(esp, pose, kx)
         return lib[(esp, pose)]
-    centres_f = [('mangeoire', *c) for c in meta['feed']] + [('abreuvoir', *c) for c in meta['drink']] + [('cabane', a[0], a[1]) for a in meta['arks']]
+    centres_f = [('mangeoire', *c) for c in meta['feed']] + [('abreuvoir', *c) for c in meta['drink']] + [('cabane', a[0], a[1]) for a in meta['arks']] + [('mangeoire', a[0], a[1]) for a in meta.get('augets', [])]
     prairies = []
     while len(prairies) < 16:
         u, v = rnd.uniform(1, 59), rnd.uniform(1, 45)
         if zone_ok(P, u, v): prairies.append(('prairie', u, v))
     sortie = []; rects = []; essais = 0
+
+    def tente(u, v, typ, pose=None):
+        if not zone_ok(P, u, v): return False
+        r = rnd.random(); esp = 'blanche' if r < 0.47 else ('brune' if r < 0.94 else 'coq')
+        pose = pose or (2 if (typ in ('mangeoire', 'abreuvoir') and rnd.random() < 0.7) else rnd.choice([1, 1, 3, 3, 2, 4]))
+        im, (ax, ay) = spr(esp, pose); mir = rnd.random() < 0.5
+        if mir: ax = im.width - ax
+        x, y = cam.p(u, v, 0); x0, y0 = round(x - ax), round(y - ay); x1, y1 = x0 + im.width, y0 + im.height
+        if x0 < 0 or y0 < 0 or x1 >= cam.W or y1 >= cam.H: return False
+        if mv[y0:y1, x0:x1].any(): return False                      # recouvre un volume (bâtiment, silo, cabane, mangeoire...) : refusé
+        rc = (x0 + 0.15 * im.width, y0 + 0.2 * im.height, x1 - 0.15 * im.width, y1 - 0.02 * im.height)
+        if any(not (rc[2] < b[0] or rc[0] > b[2] or rc[3] < b[1] or rc[1] > b[3]) for b in rects): return False
+        rects.append(rc); sortie.append(dict(u=round(u, 2), v=round(v, 2), espece=esp, pose=pose, mir=mir, type=typ, bbox=[x0, y0, im.width, im.height])); return True
+
+    if par_poste:                                                    # d'abord `par_poste` poules autour de chaque mangeoire, auge et abreuvoir (elles mangent, picorent, boivent)
+        for typ, cu, cv in [c for c in centres_f if c[0] != 'cabane']:
+            k = 0; t = 0
+            while k < par_poste and t < 400:
+                t += 1; a = rnd.uniform(0, 2 * math.pi); d = rnd.uniform(1.6, 4.6)
+                if tente(cu + d * math.cos(a), cv + d * math.sin(a), typ): k += 1
     n_grappe = int(n * 0.66)
     while len(sortie) < n and essais < 60000:
         essais += 1
-        if len(sortie) < n_grappe:                                  # grappes autour des mangeoires, abreuvoirs, cabanes et dans la prairie
+        if len(sortie) < n_grappe:
             typ, cu, cv = rnd.choice(centres_f + prairies * 2) if rnd.random() < 0.6 else rnd.choice(prairies)
             sg = {'mangeoire': 1.9, 'abreuvoir': 1.8, 'cabane': 2.6, 'prairie': 3.2}[typ]
             u, v = rnd.gauss(cu, sg), rnd.gauss(cv, sg)
-        else:                                                       # isolées : réparties au hasard sur tout le parc
+        else:
             typ = 'isolee'; u, v = rnd.uniform(1, 59), rnd.uniform(1, 45)
-        if not zone_ok(P, u, v): continue
-        r = rnd.random(); esp = 'blanche' if r < 0.47 else ('brune' if r < 0.94 else 'coq')
-        pose = 2 if (typ in ('mangeoire', 'abreuvoir') and rnd.random() < 0.7) else rnd.choice([1, 1, 3, 3, 2, 4])
-        im, (ax, ay) = spr(esp, pose); mir = rnd.random() < 0.5
-        if mir: ax = im.width - ax
-        x, y = cam.p(u, v, 0); x0, y0 = round(x - ax), round(y - ay)
-        x1, y1 = x0 + im.width, y0 + im.height
-        if x0 < 0 or y0 < 0 or x1 >= cam.W or y1 >= cam.H: continue
-        if mv[y0:y1, x0:x1].any(): continue                          # recouvre un volume (bâtiment, silo, cabane, mangeoire...) : refusé
-        rc = (x0 + 0.15 * im.width, y0 + 0.2 * im.height, x1 - 0.15 * im.width, y1 - 0.02 * im.height)
-        if any(not (rc[2] < b[0] or rc[0] > b[2] or rc[3] < b[1] or rc[1] > b[3]) for b in rects): continue
-        rects.append(rc); sortie.append(dict(u=round(u, 2), v=round(v, 2), espece=esp, pose=pose, mir=mir, type=typ, bbox=[x0, y0, im.width, im.height]))
+        tente(u, v, typ)
     return sortie
 
 

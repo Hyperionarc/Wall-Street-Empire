@@ -65,6 +65,26 @@ DOSSIERS = {
             ('Palettes de caisses d\'oeufs, balles de paille, petite cuve d\'eau', True, False),
             ('Lignes de mangeoires à poules, abreuvoirs, pondoirs, perchoirs (coupe verrouillée)', False, True)],
         betail='poule', n_ext=125, n_int=150, E_poule=4.2),
+    'poulets_v3': dict(
+        nom='fchicken', titre='Ferme de poulets v3 (un poulailler, quai surélevé, parc herbeux avec mangeoires et abreuvoirs ronds)', emprise=(6, 6),
+        bat=dict(bu0=2.0, bv0=33.0, L=50.0, W=12.0, egout=3.0, faite=5.0, mur=(206, 202, 190), toit=(126, 132, 134), faitage='u'),
+        portes_x=[10.0, 38.0],
+        quai=dict(x0=20.0, x1=30.0, prof=3.5, haut=1.3),                        # QUAI RELEVÉ le long du long pan avant, face verticale, escalier d'un côté ; PAS de rampe (même x0..x1 que la coupe)
+        parc=[(0.8, 0.8), (59.2, 0.8), (59.2, 45.5), (53.5, 45.5), (53.5, 32.2), (0.8, 32.2)],
+        silos=[('aliment', 5.0, 50.0, 1.5, 7.5)],
+        vehicules=[('camion_betail', 27.0, 53.4, 'v', 1.0)],                    # arrière du camion collé à la face du quai (v = 48,5)
+        equipements=[
+            ('Un seul long poulailler industriel (bardage clair, toit 2 pans) : le même que la coupe intérieure', True, True),
+            ('Cheminées / extracteurs de ventilation sur le faîtage', True, True),
+            ('Quai de chargement surélevé (1,3 m, face verticale, escalier) le long du bâtiment, porte du bâtiment au niveau du quai', True, True),
+            ('Camion de ramassage, une seule cabine, collé au quai', True, False),
+            ('Un silo d\'aliment relié au bâtiment par une vis de transfert', True, True),
+            ('Grand parc en plein air, HERBE (haut et droite, >= 50 % de l\'emprise), clôturé', True, False),
+            ('Mangeoires rondes à assiette (galvanisées, comme dans la coupe), longues auges, abreuvoirs ronds : répartis dans le parc, poules autour', True, True),
+            ('Plus de 100 poules blanches et brunes (sprites) réparties sur tout le parc, derrière le bâtiment', True, False),
+            ('Abris bas (cabanes à poules)', True, False),
+            ('AUCUN accessoire sans usage (palettes, caisses, balles, cuve retirés)', True, False)],
+        betail='poule', n_ext=125, n_int=150, E_poule=4.2),
     'bovins': dict(
         nom='fcattle', titre='Ferme bovine laitière (stabulation + salle de traite rotative)', emprise=(6, 6),
         bat=dict(bu0=4.0, bv0=25.0, L=36.0, W=22.0, egout=4.5, faite=7.5, mur=(150, 118, 84), toit=(128, 132, 130), faitage='u'),

@@ -37,18 +37,20 @@ def detecte_poules(rgb, zone, exclu, ech=ECH):
     return [(c[1] / ech, c[0] / ech) for c in C]
 
 
-def poules_brutes(rgb, zone, exclu):
+def poules_brutes(rgb, zone, exclu, metal=False, amin=10):
     """Petites silhouettes d'animaux (blanches ou brun-roux, 6 à 900 px à 1024 px) peintes par FLUX dans le parc vide : liste de masques (labels) + nombre."""
     lum, sat = lum_sat(rgb); r, g, b = [rgb[..., i].astype(int) for i in range(3)]
-    m = (((lum > 172) & (sat < 0.25)) | ((r - g > 28) & (g - b > 0) & (lum < 170) & (r > 95))) & zone & ~exclu
+    blanc = (lum > 172) & (sat < 0.25)
+    if metal: blanc &= (r - b >= 8)                                      # v3 : l'acier galvanisé (mangeoires, auges) est gris bleuté (b > r) ; une poule blanche est neutre ou chaude
+    m = (blanc | ((r - g > 28) & (g - b > 0) & (lum < 170) & (r > 95))) & zone & ~exclu
     lab_, n = ndi.label(ndi.binary_closing(m, iterations=1)); ar = ndi.sum(m, lab_, range(1, n + 1)) if n else np.array([])
-    gardes = [i + 1 for i, a in enumerate(ar) if 10 <= a <= 900]
+    gardes = [i + 1 for i, a in enumerate(ar) if amin <= a <= 900]
     return np.isin(lab_, gardes), len(gardes)
 
 
-def nettoie_poules_brutes(rgb, zone, exclu):
+def nettoie_poules_brutes(rgb, zone, exclu, metal=False):
     """Efface les animaux peints par FLUX (doublons des poules posées) : les pixels (dilatés de 3) sont remplacés par l'herbe voisine. Retourne (image, nombre effacé, nombre restant)."""
-    m, n = poules_brutes(rgb, zone, exclu)
+    m, n = poules_brutes(rgb, zone, exclu, metal)
     if n == 0: return rgb, 0, 0
     big = ndi.binary_dilation(m, iterations=3) & zone & ~exclu
     idx = ndi.distance_transform_edt(big, return_indices=True)[1]; out = rgb.copy()
@@ -56,7 +58,7 @@ def nettoie_poules_brutes(rgb, zone, exclu):
     for c in range(3): out[..., c] = np.where(big, rgb[idx[0], idx[1], c], rgb[..., c])
     rng = np.random.RandomState(3); bruit = ndi.gaussian_filter(rng.randn(*zone.shape), 1.0) * 9
     out = np.where(big[..., None], np.clip(out.astype(float) + bruit[..., None], 0, 255), out).astype('uint8')
-    _, restant = poules_brutes(out, zone, exclu)
+    _, restant = poules_brutes(out, zone, exclu, metal)
     return out, n, restant
 
 
@@ -86,18 +88,18 @@ def f1b(spr_rgb, tpl_rgb, D):
     return float(dehors.sum() / max(1, m.sum()))
 
 
-def verifier(nom, d, vehs, mes_vide=None):
-    D = DOSSIERS[CLE]; R = VF.Rapport(); L = R.L
+def verifier(nom, d, vehs, mes_vide=None, cle=CLE, scene=None):
+    D = DOSSIERS[cle]; R = VF.Rapport(); L = R.L
     f = os.path.join(d, nom + '.png'); _, Rg = VR.regles(f)
     meta = json.load(open(os.path.join(d, '_meta', nom + '.json')))
     spr = np.asarray(Image.open(f).convert('RGBA')); rgb = spr[..., :3]; al = spr[..., 3]
-    sc, m = S2.exterieur_poulets2(); cam = sc.cam; tpl = np.asarray(sc.rendu().convert('RGB')).astype(int); H, W = al.shape
+    sc, m = (scene or S2.exterieur_poulets2)(); cam = sc.cam; tpl = np.asarray(sc.rendu().convert('RGB')).astype(int); H, W = al.shape
     def st(code, enonce, seuil, mesure, ok, source, statut='VÉRIFIÉE'):
         R.r(code, enonce, seuil, mesure, ok, source); L[-1]['statut'] = statut
     # --- reprises de verifier_fermes
     fv = next((q for q in (os.path.join(d, nom + '_sans_poules.png'), os.path.join(d, '_meta', nom + '_sans_poules.png')) if os.path.exists(q)), '')
     rgb_v = np.asarray(Image.open(fv).convert('RGB')) if fv else rgb      # F1 : sur l'image AVANT la pose des poules (les poules blanches ressemblent au toit gris)
-    n0 = len(L); VF.f_batiments(R, CLE, rgb_v.astype(float), tpl, D)
+    n0 = len(L); VF.f_batiments(R, cle, rgb_v.astype(float), tpl, D)
     L[:] = [x for x in L if x['code'] != 'F1b']
     st('F1b', 'pas de second toit / second bâtiment : pixels de la couleur du toit sur l\'herbe du gabarit, hors liseré de décalage du toit (bandes de moins de 13 px ignorées), en % de l\'aire du toit', '≤ 4 %', '%.1f %%' % (100 * f1b(rgb_v.astype(float), tpl, D)), f1b(rgb_v.astype(float), tpl, D) <= 0.04, 'image sans poules vs gabarit')
     n0 = len(L); VF.f_acces(R, spr, m, cam); VF.f_sol(R, meta.get('sol_couleur'))
