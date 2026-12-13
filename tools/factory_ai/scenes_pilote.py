@@ -7,7 +7,7 @@ import contrat as K
 
 BRIQUE, TOIT, GRAVIER, BETON, PAILLE, TERRE = (170, 98, 78), (58, 63, 72), (160, 158, 150), (190, 190, 184), (176, 150, 84), (110, 82, 58)
 HERBE = (124, 147, 60)
-CLE = (255, 0, 255)      # fond « incrustation » des sprites à objets blancs (camion, pales) : jamais présent dans un sujet
+CLE = (205, 205, 205)      # fond gris clair neutre (sans dominante : le magenta avait teinté les murs en violet) ; les objets blancs (camion, pales) restent distincts
 
 
 def cam_pour(type_jeu, force=None, W=1024, H=640, wc=None, marge_bas=24):
@@ -87,7 +87,7 @@ def eolienne():
     return s, dict(type='wind', emprise=(w, h), face_l=None, face_r=None, hauteur_max_m=H_TOUR + R, zones={}, objets=dict(mat=H_TOUR, pale=R))
 
 
-SCENES = {'fpig_6x6': fpig_6x6, 'usine_petite_f1': usine_petite_f1, 'eolienne': eolienne}
+SCENES = {'fpig_6x6': fpig_6x6, 'fpig_6x6_controle': fpig_6x6, 'usine_petite_f1': usine_petite_f1, 'eolienne': eolienne}
 
 if __name__ == '__main__':
     import sys

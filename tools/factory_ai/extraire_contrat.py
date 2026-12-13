@@ -112,6 +112,12 @@ def main():
                         fond='transparent', ombre='ombres/<nom>.png (RGBA, alpha seul) à côté', ancres='ancres.json : largeur, hauteur, ancre_x, ancre_y (centre du losange / pointe basse)',
                         source='AGENT.md, INTEGRATION_CLOUD.md (poids 150 Ko)')
 
+    # 4b. sprites retournés (miroir horizontal) par build.py : un sprite livré pour ces noms doit être stocké PRÉ-MIROITÉ pour que la lumière haut-gauche soit juste dans le jeu
+    pf = trouve(bld, r"P2_FLIP = \{(.*?)\}", 'P2_FLIP').group(1)
+    c['miroir_build'] = dict(sprites=re.findall(r"'(\w+)'", pf), source=f'build.py:{ligne_de(bld, "P2_FLIP = ")}',
+                             regle='un sprite de cette liste est retourné gauche-droite à la construction : le fichier livré est donc l\'image MIROIR de ce qui doit apparaître')
+    c['proc_meta'] = dict(note='build.py impose à certains noms le losange de meta.json (PROC_META : ex. fpig) au lieu de la mesure de l\'image ; un nouveau sprite de ce nom doit retirer l\'entrée ou fournir sa propre meta',
+                          source=f'build.py:{ligne_de(bld, "PROC_META = ")}')
     # 5. hauteurs de référence mesurées sur les sprites du jeu (assets/phase2_hd) --------------------------
     hr = {}
     d0 = os.path.join(RACINE, 'assets', 'phase2_hd')

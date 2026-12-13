@@ -1,0 +1,114 @@
+# Méthode « sprites alignés sur le jeu » (pilote du 2026-12-13)
+
+Directive du patron : « de la génération d'image sous contrainte du jeu, et que tout s'imbrique parfaitement ».
+Principe : **le jeu fixe la géométrie, le modèle d'image ne fixe que la matière**. Rien n'est jugé à l'œil : chaque règle ci-dessous a un énoncé, un seuil chiffré, un script qui la mesure et le résultat réel de ce script.
+
+Pilote : `fpig_6x6` (ferme de cochons 6×6, à plat), `usine_petite_f1`, `eolienne`. Sorties : `assets/phase2_hd_cloud/pilote/` (aucun sprite existant n'est remplacé).
+Planche dans le jeu : `assets/phase2_hd_cloud/pilote/_apercus/pilote_aligne.png`. Mesures complètes : `_apercus/regles_mesurees.md` / `.json`.
+
+## 1. Chaîne
+
+```
+game.template.html + build.py ──extraire_contrat.py──▶ contrat_jeu.json      (seule source de géométrie)
+contrat_jeu.json ──scenes_pilote.py / gabarit_iso.py──▶ gabarit (volumes simples, projection du jeu, sol plat de zéro épaisseur)
+gabarit ──FLUX.2 klein 4B, mode édition (image=) + prompts_pilote.py──▶ rendu brut          (pilote_gen.py)
+rendu brut ──pilote_final.py (détourage géométrique)──▶ sprite PNG palette + ancres.json + _meta/
+sprite ──verifier_regles.py (R1…R15)──▶ CONFORME / REJETÉ        ; pilote_choisir.py : ne garde que les conformes
+sprites ──test_imbrication.py / imbrication.py──▶ raccords (trous de sol, recouvrement, niveau du sol, centre)
+sprites ──apercu_jeu.py + apercu_jeu.js (Playwright, copie de test hors dépôt)──▶ captures dans le jeu ──planche_pilote.py──▶ planche
+```
+Tout d'un trait : `nohup ./pilote_tout.sh > travail/pilote/tout.log 2>&1 &` (CPU, en arrière-plan).
+
+Blender n'est pas installé sous Linux (`blender/` ne sert que sur le Mac) : le gabarit est calculé en Pillow/numpy, avec la **même formule** que le jeu (`iso = (x, y) => ({ x: (x − y)·TW/2, y: (x + y)·TH/2 })`).
+
+## 2. Le contrat de jeu (`contrat_jeu.json`, extrait par `extraire_contrat.py`)
+
+Aucune valeur n'est écrite à la main : le script lit le code du jeu et échoue si un motif a disparu (le contrat ne peut donc pas dériver en silence). Le générateur et les contrôleurs ne lisent que ce fichier (`contrat.py`).
+
+| Champ | Valeur extraite | Source (dans le contrat : `source`) |
+|---|---|---|
+| Projection | TW = 132, TH = 66 → **pente 0,5**, angle 26,565° | `game.template.html` ligne 1853 (`TW`, `TH`) et `iso()` |
+| Case | losange 132 × 66 px ; parcelle n×m cases = losange de (n+m)·66 px de large | idem |
+| Métrage | étage de 3,3 m = 26,7 px → **8,091 px par mètre de hauteur** ; caméra 2:1 (30°) → **1 case = 9,99 m ≈ 10 m** | `FARM_M` (commentaire) ; `HA_CASE` (150 m, barème économique : **incompatible avec les pixels, non utilisé** : noté dans le contrat) |
+| Emprises | 56 types (f1 1×1, wind 1×1, élevages 2×2 par défaut…) ; **fermes extensibles de 2 à 100 cases de côté** | `FP_BAREME`, `FARM_MAX` (passe 88) |
+| Ancrage | le jeu cale chaque sprite sur la **rangée la plus large** (`_diamond`) ; centre de case = centre de cette rangée ; échelle k = TW·(w+h)/2 / largeur du losange | `build.py` `_diamond`, `p2Fit` |
+| Niveau du sol | z = 0 au centre du losange ; rien sous l'arête basse (`sprFit`, passe 57) | `game.template.html` ligne 25684 |
+| Écrasement | si la pente mesurée est dans ]0,52 ; 0,9[ le build écrase lui-même le sprite de 0,5/pente | `build.py` `_sy` |
+| Recouvrement | pente 0,44–0,58, débord ≤ 3 %, décentrage ≤ 0,08, épaisseur de sol 0 | `asset_qa.py` |
+| Profondeur | d = x + y croissant, puis x décroissant | `game.template.html` (`cand.sort`) |
+| Lumière | haut-gauche, ombre vers le bas-droite | `batch.py` (`ombre_auto`) |
+| Hauteurs | plus haut sprite du jeu : 1,47 case au-dessus du sommet haut du losange (centrale nucléaire) ; référence mesurée par type | `assets/phase2_hd/*.png` |
+| Miroir du build | liste `P2_FLIP` (dont `eolienne`) : le fichier livré doit être **pré-miroité** | `build.py` ligne 419 |
+| PROC_META | `build.py` impose à `fpig` le losange de `meta.json` : **un nouveau sprite `fpig` doit retirer cette entrée** (fait dans la copie de test) | `build.py` ligne 472 |
+
+Limite assumée : le contrat donne 1 case = 10 m pour **dessiner**, alors que le barème économique du jeu dit 150 m. Le jeu n'est pas métriquement cohérent sur ce point ; la planche suit les pixels (étage 3,3 m = 26,7 px).
+
+## 3. Règles vérifiées (résultats du 2026-12-13, pilote : 3 sprites + démo porcs)
+
+Chaque ligne : énoncé · seuil · test (`verifier_regles.py`, fonction/code) · **mesure réelle** sur les sprites pilotes (fpig_6x6 / usine / éolienne) · verdict. Sprites « avant » mesurés avec le même script.
+
+| Code | Énoncé | Seuil | Mesure après (fpig/usine/éol.) | Mesure avant | Verdict |
+|---|---|---|---|---|---|
+| R1 | pente des arêtes basses du losange = pente du jeu | 0,5 ± 0,03 | 0,500 / 0,500 / 0,500 | fchicken 0,797 ; fpig grande échelle 0,742 ; usine cloud 0,616 (Mac 0,67) ; éolienne cloud 0,726 | OUI |
+| R2 | largeur du losange = emprise (w+h)/2 × largeur de case déclarée | ± 2 % | 959/960 px ; 704/704 px ; 420/420 px | non mesurable (pas de largeur déclarée) | OUI |
+| R3 | rapport largeur/hauteur du losange = 2 | 2 ± 0,06 | 1,998 / 1,994 / 1,991 | fchicken 1,15 ; fpig g.é. 1,08 ; usine cloud 1,39 ; éolienne cloud 1,32 | OUI |
+| R4 | sol sans épaisseur : aucune colonne ne dépasse l'arête basse | épaisseur ≤ 1,5 px, 0 colonne | 0,5 px, 0 colonne (×3) | fchicken 153 px ; fpig g.é. 170 px ; usine cloud 58 px ; éolienne cloud 37 px | OUI |
+| R5 | aucun pixel au-delà des pointes gauche/droite | 0 px | 0 (×3) | usine Mac : 283 px ; éolienne Mac : 1808 px ; éolienne cloud : 124 px | OUI |
+| R6 | sprite centré, non coupé | décentrage ≤ 0,08, 0 px au bord | 0,000 (×3) | — | OUI |
+| R7 | ancre = pointe basse du losange | ± 2 px | 0,5 / 0 / 0 px | — | OUI |
+| R8 | hauteur du plus haut volume = gabarit | ± 3 % de la largeur du losange | écart 0 px (fpig, usine, éolienne) | — | OUI |
+| R9 | hauteur ≤ plus haut sprite du jeu | ≤ 1,47 case | 0,05 / 0,41 / 1,38 | — | OUI |
+| R10 | silhouette = silhouette du gabarit (IoU) | ≥ 0,90 | 0,995 / 0,989 / 0,943 | — | OUI |
+| R11 | lumière haut-gauche : faces gauches plus claires que faces droites | rapport ≥ 1,03 | 2,4 / 1,95 / sans objet | — | OUI |
+| R12 | losange entièrement rempli | ≥ 99,5 % | 100 % / 99,99 % / 99,89 % | — | OUI |
+| R13 | flanc du rendu brut FLUX (avant correction) | ≤ 3 % (> 0,5 % = corrigé par découpe) | 0,00 % / 0,89 % / 1,62 % | — | OUI |
+| R14 | poids du PNG | ≤ 150 Ko (170 Ko si ≥ 3 cases) | 134 / 64 / 29 Ko | usine Mac 293 Ko ; fpig Mac 234 Ko | OUI |
+| R15 | PNG palette ≤ 256 couleurs | ≤ 256 | 256 / 214 / 228 | — | OUI |
+| P1 | échelle des porcs = 1,6 m × px/m du contrat | ± 15 % | 17,1 px pour 15,7 px attendus (+9 %) | — | OUI |
+| P2 | aucun chevauchement visible entre porcs | 0 paire | 0 | — | OUI |
+| P3 | distance minimale entre porcs | ≥ 1,6 m | 2,71 m | — | OUI |
+| P4 | effectif affiché | 65 à 100 | 69 | — | OUI |
+| I1–I11 | imbrication ferme 6×6 + route + usine + éolienne (voir §4) | voir §4 | 11 / 11 | « avant » : 2 / 11 | OUI |
+
+Règles de génération, vérifiées par mesure :
+- **Le gabarit en image de référence impose la géométrie** : sur 6 rendus (3 sprites × 2 seeds), IoU de silhouette 0,87 à 0,995 ; sommet identique au gabarit à 0 px (fpig, usine). Un rendu par seed : sorties conformes = 4 sur 6 ; les 2 rejetés par le script : usine seed 143 (R13 : 6,1 % de flanc brut) et éolienne seed 143 (R10 : IoU 0,869, pales hors gabarit). **Seuls les conformes sont gardés** (`pilote_choisir.py`).
+- **La phrase « sol plat d'épaisseur nulle » du prompt est inutile** : contrôle négatif (même prompt sans cette phrase, seed 143) : flanc brut **0,00 %**, IoU 0,995, comme avec la phrase. C'est le gabarit (sol plat sans épaisseur) qui supprime la couche géologique, pas le texte. (Ancienne hypothèse « écrire la phrase anti-flanc » : réfutée.)
+- **Fond magenta d'incrustation : à éviter.** Mesure sur le même gabarit d'usine, mur droit : G = 48 avec fond magenta contre G = 73 avec fond gris neutre (R, B identiques) : le magenta teinte les matières en violet. Fond retenu : gris clair neutre (205) ; blanc pour la ferme.
+- **Le fond n'est pas uniforme** (dégradés, ombre portée sur le fond, dalle de la même couleur que le fond) : le détourage géométrique (losange exact du contrat + silhouette du gabarit dilatée de 10 px + fond estimé par lissage) a donné 0 pixel sous les arêtes basses sur 3 sprites sur 3.
+
+Temps mesurés (CPU 4 cœurs, 4 pas) : chargement unique à froid de l'encodeur de texte 491 s (disque froid ; ~20 s ensuite), transformeur 26 s ; rendu **152–224 s** (fpig 6×6, 1024×640), **148–173 s** (usine 768×704), **108–130 s** (éolienne 512×864) ; finalisation + contrôle < 10 s par sprite ; construction des deux copies du jeu ≈ 4 min (une fois par lot). Soit **≈ 5 à 6 min par sprite avec 2 seeds**.
+
+## 4. Test d'imbrication (`test_imbrication.py`, `imbrication.py`)
+
+Pose les sprites comme le jeu (formule `iso`, calage sur la rangée la plus large, échelle TW·(w+h)/2/largeur, écrasement `sy` du build) : ferme 6×6 | 6 cases de route (tuile `route_droite_ne` du jeu) | usine et éolienne de l'autre côté ; sur 2× pour mesurer au demi-pixel.
+
+| Code | Règle | Seuil | Après | Avant (sprites cloud actuels, calage réel du jeu lu dans `city.html`) |
+|---|---|---|---|---|
+| I1 | trou de sol (px du losange théorique non couverts) | ≤ 0,5 % | 0,029 % | 4,45 % (NON) |
+| I2 | recouvrement de sol entre sprites voisins | 0 px | 0 px | 734 px (NON) |
+| I3, I6, I9 | débord sous les arêtes basses (par sprite) | ≤ 1,5 % | 0 / 0 / 0 % | fpig 3,0 % ; usine 59,7 % ; éolienne 71,8 % (NON) |
+| I4, I7, I10 | niveau du sol (sommet bas vs théorique) | ± 2 px | −0,02 / −0,52 / −0,52 px | +2,1 ; +28,6 ; +39,6 px (NON) |
+| I5, I8, I11 | centre du losange vs centre de case | ± 2 px | ≤ 0,27 px | ≤ 1,1 px (OUI) ; éolienne 22 px (NON) |
+
+Verdict : après 11/11, avant 2/11. Planche : `_apercus/imbrication_apres.png` et `imbrication_avant.png`.
+Lumière cohérente entre voisins : R11 (rapport faces gauche/droite ≥ 1,03) sur chaque sprite ; la lumière est celle du gabarit (haut-gauche), pas redemandée au modèle.
+Non vérifié : ombres portées sur la case voisine (les sprites cuisent leur ombre dans leur propre losange : aucune ombre ne franchit l'arête, R5 = 0).
+
+## 5. Rendu dans le jeu
+
+`apercu_jeu.py` fabrique deux copies du jeu hors dépôt (build.py du jeu, `WSE_HD_DIR`) ; `apercu_jeu.js` (Playwright, chromium, `--use-gl=swiftshader`) y place ferme, route, usine, éolienne et prend la capture (`page.evaluate`). Planche : `pilote_aligne.png` (avant | après). Dans la copie « après », la ferme est une emprise 6×6 (`TYPES.fpig.w = h = 6`) et le dessin vectoriel des bêtes du jeu est coupé (les porcs sont dans le sprite de démo).
+Constat dans le jeu : l'avant montre le flanc de terre et des sprites trop grands pour leur case ; l'après est posé à plat, arêtes sur la grille.
+
+## 6. Ce qui reste hypothèse ou limite (non vérifié)
+
+- **Correction par écrasement/cisaillement** (`corrige_geometrie.py`) : ramène la pente à 0,500 (usine cloud 0,616 → 0,500 ; fchicken 0,797 → 0,500) mais ce chiffre est trivial (la découpe impose la pente) et le flanc épais n'est PAS résolu (colonnes en flanc : 502 et 791 restantes). **Hypothèse : mauvaise méthode pour les sprites hérités ; régénérer avec gabarit.** Elle n'a jamais été déclenchée dans le pilote (0 rendu sur 6 hors tolérance).
+- Seulement 3 sprites carrés et une ferme carrée testés : les emprises rectangulaires (w ≠ h, ex. 2×1) ne sont pas essayées ; `build.py` y détecte mal le losange (commentaire du build sur `PROC_META`).
+- Personnages, véhicules, bêtes, tuiles de sol, intérieurs : le contrat n'a pas de règle d'ancrage « losange » pour eux ; non couverts par ce pilote.
+- Le jeu pose lui-même ses bêtes vectorielles et ne lit pas les porcs du sprite : la démo coupe ce dessin dans la copie de test.
+- Qualité de matière (briques, toits) : aucun test chiffré (jugement visuel exclu de la validation).
+
+## 7. Généralisation aux ~190 sprites
+
+- **Ce qui se généralise tel quel** : contrat, contrôleur (R1–R15), imbrication, rendu dans le jeu, détourage, choix automatique. Coût mesuré ≈ 5–6 min par sprite (2 seeds) soit ≈ 16 à 19 h de CPU pour 190 (≈ 8 h avec 1 seed).
+- **Ce qui ne se généralise pas encore** : chaque type demande un gabarit de volumes (30–60 lignes dans `scenes_pilote.py`). Pour les bâtiments sur emprise carrée on peut le produire par recette paramétrique (halls, tours, silos, cours) à partir des emprises du contrat ; les sprites sans emprise (personnages, bêtes, véhicules, sols) ont besoin d'un contrat d'ancrage séparé. Estimation du nombre de sprites « emprise » : non mesurée.
+- Avant de lancer un lot, retirer de `PROC_META` les noms remplacés (sinon le jeu garde l'ancien losange) et respecter `miroir_build`.

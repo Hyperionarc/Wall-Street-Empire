@@ -1,9 +1,39 @@
 # Règles de prompt du producteur cloud (FLUX.2 klein 4B, moteur diffusers)
 
-Appliquées automatiquement par `regles_prompt.py` (`prompt(sujet, genre)`) pour le manifeste cloud ; mises à jour après chaque planche.
-Principe : un sujet = une phrase concrète (matières nommées, petits éléments crédibles), puis la queue de genre + le style. 768 px, 4 pas, seeds 42, 143, 244.
+**Réécrit le 2026-12-13 (directive du patron : « écris les règles de manière vérifiée »).** Une règle n'est présentée comme vraie que si un script la mesure.
+Statuts : **VÉRIFIÉE** (énoncé + seuil + script + mesure réelle + n sprites + date) ; **HYPOTHÈSE** (observation visuelle d'un lot, aucun test : à ne pas citer comme acquise) ; **ABROGÉE** (contredite par une mesure).
+Contrôleur unique : `python3 verifier_regles.py <sprite|dossier>` (seuils lus dans `contrat_jeu.json`, extrait du code du jeu). Méthode complète : `METHODE_ALIGNEE.md`.
 
-## Ce qui marche
+## A. Règles VÉRIFIÉES (pilote du 2026-12-13 : fpig_6x6, usine_petite_f1, eolienne ; 2 seeds chacun ; 6 rendus)
+
+| # | Règle | Seuil | Test | Résultat |
+|---|---|---|---|---|
+| V1 | Imposer projection et proportions par un **gabarit en image de référence** (`Flux2KleinPipeline(image=gabarit)`), pas par le texte | IoU silhouette ≥ 0,90 ; sommet = gabarit ± 3 % de la largeur du losange | `verifier_regles.py` R10, R8 | OUI : IoU 0,995 / 0,989 / 0,943 (seeds retenus), sommet à 0 px du gabarit (fpig, usine, éolienne). 4 rendus sur 6 conformes ; 2 rejetés par le script (usine 143 : flanc brut 6,1 % ; éolienne 143 : IoU 0,869). |
+| V2 | La pente iso vient du gabarit : pente des arêtes basses du losange | 0,5 ± 0,03 | R1 | OUI : 0,500 / 0,500 / 0,500. Avant (sprites cloud sans gabarit) : fchicken 0,797 ; fpig grande échelle 0,742 ; usine 0,616 ; éolienne 0,726 → l'ancienne règle « l'angle dérive (0,33 à 0,75), le texte ne le corrige pas » est **confirmée par mesure** (4 sprites sur 4 hors tolérance) et **résolue par le gabarit**. |
+| V3 | Aucune couche géologique : sol plat de zéro épaisseur, qui s'arrête net au bord du losange | épaisseur ≤ 1,5 px, 0 colonne en flanc | R4 | OUI : 0,5 px, 0 colonne (3 sprites). Avant : fchicken 153 px ; fpig g.é. 170 px ; usine 58 px ; éolienne 37 px. |
+| V4 | Ce qui impose le sol plat, c'est le **gabarit**, pas la phrase du prompt | flanc brut ≤ 0,5 % | R13 sur un rendu SANS la phrase « flat ground of zero thickness… » | OUI (contrôle négatif, fpig seed 143) : flanc brut 0,00 % sans la phrase, 0,00 % avec. La phrase est facultative. |
+| V5 | Emprise exacte : largeur du losange = (w+h)/2 × largeur de case déclarée | ± 2 % | R2 | OUI : 959/960 px, 704/704 px, 420/420 px. |
+| V6 | Proportions métriques : 1 case = 10 m (9,99 m calculé du jeu : étage 3,3 m = 26,7 px, caméra 2:1) ; porc 1,6 m, porcherie 40×10 m, silo 10 m… dessinés dans le gabarit | hauteur ≤ 1,47 case (max du jeu) ; porc ± 15 % | R9, P1 | OUI : hauteurs 0,05 / 0,41 / 1,38 case ; porc 17,1 px pour 15,7 attendus (+9 %). |
+| V7 | **Fond gris neutre, jamais saturé** pour détourer : un fond magenta teinte les matières | canal G d'un mur ombré, même gabarit | mesure directe (pilote, usine seed 42) | OUI : G = 48 (magenta) contre 73 (gris), R et B inchangés. Blanc pour les sujets sombres, gris 205 pour les sujets clairs. |
+| V8 | Détourage **géométrique** (losange exact du contrat + silhouette du gabarit dilatée de 10 px + fond estimé par lissage) | 0 px sous les arêtes basses, 0 px hors des pointes | R4, R5, R12 | OUI sur 3 sprites ; le fond du modèle n'est pas uniforme (dégradé, ombre portée, dalle de la couleur du fond), un seuil de couleur seul échoue (usine : 31 % de faux flanc avant correction du détourage). |
+| V9 | Lumière haut-gauche : faces tournées vers la gauche plus claires que celles tournées vers la droite | rapport ≥ 1,03 | R11 | OUI : 2,4 (fpig) et 1,95 (usine). Sans objet pour l'éolienne. |
+| V10 | Bétail placé par code, échelle métrique, sans empilement | distance ≥ 1,6 m ; 65–100 bêtes ; 0 chevauchement | P1–P4 | OUI : 69 porcs, distance mini 2,71 m, 0 chevauchement. |
+| V11 | Poids et palette | ≤ 150 Ko (170 si ≥ 3 cases) ; ≤ 256 couleurs | R14, R15 | OUI : 134 / 64 / 29 Ko ; 256 / 214 / 228 couleurs. |
+| V12 | Imbrication : trous de sol, recouvrement, niveau du sol, centre | voir `METHODE_ALIGNEE.md` §4 | `test_imbrication.py` | OUI : 11/11 après ; avant 2/11. |
+| V13 | Cadence CPU (4 cœurs, 4 pas) | — | `travail/pilote/temps.json` | 152–224 s (1024×640), 148–173 s (768×704), 108–130 s (512×864) ; chargement à froid 491 s une fois. |
+
+Règles de prompt retenues (V1 à V4 les justifient ; **le texte décrit les matières, jamais la géométrie**) : « Transform this simple 3D layout template into a highly detailed photorealistic 3D game render, from exactly the same camera… » + sujet matière par matière + fond uni + « no text, no logo ». Voir `prompts_pilote.py`.
+
+## B. Observations antérieures : HYPOTHÈSES non vérifiées par test automatique (lots du 11 et 12 décembre, jugées à l'œil)
+Tout ce qui suit était écrit comme acquis ; rien n'est mesuré. À re-tester avant de s'en servir ; les lignes **ABROGÉE** sont contredites par le contrat ou par les mesures ci-dessus.
+- **ABROGÉE** : « Tuiles de terrain … *visible thickness*, dalle brune épaisse, *thick side cross-section*, *thick grey edge* » (lots p1, p2b, r1). Le jeu veut un sol plat sans épaisseur (R4, contrat `epaisseur_sol_max_px` = 0) ; ces consignes produisent le flanc de terre. Remplacée par V3.
+- **ABROGÉE** : « Échelle : écrire *realistic industrial scale* et comparer à un camion » (aucune mesure d'échelle). Remplacée par V6 (dimensions en mètres dans le gabarit).
+- **ABROGÉE** : « Cible p5 : losange de 512 px = 1 case de 10 m » reste cohérente par le calcul (8,091 px/m × 512/132 = 31,4 px/m pour 33 écrits) mais n'est plus la référence : le contrat fait foi.
+- HYPOTHÈSE : les autres consignes (matières nommées, « no animals » dans la description, « single isolated object », toile verticale pour les objets hauts, seeds 42/143/244, 3 seeds pour les sujets complexes, etc.) viennent d'observations visuelles de planches ; **aucune n'a de test chiffré**. Elles restent utiles comme pistes, pas comme règles.
+
+## C. Archive détaillée (texte d'origine, hypothèses)
+
+## Ce qui marche — [HYPOTHÈSE, non vérifiée]
 - Nommer les matières et les petits éléments : « red brick, corrugated grey roof, skylights, pipes, ladders, pallets ». Le rendu gagne en détail sans coût.
 - « highly detailed realistic 3D game render in the style of a modern isometric real-time strategy game … warm afternoon sunlight from the upper left ».
 - Véhicules : axe haut-gauche -> bas-droite, cabine en bas à droite (6 sur 6 obtenus avec la phrase du genre `vehicule`).
@@ -12,7 +42,7 @@ Principe : un sujet = une phrase concrète (matières nommées, petits élément
 - Tuiles de terrain (gisements, mines, carrières) : « single square diorama ground tile seen as a diamond … crisp edges, visible thickness » ; la dalle brune/sombre se détoure bien.
 - 3 seeds pour les sujets complexes, choix automatique par `--choix-auto` (détail, cadrage, pas de plein cadre, détourage en un seul morceau).
 
-## Ce qui ne marche pas / pièges
+## Ce qui ne marche pas / pièges — [HYPOTHÈSE, non vérifiée]
 - Un mot ambigu donne un autre objet : « bac » -> seau ; écrire « square steel box container with four straight vertical riveted walls, not a bucket ».
 - Objets mal posés : la charge d'un chariot finissait dans l'habitacle. Toujours dire OÙ : « the big bag on a pallet on the raised forks in front of the mast, the cab contains only the driver ».
   Personnage : préciser sa place (assis au poste de conduite sous le toit de protection), vêtement (casque jaune, gilet orange) et ce qui est vide.
@@ -22,21 +52,21 @@ Principe : un sujet = une phrase concrète (matières nommées, petits élément
 - Plusieurs sujets dans un prompt : le modèle en oublie un ; décrire d'abord le sujet principal, les accessoires ensuite (un chargeur, une grue).
 - Sprites sans dalle qui perdent leurs pieds : ajouter « the legs stand directly on the plain background ».
 
-## Journal des règles (une ligne par défaut constaté)
+## Journal des règles (une ligne par défaut constaté) — [HYPOTHÈSE, non vérifiée]
 - 2026-12-11 · seau au lieu d'un bac ; dalle claire découpée en morceaux ; chariot : charge dans l'habitacle ; scierie du Mac = abri minuscule (échelle).
 - 2026-12-11 · scierie : le sol de sable demandé est découpé (le parc flotte) ; objets sans sol = propre. Sprites sans 'dalle' : accepté pour les grands parcs.
 - 2026-12-11 · batch p1/p2a (19 sprites, 0 raté) : la tuile de terrain marche (gisements, derrick, pompe) mais BiRefNet perd la dalle quand elle est claire ou de la même teinte que l'objet (puits_gaz, gisement_nickel_chrome) :
   imposer « dark brown soil tile with a thick grey edge » ; sel/potasse : bord de dalle effiloché à gauche (accepté). Vitesse mesurée : 48 à 90 s par image selon la charge de l'hôte.
 
-## Defaut p2b (2026-12-11, planche mines)
+## Defaut p2b (2026-12-11, planche mines) — [HYPOTHÈSE, non vérifiée]
 - Dalle perdue (mine_charbon fragmente, mine_potasse, mine_sel, mine_zinc sans tuile) : quand le sol est clair/gris ou que les structures sont grandes, BiRefNet coupe la dalle. Regle : "dark brown earth tile, thick side cross-section, buildings small and compact on top, ground fully covered with dark brown soil" (variantes tour 1 dans prompts_cloud.json).
 - Tuiles reussies : sol colore saturé (rouge bauxite, vert, sable) avec flanc brun epais.
 
-## Defaut p2c (planche carrieres + bacs)
+## Defaut p2c (planche carrieres + bacs) — [HYPOTHÈSE, non vérifiée]
 - Bacs : bons (caisse acier, contenu colore). Cailloux epars au pied sur bac_argile, bac_chrome, bac_phosphate : ajouter "no loose pieces outside the box" si reprise.
 - concasseur_recyclage : detourage en morceaux (68 %), a refaire avec un sujet compact (un seul batiment-concasseur, convoyeur court, dalle brune epaisse).
 
-## Lot p5 (annexes de fermes, echelle commune) - regles de depart, a confirmer sur planche
+## Lot p5 (annexes de fermes, echelle commune) - regles de depart, a confirmer sur planche — [HYPOTHÈSE, non vérifiée]
 - Probleme : les `bat_ferme_*` de factory_hd etaient toutes reduites a 1 case de 137 px de large, quelle que soit leur taille source (echelle reelle 0,21 a 0,36) : personnages et objets peints a la mauvaise taille.
 - Cible : losange de 512 px = 1 case de 10 m, ~33 px source par metre (ouvrier 1,75 m = 58 px, toit de 5 m = 165 px, balle de foin ~14 px). Canevas 512 de large pour tous, sans `ref`.
   `contenu_px` = largeur projetee de l'emprise L x l en iso 2:1 = (L + l) x 25,6 px (poulailler 10x4 -> 360, poulets 8x5 -> 332, hangar 12x7 -> 480...). `echelle_px_par_m` = 33.
@@ -45,7 +75,7 @@ Principe : un sujet = une phrase concrète (matières nommées, petits élément
 - Poulailler (10x4) et poulets (8x5) : meme classe d'echelle, le second pas plus gros que le premier. Pas de foin chez les poulets.
 - A verifier sur planche : taille relative de l'ouvrier (58 px attendus), ouvrier absent ou trop grand, dalle de sol apparue, bete peinte. Reprise : `--seul NOM --tour 1 --forcer`.
 
-## Lot r1 (reprises, 2026-12-12) : 23 sprites, 2 tours, ~67 s par rendu 768 (81 min pour 69 rendus)
+## Lot r1 (reprises, 2026-12-12) : 23 sprites, 2 tours, ~67 s par rendu 768 (81 min pour 69 rendus) — [HYPOTHÈSE, non vérifiée]
 Prompts des reprises : `REPRISES` dans `build_manifest_cloud.py` (écrit `prompts_cloud.json`, tour 1 et tour 2) ; réglages de taille dans `REGLAGES` (`facteur_largeur`, `gen_w`/`gen_h`). Nouveau genre `haut` (objet très haut sur petit socle en losange).
 Lancer : `batch.py --moteur diffusers --manifeste cloud --seul A --seul B … --tour 1 --choix-auto 3 --forcer` (un seul processus, modèle chargé une fois).
 - **Dalle perdue : réglé** (puits_gaz, nickel_chrome, mine_charbon/potasse/sel/zinc : 6 sur 6 avec dalle) en écrivant la dalle dans le sujet : « single solid square diorama ground tile seen as a diamond, dark brown earth with a thick grey stone edge, thick visible side cross-section, the whole flat top surface covered with <couleur saturée> » + « everything small and compact, fully inside the diamond ». Couleurs qui marchent : jaune ocre, vert émeraude, noir charbon, rose/orange potasse, blanc sel, bleu-gris. Une mine sans dalle (chevalement + convoyeur seuls) est découpée en morceaux : toujours donner un sol coloré.
@@ -61,7 +91,7 @@ Lancer : `batch.py --moteur diffusers --manifeste cloud --seul A --seul B … --
 - Poids : fcattle et fsheep dépassent 150 Ko (160 Ko), comme d'autres tuiles de ferme ; à signaler.
 - Rappel : le score automatique choisit bien (aucun raté sur 23), mais seul un coup d'œil sur la planche voit une pièce séparée du reste.
 
-## Lot i1 + f2 (2026-12-12) : intérieur cohérent avec l'extérieur, fermes grande échelle, bêtes isolées
+## Lot i1 + f2 (2026-12-12) : intérieur cohérent avec l'extérieur, fermes grande échelle, bêtes isolées — [HYPOTHÈSE, non vérifiée]
 Génération : `batch.py --moteur diffusers --manifeste cloud --lot i1a|i1b|i1c|i1d|i1a2|f2b`, 3 seeds, `--choix-auto 3`. Aperçu avant/après hors prod : `apercu_interieur.py`. Détails d'intégration : `INTEGRATION_CLOUD.md`.
 - **Planche de 4 poses en une image** (ouvriers) : « a horizontal row of exactly four separate full-body figures of the very same worker … » sur 1024×448 : même personne sur les 4 vignettes (la découpe silhouette par silhouette donne des vignettes 128×200, pieds à y=163, ancre (48,155)). Marche à ~12 sur 12 ; refuser si ≠ 4 silhouettes. Poste assis : « the desk is part of the figure, nothing else » ; un objet tenu reste dans la même composante.
 - **Sols** : « flat top-down seamless texture » 512 px (genre `sol`), puis raccord par fondu de bords et déformation en losange 256×128 (ancre pointe basse) : 6 sur 6, ~25 s. Pas de relief ni de bord. Herbe : cibler l'olive terne de l'extérieur (124,147,60) et non le vert saturé.

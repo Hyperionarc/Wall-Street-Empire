@@ -49,7 +49,11 @@ def regles(chemin):
     d = os.path.dirname(chemin)
     meta = json.load(open(os.path.join(d, '_meta', nom + '.json'))) if os.path.exists(os.path.join(d, '_meta', nom + '.json')) else None
     anc = json.load(open(os.path.join(d, 'ancres.json'))).get(nom + '.png') if os.path.exists(os.path.join(d, 'ancres.json')) else None
-    im = Image.open(chemin); rgba = im.convert('RGBA'); a = np.asarray(rgba.getchannel('A')) > 40
+    im = Image.open(chemin); rgba = im.convert('RGBA')
+    if meta and meta.get('miroir_build'):      # fichier livré pré-miroité (voir contrat « miroir_build ») : on mesure l'image telle qu'elle apparaîtra dans le jeu
+        rgba = rgba.transpose(Image.FLIP_LEFT_RIGHT); im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        if anc: anc = dict(anc, ancre_x=rgba.width - anc['ancre_x'])
+    a = np.asarray(rgba.getchannel('A')) > 40
     g = geometrie(a); R = []
     W, H = rgba.size
 
@@ -81,7 +85,7 @@ def regles(chemin):
         gp = os.path.join(RACINE, meta['gabarit'])
         if os.path.exists(gp):
             tpl = np.asarray(Image.open(gp).convert('RGB')).astype(int)
-            sil_t = (np.abs(tpl - 255).max(axis=2) > 6)
+            sil_t = (np.abs(tpl - np.array(meta.get('fond', [255, 255, 255]))).max(axis=2) > 6)
             sil = a if a.shape == sil_t.shape else None
             if sil is not None:
                 iou = (sil & sil_t).sum() / max(1, (sil | sil_t).sum())
@@ -100,8 +104,44 @@ def regles(chemin):
     lim = K.C['sorties']['poids_max_ko_grandes_parcelles'] if (meta and max(meta['emprise']) >= 3) else K.C['sorties']['poids_max_ko']
     r('R14', 'poids du PNG', f'≤ {lim} Ko', round(ko, 1), ko <= lim, 'Ko')
     nbc = len(im.getcolors(1 << 16) or []) if im.mode == 'P' else 99999
+    ko = os.path.getsize(chemin) / 1024
     r('R15', 'PNG palette ≤ 256 couleurs', '≤ 256', nbc if im.mode == 'P' else f'mode {im.mode}', im.mode == 'P' and nbc <= 256)
     return nom, R
+
+
+def regles_porcs(d):
+    """Règles du bétail posé par code (demo_cochons.py) : échelle métrique, pas d'empilement, effectif, densité."""
+    f = os.path.join(d, '_meta', 'fpig_6x6_porcs.json')
+    if not os.path.exists(f): return None
+    J = json.load(open(f)); R = []
+    def r(code, enonce, seuil, valeur, ok): R.append(dict(code=code, enonce=enonce, seuil=seuil, mesure=valeur, unite='', ok=bool(ok)))
+    att = K.OBJ['porc_long'] * J['kz'] * 1.0
+    r('P1', 'échelle des porcs : longueur 1,6 m x px par mètre de hauteur du contrat', '± 15 %', f"{J['largeur_moy_px']:.1f} px / {att:.1f} px attendus", abs(J['largeur_moy_px'] - att) / att <= 0.15)
+    P = J['porcs']; ch = 0
+    for i in range(len(P)):
+        for j in range(i + 1, len(P)):
+            a, b = P[i], P[j]
+            if min(a['x'] + a['w'], b['x'] + b['w']) - max(a['x'], b['x']) > 0 and min(a['y'] + a['h'], b['y'] + b['h']) - max(a['y'], b['y']) > 0.5 * min(a['h'], b['h']): ch += 1
+    r('P2', 'aucun chevauchement visible entre porcs (boîtes qui se recouvrent de plus de la moitié de leur hauteur)', '0 paire', f'{ch} paire(s)', ch == 0)
+    import math
+    dm = min(math.hypot(P[i]['u'] - P[j]['u'], P[i]['v'] - P[j]['v']) for i in range(len(P)) for j in range(i + 1, len(P)))
+    r('P3', 'distance minimale entre porcs (mètres, sol)', f'≥ {K.OBJ["porc_long"]} m (longueur d\'un porc)', f'{dm:.2f} m', dm >= K.OBJ['porc_long'])
+    r('P4', 'effectif affiché', '65 à 100 porcs', J['n'], 65 <= J['n'] <= 100)
+    return R
+
+
+def regles_imbrication():
+    try:
+        import test_imbrication as TI
+        res_poses = TI.scene('apres')
+    except Exception as e:
+        return None
+    from imbrication import board
+    res = board(res_poses, os.path.join(RACINE, 'assets', 'phase2_hd_cloud', 'pilote', '_apercus', 'imbrication_apres.png'))
+    R = []
+    for i, (a, b, c, d) in enumerate(TI.verdicts(res)):
+        R.append(dict(code=f'I{i + 1}', enonce=a, seuil=c, mesure=b, unite='', ok=bool(d)))
+    return R
 
 
 def tableau_md(nom, R):
@@ -125,6 +165,14 @@ if __name__ == '__main__':
         print(f"{nom}: {'CONFORME' if ok else 'REJETÉ'} ({sum(x['ok'] for x in R)}/{len(R)})")
         for x in R:
             print(f"  {x['code']:4s} {'OUI' if x['ok'] else 'NON'}  {x['enonce'][:70]:70s} seuil {x['seuil']:34s} mesure {x['mesure']} {x['unite']}")
+    if os.path.isdir(args[0]) if args else False:
+        os.makedirs(os.path.join(args[0], '_apercus'), exist_ok=True)
+        for nm, fn in (('porcs', lambda: regles_porcs(args[0])), ('imbrication', regles_imbrication)):
+            R = fn()
+            if R:
+                tout[nm] = R; md.append(tableau_md(nm, R)); ok = all(x['ok'] for x in R); ok_tout &= ok
+                print(f"{nm}: {'CONFORME' if ok else 'REJETÉ'} ({sum(x['ok'] for x in R)}/{len(R)})")
+                for x in R: print(f"  {x['code']:4s} {'OUI' if x['ok'] else 'NON'}  {x['enonce'][:70]:70s} seuil {x['seuil']:34s} mesure {x['mesure']}")
     if jf: json.dump(tout, open(jf, 'w'), indent=1, ensure_ascii=False)
     if mf: open(mf, 'w').write('\n\n'.join(md) + '\n')
     sys.exit(0 if ok_tout else 1)

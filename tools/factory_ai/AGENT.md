@@ -88,6 +88,9 @@ Ne lancer le détourage (BiRefNet, 8 Go) qu'**après** la génération (ou dans 
 - Contrôle humain : une seule planche d'ensemble par batch (`<sortie>/_apercus/`), puis reprise des seuls sprites fautifs (`--seul nom --forcer --tour 1`, max 2 tours) après ajout des défauts dans `REGLES_PROMPT.md`.
 - Les sprites du lot « plastiques » et les scieries (noms nouveaux) sont dans `assets/factory_hd/` : aucun nom du Mac n'est écrasé.
 
+### Sprites alignés sur le jeu (pilote du 2026-12-13) : méthode à suivre pour tout nouveau sprite cloud
+Contrat extrait du code du jeu (`extraire_contrat.py` → `contrat_jeu.json`), gabarit à la projection du jeu, FLUX en mode référence, contrôle automatique (`verifier_regles.py`), test d'imbrication, aperçu dans le jeu. Détail et résultats chiffrés : `METHODE_ALIGNEE.md` ; règles vérifiées : `REGLES_PROMPT.md` section A.
+
 ## INTÉGRATEUR : marche à suivre
 
 - Les sprites HD arrivent dans `assets/factory_hd/` avec le même contrat que `assets/factory/` :

@@ -15,6 +15,10 @@ T = os.path.join(ICI, 'travail', 'pilote')
 SORTIE = os.path.join(RACINE, 'assets', 'phase2_hd_cloud', 'pilote')
 
 
+def nom_jeu(type_jeu):
+    return K.C['types_sprites'].get(type_jeu)
+
+
 def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe=''):
     sc, meta = SP.SCENES[nom]()
     cam = sc.cam
@@ -23,17 +27,30 @@ def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe=''):
     if br.size != gab.size:
         br = br.resize(gab.size, Image.LANCZOS)
     a = np.asarray(br).astype(int)
-    blanc = (np.abs(a - np.array(sc.fond)).max(axis=2) <= 14)      # fond du gabarit (blanc ou magenta d'incrustation)
-    lab, n = ndi.label(blanc)
+    # fond du rendu : couleur médiane des 4 coins (le modèle ne garde pas exactement le fond du gabarit) ; ombre portée sur le fond = même teinte, plus sombre
+    dia = np.asarray(sc.masque_losange()) > 127
+    vol = np.asarray(sc.masque_volumes()) > 40
+    ext = 10
+    # fond estimé par lissage des pixels loin du sujet (le modèle fait des dégradés de fond) ; ombre portée sur le fond = même teinte, plus sombre
+    valide = ~ndi.binary_dilation(vol | dia, iterations=25)
+    ok_bg = valide & ~(np.abs(a - np.median(a[valide], axis=0)).max(axis=2) > 60)
+    w = ndi.gaussian_filter(ok_bg.astype(float), 45) + 1e-6
+    bg = np.dstack([ndi.gaussian_filter(a[..., c] * ok_bg, 45) / w for c in range(3)])
+    proche = (np.abs(a - bg).max(axis=2) <= 20)
+    chroma = a / np.maximum(1, a.sum(axis=2, keepdims=True)); cbg = bg / np.maximum(1, bg.sum(axis=2, keepdims=True))
+    ombre_fond = (np.abs(chroma - cbg).sum(axis=2) < 0.14) & (a.sum(axis=2) < bg.sum(axis=2) - 25)
+    flot = (proche | (ombre_fond & ~ndi.binary_dilation(vol | dia, iterations=3))) & ~ndi.binary_erosion(dia, iterations=2)     # le sol du losange n'est jamais du fond
+    lab, n = ndi.label(flot)
     bord = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
     fond = np.isin(lab, list(bord))
     fg = ~fond
-    dia = np.asarray(sc.masque_losange()) > 127
-    vol = np.asarray(sc.masque_volumes()) > 40
-    ext = int(round(0.06 * cam.wc))
     permis = dia | ndi.binary_dilation(vol, iterations=ext)
     # (b) pixels de la parcelle brute sous les arêtes basses / hors silhouette permise = « flanc » ou débordement
-    flanc_brut = int((fg & ~permis).sum()); tot_fg = int(fg.sum())
+    H_, W_ = fg.shape; yy, xx = np.mgrid[0:H_, 0:W_]
+    (xt, yt), (xr_, yr_), (xb, yb), (xl_, yl_) = cam.losange()
+    demi = (xr_ - xl_) / 2; cx_, cy_ = (xr_ + xl_) / 2, (yr_ + yl_) / 2
+    interdit = (xx < xl_ - 2) | (xx > xr_ + 2) | (yy > cy_ + (demi - np.abs(xx - cx_)) * K.PENTE + 2)      # sous les arêtes basses ou au-delà des pointes
+    flanc_brut = int((fg & interdit & ~permis & ~(ombre_fond | proche)).sum()); tot_fg = int(fg.sum())
     # (c) trous de fond dans le losange (le modèle a rétréci la parcelle) : comblés par la couleur voisine
     trou_dia = int((dia & fond).sum())
     rgb = a.copy().astype('float')
@@ -57,6 +74,9 @@ def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe=''):
     al = ndi.gaussian_filter(al, 0.6) if False else al
     out = np.dstack([np.clip(rgb, 0, 255), al * 255]).astype('uint8')
     im = Image.fromarray(out, 'RGBA')
+    miroir = K.C['miroir_build']['sprites'] and nom_jeu(meta['type']) in K.C['miroir_build']['sprites']
+    if miroir:      # le build retourne ce nom de sprite : on livre le miroir pour que la lumière reste haut-gauche dans le jeu
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
     # palette 256 couleurs (contrat) ; l'alpha est conservé par quantification RGBA
     q = im.quantize(colors=256, method=Image.FASTOCTREE, dither=Image.NONE)
     os.makedirs(os.path.join(sortie), exist_ok=True)
@@ -64,15 +84,16 @@ def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe=''):
     q.save(fich, optimize=True)
     # ancres + meta
     kx = cam.kx
-    A = dict(largeur=im.width, hauteur=im.height, ancre_x=round(cam.p(cam.Lu, cam.Lv)[0]), ancre_y=round(cam.p(cam.Lu, cam.Lv)[1]),
-             ancre_centre_x=round(cam.p(cam.Lu / 2, cam.Lv / 2)[0]), ancre_centre_y=round(cam.p(cam.Lu / 2, cam.Lv / 2)[1]),
+    fx = (lambda x: im.width - x) if miroir else (lambda x: x)
+    A = dict(largeur=im.width, hauteur=im.height, ancre_x=round(fx(cam.p(cam.Lu, cam.Lv)[0])), ancre_y=round(cam.p(cam.Lu, cam.Lv)[1]),
+             ancre_centre_x=round(fx(cam.p(cam.Lu / 2, cam.Lv / 2)[0])), ancre_centre_y=round(cam.p(cam.Lu / 2, cam.Lv / 2)[1]),
              px_par_case=cam.wc, emprise_cases=list(meta['emprise']), px_par_m_haut=cam.kz, source='pilote aligné (gabarit à la projection du jeu + FLUX.2 klein, détourage géométrique)')
     ancf = os.path.join(sortie, 'ancres.json')
     anc = json.load(open(ancf)) if os.path.exists(ancf) else {}
     anc[nom + suffixe + '.png'] = A; json.dump(anc, open(ancf, 'w'), indent=1, ensure_ascii=False)
     m = dict(scene=nom, seed=seed, type_jeu=meta['type'], emprise=list(meta['emprise']), wc=cam.wc, canvas=[cam.W, cam.H], hauteur_max_m=meta['hauteur_max_m'],
              kz=cam.kz, sommet_haut_y=cam.p(0, 0)[1], sommet_gabarit_y=int(np.nonzero(vol.any(axis=1))[0].min()) if vol.any() else None, flanc_brut_px=flanc_brut, fg_brut_px=tot_fg, trou_losange_px=trou_dia, losange_px=int(dia.sum()),
-             gabarit=os.path.relpath(os.path.join(T, f'{nom}_gabarit.png'), RACINE), face_l=meta.get('face_l'), face_r=meta.get('face_r'))
+             fond=list(sc.fond), miroir_build=bool(miroir), gabarit=os.path.relpath(os.path.join(T, f'{nom}_gabarit.png'), RACINE), face_l=meta.get('face_l'), face_r=meta.get('face_r'))
     mp = os.path.join(sortie, '_meta'); os.makedirs(mp, exist_ok=True)
     json.dump(m, open(os.path.join(mp, nom + suffixe + '.json'), 'w'), indent=1, ensure_ascii=False)
     gab.save(os.path.join(T, f'{nom}_gabarit.png'))

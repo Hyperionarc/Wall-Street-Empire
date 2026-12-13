@@ -1,6 +1,6 @@
 """Prompts du pilote aligné. Le gabarit est passé en image de référence : le texte décrit la matière, JAMAIS la géométrie (la géométrie vient du gabarit)."""
 BLANC = "Plain pure white background."
-MAGENTA = "Keep the flat solid magenta background exactly as in the template, nothing else in the background."
+MAGENTA = "Keep the flat plain light grey background exactly as in the template, nothing else in the background."
 
 
 def sol(fond):
@@ -20,3 +20,6 @@ PROMPTS = {
     'eolienne': TETE + ("Subject: one wind turbine on a small flat square plot: a slender white tubular tower with a nacelle, a hub and three white blades, a small concrete base pad "
                         "and a small grey transformer cabin, short green grass on the rest of the plot. ") + sol(MAGENTA),
 }
+
+# CONTRÔLE NÉGATIF (preuve) : même prompt de la ferme SANS la phrase « sol plat d'épaisseur nulle » -> mesure du flanc brut
+PROMPTS['fpig_6x6_controle'] = PROMPTS['fpig_6x6'].split('The ground is a perfectly flat surface')[0] + 'Pure white background. Realistic materials, warm afternoon sunlight from the upper left. No text, no logo.'
