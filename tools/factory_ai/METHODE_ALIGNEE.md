@@ -137,3 +137,11 @@ F6 accès continu bord -> cour ; F7 écart de teinte du sol avec le jeu <= 6 ; F
 (écart a*b* <= 14) ; F9b format 16:10.
 **Non mesurables automatiquement** (candidats fournis, 2 par vue) : cohérence fine des équipements entre les deux vues, objets en trop (ex. silos fantômes derrière le bâtiment : FLUX en a ajouté dans 3 rendus
 sur 3 quand le gabarit contenait des arbres en cylindres ; arbres retirés du gabarit), plausibilité des détails, logo sans lettres.
+
+### 8 bis. Fermes d'élevage : état final et tests ajoutés (cochons, poulets, bovins)
+
+- **Porcs = sprites, jamais dessinés par FLUX** : l'extérieur est généré sans animaux (gabarit « vide »), puis les porcs sont posés par `porcs_lib.py` (découpés des feuilles du porc héros, 4 caps par miroir, robes rose / rose clair / brun par recoloration, passage derrière bâtiment et silos par enveloppe convexe du gabarit). Résultat : aucun porc hors du parc, nombre et poses maîtrisés. Limites : cycle de marche presque statique sur les feuilles FLUX, pas de pose « s'ébrouer », silos fantômes ajoutés parfois par FLUX (pas de masque exact). À remplacer par le cochon 3D+FLUX verrouillé (`ASSETS_VERROUILLES.md`) quand il est disponible.
+- **Cochons (ext)** : un seul bâtiment, grand parc de terre battue en partie haute (≈ 36 % du losange, ≈ 50 porcs, 4 poses), logistique en bas (silos + vis, camion une cabine au quai, balles rondes, cuve), pas de tracteur. La coupe intérieure est verrouillée (non régénérée).
+- **Tests ajoutés** : F10a (aucun porc sur la cour de gravier), F10b/F10c (pas de porc pie noir et blanc, proxy couleur), F11a/F11b (même quai, même porte et même rampe dedans et dehors), F12a (parc ≥ 35 % du losange), F12b (≥ 40 porcs visibles à 792 px), F12c (≥ 4 poses), F12d (longueur d'un porc à l'écran ≥ 14 px). F8a ne borne plus le haut (le parc remplit le haut par conception).
+- **Bovins** : F5b normalisé par la longueur d'une vache (2 m), F1b à 6 % (aile laiterie et bâche noire), cour d'accès = gravier ; tracteur et remorque déplacés sur la cour de gravier (plus dans le parc des vaches).
+- **Mode qualité maximale** : poids (R14) et palette (R15) restent en information seulement.

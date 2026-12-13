@@ -52,7 +52,7 @@ DOSSIERS = {
         portes_x=[8.0, 24.0],
         quai=dict(x0=42.0, x1=50.0, prof=4.0, haut=1.1, y=14.0),      # quai de la laiterie (camion de lait)
         silos=[('fourrage', 58.0, 40.0, 2.2, 7.0)],
-        vehicules=[('camion_citerne', 53.0, 30.0, 'v'), ('tracteur', 32.0, 40.0, 'u'), ('remorque_balles', 24.0, 40.0, 'u')],
+        vehicules=[('camion_citerne', 53.0, 30.0, 'v'), ('tracteur', 57.5, 52.0, 'u'), ('remorque_balles', 49.5, 52.0, 'u')],
         equipements=[
             ('Grande stabulation + aile laiterie (salle de traite)', True, True),
             ('Logettes de couchage + couloirs raclés (racleur)', False, True),
@@ -64,7 +64,7 @@ DOSSIERS = {
             ('Silo-couloir / fourrage', True, False),
             ('Tracteur (une cabine) + remorque de balles', True, False),
             ('Ouvrier (1,75 m)', False, True)],
-        betail='vache', n_ext=11, n_int=26),
+        betail='vache', n_ext=11, n_int=26, E_porc_ext=2.0)       # E_porc_ext = longueur de référence pour normaliser les distances du test de répartition (vache ~ 2,4 m),
 }
 
 

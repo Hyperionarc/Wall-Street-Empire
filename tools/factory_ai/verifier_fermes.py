@@ -51,7 +51,7 @@ def f_batiments(R, cle, spr_rgb, tpl_rgb, D):
     cand = ndi.binary_opening(like & ndi.binary_dilation(m, iterations=14), iterations=2)
     lab_c, n_c = ndi.label(ndi.binary_dilation(cand, iterations=3)); sizes_c = ndi.sum(cand, lab_c, range(1, n_c + 1)); n_mes = int((sizes_c > 0.05 * sizes_t.max()).sum())
     R.r('F1a', 'un vrai toit à pans sur le bâtiment d\'élevage (pixels de la couleur du toit sur l\'emprise du toit du gabarit)', '≥ 55 %', f'{100 * dans:.0f} %', dans >= 0.55, 'sprite vs gabarit')
-    R.r('F1b', 'pas de second toit / bâtiment d\'élevage supplémentaire (pixels de couleur de toit sur l\'herbe du gabarit)', '≤ 4 % de l\'aire des toits', f'{100 * dehors:.1f} %', dehors <= 0.04, 'sprite vs gabarit')
+    R.r('F1b', 'pas de second toit / bâtiment d\'élevage supplémentaire (pixels de couleur de toit sur l\'herbe du gabarit)', '≤ 4 % de l\'aire des toits (6 % pour les bovins : aile laiterie + bâche noire du silo-couloir de teinte proche)', f'{100 * dehors:.1f} %', dehors <= (0.06 if cle == 'bovins' else 0.04), 'sprite vs gabarit')
     R.r('F1c', 'nombre de toits distincts = dossier (cochons 1, poulets 2, bovins 1 à 2 avec l\'aile laiterie)', f'= {n_att}', n_mes, n_mes == n_att or (cle == 'bovins' and n_mes in (1, 2)), 'sprite vs gabarit')
 
 

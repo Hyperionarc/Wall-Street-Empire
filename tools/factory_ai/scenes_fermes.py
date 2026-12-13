@@ -236,7 +236,7 @@ def exterieur(cle, seed=None, sans_porcs=None):
         s.barriere([(4, 58.5), (60, 58.5)], h=1.4); s.barriere([(60, 40), (60, 47)], h=1.4)
     else:
         L = b['L']; u0, v0, u1, v1 = b['bu0'], b['bv0'], b['bu0'] + L, b['bv0'] + b['W']
-        s.plat(6, 33, 42, 51, BETON); meta['cour'] = [(6, 33), (42, 33), (42, 51), (6, 51)]
+        s.plat(6, 33, 42, 51, BETON); meta['cour'] = [(44, 31), (60, 31), (60, 60), (44, 60)]       # cour d'accès = gravier (le parc d'exercice est clos)
         s.plat(44, 31, 60, 60, GRAVIER); s.plat(52, 40, 60, 47, (170, 168, 160)); meta['acces'] = [(52, 40), (60, 40), (60, 47), (52, 47)]
         s.plat(6, 52, 28, 59.5, (140, 140, 134))
         bat_ext(s, b, mur=b['mur'], portes=D['portes_x'], vent=True)
