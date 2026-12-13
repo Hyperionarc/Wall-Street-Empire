@@ -55,14 +55,14 @@ def ouvrier(s, u, v, th=0.0, prof=0.0):
     s.ell(u, v, 1.62, 0.12, 0.12, 0.13, th, (222, 180, 150), prof=prof + 0.02)
 
 
-ROBES = [((228, 152, 148), False, 5), ((238, 176, 168), False, 3), ((206, 124, 112), False, 1), ((166, 98, 66), False, 2), ((236, 220, 210), True, 2), ((226, 168, 160), True, 1)]      # rose, rose clair, rose soutenu, Duroc brun, Pietrain blanc + noir, rose tacheté noir
+ROBES = [((228, 152, 148), False, 5), ((238, 176, 168), False, 3), ((206, 124, 112), False, 2), ((166, 98, 66), False, 3), ((184, 112, 82), False, 2), ((222, 160, 140), False, 2)]      # rose, rose clair, rose soutenu, Duroc brun, Pietrain blanc + noir, rose tacheté noir
 
 
 def robe(rnd):
     r = rnd.choices(ROBES, [x[2] for x in ROBES])[0]; return r[0], r[1]
 
 
-def porcs(s, zones, n, rnd, E=1.0):
+def porcs(s, zones, n, rnd, E=1.0, dessiner=True):
     """Porcs en groupes irréguliers : ~70 % en grappes serrées, ~30 % isolés (un troupeau réel n'est ni en grille ni en nuage uniforme)."""
     out = []
     for poly in zones:
@@ -75,7 +75,9 @@ def porcs(s, zones, n, rnd, E=1.0):
         for (u, v) in pts:
             pose = rnd.choice(['stand', 'stand', 'lie', 'eat', 'walk'])
             col, tach = robe(rnd)
-            pig(s, u, v, rnd.uniform(0, 2 * math.pi), rnd.random(), pose, col, E=E, taches=tach); out.append((u, v, pose))
+            th, ph = rnd.uniform(0, 2 * math.pi), rnd.random()
+            if dessiner: pig(s, u, v, th, ph, pose, col, E=E, taches=tach)
+            out.append((u, v, pose, col, th, ph))
     return out
 
 
@@ -138,7 +140,8 @@ def balles_stock(s, u0, v0, cols, rangs, h=3):
 
 
 # ------------------------------------------------------------------ EXTÉRIEUR
-def exterieur(cle, seed=None):
+def exterieur(cle, seed=None, sans_porcs=None):
+    if sans_porcs is None: sans_porcs = (cle == 'cochons')           # cochons : les porcs sont des sprites posés ensuite (porcs_lib), jamais dessinés par FLUX
     D = DOSSIERS[cle]; seed = seed if seed is not None else D.get('graine_gabarit', 3); rnd = random.Random(seed); b = D['bat']
     w, h = D['emprise']; W_, H_ = 1024, 640
     wc = (W_ - 64) * 2 / (w + h)
@@ -155,13 +158,17 @@ def exterieur(cle, seed=None):
         u0, v0, u1, v1 = bat_ext(s, b, portes=portes)
         silos_ext(s, D['silos'], vers=lambda v: (u1 + 0.3, v, 5.2))
         quai_ext(s, b, D['quai'])
+        qd = D['quai']; dep = (u0 + u1 + v0 + v1) / 2 + 0.01 + 6
+        s.quad([(u0 + qd['x0'] + 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, 3.4), (u0 + qd['x0'] + 1.2, v1 + 0.03, 3.4)], (52, 48, 44), dep + 3)       # porte de quai (même que dedans)
         s.cyl_v(6.5, 39.5, 3.5, 3.2, (160, 160, 154), cone=0.35)                          # cuve à lisier ronde
         s.tube((7.5, 36.0, 1.0), (9.5, 31.5, 0.8), 6, (110, 80, 50), prof=60)
         auvent(s, 5, 45, 20, 57, nb=9, rnd=rnd)
         for poly, n in ((A, 9), (B, 5)):
-            meta['animaux'] += porcs(s, [poly], n, rnd, E=Ep)
+            meta['animaux'] += porcs(s, [poly], n, rnd, E=Ep, dessiner=not sans_porcs)
         s.barriere([(9, 36), (20, 37.5), (26.5, 33.5), (23, 28.5)], h=1.2); s.barriere([(25.5, 32.5), (29.5, 35.5), (34, 33)], h=1.2)
         for v_ in (44.0, 52.0): s.ecyl((60, v_, 0), (60, v_, 2.2), 0.18, (90, 90, 90), prof=60 + v_)               # piliers du portail (accès route ouvert entre les deux)
+        meta['porte_quai'] = [(u0 + qd['x0'] + 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, qd['haut']), (u0 + qd['x1'] - 1.2, v1 + 0.03, 3.4), (u0 + qd['x0'] + 1.2, v1 + 0.03, 3.4)]
+        meta['zones_sans_porcs'] = dict(gravier=[[(4, 42), (60, 42), (60, 58), (4, 58)], [(34, 30), (60, 30), (60, 58), (34, 58)]], auvent=[(5, 45), (20, 45), (20, 57), (5, 57)], haut_auvent=3.4)
         meta['emprises'] = [('batiment', [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), ('quai', [(u0 + D['quai']['x0'], v1), (u0 + D['quai']['x1'], v1), (u0 + D['quai']['x1'], v1 + 8.5), (u0 + D['quai']['x0'], v1 + 8.5)]),
                             ('silos', [(55.9, 11.6), (59.7, 11.6), (59.7, 27.4), (55.9, 27.4)]), ('auvent', [(5, 45), (20, 45), (20, 57), (5, 57)]), ('cuve', [(3, 36), (10, 36), (10, 43), (3, 43)]),
                             ('courette_a', A), ('courette_b', B), ('cour_gravier', [(34, 34), (60, 34), (60, 58), (34, 58)])]
@@ -245,8 +252,8 @@ def interieur(cle, seed=5):
                 s.tube((x0 + 1.0, yt, 1.3), (x0 + 1.0, W / 2, 3.0), 4, (160, 164, 168), prof=900)                   # descente d'aliment depuis la ligne
         s.tube((0, W / 2, 3.0), (L + 4, W / 2, 3.0), 8, (170, 174, 178), prof=905)                                 # ligne d'alimentation (liaison silos)
         s.tube((0, 0.6, 0.8), (L, 0.6, 0.8), 3, (60, 120, 170), prof=-20)                                           # ligne d'abreuvoirs
-        n = 0
-        for poly in pens: n += len(porcs(s, [poly], max(2, D['n_int'] // len(pens) + rnd.randint(-1, 2)), rnd, E=D['E_porc_int']))
+        n = 0; animaux_int = []
+        for poly in pens: animaux_int += porcs(s, [poly], max(2, D['n_int'] // len(pens) + rnd.randint(-1, 2)), rnd, E=D['E_porc_int'])
         ouvrier(s, 22, W / 2, prof=500)
     elif cle == 'poulets':
         for y in (2.2, 4.4, 7.6, 9.8):
@@ -296,9 +303,11 @@ def interieur(cle, seed=5):
     # quai de chargement : MÊME position que dehors (mêmes x0..x1 le long du long pan avant, même rampe) ; porte du long pan avant ouverte entre deux jambages
     q = D['quai']
     if cle != 'bovins':
-        for x in (q['x0'] + 1.0, q['x1'] - 1.0): s.obox(x, W - 0.1, 0, 0.3, 0.3, 3.2, 0, (70, 60, 52), prof=210)
+        for x in (q['x0'] + 1.2, q['x1'] - 1.2): s.obox(x, W - 0.1, 0, 0.4, 0.4, 3.4, 0, (52, 48, 44), prof=210)
+        s.obox((q['x0'] + q['x1']) / 2, W - 0.1, 3.4, q['x1'] - q['x0'] - 2.0, 0.4, 0.4, 0, (52, 48, 44), prof=212)          # linteau de la porte de quai
+        s.obox((q['x0'] + q['x1']) / 2, W - 0.1, 0, q['x1'] - q['x0'] - 2.4, 0.3, q['haut'], 0, (150, 150, 146), prof=205)          # seuil / bord du quai
         quai_ext(s, dict(bu0=0.0, bv0=0.0, W=W), q)
-    return s, dict(L=L, W=W)
+    return s, dict(L=L, W=W, animaux=locals().get('animaux_int', []))
 
 
 if __name__ == '__main__':

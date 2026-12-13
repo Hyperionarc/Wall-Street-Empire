@@ -7,7 +7,7 @@ import scenes_fermes as SF
 T = os.path.join(ICI, 'travail', 'v2')
 def go(cle, vue, graines, prio):
     os.makedirs(os.path.join(T, 'gab'), exist_ok=True)
-    s, m = (SF.exterieur(cle) if vue == 'ext' else SF.interieur(cle)); g = s.rendu().convert('RGB')
+    s, m = (SF.exterieur(cle, sans_porcs=(vue == 'ext_vide')) if vue.startswith('ext') else SF.interieur(cle)); g = s.rendu().convert('RGB')
     gp = os.path.join(T, 'gab', f'{cle}_{vue}.png'); g.save(gp)
     refs = [gp] if vue == 'ext' else [gp, os.path.join(T, 'choisi', f'{cle}_ext.png')]
     for sd in graines:

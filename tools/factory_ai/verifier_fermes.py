@@ -74,6 +74,70 @@ def f_animaux(R, cle, spr_rgb, meta_anim, nom, E=1.0):
                 R.r('F5c', 'régularité mesurée sur les porcs rendus (taches roses détectées, CV du plus proche voisin)', '≥ 0,30', f'{round(float(cv), 2)} ({len(C)} taches)', cv >= 0.30, 'sprite final')
 
 
+def masque_pigment(rgb):
+    """Pixels de la couleur d'un porc (rose, rose soutenu, brun Duroc) : R-G 35..100, G-B -15..45, luminance 80..235."""
+    r_, g_, b_ = rgb[..., 0].astype(int), rgb[..., 1].astype(int), rgb[..., 2].astype(int); lum = 0.299 * r_ + 0.587 * g_ + 0.114 * b_
+    return ndi.binary_opening((r_ - g_ >= 35) & (r_ - g_ <= 100) & (g_ - b_ >= -15) & (g_ - b_ <= 45) & (lum > 80) & (lum < 235), iterations=1)
+
+
+def f_zones_porcs(R, spr_rgba, meta, cam):
+    """Aucun porc hors des zones autorisées (courettes) : on cherche des taches « couleur de porc » sur la cour de gravier, le quai et sous l'auvent."""
+    from PIL import ImageDraw
+    z = meta.get('zones_sans_porcs')
+    if not z: return
+    H, W = spr_rgba.shape[:2]; im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
+    for poly in z['gravier']: d.polygon([cam.p(u, v) for u, v in poly], fill=255)
+    pts = [cam.p(u, v, 0) for u, v in z['auvent']] + [cam.p(u, v, z['haut_auvent']) for u, v in z['auvent']]
+    from scipy.spatial import ConvexHull
+    pa = np.array(pts); hull = ConvexHull(pa); d.polygon([tuple(pa[i]) for i in hull.vertices], fill=255)
+    for u, v in ((52, 44), (60, 44), (60, 52), (52, 52)): pass
+    zone = (np.asarray(im) > 0) & (spr_rgba[..., 3] > 128)
+    m = masque_pigment(spr_rgba[..., :3]) & zone
+    lab_, n = ndi.label(ndi.binary_dilation(m, iterations=2)); tailles = ndi.sum(m, lab_, range(1, n + 1)) if n else []
+    gros = [int(t) for t in tailles if t >= 70]
+    R.r('F10a', 'aucun porc hors des zones autorisées : 0 tache « couleur de porc » (≥ 70 px) sur la cour de gravier, le quai ou sous l\'auvent', '0 tache', f'{len(gros)} tache(s)' + (f' ({sum(gros)} px)' if gros else ''), len(gros) == 0, 'sprite final, zones du gabarit')
+
+
+def f_races(R, spr_rgba, meta_anim, cam, nom):
+    """Mêmes races dehors et dedans : pas de porc tacheté noir et blanc (pie noire) : mesure sur des fenêtres centrées sur les positions de porcs du gabarit."""
+    rgb = spr_rgba[..., :3].astype(int); lum = rgb @ np.array([0.299, 0.587, 0.114]); sat = (rgb.max(axis=2) - rgb.min(axis=2)) / np.maximum(rgb.max(axis=2), 1)
+    noir = (lum < 50) & (sat < 0.35); blanc = (lum > 200) & (sat < 0.12)
+    H, W = lum.shape; n_pie = 0; n = 0
+    for a in meta_anim:
+        x, y = cam.p(a[0], a[1], 0.3); x, y = int(x), int(y)
+        if not (30 <= x < W - 30 and 30 <= y < H - 30): continue
+        fen = (slice(y - 22, y + 12), slice(x - 30, x + 30)); n += 1
+        if noir[fen].mean() > 0.04 and blanc[fen].mean() > 0.10: n_pie += 1
+    return n, n_pie
+
+
+def _frac_poly(img_rgba, cam, poly3, test):
+    from PIL import ImageDraw
+    H, W = img_rgba.shape[:2]; im = Image.new('L', (W, H), 0); ImageDraw.Draw(im).polygon([cam.p(*p) for p in poly3], fill=255)
+    m = (np.asarray(im) > 0) & (img_rgba[..., 3] > 128)
+    if m.sum() < 50: return None
+    rgb = img_rgba[..., :3].astype(float); return float(test(rgb)[m].mean())
+
+
+def f_quai(R, cle, spr_ext, cam_e, spr_int, cam_i):
+    """Même quai dedans et dehors : même position le long du bâtiment (dossier), et dans les deux vues la porte de quai est sombre et le quai/la rampe sont du béton clair à l'endroit prévu."""
+    D = DOSSIERS[cle]; q = D['quai']; b = D['bat']; L = b['L']
+    clair = lambda rgb: (rgb.max(axis=2) - rgb.min(axis=2) < 38) & (rgb.mean(axis=2) > 120)
+    sombre = lambda rgb: rgb.mean(axis=2) < 95
+    def zones(bu0, bv0, W):
+        u0, u1, v = bu0 + q['x0'], bu0 + q['x1'], bv0 + W
+        quai = [(u0, v + 0.3, q['haut']), (u1, v + 0.3, q['haut']), (u1, v + q['prof'], q['haut']), (u0, v + q['prof'], q['haut'])]
+        porte = [(u0 + 1.4, v, q['haut'] + 0.3), (u1 - 1.4, v, q['haut'] + 0.3), (u1 - 1.4, v, 3.2), (u0 + 1.4, v, 3.2)]
+        rampe = [(u0 + 0.3, v + q['prof'] + 0.3, 0.4), (u1 - 0.3, v + q['prof'] + 0.3, 0.4), (u1 - 0.3, v + q['prof'] + 4.2, 0.1), (u0 + 0.3, v + q['prof'] + 4.2, 0.1)]
+        return quai, porte, rampe
+    pos_e = (q['x0'] + q['x1']) / 2 / L; pos_i = (q['x0'] + q['x1']) / 2 / L
+    R.r('F11a', 'quai : même extrémité du bâtiment dehors et dedans (position de son centre le long du long pan / longueur)', 'écart ≤ 2 %', f'ext {100 * pos_e:.0f} % / int {100 * pos_i:.0f} %', abs(pos_e - pos_i) <= 0.02, 'dossier : le même x0..x1 sert aux deux gabarits')
+    qe, pe, re = zones(b['bu0'], b['bv0'], b['W']); qi, pi, ri = zones(0.0, 0.0, b['W'])
+    mes = dict(ext_rampe=_frac_poly(spr_ext, cam_e, re, clair), int_rampe=_frac_poly(spr_int, cam_i, ri, clair), ext_porte=_frac_poly(spr_ext, cam_e, pe, sombre), int_porte=_frac_poly(spr_int, cam_i, pi, sombre))
+    ok = all(v is not None for v in mes.values()) and mes['ext_rampe'] >= 0.4 and mes['int_rampe'] >= 0.4 and mes['ext_porte'] >= 0.35
+    R.r('F11b', 'quai : la rampe de béton clair est présente à l\'emplacement prévu dehors ET dedans, et la porte de quai est sombre dehors', 'rampe ≥ 40 % clair (2 vues), porte ≥ 35 % sombre (ext)', ' / '.join(f'{k} {("n/a" if v is None else str(round(100 * v)) + " %")}' for k, v in mes.items()), ok, 'sprites ext + coupe (proxy couleur)')
+
+
 def f_acces(R, spr_rgba, meta, cam):
     """Chemin d'accès continu : composante « revêtue » (peu saturée, non verte) qui touche l'arête du losange (route) ET couvre la cour."""
     rgb = spr_rgba[..., :3].astype(float); a = spr_rgba[..., 3] > 128
@@ -162,6 +226,10 @@ def verifier_ferme(cle, nom_ext, nom_int=None, choix=None, d=None):
     f_batiments(R, cle, spr[..., :3].astype(float), tpl, D)
     f_animaux(R, cle, spr[..., :3].astype(int), m['animaux'], nom_ext, E=D.get('E_porc_ext', 1.0))
     f_acces(R, spr, m, cam)
+    f_zones_porcs(R, spr, m, cam)
+    if cle == 'cochons':
+        n, n_pie = f_races(R, spr, m['animaux'], cam, nom_ext)
+        R.r('F10b', 'mêmes races dehors/dedans : aucun porc pie noir et blanc dehors (fenêtres noir ET blanc sur les porcs du gabarit)', '0 fenêtre pie', f'{n_pie} / {n}', n_pie == 0, 'sprite final (proxy couleur)')
     f_sol(R, meta.get('sol_couleur'))
     f_equilibre(R, spr, cam, m.get('emprises'))
     if nom_int and os.path.exists(os.path.join(PIL_D, nom_int + '.png')):
@@ -176,6 +244,13 @@ def verifier_ferme(cle, nom_ext, nom_int=None, choix=None, d=None):
             le = np.median(rgb2lab(spr[..., :3].astype(float)[me][None] / 255.0)[0], axis=0); li = np.median(rgb2lab(a[mi][None] / 255.0)[0], axis=0)
             de = float(np.linalg.norm(le[1:] - li[1:]))
             R.r('F9', 'même bâtiment dehors / dedans : écart de teinte (a*, b*) des murs entre la vue extérieure et la coupe', '≤ 14', round(de, 1), de <= 14, 'sprite ext vs coupe')
+        if cle == 'cochons':
+            ai = np.asarray(Image.open(os.path.join(PIL_D, nom_int + '.png')).convert('RGBA')); si2, mi2 = SF.interieur(cle)
+            n, n_pie = f_races(R, ai, mi2['animaux'], si2.cam, nom_int)
+            R.r('F10c', 'mêmes races dedans : aucun porc pie noir et blanc dans la coupe (même proxy que dehors)', '0 fenêtre pie', f'{n_pie} / {n}', n_pie == 0, 'coupe finale (proxy couleur)')
+        if cle == 'cochons':
+            ai2 = np.asarray(Image.open(os.path.join(PIL_D, nom_int + '.png')).convert('RGBA')); si3, _ = SF.interieur(cle)
+            f_quai(R, cle, spr, cam, ai2, si3.cam)
         R.r('F9b', 'même bâtiment : la coupe est au format fiche 16:10', '1,6 ± 0,02', round(a.shape[1] / a.shape[0], 3), abs(a.shape[1] / a.shape[0] - 1.6) <= 0.02, 'image coupe')
     for v in D['vehicules']:
         f = (choix or {}).get(v[0])

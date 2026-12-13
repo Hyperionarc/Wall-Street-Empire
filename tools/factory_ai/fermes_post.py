@@ -139,3 +139,19 @@ def forcer_acces(im, sc, meta, decalage_m=14.0):
     out = arr.copy(); out[..., :3] = np.clip(arr[..., :3] * (1 - mk[..., None]) + src * mk[..., None], 0, 255).astype('uint8')
     meta['acces_force_par_code'] = True
     return Image.fromarray(out, 'RGBA')
+
+
+def peindre_porte_quai(im, cam, poly3):
+    """Porte de quai : FLUX l'oublie parfois (le mur de briques passe au-dessus du quai). On la peint à l'endroit EXACT du gabarit : vantail acier sombre à nervures, cadre clair, ombre intérieure en haut (la même porte est dans la coupe)."""
+    im = im.convert('RGBA'); pts = [cam.p(*p) for p in poly3]
+    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = pts          # bas-gauche, bas-droit, haut-droit, haut-gauche
+    H, W = im.height, im.width; yy, xx = np.mgrid[0:H, 0:W]
+    m = Image.new('L', im.size, 0); ImageDraw.Draw(m).polygon(pts, fill=255); mm = np.asarray(m) > 0
+    t = np.clip((xx - x0) / max(1.0, x1 - x0), 0, 1); haut = (y3 - y0) + (y2 - y3 - (y1 - y0)) * t * 0       # coordonnées normalisées le long de la porte
+    ybas = y0 + (y1 - y0) * t; yhaut = y3 + (y2 - y3) * t; h = np.clip((yy - yhaut) / np.maximum(ybas - yhaut, 1), 0, 1)
+    base = np.stack([48 + 14 * h, 47 + 14 * h, 46 + 14 * h], -1)
+    base = base * (0.82 + 0.18 * (np.sin(t * 2 * np.pi * 7) > 0))[..., None]                                  # nervures verticales
+    a = np.asarray(im).astype(float); a[mm, :3] = base[mm]
+    cad = np.asarray(Image.fromarray((mm * 255).astype('uint8')).filter(ImageFilter.MaxFilter(5))) > 0; cad &= ~mm
+    a[cad, :3] = a[cad, :3] * 0.4 + np.array([190, 188, 182]) * 0.6
+    return Image.fromarray(a.clip(0, 255).astype('uint8'), 'RGBA')

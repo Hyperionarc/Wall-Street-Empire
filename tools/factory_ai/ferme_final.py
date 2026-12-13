@@ -29,11 +29,15 @@ def choisir_vehicules(cle, seeds_par_nom=None):
 
 def finaliser_ext(cle, vehs):
     nom = f'ferme_{cle}_ext'; D = DOSSIERS[cle]; res = []
-    for f in sorted(glob.glob(os.path.join(T, 'out', f'{cle}_ext_*.png'))):
+    for f in sorted(glob.glob(os.path.join(T, 'out', f'{cle}_ext_vide_*.png' if cle == 'cochons' else f'{cle}_ext_*.png'))):
         sd = int(f[:-4].split('_')[-1]); sortie = os.path.join(T, 'cand', f'{cle}_ext_{sd}'); mes = {}
         def post(im, sc, meta):
             im = FP.corrige_sol(im, sc, mes)
             if meta.get('acces'): im = FP.forcer_acces(im, sc, meta)
+            if meta.get('porte_quai'): im = FP.peindre_porte_quai(im, sc.cam, meta['porte_quai'])
+            if cle == 'cochons':
+                import porcs_lib as PL
+                im = PL.poser(im, sc.cam, meta['animaux'], D['E_porc_ext'])          # porcs = sprites du héros, uniquement dans les courettes
             vl = [dict(v) for v in meta['vehicules']]
             im = FP.pose_vehicules(im, sc, vl, vehs); meta['vehicules_poses'] = vl
             return im
