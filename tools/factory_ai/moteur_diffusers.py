@@ -120,7 +120,7 @@ class Producteur:
         emb = torch.load(self._chemin_emb(prompt))
         kw = dict(prompt_embeds=emb, height=int(h), width=int(w), guidance_scale=1.0,
                   num_inference_steps=int(steps or self.steps), generator=torch.Generator('cpu').manual_seed(int(seed)))
-        if image is not None:
-            kw['image'] = image.convert('RGB')
+        if image is not None:      # une image, ou une liste d'images de référence (gabarit + image de cohérence)
+            kw['image'] = [i.convert('RGB') for i in image] if isinstance(image, (list, tuple)) else image.convert('RGB')
         with torch.no_grad():
             return self.pipe(**kw).images[0]

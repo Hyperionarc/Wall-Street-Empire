@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Contrôles de CONTENU des fermes et de leurs véhicules (en plus de verifier_regles.py qui contrôle la géométrie).
+    /root/imggen/venv/bin/python verifier_fermes.py cochons [--json sortie.json]
+Chaque test : énoncé, seuil, valeur mesurée, verdict, et « source » (sprite final / gabarit / OCR). Ce qui n'est pas mesurable automatiquement est listé à part (NM) : candidats à choisir par le patron."""
+import json, math, os, sys
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+from skimage.color import rgb2lab
+ICI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ICI)
+import contrat as K
+import scenes_fermes as SF
+from dossiers_fermes import DOSSIERS, HERBE
+from gabarit_iso import ombre
+import fermes_post as FP
+RACINE = FP.RACINE; PIL_D = FP.PIL_D; T = FP.T
+_OCR = None
+
+
+def ocr(img):
+    """Texte lu par rapidocr (ONNX, installé dans le venv) : liste de (texte, confiance)."""
+    global _OCR
+    from rapidocr_onnxruntime import RapidOCR
+    _OCR = _OCR or RapidOCR()
+    arr = np.asarray(img.convert('RGB'))[..., ::-1]
+    res, _ = _OCR(arr)
+    return [(r[1], float(r[2])) for r in (res or [])]
+
+
+def lab(rgb): return rgb2lab(np.asarray(rgb, float)[None] / 255.0)[0]
+
+
+class Rapport:
+    def __init__(s): s.L = []
+    def r(s, code, enonce, seuil, mesure, ok, source): s.L.append(dict(code=code, enonce=enonce, seuil=seuil, mesure=mesure, ok=bool(ok), source=source))
+
+
+def f_batiments(R, cle, spr_rgb, tpl_rgb, D):
+    b = D['bat']; faces = [ombre(b['toit'], 1.15), ombre(b['toit'], 0.8)]
+    if cle == 'bovins': faces += [ombre((110, 116, 118), 1.15), ombre((110, 116, 118), 0.8)]
+    lab_s = rgb2lab(spr_rgb / 255.0); like = np.zeros(spr_rgb.shape[:2], bool); m = np.zeros_like(like); dans_n = 0; tot_n = 0
+    for c in faces:                                               # couleur du toit mesurée sur le sprite, face par face (pan éclairé / pan à l'ombre)
+        mf = ndi.binary_opening(np.abs(tpl_rgb - np.array(c)).max(axis=2) <= 2, iterations=1)
+        if mf.sum() < 300: continue
+        med = np.median(lab_s[mf], axis=0); lk = np.linalg.norm(lab_s - med, axis=2) < 12
+        like |= lk; m |= mf; dans_n += (lk & mf).sum(); tot_n += mf.sum()
+    dans = dans_n / max(1, tot_n)
+    herbe_t = (np.abs(tpl_rgb - np.array(HERBE)).max(axis=2) <= 1)                 # un 2e toit apparaîtrait là où le gabarit ne montre que de l'herbe
+    dehors = (like & herbe_t & ~ndi.binary_dilation(m, iterations=14)).sum() / max(1, m.sum())
+    lab_t, n_t = ndi.label(ndi.binary_dilation(m, iterations=3)); sizes_t = ndi.sum(m, lab_t, range(1, n_t + 1)); n_att = int((sizes_t > 0.05 * sizes_t.max()).sum())
+    cand = ndi.binary_opening(like & ndi.binary_dilation(m, iterations=14), iterations=2)
+    lab_c, n_c = ndi.label(ndi.binary_dilation(cand, iterations=3)); sizes_c = ndi.sum(cand, lab_c, range(1, n_c + 1)); n_mes = int((sizes_c > 0.05 * sizes_t.max()).sum())
+    R.r('F1a', 'un vrai toit à pans sur le bâtiment d\'élevage (pixels de la couleur du toit sur l\'emprise du toit du gabarit)', '≥ 55 %', f'{100 * dans:.0f} %', dans >= 0.55, 'sprite vs gabarit')
+    R.r('F1b', 'pas de second toit / bâtiment d\'élevage supplémentaire (pixels de couleur de toit sur l\'herbe du gabarit)', '≤ 4 % de l\'aire des toits', f'{100 * dehors:.1f} %', dehors <= 0.04, 'sprite vs gabarit')
+    R.r('F1c', 'nombre de toits distincts = dossier (cochons 1, poulets 2, bovins 1 à 2 avec l\'aile laiterie)', f'= {n_att}', n_mes, n_mes == n_att or (cle == 'bovins' and n_mes in (1, 2)), 'sprite vs gabarit')
+
+
+def f_animaux(R, cle, spr_rgb, meta_anim, nom):
+    if len(meta_anim) >= 5:
+        P = np.array([(a[0], a[1]) for a in meta_anim], float); n = len(P)
+        d = np.sqrt(((P[:, None] - P[None]) ** 2).sum(-1)); np.fill_diagonal(d, 1e9); nn = d.min(axis=1)
+        cv = nn.std() / nn.mean(); area = (np.ptp(P[:, 0]) + 1) * (np.ptp(P[:, 1]) + 1); R_ce = nn.mean() / (0.5 / math.sqrt(n / area))
+        R.r('F5a', 'régularité du bétail posé par le code : coefficient de variation de la distance au plus proche voisin (grille régulière ≈ 0)', '≥ 0,35', round(float(cv), 2), cv >= 0.35, 'positions du gabarit')
+        gr = float((nn <= 0.45 * np.median(nn) * 1.8).mean()) if False else float((nn <= 2.0).mean() if cle == 'cochons' else (nn <= 3.2).mean()); iso = int((nn >= (3.0 if cle == 'cochons' else 5.0)).sum())
+        R.r('F5b', 'groupes ET isolés : au moins 40 % du bétail en grappe serrée et au moins 1 individu isolé', '≥ 40 % groupés, ≥ 1 isolé', f'{100 * gr:.0f} % groupés, {iso} isolé(s)', gr >= 0.4 and iso >= 1, 'positions du gabarit')
+    if cle == 'cochons':
+        r_, g_, b_ = spr_rgb[..., 0], spr_rgb[..., 1], spr_rgb[..., 2]
+        rose = (r_ > 175) & (r_ - g_ > 30) & (r_ - g_ < 95) & (b_ > g_ - 12) & (b_ < r_ - 15)
+        lab_, n = ndi.label(ndi.binary_opening(rose, iterations=1))
+        if n >= 5:
+            C = np.array(ndi.center_of_mass(rose, lab_, range(1, n + 1))); keep = ndi.sum(rose, lab_, range(1, n + 1)) >= 12; C = C[keep]
+            if len(C) >= 5:
+                d = np.sqrt(((C[:, None] - C[None]) ** 2).sum(-1)); np.fill_diagonal(d, 1e9); nn = d.min(axis=1); cv = nn.std() / nn.mean()
+                R.r('F5c', 'régularité mesurée sur les porcs rendus (taches roses détectées, CV du plus proche voisin)', '≥ 0,30', f'{round(float(cv), 2)} ({len(C)} taches)', cv >= 0.30, 'sprite final')
+
+
+def f_acces(R, spr_rgba, meta, cam):
+    """Chemin d'accès continu : composante « revêtue » (peu saturée, non verte) qui touche l'arête du losange (route) ET couvre la cour."""
+    rgb = spr_rgba[..., :3].astype(float); a = spr_rgba[..., 3] > 128
+    mx, mn = rgb.max(axis=2), rgb.min(axis=2); sat = (mx - mn) / np.maximum(mx, 1)
+    revet = a & (sat < 0.22) & (rgb[..., 1] <= rgb[..., 2] + 14) & (mx > 80)
+    revet = ndi.binary_closing(ndi.binary_opening(revet, iterations=1), iterations=3)
+    lab_, n = ndi.label(revet)
+    def poly_mask(poly):
+        from PIL import ImageDraw
+        im = Image.new('L', (cam.W, cam.H), 0); ImageDraw.Draw(im).polygon([cam.p(u, v) for u, v in poly], fill=255); return np.asarray(im) > 0
+    acc = poly_mask(meta['acces']); cour = poly_mask(meta['cour'])
+    ids = np.unique(lab_[acc & revet]); ids = ids[ids > 0]
+    if not len(ids):
+        R.r('F6', 'chemin d\'accès continu du bord du losange (route) à la cour', 'même composante revêtue', 'aucun revêtement à l\'entrée', False, 'sprite final'); return
+    best = max(ids, key=lambda i: (lab_ == i)[cour].sum()); comp = lab_ == best
+    cov = comp[cour].sum() / max(1, cour.sum()); acc_cov = comp[acc].sum() / max(1, acc.sum())
+    R.r('F6', 'chemin d\'accès continu : une même zone revêtue couvre ≥ 60 % de la bande d\'entrée au bord du losange ET ≥ 40 % de la cour', '≥ 60 % / ≥ 40 %', f'{100 * acc_cov:.0f} % / {100 * cov:.0f} %', acc_cov >= 0.6 and cov >= 0.4, 'sprite final')
+
+
+def f_sol(R, mes):
+    if mes:
+        R.r('F7', 'écart de couleur de l\'herbe avec le sol du jeu (Delta E76, Lab), après calage', '≤ 6', f"{mes['de_apres']} (avant calage {mes['de_avant']})", mes['de_apres'] <= 6, 'sprite final vs capture du jeu')
+
+
+def f_equilibre(R, spr_rgba, cam):
+    rgb = spr_rgba[..., :3].astype(float); a = spr_rgba[..., 3] > 128
+    import colorsys
+    hsv = __import__('skimage.color', fromlist=['rgb2hsv']).rgb2hsv(rgb / 255.0)
+    verd = (hsv[..., 0] > 40 / 360) & (hsv[..., 0] < 150 / 360) & (hsv[..., 1] > 0.22) & (hsv[..., 2] < 0.9)
+    occ = a & ~verd
+    (xt, yt), (xr, yr), (xb, yb), (xl, yl) = cam.losange(); cx, cy = (xr + xl) / 2, (yt + yb) / 2
+    H, W = occ.shape; yy, xx = np.mgrid[0:H, 0:W]
+    dia = a & (np.abs(xx - cx) / ((xr - xl) / 2) + np.abs(yy - cy) / ((yb - yt) / 2) <= 1.0)
+    q = {'haut': dia & (yy < cy - np.abs(xx - cx) * 0.5 * 0 ) & (np.abs(xx - cx) * (yb - yt) < (cy - yy) * (xr - xl)),
+         'bas': dia & (np.abs(xx - cx) * (yb - yt) < (yy - cy) * (xr - xl)),
+         'gauche': dia & (xx < cx) & (np.abs(yy - cy) * (xr - xl) <= (cx - xx) * (yb - yt)),
+         'droite': dia & (xx > cx) & (np.abs(yy - cy) * (xr - xl) <= (xx - cx) * (yb - yt))}
+    f = {k: float((occ & m).sum() / max(1, m.sum())) for k, m in q.items()}
+    ys, xs = np.nonzero(occ & dia); off = math.hypot((xs.mean() - cx) / ((xr - xl) / 2), (ys.mean() - cy) / ((yb - yt) / 2))
+    R.r('F8a', 'équilibre : chaque quart du losange (haut/bas/gauche/droite) est occupé (non-herbe) entre 8 et 80 %', '8 – 80 %', ' / '.join(f'{k} {100 * v:.0f} %' for k, v in f.items()), all(0.08 <= v <= 0.8 for v in f.values()), 'sprite final')
+    R.r('F8b', 'équilibre : centre de masse de l\'occupation proche du centre du losange', '≤ 0,25 demi-diagonale', round(off, 2), off <= 0.25, 'sprite final')
+
+
+def f_vehicule(R, nom, sprite_path, seed=None):
+    """Un seul poste de conduite + pas de texte/logo, sur le sprite haute résolution du véhicule."""
+    from scenes_objets import gabarit_objet
+    s = gabarit_objet(nom); cam = s.cam
+    tpl = np.asarray(s.rendu(avec_sol=False).convert('RGB')).astype(int)
+    verre_t = (np.abs(tpl - np.array([30, 44, 56])).max(axis=2) <= 3)
+    ys, xs = np.nonzero(verre_t); cab = (xs.min() - 60, ys.min() - 90, xs.max() + 60, ys.max() + 120)
+    meta = json.load(open(sprite_path[:-4] + '.json')); box = meta['gabarit_box']
+    im = Image.open(sprite_path).convert('RGBA')
+    full = np.zeros((cam.H, cam.W, 4), np.uint8); full[box[1]:box[1] + im.height, box[0]:box[0] + im.width] = np.asarray(im)
+    rgb = full[..., :3].astype(int); a = full[..., 3] > 128
+    lum = rgb @ np.array([0.299, 0.587, 0.114])
+    verre = a & (lum < 125) & (lum > 22) & (rgb[..., 2] >= rgb[..., 0] - 3)
+    verre = ndi.binary_opening(verre, iterations=3)
+    lab_, n = ndi.label(verre); blobs = []
+    ys_a, xs_a = np.nonzero(a); y_top, y_bot = ys_a.min(), ys_a.max()
+    for i in range(1, n + 1):
+        m = lab_ == i; ar = int(m.sum())
+        cy_, cx_ = ndi.center_of_mass(m)
+        yy_, xx_ = np.nonzero(m); ext = ar / ((np.ptp(yy_) + 1) * (np.ptp(xx_) + 1))
+        if ar >= 3000 and ext >= 0.3 and 55 <= lum[m].mean() <= 125 and cy_ < y_top + 0.68 * (y_bot - y_top): blobs.append((ar, cx_, cy_))        # surfaces vitrées : gris sombre (lum. moyenne 55-125 ; les lamelles noires et pneus sont plus sombres), compactes, grandes, dans la partie haute (les pneus sont en bas)
+    dehors = [b for b in blobs if not (cab[0] <= b[1] <= cab[2] and cab[1] <= b[2] <= cab[3])]
+    R.r(f'F3-{nom}', f'{nom} : une seule cabine (aucune surface vitrée sombre hors de la zone cabine du gabarit ; au moins une dans la cabine)', '0 hors zone, ≥ 1 dans la zone', f'{len(blobs) - len(dehors)} dans, {len(dehors)} hors', len(dehors) == 0 and len(blobs) - len(dehors) >= 1, 'sprite véhicule, heuristique vitrage')
+    txt = [t for t in ocr(Image.fromarray(np.dstack([rgb, np.full(a.shape, 255)]).astype('uint8')[box[1]:box[1] + im.height, box[0]:box[0] + im.width].astype('uint8')[..., :3])) if t[1] >= 0.45 and len(t[0].strip()) >= 2]
+    R.r(f'F2-{nom}', f'{nom} : aucun texte / logo lisible (OCR rapidocr, confiance ≥ 0,45)', '0 texte', 'aucun' if not txt else str(txt[:3]), not txt, 'OCR sur sprite véhicule')
+
+
+def verifier_ferme(cle, nom_ext, nom_int=None, choix=None, d=None):
+    PIL_D = d or FP.PIL_D
+    R = Rapport(); D = DOSSIERS[cle]
+    meta = json.load(open(os.path.join(PIL_D, '_meta', nom_ext + '.json')))
+    spr = np.asarray(Image.open(os.path.join(PIL_D, nom_ext + '.png')).convert('RGBA'))
+    if meta.get('miroir_build'): spr = spr[:, ::-1]
+    sc, m = SF.exterieur(cle); cam = sc.cam
+    tpl = np.asarray(sc.rendu().convert('RGB')).astype(int)
+    f_batiments(R, cle, spr[..., :3].astype(float), tpl, D)
+    f_animaux(R, cle, spr[..., :3].astype(int), m['animaux'], nom_ext)
+    f_acces(R, spr, m, cam)
+    f_sol(R, meta.get('sol_couleur'))
+    f_equilibre(R, spr, cam)
+    if nom_int and os.path.exists(os.path.join(PIL_D, nom_int + '.png')):
+        a = np.asarray(Image.open(os.path.join(PIL_D, nom_int + '.png')).convert('RGB')).astype(float)
+        si, _ = SF.interieur(cle); ti = np.asarray(si.rendu().convert('RGB')).astype(int)
+        from gabarit_objets import teinte
+        mur = D['bat']['mur']; m0 = ombre(mur, 0.95)
+        mi = np.zeros(ti.shape[:2], bool)
+        for n in ([0, 1.0, 0], [1.0, 0, 0]): mi |= ndi.binary_erosion(np.abs(ti - np.array(teinte(m0, np.array(n)))).max(axis=2) <= 3, iterations=3)
+        me = ndi.binary_erosion(np.abs(tpl - np.array(mur)).max(axis=2) <= 2, iterations=3)
+        if mi.sum() > 500 and me.sum() > 200:
+            le = np.median(rgb2lab(spr[..., :3].astype(float)[me][None] / 255.0)[0], axis=0); li = np.median(rgb2lab(a[mi][None] / 255.0)[0], axis=0)
+            de = float(np.linalg.norm(le[1:] - li[1:]))
+            R.r('F9', 'même bâtiment dehors / dedans : écart de teinte (a*, b*) des murs entre la vue extérieure et la coupe', '≤ 14', round(de, 1), de <= 14, 'sprite ext vs coupe')
+        R.r('F9b', 'même bâtiment : la coupe est au format fiche 16:10', '1,6 ± 0,02', round(a.shape[1] / a.shape[0], 3), abs(a.shape[1] / a.shape[0] - 1.6) <= 0.02, 'image coupe')
+    for v in D['vehicules']:
+        f = (choix or {}).get(v[0])
+        if f: f_vehicule(R, v[0], f)
+    return R.L
+
+
+NON_MESURABLES = [
+    ('Cohérence fine des équipements entre dehors et dedans (silos/vis/auges/quai identiques)', 'proxy couleur non fiable (FLUX recolore) : montrer les 2 candidats ext et int au patron'),
+    ('Plausibilité de détail : portes, rampes, tuyaux, étanchéité des raccords', 'jugement visuel'),
+    ('Qualité artistique (patine des briques, variété du bardage)', 'jugement visuel'),
+    ('Détail d\'une 2e cabine DESSINÉE sans vitre sombre (cabine peinte)', 'détecté par heuristique vitrage seulement : 2 candidats par véhicule'),
+    ('Logo stylisé sans lettres (OCR aveugle)', 'jugement visuel sur la planche des candidats')]
+
+if __name__ == '__main__':
+    cle = sys.argv[1]
+    nom_ext = f'ferme_{cle}_ext'; nom_int = f'ferme_{cle}_int'
+    vs = {v[0]: os.path.join(FP.VEH_D, v[0] + '.png') for v in DOSSIERS[cle]['vehicules'] if os.path.exists(os.path.join(FP.VEH_D, v[0] + '.png'))}
+    L = verifier_ferme(cle, nom_ext, nom_int, vs)
+    for x in L: print(f"{x['code']:12s} {'OUI' if x['ok'] else 'NON'}  {x['enonce'][:100]:100s} seuil {x['seuil']:24s} mesure {x['mesure']}  [{x['source']}]")
+    if '--json' in sys.argv: json.dump(dict(tests=L, non_mesurables=NON_MESURABLES), open(sys.argv[sys.argv.index('--json') + 1], 'w'), indent=1, ensure_ascii=False)

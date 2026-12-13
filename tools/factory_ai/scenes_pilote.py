@@ -87,7 +87,16 @@ def eolienne():
     return s, dict(type='wind', emprise=(w, h), face_l=None, face_r=None, hauteur_max_m=H_TOUR + R, zones={}, objets=dict(mat=H_TOUR, pale=R))
 
 
-SCENES = {'fpig_6x6': fpig_6x6, 'fpig_6x6_controle': fpig_6x6, 'usine_petite_f1': usine_petite_f1, 'eolienne': eolienne}
+def _ferme(cle):
+    import scenes_fermes as SF
+    from dossiers_fermes import DOSSIERS
+    D = DOSSIERS[cle]; sc, m = SF.exterieur(cle); mur = D['bat']['mur']
+    meta = dict(type=D['nom'], emprise=D['emprise'], face_l=list(mur), face_r=[round(c * 0.72) for c in mur], hauteur_max_m=m['hauteur_max_m'], zones={}, objets={}, ferme=cle, vehicules=m['vehicules'],
+                acces=m.get('acces'), cour=m.get('cour'))
+    return sc, meta
+
+
+SCENES = {'fpig_6x6': fpig_6x6, 'fpig_6x6_controle': fpig_6x6, 'usine_petite_f1': usine_petite_f1, 'eolienne': eolienne, 'ferme_cochons_ext': lambda: _ferme('cochons'), 'ferme_poulets_ext': lambda: _ferme('poulets'), 'ferme_bovins_ext': lambda: _ferme('bovins')}
 
 if __name__ == '__main__':
     import sys

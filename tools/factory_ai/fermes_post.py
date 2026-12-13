@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Post-traitements des fermes : (1) calage de la couleur du sol sur le sol du jeu (mesure + correction Lab), (2) détourage des sprites de véhicules,
+(3) pose des véhicules (sprites séparés, à l'échelle métrique) avec ombre portée. Tourne avec /root/imggen/venv/bin/python (scipy, skimage)."""
+import json, math, os, sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from scipy import ndimage as ndi
+from skimage.color import rgb2lab, lab2rgb
+ICI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ICI)
+import contrat as K
+from dossiers_fermes import HERBE
+RACINE = os.path.normpath(os.path.join(ICI, '..', '..'))
+PIL_D = os.path.join(RACINE, 'assets', 'phase2_hd_cloud', 'pilote')
+VEH_D = os.path.join(PIL_D, 'vehicules')
+T = os.path.join(ICI, 'travail', 'v2')
+SOL_JEU_LAB = (58.3, -14.5, 32.4)       # moyenne Lab du sol herbeux du jeu, mesurée sur capture Playwright (patch 190x90 px sans objet), voir METHODE_ALIGNEE.md
+DIMS = {'camion_betail': (9.0, 2.6), 'camion_citerne': (9.0, 2.6), 'tracteur': (4.2, 2.2), 'remorque_balles': (6.0, 2.4)}
+KX_GEN = {'camion_betail': 80, 'camion_citerne': 80, 'tracteur': 120, 'remorque_balles': 95}
+
+
+# ------------------------------------------------------------------ sol
+def masque_herbe(sc):
+    """Zones du gabarit qui sont de l'herbe (couleur exacte du gabarit) -> masque dans le sprite."""
+    g = np.asarray(sc.rendu().convert('RGB')).astype(int)
+    m = (np.abs(g - np.array(HERBE)).max(axis=2) <= 1)
+    return ndi.binary_erosion(m, iterations=3)
+
+
+def lab_herbe(rgb, m):
+    return rgb2lab(rgb[m][None] / 255.0)[0].mean(axis=0)
+
+
+def delta_e(a, b):
+    return float(np.linalg.norm(np.array(a) - np.array(b)))
+
+
+def corrige_sol(im, sc, mesures=None):
+    """Mesure l'écart (Delta E76) entre l'herbe du sprite et celle du jeu, puis décale L*, a*, b* des pixels d'herbe (masque doux) pour le réduire."""
+    rgb = np.asarray(im.convert('RGB')).astype(float); m = masque_herbe(sc)
+    ok = m & (rgb[..., 1] > rgb[..., 2] + 8)                      # herbe réellement verte dans le sprite (pas d'ombre, pas de bâtiment)
+    if ok.sum() < 500: return im
+    avant = lab_herbe(rgb, ok); d = np.array(SOL_JEU_LAB) - avant
+    lab = rgb2lab(rgb / 255.0)
+    w = ndi.gaussian_filter(m.astype(float), 3) * np.clip((rgb[..., 1] - rgb[..., 2] - 4) / 20.0, 0, 1)      # poids doux : surtout l'herbe, jamais les murs
+    lab2 = lab + w[..., None] * d[None, None, :]
+    out = np.clip(lab2rgb(lab2) * 255, 0, 255)
+    res = np.dstack([out, np.asarray(im.getchannel('A'))]).astype('uint8')
+    if mesures is not None:
+        ap = lab_herbe(out, ok)
+        mesures.update(dict(sol_jeu_lab=list(SOL_JEU_LAB), sprite_avant_lab=[round(float(x), 1) for x in avant], sprite_apres_lab=[round(float(x), 1) for x in ap],
+                            de_avant=round(delta_e(avant, SOL_JEU_LAB), 2), de_apres=round(delta_e(ap, SOL_JEU_LAB), 2), px_herbe=int(ok.sum())))
+    return Image.fromarray(res, 'RGBA')
+
+
+# ------------------------------------------------------------------ véhicules
+def finalise_objet(nom, seed, brut=None, sortie=None):
+    """FLUX brut (fond gris) -> sprite détouré RGBA recadré, avec ancre (point sol du centre du véhicule) en pixels du sprite."""
+    from scenes_objets import gabarit_objet
+    s = gabarit_objet(nom); cam = s.cam
+    tpl = np.asarray(s.masque_volumes()) > 40
+    br = Image.open(brut or os.path.join(T, 'out', f'{nom}_{seed}.png')).convert('RGB')
+    if br.size != (cam.W, cam.H): br = br.resize((cam.W, cam.H), Image.LANCZOS)
+    a = np.asarray(br).astype(int)
+    bordure = np.concatenate([a[:6].reshape(-1, 3), a[-6:].reshape(-1, 3), a[:, :6].reshape(-1, 3), a[:, -6:].reshape(-1, 3)]); bg = np.median(bordure, axis=0)
+    dist = np.abs(a - bg).max(axis=2)
+    fg = (dist > 22) & ndi.binary_dilation(tpl, iterations=14)
+    lab, n = ndi.label(fg)
+    if n == 0: return None
+    tailles = ndi.sum(fg, lab, range(1, n + 1)); fg = lab == (1 + int(np.argmax(tailles)))
+    fg = ndi.binary_fill_holes(fg); fg = ndi.binary_opening(fg, iterations=1)
+    al = ndi.gaussian_filter(fg.astype(float), 0.8)
+    ys, xs = np.nonzero(fg); box = (max(0, xs.min() - 4), max(0, ys.min() - 4), min(cam.W, xs.max() + 5), min(cam.H, ys.max() + 5))
+    rgba = np.dstack([a, al * 255]).astype('uint8'); im = Image.fromarray(rgba, 'RGBA').crop(box)
+    anc = (cam.ox - box[0], cam.oy - box[1])
+    meta = dict(nom=nom, seed=seed, taille=list(im.size), ancre_sol=[round(anc[0], 1), round(anc[1], 1)], kx_gen=KX_GEN[nom], px_par_m_gen=KX_GEN[nom], dims_m=list(DIMS[nom]),
+                gabarit_box=[int(x) for x in box], cabine_template=None)
+    if sortie:
+        os.makedirs(os.path.dirname(sortie), exist_ok=True); im.save(sortie); json.dump(meta, open(sortie[:-4] + '.json', 'w'), indent=1)
+    return im, meta, tpl, box
+
+
+def pose_vehicules(im, sc, vehicules, choix, mesures=None):
+    """Colle les sprites de véhicules choisis (choix[nom] = chemin PNG) à l'échelle métrique de la scène (cam.kx px par mètre), ombre portée vers le bas-droite."""
+    cam = sc.cam; im = im.convert('RGBA'); ombres = Image.new('RGBA', im.size, (0, 0, 0, 0)); couches = []
+    for v in sorted(vehicules, key=lambda v: v['u'] + v['v']):
+        f = choix.get(v['nom'])
+        if not f: continue
+        spr = Image.open(f).convert('RGBA'); meta = json.load(open(f[:-4] + '.json'))
+        ech = cam.kx / meta['kx_gen']
+        spr = spr.resize((max(1, round(spr.width * ech)), max(1, round(spr.height * ech))), Image.LANCZOS)
+        ax, ay = meta['ancre_sol'][0] * ech, meta['ancre_sol'][1] * ech
+        if v['axe'] == 'u':          # sprite généré cap +v ; le miroir horizontal donne le cap +u
+            spr = spr.transpose(Image.FLIP_LEFT_RIGHT); ax = spr.width - ax
+        x, y = cam.p(v['u'], v['v'], 0)
+        L, W = meta['dims_m']; th = math.pi / 2 if v['axe'] == 'v' else 0.0
+        pts = []
+        for (a, b) in ((-L / 2, -W / 2), (L / 2, -W / 2), (L / 2, W / 2), (-L / 2, W / 2)):
+            du = a * math.cos(th) - b * math.sin(th) + 1.3; dv = a * math.sin(th) + b * math.cos(th) + 0.4
+            pts.append(cam.p(v['u'] + du, v['v'] + dv, 0))
+        ImageDraw.Draw(ombres).polygon(pts, fill=(0, 0, 0, 90))
+        couches.append((spr, (round(x - ax), round(y - ay))))
+        v['bbox'] = [round(x - ax), round(y - ay), spr.width, spr.height]
+    ombres = ombres.filter(ImageFilter.GaussianBlur(1.6))
+    al = np.asarray(im.getchannel('A')).astype(float) / 255; sh = np.asarray(ombres.getchannel('A')).astype(float) / 255 * (al > 0.5)
+    rgb = np.asarray(im.convert('RGB')).astype(float) * (1 - 0.35 * sh[..., None] * 1.0)
+    im = Image.fromarray(np.dstack([rgb, al * 255]).astype('uint8'), 'RGBA')
+    for spr, pos in couches: im.alpha_composite(spr, pos)
+    return im

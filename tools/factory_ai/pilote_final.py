@@ -19,7 +19,7 @@ def nom_jeu(type_jeu):
     return K.C['types_sprites'].get(type_jeu)
 
 
-def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe=''):
+def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe='', post=None):
     sc, meta = SP.SCENES[nom]()
     cam = sc.cam
     gab = sc.rendu().convert('RGB')
@@ -61,6 +61,7 @@ def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe=''):
     alpha = ((fg & permis) | dia)
     alpha = ndi.binary_fill_holes(alpha) & permis
     alpha |= dia
+    alpha &= ~((yy > cy_ + (demi - np.abs(xx - cx_)) * K.PENTE + 1.0) & (xx >= xl_ - 1) & (xx <= xr_ + 1))      # rien ne dépasse sous les arêtes basses (sol à épaisseur nulle) : clôtures, rampes posées au bord
     # défrange : couleur des pixels du bord de la parcelle (hors volumes) recopiée de l'intérieur
     noyau = ndi.binary_erosion(alpha, iterations=3)
     bordp = alpha & ~noyau & ~ndi.binary_dilation(vol, iterations=2)
@@ -74,6 +75,8 @@ def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe=''):
     al = ndi.gaussian_filter(al, 0.6) if False else al
     out = np.dstack([np.clip(rgb, 0, 255), al * 255]).astype('uint8')
     im = Image.fromarray(out, 'RGBA')
+    if post:
+        im = post(im, sc, meta)       # corrections après détourage (couleur du sol du jeu, véhicules posés), avant la palette
     miroir = K.C['miroir_build']['sprites'] and nom_jeu(meta['type']) in K.C['miroir_build']['sprites']
     if miroir:      # le build retourne ce nom de sprite : on livre le miroir pour que la lumière reste haut-gauche dans le jeu
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
@@ -92,7 +95,7 @@ def finalise(nom, seed, sortie=SORTIE, brut=None, suffixe=''):
     anc = json.load(open(ancf)) if os.path.exists(ancf) else {}
     anc[nom + suffixe + '.png'] = A; json.dump(anc, open(ancf, 'w'), indent=1, ensure_ascii=False)
     m = dict(scene=nom, seed=seed, type_jeu=meta['type'], emprise=list(meta['emprise']), wc=cam.wc, canvas=[cam.W, cam.H], hauteur_max_m=meta['hauteur_max_m'],
-             kz=cam.kz, sommet_haut_y=cam.p(0, 0)[1], sommet_gabarit_y=int(np.nonzero(vol.any(axis=1))[0].min()) if vol.any() else None, flanc_brut_px=flanc_brut, fg_brut_px=tot_fg, trou_losange_px=trou_dia, losange_px=int(dia.sum()),
+             kz=cam.kz, sommet_haut_y=cam.p(0, 0)[1], sommet_gabarit_y=int(min(np.nonzero(vol.any(axis=1))[0].min(), cam.p(0, 0)[1])) if vol.any() else None, flanc_brut_px=flanc_brut, fg_brut_px=tot_fg, trou_losange_px=trou_dia, losange_px=int(dia.sum()),
              fond=list(sc.fond), miroir_build=bool(miroir), gabarit=os.path.relpath(os.path.join(T, f'{nom}_gabarit.png'), RACINE), face_l=meta.get('face_l'), face_r=meta.get('face_r'))
     mp = os.path.join(sortie, '_meta'); os.makedirs(mp, exist_ok=True)
     json.dump(m, open(os.path.join(mp, nom + suffixe + '.json'), 'w'), indent=1, ensure_ascii=False)
