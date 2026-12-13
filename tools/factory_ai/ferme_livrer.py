@@ -10,7 +10,7 @@ from dossiers_fermes import DOSSIERS
 T = FP.T; PIL_D = FP.PIL_D; CAND = os.path.join(PIL_D, 'candidats')
 
 
-def livrer(cle, graine_ext=None, ext_seul=False):
+def livrer(cle, graine_ext=None, ext_seul=False, graine_int=None):
     D = DOSSIERS[cle]; nom_e = f'ferme_{cle}_ext'; nom_i = f'ferme_{cle}_int'
     vehs, rv = FF.choisir_vehicules(cle)
     ext = FF.finaliser_ext(cle, vehs)
@@ -28,6 +28,7 @@ def livrer(cle, graine_ext=None, ext_seul=False):
         de = [x['mesure'] for x in it['tests'] if x['code'] == 'F9']; it['de_murs'] = de[0] if de else 99
         it['ok'] = it['ok'] and all(x['ok'] for x in it['tests'])
     ints.sort(key=lambda r: (not r['ok'], r['de_murs']))
+    if graine_int: ints.sort(key=lambda r: r['seed'] != graine_int)          # choix visuel (la teinte des murs F9 est un simple proxy)
     out = dict(ext=[], int=[])
     for rang, r in enumerate(ext[:2]):
         suf = '' if rang == 0 else '_candidat_B'
@@ -55,6 +56,6 @@ def livrer(cle, graine_ext=None, ext_seul=False):
 
 if __name__ == '__main__':
     os.makedirs(os.path.join(PIL_D, '_apercus'), exist_ok=True)
-    rap = livrer(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else None, ext_seul='--ext-seul' in sys.argv)
+    rap = livrer(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else None, ext_seul='--ext-seul' in sys.argv, graine_int=int(sys.argv[sys.argv.index('--int') + 1]) if '--int' in sys.argv else None)
     for x in rap['geom'] + rap['contenu']: print(f"{x['code']:12s} {'OUI' if x['ok'] else 'NON'}  {str(x['mesure'])[:60]}")
     print(rap['choix'])

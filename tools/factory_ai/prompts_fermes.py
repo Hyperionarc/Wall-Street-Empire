@@ -25,9 +25,12 @@ PROMPTS = {
     "two tall feed silos at the end of the houses linked by feed conveyor tubes, a raised loading dock with ramp, a large gravel yard with an access road and gate on the right edge, a small water tank, a fence. ") + SOL,
  'poulets_int': TETE_INT + ("Subject: interior of one long industrial chicken house on a straw litter floor: long lines of round pan feeders on chains, lines of blue water drinker pipes, a central block of wooden laying nests "
     "and nest boxes along the wall, perches, ventilation fans in the roof, a feed conveyor from the silos, a worker in overalls, many white and brown hens in loose groups. ") + FIN_INT,
- 'bovins_ext': TETE_EXT + ("Subject: a dairy cattle farm: one large cattle barn (free-stall house) with brown timber and metal cladding and a big grey roof with ridge opening, a lower milking parlour wing at one end "
-    "with a stainless steel milk tank outside and a raised loading dock, a fenced concrete exercise yard with black and white cows, a stack of round straw bales and a forage silo, a long bunker silo covered with black plastic sheet, "
-    "a gravel yard with an access road and gate on the right edge. ") + SOL,
- 'bovins_int': TETE_INT + ("Subject: interior of the dairy cattle barn with its milking parlour wing: rows of cow cubicles with steel loops, scraped concrete alleys with an automatic scraper, a feeding table with steel round bale "
-    "feeders holding round straw bales, the herringbone milking parlour with raised milking platforms and stalls and a big stainless steel milk tank, workers in overalls, black and white cows in moderate numbers, some lying in cubicles. ") + FIN_INT,
+ 'bovins_ext': TETE_EXT + ("Subject: a dairy cattle farm seen from above. ONE single large free-stall cattle barn in the lower middle of the plot with brown timber and metal cladding, a big grey roof with ridge opening and doors on the long side, "
+    "and attached to its right end a big round ROTARY MILKING PARLOUR building: a circular building with light cream walls and a tall grey conical roof with a small ventilation cap on top; "
+    "next to it a horizontal stainless steel milk tank with a pipe from the parlour, and a raised concrete loading dock with a ramp for the milk tanker; a fodder silo and a neat stack of round straw bales on the gravel yard in front with an access road entering from the right edge with a gate. "
+    "The whole upper part of the plot, behind the barn, is ONE LARGE open green grass pasture (no gravel, no concrete) with wooden fences and two long water troughs, with black-and-white dairy cows and a few brown ones grazing, standing, walking and lying in loose groups. "
+    "No tractor, no other building, no trees. ") + SOL,
+ 'bovins_int': TETE_INT + ("Subject: interior of the dairy cattle barn with its ROTARY MILKING PARLOUR. Left: the free-stall barn with rows of cow cubicles with steel loops where black-and-white cows lie, scraped concrete alleys with an automatic scraper, a feeding table with steel round bale "
+    "feeders holding round straw bales, many cows standing and eating, workers in overalls. Right: a big circular milking parlour (rotolactor): a raised circular rotating platform with 20 milking stalls arranged like the spokes of a wheel, one cow in each stall with tail toward the centre and head toward the outside, "
+    "milking arms and milk pipes hanging from a central hub, a worker standing in the centre, entry and exit cow alleys from the barn, a stainless steel milk tank connected by a pipe. ") + FIN_INT,
 }

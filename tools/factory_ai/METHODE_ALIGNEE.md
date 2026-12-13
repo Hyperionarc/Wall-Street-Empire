@@ -145,3 +145,8 @@ sur 3 quand le gabarit contenait des arbres en cylindres ; arbres retirés du ga
 - **Tests ajoutés** : F10a (aucun porc sur la cour de gravier), F10b/F10c (pas de porc pie noir et blanc, proxy couleur), F11a/F11b (même quai, même porte et même rampe dedans et dehors), F12a (parc ≥ 35 % du losange), F12b (≥ 40 porcs visibles à 792 px), F12c (≥ 4 poses), F12d (longueur d'un porc à l'écran ≥ 14 px). F8a ne borne plus le haut (le parc remplit le haut par conception).
 - **Bovins** : F5b normalisé par la longueur d'une vache (2 m), F1b à 6 % (aile laiterie et bâche noire), cour d'accès = gravier ; tracteur et remorque déplacés sur la cour de gravier (plus dans le parc des vaches).
 - **Mode qualité maximale** : poids (R14) et palette (R15) restent en information seulement.
+
+## 8 ter. Bovins : salle de traite rotative (ordre patron)
+- Gabarit 3D : un seul bâtiment (stabulation L=36) + parloir rotatif circulaire (r=9.5, toit conique à 12 nervures, 20 postes, moyeu, ouvrier central, cuve inox), grand pré (parc >= 35 %) avec 30 à 40 vaches (poses debout, marche, broute, couchée), camion-citerne au quai, silo et balles rondes ; pas de tracteur. Intérieur : coupe montrant stabulation (logettes, table d'alimentation) + carrousel.
+- Vaches dessinées par FLUX (pas de sprites verrouillés) : contrôle F12b/F12e par comptage de taches dans le pré (>= 30, CV de répartition >= 0.30). Échelle de lisibilité E_vache=1.5.
+- Limites : F12b = 30 (limite), F9 (écart de teinte des murs) 33.2 pour l'intérieur retenu (graine 43, choix visuel ; candidate B = 42 à 20.5, aussi hors seuil).

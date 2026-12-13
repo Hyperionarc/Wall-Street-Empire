@@ -36,23 +36,26 @@ def grappes(poly, n, dmin, rnd, k=3, sigma=2.2):
     return pts
 
 
-def vache(s, u, v, th, col=(238, 238, 234), tache=(40, 40, 42), pose='stand'):
+def vache(s, u, v, th, col=(238, 238, 234), tache=(40, 40, 42), pose='stand', E=1.0, z0=0.0, prof=0.0):
+    """Vache (E = facteur de lisibilité ; z0 = hauteur du sol : plateforme de traite). pose : stand, lie, graze (tête basse), walk (comme stand)."""
     z = -0.25 if pose == 'lie' else 0.0
+    L = lambda f, lat, zz: loc(u, v, th, f * E, lat * E, z0 + zz * E)
     for (f, lat) in ((0.6, -0.22), (0.6, 0.22), (-0.6, -0.22), (-0.6, 0.22)):
-        if pose == 'lie': s.ecyl(loc(u, v, th, f, lat, 0.4), loc(u, v, th, f + 0.3, lat * 1.4, 0.1), 0.07, ombre(col, 0.8), prof=-0.3)
-        else: s.ecyl(loc(u, v, th, f, lat, 0.7), loc(u, v, th, f, lat, 0.0), 0.075, ombre(col, 0.8), prof=-0.3)
-    s.ell(*loc(u, v, th, 0, 0, 0)[:2], 1.0 + z, 1.05, 0.45, 0.55, th, col)
-    s.ell(*loc(u, v, th, 0.1, 0.12, 0)[:2], 1.2 + z, 0.5, 0.3, 0.3, th, tache, prof=0.01)
-    s.ell(*loc(u, v, th, 1.25, 0, 0)[:2], 1.15 + z, 0.32, 0.2, 0.22, th, ombre(col, 0.95), prof=0.02)
+        if pose == 'lie': s.ecyl(L(f, lat, 0.4), L(f + 0.3, lat * 1.4, 0.1), 0.07 * E, ombre(col, 0.8), prof=prof - 0.3)
+        else: s.ecyl(L(f, lat, 0.7), L(f, lat, 0.0), 0.075 * E, ombre(col, 0.8), prof=prof - 0.3)
+    s.ell(*L(0, 0, 0)[:2], z0 + (1.0 + z) * E, 1.05 * E, 0.45 * E, 0.55 * E, th, col, prof=prof)
+    s.ell(*L(0.1, 0.12, 0)[:2], z0 + (1.2 + z) * E, 0.5 * E, 0.3 * E, 0.3 * E, th, tache, prof=prof + 0.01)
+    tb = pose == 'graze'
+    s.ell(*L(1.25 if not tb else 1.35, 0, 0)[:2], z0 + ((1.15 + z) if not tb else 0.35) * E, 0.32 * E, 0.2 * E, 0.22 * E, th, ombre(col, 0.95), prof=prof + 0.02)
 
 
 def poule(s, u, v, th, col=(236, 226, 208)):
     s.ell(u, v, 0.3, 0.2, 0.12, 0.16, th, col); s.ell(*loc(u, v, th, 0.2, 0, 0)[:2], 0.46, 0.07, 0.06, 0.1, th, ombre(col, 1.0))
 
 
-def ouvrier(s, u, v, th=0.0, prof=0.0):
-    s.ecyl((u, v, 0.0), (u, v, 0.85), 0.11, (46, 62, 96), prof=prof); s.ecyl((u, v, 0.85), (u, v, 1.45), 0.17, (200, 120, 40), prof=prof + 0.01)
-    s.ell(u, v, 1.62, 0.12, 0.12, 0.13, th, (222, 180, 150), prof=prof + 0.02)
+def ouvrier(s, u, v, th=0.0, prof=0.0, z0=0.0):
+    s.ecyl((u, v, z0), (u, v, z0 + 0.85), 0.11, (46, 62, 96), prof=prof); s.ecyl((u, v, z0 + 0.85), (u, v, z0 + 1.45), 0.17, (200, 120, 40), prof=prof + 0.01)
+    s.ell(u, v, z0 + 1.62, 0.12, 0.12, 0.13, th, (222, 180, 150), prof=prof + 0.02)
 
 
 ROBES = [((228, 152, 148), False, 5), ((238, 176, 168), False, 3), ((206, 124, 112), False, 2), ((166, 98, 66), False, 3), ((184, 112, 82), False, 2), ((222, 160, 140), False, 2)]      # rose, rose clair, rose soutenu, Duroc brun, Pietrain blanc + noir, rose tacheté noir
@@ -124,6 +127,44 @@ def parc_porcs(s, rnd, E, n, dessiner=True, occ=()):
     while len(out) < n and t < 40000:                               # isolés, répartis sur tout le parc
         t += 1; u, v = rnd.uniform(2, 58), rnd.uniform(3, 18.6)
         if dans(zone, u, v) and not excl(u, v) and not dans(BAUGE, u, v) and all(math.hypot(u - a[0], v - a[1]) >= 4.5 for a in out): ajoute(u, v, rnd.choice(['stand', 'walk', 'lie', 'stand']), rnd.uniform(0, 6.28))
+    return out
+
+
+PRE = [(1, 1), (59, 1), (59, 23.2), (1, 23.2)]
+ABREUVOIRS = ((20, 10), (42, 7))
+
+
+def parc_vaches(s, rnd, E, n, dessiner=True, occ=()):
+    """Troupeau du grand pré : ~70 % en groupes irréguliers, ~30 % isolés ; poses variées (debout, marche, broute, couchée) ; rien derrière le bâtiment."""
+    from PIL import ImageDraw
+    from scipy.spatial import ConvexHull
+    cam = s.cam; Hh, Ww = cam.H, cam.W; mk = Image.new('L', (Ww, Hh), 0); dr = ImageDraw.Draw(mk)
+    for pts in occ:
+        pa = np.array([cam.p(*p) for p in pts]); hl = ConvexHull(pa); dr.polygon([tuple(pa[i]) for i in hl.vertices], fill=255)
+    mk = np.asarray(mk) > 0; out = []
+    def cache(u, v):
+        x, y = cam.p(u, v, 0); x, y = int(x), int(y)
+        return any(0 <= yy < Hh and 0 <= xx < Ww and mk[yy, xx] for xx, yy in ((x, y), (x, y - 16), (x, y - 30), (x - 26, y - 12), (x + 26, y - 12), (x + 26, y - 28), (x - 26, y - 28)))
+    near_water = lambda u, v: any(abs(u - a) < 3.2 and abs(v - b) < 1.6 for a, b in ABREUVOIRS)
+    ok = lambda u, v: all(math.hypot(u - a[0], v - a[1]) >= 3.2 for a in out) and not cache(u, v) and not near_water(u, v)
+    zone = [(2, 2.5), (58, 2.5), (58, 18.5), (2, 18.5)]
+    def ajoute(u, v, pose, th):
+        col = (238, 238, 234) if rnd.random() < 0.85 else (176, 112, 76)
+        if dessiner: vache(s, u, v, th, col=col, tache=(40, 40, 42) if col[0] > 200 else (236, 226, 214), pose=pose, E=E)
+        out.append((u, v, pose, col, th, rnd.random()))
+    for (au, av) in ABREUVOIRS:                                        # 2-3 vaches qui boivent à chaque abreuvoir (tête vers l'abreuvoir)
+        for k in range(2):
+            u, v = au - 1.3 + k * 2.6, av + 2.3
+            if ok(u, v): ajoute(u, v, 'stand', -math.pi / 2)
+    cs = [(uc + rnd.uniform(-2, 2), vc + rnd.uniform(-1.5, 1.5)) for uc in (8, 20, 32, 44, 53) for vc in (6, 14)]
+    cs = [c for c in cs if not cache(*c)]; rnd.shuffle(cs); t = 0; n_g = int((n - len(out)) * 0.7)
+    while len(out) < 4 + n_g and t < 40000:
+        t += 1; cu, cv = rnd.choice(cs); u, v = rnd.gauss(cu, 4.0), rnd.gauss(cv, 3.0)
+        if dans(zone, u, v) and ok(u, v): ajoute(u, v, rnd.choice(['stand', 'graze', 'graze', 'lie', 'lie', 'walk']), rnd.uniform(0, 6.28))
+    t = 0
+    while len(out) < n and t < 40000:
+        t += 1; u, v = rnd.uniform(2, 58), rnd.uniform(2.5, 18.5)
+        if dans(zone, u, v) and ok(u, v) and all(math.hypot(u - a[0], v - a[1]) >= 6.0 for a in out): ajoute(u, v, rnd.choice(['stand', 'graze', 'walk', 'lie']), rnd.uniform(0, 6.28))
     return out
 
 # ------------------------------------------------------------------ éléments extérieurs communs
@@ -235,31 +276,36 @@ def exterieur(cle, seed=None, sans_porcs=None):
         for u in range(8, 54, 8): s.ecyl((u, 38.6, 0), (u, 38.6, 0.6), 0.3, (150, 150, 146))       # trappes d'accès / extracteurs de bas de mur
         s.barriere([(4, 58.5), (60, 58.5)], h=1.4); s.barriere([(60, 40), (60, 47)], h=1.4)
     else:
-        L = b['L']; u0, v0, u1, v1 = b['bu0'], b['bv0'], b['bu0'] + L, b['bv0'] + b['W']
-        s.plat(6, 33, 42, 51, BETON); meta['cour'] = [(44, 31), (60, 31), (60, 60), (44, 60)]       # cour d'accès = gravier (le parc d'exercice est clos)
-        s.plat(44, 31, 60, 60, GRAVIER); s.plat(52, 40, 60, 47, (170, 168, 160)); meta['acces'] = [(52, 40), (60, 40), (60, 47), (52, 47)]
-        s.plat(6, 52, 28, 59.5, (140, 140, 134))
-        bat_ext(s, b, mur=b['mur'], portes=D['portes_x'], vent=True)
-        lt = D['laiterie']; la = dict(bu0=b['bu0'] + lt['x0'], bv0=b['bv0'] + lt['y0'], L=lt['x1'] - lt['x0'], W=lt['y1'] - lt['y0'], egout=lt['egout'], faite=lt['faite'], mur=(214, 208, 196), toit=(110, 116, 118))
-        bat_ext(s, la, portes=[3.5], vent=False)
-        quai_ext(s, dict(bu0=b['bu0'], bv0=b['bv0'], W=lt['y1']), dict(D['quai'], x0=D['quai']['x0']), y=lt['y1'])
-        s.ecyl((la['bu0'] + 3, la['bv0'] + la['W'] + 6.0, 1.3), (la['bu0'] + 3, la['bv0'] + la['W'] + 6.0 + 0.01, 1.3), 0.01, (0, 0, 0))
-        s.ecyl((57.5, 20, 1.5), (57.5, 24.5, 1.5), 1.2, (210, 214, 218), n=22, prof=81)   # tank à lait extérieur (extrémité de la laiterie)
-        silos_ext(s, D['silos'])
-        s.obox(16, 55.5, 0, 20, 6, 0.9, 0, (176, 176, 170), toit=(40, 40, 44), prof=1.0)  # silo-couloir : murs béton + bâche noire
-        s.obox(16, 55.5, 0.9, 19, 5, 0.5, 0, (36, 36, 40), toit=(46, 46, 50), prof=1.5)
-        balles_stock(s, 44, 36, 6, 6)
-        poly = [(8, 35), (40, 35), (40, 49), (8, 49)]
-        pts = grappes(poly, 7, 2.6, rnd, k=2, sigma=1.6); t = 0
-        while len(pts) < D['n_ext'] and t < 5000:
-            t += 1; u, v = rnd.uniform(9, 39), rnd.uniform(36, 48)
-            if all(math.hypot(u - a, v - b) >= 5.5 for a, b in pts): pts.append((u, v))
-        for (u, v) in pts:
-            vache(s, u, v, rnd.uniform(0, 6.28), pose=rnd.choice(['stand', 'stand', 'lie'])); meta['animaux'].append((u, v, 'vache'))
-        s.barriere([(6, 33), (42, 33), (42, 51), (6, 51), (6, 33)], h=1.5, col=(120, 124, 128))
+        L = b['L']; pl = D['parloir']; r = pl['r']; Er = D['E_vache']
+        s.plat(1, 49, 60, 59.5, GRAVIER); s.plat(52, 50, 60, 58, (170, 168, 160))
+        meta['acces'] = [(52, 50), (60, 50), (60, 58), (52, 58)]; meta['cour'] = [(30, 49), (52, 49), (52, 59.5), (30, 59.5)]
+        s.barriere([(1, 23.2), (59, 23.2)], h=1.3, col=(120, 100, 80))                                      # clôture du grand pré (herbe, partie haute)
+        for (au, av) in ABREUVOIRS: s.obox(au, av, 0, 4.6, 0.8, 0.5, 0, ACIER, toit=(120, 150, 170), prof=au + av + 1)    # abreuvoirs
+        u0, v0, u1, v1 = bat_ext(s, b, mur=b['mur'], portes=D['portes_x'], vent=True)
+        cx, cy = u1 + r, v0 + b['W'] / 2                                                                     # salle de traite rotative accolée au pignon droit
+        s.cyl_v(cx, cy, r, pl['egout'], pl['mur'], cone=0.0)
+        s.cyl_v(cx, cy, r + 0.5, 0.05, pl['toit'], z0=pl['egout'], cone=pl['faite'] - pl['egout'])           # toit conique
+        for k in range(12):                                                                                 # nervures du toit conique (lisibilité à l'écran)
+            a = 2 * math.pi * k / 12; s.tube((cx + r * math.cos(a), cy + r * math.sin(a), pl['egout']), (cx, cy, pl['faite']), 4, (86, 92, 96), prof=cx + cy + 3)
+        s.cyl_v(cx, cy, 0.8, 0.9, (150, 154, 156), z0=pl['faite'] - 0.2)                                     # lanterneau de faîtage
+        s.quad([(cx - 1.6, cy + r + 0.02, 0), (cx + 1.6, cy + r + 0.02, 0), (cx + 1.6, cy + r + 0.02, 2.8), (cx - 1.6, cy + r + 0.02, 2.8)], (60, 56, 52), 900) if False else None
+        s.ecyl((39.0, 49.4, 1.5), (44.8, 49.4, 1.5), 1.2, (214, 218, 222), n=22, prof=60, capcol=(226, 230, 234))   # tank à lait inox
+        for uu in (40.0, 43.8): s.ecyl((uu, 49.4, 0.0), (uu, 49.4, 0.4), 0.3, (120, 124, 128), prof=uu + 50)
+        s.tube((cx - 5.0, cy + r - 0.6, 1.6), (43.5, 48.8, 1.7), 8, (190, 194, 198), prof=70)                # tuyau de lait salle de traite -> tank
+        s.obox(50.0, 48.2, 0, 8.0, 3.2, 1.1, 0, (170, 170, 164), toit=(196, 196, 190), prof=2.0)             # quai du camion-citerne
+        s.rampe(46.0, 49.8, 54.0, 54.3, 1.1, 'v+', (176, 176, 170))
+        silos_ext(s, D['silos']); balles_stock(s, 13, 50, 4, 3, h=3)
+        for v_ in (50.0, 58.0): s.ecyl((60, v_, 0), (60, v_, 2.2), 0.18, (90, 90, 90), prof=60 + v_)
+        occ = [[(a, c, z) for a in (u0, u1) for c in (v0, v1) for z in (0, b['faite'])],
+               [(cx + r * math.cos(t), cy + r * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, 16, endpoint=False) for z in (0, pl['egout'])] + [(cx, cy, pl['faite'])]]
+        meta['occulteurs'] = occ; meta['animaux'] += parc_vaches(s, rnd, Er, D['n_ext'], dessiner=True, occ=occ)
+        meta['parc'] = PRE
+        meta['emprises'] = [('batiment', [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), ('parloir', [(cx - r, cy - r), (cx + r, cy - r), (cx + r, cy + r), (cx - r, cy + r)]), ('quai', [(46, 46.6), (54, 46.6), (54, 54.3), (46, 54.3)]),
+                            ('tank', [(38, 48), (45.5, 48), (45.5, 51), (38, 51)]), ('pre', PRE), ('silos', [(5.8, 48.8), (10.2, 48.8), (10.2, 53.2), (5.8, 53.2)]), ('balles', [(12, 49), (21, 49), (21, 56), (12, 56)]),
+                            ('camion', [(45, 51), (55, 51), (55, 59.5), (45, 59.5)]), ('cour_gravier', [(1, 49), (60, 49), (60, 59.5), (1, 59.5)])]
     # silo / bâtiments dessinés ; les véhicules sont posés ensuite (sprites séparés, à l'échelle) : zone réservée
     for (nom, u, v, ax, *fc) in D['vehicules']: meta['vehicules'].append(dict(nom=nom, u=u, v=v, axe=ax, facteur=(fc[0] if fc else 1.0)))
-    meta['bat'] = dict(b); meta['hauteur_max_m'] = max([x[4] for x in D['silos']] + [b['faite']])
+    meta['bat'] = dict(b); meta['hauteur_max_m'] = max([x[4] for x in D['silos']] + [b['faite']] + [D.get('parloir', {}).get('faite', 0)])
     return s, meta
 
 
@@ -274,19 +320,21 @@ def cam_int(L, W, Wc=1280, Hc=800, haut=6.5):
 
 def interieur(cle, seed=5):
     D = DOSSIERS[cle]; b = D['bat']; rnd = random.Random(seed)
-    L = b['L'] + (D['laiterie']['x1'] - D['laiterie']['x0'] if cle == 'bovins' else 0); W = b['W']; eg, fa = b['egout'], b['faite']
+    L = b['L'] + (2 * D['parloir']['r'] if cle == 'bovins' else 0); W = b['W']; eg, fa = b['egout'], b['faite']
+    Lw = b['L'] if cle == 'bovins' else L                              # longueur de la stabulation (la salle de traite ronde est dessinée à part)
     cam = cam_int(L, W + 0.0); s = Scene3(cam, fond=CLE, sol=(150, 146, 136)); P = cam.p
-    s.plat(0, 0, L, W, BETON if cle != 'poulets' else (190, 164, 108), 'sol')
+    s.plat(0, 0, Lw, W, BETON if cle != 'poulets' else (190, 164, 108), 'sol')
     mur = ombre(b['mur'], 0.95)
     # murs arrière (long pan y=0 et pignon x=0) pleine hauteur ; les murs avant (y=W, x=L) sont retirés : il ne reste que des soubassements de 0,5 m
-    s.obox(L / 2, 0.15, 0, L, 0.3, eg, 0, mur, prof=-50); s.obox(0.15, W / 2, 0, 0.3, W, eg, 0, mur, prof=-50)
+    s.obox(Lw / 2, 0.15, 0, Lw, 0.3, eg, 0, mur, prof=-50); s.obox(0.15, W / 2, 0, 0.3, W, eg, 0, mur, prof=-50)
     s.quad([(0, 0.31, eg), (L, 0.31, eg), (L, 0.31, fa * 0.9), (0, 0.31, eg)], mur, -49) if False else None
-    for x in range(3, int(L) - 2, 6):                                    # fenêtres / entrées d'air sur le mur arrière
+    for x in range(3, int(Lw) - 2, 6):                                    # fenêtres / entrées d'air sur le mur arrière
         s.quad([(x, 0.32, 1.9), (x + 1.8, 0.32, 1.9), (x + 1.8, 0.32, 2.7), (x, 0.32, 2.7)], (96, 128, 150), -40)
-    s.obox(L / 2, W - 0.1, 0, L, 0.2, 0.5, 0, ombre(mur, 0.9), prof=200); s.obox(L - 0.1, W / 2, 0, 0.2, W, 0.5, 0, ombre(mur, 0.8), prof=200)
-    for i in range(0, int(L) + 1, 5):                                    # fermes de charpente (toit retiré) : poteaux + entraits
+    s.obox(Lw / 2, W - 0.1, 0, Lw, 0.2, 0.5, 0, ombre(mur, 0.9), prof=200)
+    if cle != 'bovins': s.obox(L - 0.1, W / 2, 0, 0.2, W, 0.5, 0, ombre(mur, 0.8), prof=200)
+    for i in range(0, int(Lw) + 1, 5):                                    # fermes de charpente (toit retiré) : poteaux + entraits
         s.tube((i, 0.3, eg), (i, W / 2, fa), 5, (120, 90, 60), prof=-30); s.tube((i, W / 2, fa), (i, W, eg), 5, (120, 90, 60), prof=300 + i * 0.01)
-    s.tube((0, W / 2, fa), (L, W / 2, fa), 6, (120, 90, 60), prof=300)                     # panne faîtière
+    s.tube((0, W / 2, fa), (Lw, W / 2, fa), 6, (120, 90, 60), prof=300)                     # panne faîtière
     if cle == 'cochons':
         al0, al1 = W / 2 - 1.4, W / 2 + 1.4
         s.plat(0, al0, L, al1, (200, 198, 190), 'allee')
@@ -338,19 +386,41 @@ def interieur(cle, seed=5):
         for x in range(4, int(Lb) - 2, 9):                                                                      # râteliers à balles rondes avec balle
             s.ecyl((x, 15.6, 0), (x, 15.6, 0.7), 1.25, (170, 174, 178), prof=x + 15.6 + 2, capcol=(196, 200, 204))
             s.ecyl((x, 15.6, 0.7), (x, 15.6, 1.9), 0.78, (200, 170, 92), prof=x + 15.6 + 2.2, capcol=(218, 188, 108))
-        # annexe laiterie : salle de traite en épi + tank à lait inox
-        lt = D['laiterie']; xa = lt['x0']
-        s.plat(xa, lt['y0'], lt['x1'], lt['y1'], (206, 208, 206), 'traite')
-        s.obox(xa + 6, lt['y0'] + 0.2, 0, 11.6, 0.3, 3.6, 0, (214, 208, 196), prof=-45)
-        for (ya, yb) in ((lt['y0'] + 1.5, lt['y0'] + 4.0), (lt['y1'] - 4.0, lt['y1'] - 1.5)):
-            s.obox(xa + 6.0, (ya + yb) / 2, 0, 8.0, yb - ya, 1.0, 0, (160, 164, 168), toit=(190, 194, 198), prof=ya + xa)          # quais de traite surélevés
-            for k in range(6): s.ecyl((xa + 2.2 + k * 1.3, ya, 1.0), (xa + 2.2 + k * 1.3, ya, 2.0), 0.05, (200, 204, 208), prof=ya + xa + 10)  # postes
-        s.ecyl((xa + 10, lt['y0'] + 0.9, 1.0), (xa + 10, lt['y0'] + 0.9 + 3.6, 1.0), 0.95, (214, 218, 222), n=22, prof=600)    # tank à lait inox
-        ouvrier(s, xa + 6, (lt['y0'] + lt['y1']) / 2, prof=500)
-        ouvrier(s, 30, 17.8, prof=500)
-        poly = [(2, 0.6), (Lb - 2, 0.6), (Lb - 2, 17), (2, 17)]
-        for (u, v) in grappes(poly, D['n_int'], 2.8, rnd, k=5, sigma=4.5):
-            vache(s, u, v, rnd.choice([0, math.pi, math.pi / 2, -math.pi / 2, rnd.uniform(0, 6.28)]), pose=rnd.choice(['stand', 'lie', 'lie']))
+        # --- salle de traite ROTATIVE accolée au pignon droit : plateforme circulaire surélevée, 20 postes en rayon, bras de traite, tank inox, ouvrier au centre
+        pl = D['parloir']; r = pl['r']; cx, cy = Lb + r, W / 2; hp = pl['h_plateau']; nb = pl['nb']
+        s.cyl_v(cx, cy, r, 0.06, BETON, cone=0.0)                                                              # sol de la salle ronde
+        for k in range(36):                                                                                   # mur circulaire : seulement l'arc arrière (l'avant est coupé)
+            a = math.radians(135 + k * 5.0)
+            if 135 + k * 5.0 > 315: break
+            s.obox(cx + r * math.cos(a), cy + r * math.sin(a), 0, 1.4, 0.3, pl['egout'], a + math.pi / 2, pl['mur'], prof=-50)
+        for k in range(36):                                                                                   # soubassement bas sur l'arc avant
+            a = math.radians(315 + k * 5.0)
+            if 315 + k * 5.0 > 495: break
+            s.obox(cx + r * math.cos(a), cy + r * math.sin(a), 0, 1.4, 0.2, 0.5, a + math.pi / 2, ombre(pl['mur'], 0.85), prof=200)
+        s.cyl_v(cx, cy, pl['r_plateau'], hp, (168, 170, 168), cone=0.0)                                        # plateforme tournante surélevée
+        s.cyl_v(cx, cy, 1.5, 3.0, (196, 200, 204), z0=hp)                                                      # moyeu central (colonne de tuyauterie)
+        for k in range(nb):
+            a = 2 * math.pi * k / nb; ca, sa = math.cos(a), math.sin(a)
+            s.obox(cx + (pl['r_postes'] + 0.2) * ca, cy + (pl['r_postes'] + 0.2) * sa, hp, 3.4, 0.07, 0.8, a, (170, 176, 182), prof=cx + cy + 20)  # séparation (barrière de poste) radiale
+            ang = a + math.pi / nb
+            vache(s, cx + pl['r_postes'] * math.cos(ang), cy + pl['r_postes'] * math.sin(ang), ang, pose='stand', z0=hp, prof=cx + cy + 35)     # queue vers le centre, tête vers l'extérieur
+            s.tube((cx + 1.5 * math.cos(ang), cy + 1.5 * math.sin(ang), hp + 2.2), (cx + 4.0 * math.cos(ang), cy + 4.0 * math.sin(ang), hp + 1.0), 3, (60, 66, 72), prof=cx + cy + 30)   # bras de traite
+            s.tube((cx + 1.5 * math.cos(ang), cy + 1.5 * math.sin(ang), hp + 2.2), (cx + 1.5 * math.cos(ang + 2 * math.pi / nb), cy + 1.5 * math.sin(ang + 2 * math.pi / nb), hp + 2.2), 3, (196, 200, 204), prof=cx + cy + 31)    # collecteur de lait en anneau
+        ouvrier(s, cx + 0.6, cy + 0.2, prof=cx + cy + 40, z0=hp)
+        for sg in (-1, 1):                                                                                    # couloirs d'entrée / sortie des vaches (depuis la stabulation)
+            for dy in (sg * 1.6, sg * 3.2):
+                s.obox(Lb + 1.6, cy + dy, 0, 3.4, 0.1, 1.2, 0, (176, 180, 184), prof=cx + cy + 5)
+        tx, ty = cx - 0.74 * (r - 1.0), cy - 0.74 * (r - 1.0)                                                                           # tank à lait inox, arc arrière, tuyau de lait depuis le moyeu
+        s.ecyl((tx - 1.8, ty + 1.8, 1.0), (tx + 1.8, ty - 1.8, 1.0), 0.8, (214, 218, 222), n=22, prof=600, capcol=(226, 230, 234))
+        s.tube((cx, cy, hp + 3.0), (tx, ty, 2.4), 6, (196, 200, 204), prof=cx + cy + 50)
+        ouvrier(s, Lb - 2.0, 18.4, prof=500)
+        # troupeau : vaches couchées dans les logettes, vaches debout à la table d'alimentation et dans les couloirs
+        for (ya, yb, tete) in ((0.3, 2.9, 0), (6.0, 8.6, 1), (8.6, 11.2, -1)):
+            for x in [2.0 + 1.25 * i for i in range(int((Lb - 4) / 1.25))]:
+                if rnd.random() < 0.72: vache(s, x, (ya + yb) / 2 + rnd.uniform(-0.1, 0.1), math.pi / 2 if tete >= 0 else -math.pi / 2, pose='lie', prof=x + (ya + yb) / 2 + 2.5)
+        for x in [3.0 + 2.3 * i for i in range(int((Lb - 6) / 2.3))]:
+            if rnd.random() < 0.8: vache(s, x + rnd.uniform(-0.3, 0.3), 13.6, math.pi / 2, pose='stand', prof=x + 13.6 + 2.5)                      # à la table d'alimentation
+        for k in range(6): vache(s, rnd.uniform(5, Lb - 6), rnd.choice([4.5, 12.7]) + rnd.uniform(-0.4, 0.4), rnd.choice([0, math.pi]), pose='stand', prof=40)     # dans les couloirs
     # quai de chargement : MÊME position que dehors (mêmes x0..x1 le long du long pan avant, même rampe) ; porte du long pan avant ouverte entre deux jambages
     q = D['quai']
     if cle != 'bovins':

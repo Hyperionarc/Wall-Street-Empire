@@ -46,25 +46,24 @@ DOSSIERS = {
             ('Ouvrier (1,75 m)', False, True)],
         betail='poule', n_ext=0, n_int=150),
     'bovins': dict(
-        nom='fcattle', titre='Ferme bovine laitière (stabulation + laiterie)', emprise=(6, 6),
-        bat=dict(bu0=4.0, bv0=6.0, L=40.0, W=22.0, egout=4.5, faite=7.5, mur=(150, 118, 84), toit=(128, 132, 130), faitage='u'),
-        laiterie=dict(x0=40.0, x1=52.0, y0=2.0, y1=14.0, egout=3.6, faite=4.6),
+        nom='fcattle', titre='Ferme bovine laitière (stabulation + salle de traite rotative)', emprise=(6, 6),
+        bat=dict(bu0=4.0, bv0=25.0, L=36.0, W=22.0, egout=4.5, faite=7.5, mur=(150, 118, 84), toit=(128, 132, 130), faitage='u'),
+        parloir=dict(r=9.5, nb=20, r_plateau=7.7, r_postes=5.6, h_plateau=0.9, egout=4.5, faite=12.5, mur=(214, 208, 196), toit=(110, 116, 118)),     # salle de traite ROTATIVE (rotolactor) accolée au pignon droit : cylindre + toit conique
         portes_x=[8.0, 24.0],
-        quai=dict(x0=42.0, x1=50.0, prof=4.0, haut=1.1, y=14.0),      # quai de la laiterie (camion de lait)
-        silos=[('fourrage', 58.0, 40.0, 2.2, 7.0)],
-        vehicules=[('camion_citerne', 53.0, 30.0, 'v'), ('tracteur', 57.5, 52.0, 'u'), ('remorque_balles', 49.5, 52.0, 'u')],
+        quai=dict(x0=42.0, x1=50.0, prof=4.0, haut=1.1, y=14.0),      # (inutilisé pour les bovins : quai de lait dessiné dans scenes_fermes)
+        silos=[('fourrage', 8.0, 51.0, 2.2, 7.0)],
+        vehicules=[('camion_citerne', 50.0, 55.3, 'v', 1.0)],
         equipements=[
-            ('Grande stabulation + aile laiterie (salle de traite)', True, True),
+            ('UN grand bâtiment : stabulation à logettes + salle de traite rotative accolée (volume circulaire à toit conique)', True, True),
             ('Logettes de couchage + couloirs raclés (racleur)', False, True),
             ('Table d\'alimentation + râteliers à BALLES RONDES', False, True),
-            ('Quai de traite, postes, tank à lait inox', True, True),
+            ('Salle de traite rotative : plateforme circulaire surélevée, 20 postes en rayon, bras de traite, couloir d\'entrée/sortie, ouvrier au centre', True, True),
+            ('Tank à lait inox + tuyaux de lait depuis la salle de traite', True, True),
             ('Camion-citerne de lait au quai (une cabine, sans logo)', True, False),
-            ('Aire d\'exercice bétonnée clôturée', True, False),
-            ('Balles rondes stockées dehors (pyramides)', True, True),
-            ('Silo-couloir / fourrage', True, False),
-            ('Tracteur (une cabine) + remorque de balles', True, False),
+            ('Grand pré herbeux clôturé (partie haute) avec abreuvoirs, 30 à 40 vaches actives', True, False),
+            ('Balles rondes stockées dehors (pyramides) + silo de fourrage', True, False),
             ('Ouvrier (1,75 m)', False, True)],
-        betail='vache', n_ext=11, n_int=26, E_porc_ext=2.0)       # E_porc_ext = longueur de référence pour normaliser les distances du test de répartition (vache ~ 2,4 m),
+        betail='vache', n_ext=52, n_int=56, E_vache=1.5, E_porc_ext=2.0)       # E_vache = facteur de lisibilité des vaches dehors ; E_porc_ext = longueur de référence pour normaliser les distances du test de répartition
 }
 
 
@@ -76,7 +75,7 @@ def markdown():
         L += [f'## {D["titre"]}', '', f'- Type du jeu : `{D["nom"]}`, emprise {D["emprise"][0]}x{D["emprise"][1]} cases (1 case = 10 m, soit {D["emprise"][0] * 10} x {D["emprise"][1] * 10} m).',
               f'- Bâtiment d\'élevage : {b["L"]:.0f} x {b["W"]:.0f} m, égout {b["egout"]} m, faîtage {b["faite"]} m, murs RGB {b["mur"]}, toit RGB {b["toit"]}.',
               f'- Silos : ' + ', '.join(f'{t} (r {r} m, h {h} m)' for t, _u, _v, r, h in D['silos']) + '.',
-              f'- Véhicules : ' + ', '.join(f'{n} (cap {a})' for n, _u, _v, a in D['vehicules']) + '.', '',
+              f'- Véhicules : ' + ', '.join(f'{n} (cap {a})' for n, _u, _v, a, *_f in D['vehicules']) + '.', '',
               '| Équipement | Visible dehors | Visible dedans |', '|---|---|---|']
         L += [f'| {n} | {"oui" if e else "-"} | {"oui" if i else "-"} |' for n, e, i in D['equipements']] + ['']
     return '\n'.join(L)
