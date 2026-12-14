@@ -170,3 +170,10 @@ Leçons v4 : (1) le sprite du camion avait le toit de la benne et le panneau ava
 - Un intérieur de ferme se dessine À L'ÉCHELLE : à 8 px/m (échelle de l'extérieur) une poule fait 3 px. On rend donc l'intérieur sur une image plus grande (2560 x 1600, 37,6 px/m), jamais en agrandissant les poules. Poule 0,45 m, ouvrier 1,75 m (rapport ≈ 4).
 - Poules et ouvriers = sprites isolés ; l'intérieur est procédural (`scenes_poulets_int2.py`), ordre de dessin par tri topologique (axes séparateurs u, v ou z). La visibilité de chaque sprite se mesure en comparant ses pixels à l'image finale.
 - Un étage de volière à 0,85 m de recul laisse voir le dessus de chaque étage ; deux rangées seulement, sinon la rangée de devant cache celle de derrière (hauteur h cache 1,225 h mètres en diagonale).
+
+## Poulets v6 / intérieur v3 (leçons de l'audit a4a9943)
+- Un effacement (équipement, poules) ne doit JAMAIS toucher le bâtiment : tout masque d'effacement est multiplié par `~masque_occulteurs(batiment)`. Sinon l'herbe « mange » la pente du toit (défaut critique de la v5). Vérifié par T1/T2 contre un témoin v5.
+- Échelle des animaux : poule réelle ≈ 0,45 m ; tolérance ×1,5 maximum (v6 : E=1,5). Poser par tirage avec distance mini ≈ 1 longueur de poule au sol (pas de grappes fusionnées) et beaucoup plus de poules (centaines) plutôt que quelques grosses.
+- Passer en ×2 (2048 px) un fond peint par FLUX ne crée pas de détail : l'herbe reste douce. Le dire, ne pas l'annoncer comme « HD ».
+- Intérieur : plusieurs variantes de modules réellement différentes (teinte, usure, remplissage, nids, tapis, grillage, rideaux), même matière/ombres que l'extérieur (post-traitement grain + gradient de lumière), mêmes mangeoires rondes jaunes, même silo gris dedans/dehors, poules visibles DANS les nids (≥1/3), œufs ≥8 px, tapis qui convergent vers la calibreuse, ouvriers qui portent/poussent des sacs jaunes. Pas de câbles/tubes flottants, pas de tuyau qui finit dans le vide.
+- Limite des mesures de « copie » : corrélation de patchs et identité de pixels ne séparent pas v2 de v3 ; on mesure donc des caractères distincts par module (I21/I22) et on le dit.

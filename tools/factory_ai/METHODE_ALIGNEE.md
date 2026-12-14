@@ -169,3 +169,6 @@ sur 3 quand le gabarit contenait des arbres en cylindres ; arbres retirés du ga
 
 ## Annexe : intérieur sans FLUX (poulets int v2)
 Mêmes axes et même projection que la méthode alignée (x = ox + (u-v)·kx ; y = oy + (u+v)·kx/2 - z·1,225·kx), mais kx = 37,6 px/m, rendu 2x sur-échantillonné puis réduit. Contrôles : `verifier_poulets_int2.py` (I1-I20). Livraison : `ferme_poulets_int2_livrer.py`. Recherche : `RECHERCHE_POULETS.md`.
+
+## Ajout v6 : protéger le bâtiment dans les masques d'effacement
+Les masques d'effacement d'équipements posés près du bâtiment sont intersectés avec le complément de l'occulteur `batiment` (marge 24 px) et cette zone est ajoutée à `interdit` pour la pose. Le toit d'origine est ensuite restauré (pixels bleu-gris) dans la zone bâtiment avant de poser poules et véhicules. Les objets dessinés peuvent être réduits autour de leur point au sol (`CamEch`, objets_nets6.py) pour tenir l'échelle réelle sans changer la géométrie alignée.
