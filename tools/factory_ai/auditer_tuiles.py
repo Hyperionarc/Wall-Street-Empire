@@ -329,7 +329,7 @@ def d_blobs(rgb, masque, cible, dossier_crops, nom):
                       "aire": a, "solidite": round(sol, 3), "texture_ecart_type": round(tex, 1),
                       "var_laplacien_interne": round(lv, 1), "taches_sombres_internes": int(_)})
     if not blobs:
-        return {"applicable": True, "n_blobs": 0}
+        return {"applicable": True, "cible": cible, "n_blobs": 0, "aire_mediane": 0, "texture_mediane": 0.0, "blobs": [], "suspects": [], "lecture": "[MESURE] aucun blob de la couleur cible (normal pour une image sans animal rose, ou animaux hors masque)"}
     aires = np.array([b["aire"] for b in blobs])
     med = float(np.median(aires))
     tex_med = float(np.median([b["texture_ecart_type"] for b in blobs]))
