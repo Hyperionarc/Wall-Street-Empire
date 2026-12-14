@@ -5,3 +5,75 @@
 - Reste : aéroport (worktree aba7d89 non commité, à relancer), suite complète seule, t34 (durée) sur machine au repos, croissance/emplois ville, médias, stock négatif dentifrice, grade de saturation au build.
 - 19/11 ~19h Paris : fusionnés et poussés : chaîne/prix (Capitalism Lab), marque/R&D, concurrence IA (rivaux qui fabriquent), mobile/UI (carte visible 65 %), croissance de ville (5,4 M d'habitants en actif), data center campus, tailles/grille, enseignes, audit visuel, produits/fermes, intérieurs. Suite complète verte (perfs sous charge tolérées). Prochains : équilibre économique après croissance, négociant/banquier IA, technologie des rivaux, parties 8 joueurs + personas.
 - 19/11 ~21h Paris : fusionnés : équilibre économique (missions gratuites corrigées, rivaux aventureux/faillites, banquier), négociant+banquier IA actifs (t66 26/26), assets Cowork (port, magasins v2). Suite relancée. Reste : promoteur « bon » −14/−17 % à confirmer (10 graines), rivaux avec technologie par produit, intégration sprites port/magasins v2, hôpital/pharmacie en croix (Cowork), parties 8 joueurs + personas ICP.
+
+---
+
+# Boucle gameplay — cycle 1 (14/12/2026) : mesure de référence + diagnostic, aucune modification de code
+
+Règles : docs/BOUCLE_GAMEPLAY.md. Machine très chargée (autre agent en génération d'images, charge 10-19 sur 4 cœurs) : les durées sont gonflées ×3 à ×5, pas les chiffres de simulation. Build : `python3 wall-street-empire/tools/build.py` (HEAD a34d872). Captures : `wall-street-empire/assets/_apercus_jeu/diagnostic_cycle1/` (16 JPEG).
+
+## 1. Référence mesurée (étape 1)
+
+### 1.1 Suite de tests (`NODE_PATH=$(npm root -g) node wall-street-empire/tools/tests/run.js`)
+**137 fichiers `tNN_*.js` couverts sur 137** (lancés en 4 processus parallèles : un run séquentiel prévoyait > 4 h sous charge) : **2 519 PASS, 115 FAIL dans 52 fichiers**. Liste complète et libellés : `docs/journal/base_tests_cycle1.md` (= base des échecs existants, aucun corrigé). Sur les 115, ~24 sont des mesures de durée / délais de page ou de clic très probablement dues à la charge machine (non relancés au repos).
+Échecs fonctionnels stables à connaître, liés au gameplay : t08_chaines (chaîne du pain EBITDA −1 %, retour « Infinity an », cohérent avec `chain_audit`), t83_rythme (industriel : 593 j entre deux jalons au lieu de ≤ 400 ; 2 missions de caste sur 3), t65_equilibre (caste la plus faible 0,20, la plus forte 4,79, valeur médiane j1080 = 267 M$ pour 40-160 attendus), t02_marges (s1 EBITDA −8,3 %), t03_elasticite (volume long terme 0 %), t06_coherence (écarts > 1 % entre écrans : salaires, ventes pain/ustensiles, production Empire), t10_arbre, t11_marche_mur, t47_brevets, t48_valeur_terrain, t75_coo (82 % au lieu de 90-95 %), t74_paliers (EBITDA des paliers), t60_interieurs (« conseil juste » : message « baisse le prix » alors que les rayons sont saturés). Beaucoup d'autres tiennent au bâtiment `falgae` (ferme d'algues : t58, t60, t108, t55, t59) et aux anciennes sauvegardes (gisements « sable → granulats » : t30, t38, t51).
+
+### 1.2 Bots (parties jouées par `bot_lib.js`, Round Normal 10 M$, niveau IA 4, événements coupés, 1 graine par défaut)
+Commandes : `MODE=round PROFILE=bon|casual|lent node tools/bot_round.js` ; `MODE=s2 PROFILE=bon node tools/bot_round.js` ; `node tools/sim_batch.js <sortie.jsonl> --native --seeds 1 --days 1800 --workers 1` ; `node tools/chain_audit.js bread 120` ; `node tools/bench_magasins.js mall` ; `node tools/macro_audit.js 3600 7`.
+
+| Mesure | Résultat |
+|---|---|
+| Round, bot « bon » | 1 Md$ gagné au **jour 2 068 sur 7 200 (≈ 26 min sur 90)** ; val. 169 M$ au jour 720, 497 M$ au jour 1 440 ; dette finale 462 M$ (levier) ; rivaux 50-94 M$ à la fin ; rang 1/6 dès le jour 720 |
+| Round, bot « casual » (agit 1 jour sur 12, 50 % de jours perdus, levier 25 %) | victoire au **jour 2 208 (≈ 28 min)** ; rivaux 57-101 M$ |
+| Round, bot « lent » | victoire au **jour 2 208** ; rivaux 53-124 M$ |
+| Scénario 2 (« 60 M$ en 75 min »), bot « bon » | gagné au **jour 336 (≈ 4 min sur 75)** |
+| Premier mois net > 0 (6 castes, `--native`, 1 800 j) | 1er relevé positif aux jours 100-102 pour toutes ; 0 à 1 relevé net négatif sur 18 |
+| Valeur j120 / j360 / j900 / fin (j1836), M$ | agriculteur 19 / 25 / 180 / 562 ; banquier 29 / 102 / 325 / 994 ; négociant 18 / 25 / 39 / 330 ; **industriel 13,2 / 13,4 / 15,3 / 32,7 (rang 3)** ; promoteur 21 / 51 / 132 / 690 ; innovateur 35 / 144 / 438 / 1 011 |
+| Argent inactif (trésorerie / valeur, moyenne sur la partie) | banquier 0,77 ; industriel 0,47 ; agriculteur 0,26 ; négociant 0,17 ; innovateur 0,08 ; promoteur 0,06 |
+| Chaîne du pain complète (`chain_audit bread 120`, capex 8 M$) | **EBITDA global −3 294 $/j (−5 %), « retour jamais »** ; ferme de blé −7 043 $/j (limite « alert »), boulangerie +2 706 $/j, supermarchés +8 165 $/j ; stock de pain 10 489 u pour 1 498 vendus/j |
+| Magasins (`bench_magasins mall`, 30 j) | Petit marché EBITDA 34 % retour 1,0 an ; supermarché 26 % / 2,2 ans ; hypermarché 20 % / 3,9 ans ; **Maison du Numérique 62 % / 0,4 an ; Maison de luxe 60 % / 0,6 an ; Brico 47 % / 1,0 an** ; **Boutique de mode −119 % (18 articles/j, capex 0,8 M$)** ; Pharmacie −6 % ; Maison et déco −7 % |
+| Macro (3 600 j, graine 7) | croissance moy. 2,7 % (min −3,7 / max 6,9), inflation 1,6 %, chômage 7,9 % (3,0-15,2), récessions 11 % du temps ; corrélations : Phillips −0,40, Okun −0,78, Taylor 0,76, taux emprunt/directeur 0,65 (attendu > 0,8), appétit/croissance 0,56 |
+
+Non mesurés ce cycle (hors périmètre ou trop lourds sous charge) : faillites (aucune observée dans les 6 parties natives ni dans les 3 Rounds), dérive des prix à long terme (`bench_pouvoir.js`, `concurrence_sim.js` non relancés), parties 8 joueurs.
+
+## 2. Diagnostic du novice (étape 2)
+
+Parcours : Round Normal, ville de 100 000 hab., Baron industriel, 1280×720, Chromium headless, vrais clics souris, puis jours avancés par `W.step()` (≈ 1,1 j/s à vitesse ×1 : 20 min de jeu ≈ 1 400 jours). Scripts jetables dans le scratchpad de session, non versionnés. Constats **vérifiés** (chiffres lus dans le jeu) sauf mention « hypothèse ».
+
+**Premières minutes**
+- Aucune consigne visible : le bandeau Objectifs/Rang est masqué par défaut (`body.noobj`, ligne 1075/1573 de game.template.html). Seule l'icône « ? » parle, et dit quatre choses à un industriel : « Clique sur le Mall », « Mission 1/9 : Construis ta première usine », « Prochaine mission : puits ou mine », « Commence par un petit marché ». En scénario 1 une flèche jaune montre l'onglet Commerce ; en Round, rien (capture 05).
+- Barre de gauche : 17 icônes sans libellé ; carte lisible et belle (capture 04), coûts tronqués (« Médias 18 000 000… »).
+- 9 clics pour avoir une usine qui produit (catégorie, famille, type, poser, outil Main, clic, « Ouvrir le catalogue », produit, Échap). Le clic sur l'usine ouvre directement l'intérieur plein écran.
+- Le catalogue propose en tête « Outillage à main, +32 672 $ par mois (estimation) » (capture 14).
+
+**La trappe principale (mesurée)** : bouton « Fabriquer ici » sur cette carte → l'usine s'assigne (`easyLaunch`, ligne 13140), aucune mine, aucun magasin, aucun devis. 30 jours plus tard : HUD **−357 082 $/mois** (CA 692 841 $ = exports à 66 % du prix ; importations −998 960 $), trésorerie qui baisse de 12 700 $/jour. Écart avec l'estimation : **−390 k$/mois**. Cause : l'outillage ne se vend que dans un magasin « Brico » (`PRODUCT_FAMILY.diy`) ; le Petit marché ne le met pas en rayon (ventes 0, exports 2 303 u/j pour une demande de 1 535).
+- L'usine ne le dit pas là où on regarde : « Marge nette actuelle 3 $/u » en vert, « Ventes/demande 0 / 1 535 » en rouge sans cause, Achats « Coût matière 0 $/u », « Matière — », stock vide alors qu'elle sort 2 424 u/j (capture 16). La vraie ligne (« Surproduction +767/j · Export 2 302,9/j : −11 595 $/j ») n'est que dans la vue caméra « Vente » (capture 32). La liste « Mes établissements » affiche +62 523 $/mois pour le pain (EBE) pendant que le HUD affiche +43 611 : deux résultats différents sans légende.
+- Finances > Bilan explique bien (Exports +692 841, Importations −998 960, Salaires −31 086) mais le tableau « Économie des secteurs » donne à la même usine EBITDA −3 % (production valorisée au prix plein, non encaissée) : le jargon (EBE, production interne, marge brute) contredit le résultat en cash.
+- Écran usine à 1280×720 : ~24 commandes visibles (5 vues caméra, Équipe/Réglages/Objectifs/Galerie/Son/Plein écran, 6 outils, 4 boutons bas) ; panneaux « Achats » et « Fabrication » qui se chevauchent avec « Masquer les liaisons » ; l'action principale (« Ouvrir le catalogue ») est une ligne minuscule en haut à droite (captures 13, 16).
+
+**Après la première usine**
+- Pain + Petit marché (le chemin « normal ») : +1,5 k$/jour net, valeur 12,07 → 12,33 M$ en 210 jours (+2 %), trésorerie ≈ 11 M$ (90 % de la valeur) inactive pendant 240 jours. Le conseil du jour 240 propose « Importe un produit du port… gain ≈ +14 946 $/mois, coût 0 $ » et « Phase 1/4 » : aucune piste d'investissement de la trésorerie. Pendant ce temps le bot « bon » passe à 169 M$ au jour 720.
+- Petit marché posé = 0/4 rayons, **−5 240 $/mois** tant qu'on n'a pas ouvert le Mall, cliqué l'enseigne, puis « Remplir » (capture 23). Seule la liste « Mes établissements » le dit (« Aucune marchandise sélectionnée », en rouge).
+- Les primes de mission rapportent plus que l'économie : 4 missions = **2,05 M$ en 240 jours** (« Obtenir 25 % de part de marché » : +1,2 M$ au jour 2, sans une vente en magasin ; « Lancer un produit fini » +400 k$ ; usine au port +250 k$ ; petit marché +200 k$) contre ≈ +0,26 M$ de gains d'exploitation.
+- Bruit : 175 lignes de journal en 240 jours (0,73/jour), dont « Goulot de production » ×14, « Les habitants manquent de biens » ×10, 4 badges « maîtrise » le même jour (jour 30) ; 174 Diamants + points de connaissance + crédits labo + primes : cinq monnaies. « Atelier niv. 4 » et « 1 000 unités sans arrêt » atteints en 2 jours.
+- Écran Chaîne : « Goulots 1 » alors que la fiche bâtiment dit « Aucun goulot » ; bloc « COO premium simulé » en pleine page.
+- Rang en Round : 6/6 affiché au départ (rivaux ~19,5 M$ pour 10 M$) ; en scénario 1 : 3 M$ contre 26-38 M$ (rang 4/4 au jour 41).
+
+**Absurdités économiques mesurées** (voir 1.2) : retour 0,4 an pour la Maison du Numérique contre « jamais » pour la chaîne du pain complète ; Boutique de mode −119 % ; industriel natif à 13-15 M$ pendant 900 jours ; Round gagné en ≈ 27 min par tous les profils de bot (objectif prévu 90 min).
+
+## 3. Cibles classées (étape 3) : score = gêne × fréquence / coût
+
+| # | Cible | Gêne | Fréq. | Coût | Score | Hypothèse chiffrée | Mesure à surveiller | Fichiers |
+|---|---|---:|---:|---:|---:|---|---|---|
+| 1 | **Verdict de perte lisible sur l'usine** : une ligne d'état (« Perd 11 595 $/j : tout part à l'export à 66 % ; aucun de tes magasins ne le vend ») dans la vue par défaut de l'usine et dans « Mes établissements » ; marge nette affichée en cash, pas en valeur interne | 5 | 5 | 2 | **12,5** | Si le verdict est visible d'emblée, le nombre de clics pour lire la cause d'une perte passe de ≥ 3 (Vente + sortie du mode) à 0 et le résultat de l'usine n'est plus contredit par une marge verte | clics/temps pour la cause (capture avant/après) ; test : usine déficitaire ⇒ texte présent, signe égal au HUD | game.template.html : `facAdvice` 17654, `carnetHTML` 17666, bloc « Marge nette actuelle » 14211, liste « Mes établissements » |
+| 2 | Primes de mission en argent : 2,05 M$ en 240 j (20 % du capital) ; « 25 % de part » payé sans vente | 2 | 5 | 1 | 10 | Si la part de marché ne compte que les ventes en magasin, la prime tombe de +1,2 M$ au jour 2 à ≥ jour 120 ; ou primes en Diamants | trésorerie jour 42 (14,5 M$ aujourd'hui) | `MISSIONS` 4914 (mp2, `maxShare`), `MISSION_K` 4276 |
+| 3 | Consigne de départ unique et visible (Round) | 4 | 5 | 2 | 10 | 4 conseils contradictoires → 1 selon la caste ; premier bâtiment utile posé en < 2 min | nb de consignes distinctes dans « ? » ; délai au 1er bâtiment | `coach` (tips 19323), `noobj` 1075/1573, `helpp` |
+| 4 | Trésorerie dormante, conseils micro (+15 k$/mois) | 5 | 5 | 3 | 8,3 | Conseil « investis X : retour N mois » quand trésorerie/valeur > 50 % : plateau de 7 mois (+2 %) réduit | trésorerie/valeur à j240 (0,90 aujourd'hui) ; valeur à j240 | coach `ways` 23895, `bestShop` |
+| 5 | Pose d'un magasin = rayons vides, −5 k$/mois | 4 | 4 | 2 | 8 | Remplissage auto à la pose (ou alerte à la pose) : magasins à 0 rayon après 30 j de 100 % à 0 | magasins « noshelf » ; résultat mensuel du 1er magasin (−5 240 → ≥ +9 000) | `placeAuto`/`place` shops, `shopUI.act` « autoslots », 14169 |
+| 6 | Bruit : 175 lignes/240 j, doublons, 5 monnaies | 3 | 5 | 2 | 7,5 | Regrouper « Goulot » et « manquent de biens » (1 par 30 j) : 175 → ~80 lignes/240 j | lignes de journal par 100 jours ; doublons par préfixe | `say` 10817, 10003, `SCM_BADGES` 6531 |
+| 7 | « Fabriquer ici » ≠ estimation affichée | 5 | 4 | 3 | 6,7 | Si le bouton montre le devis (usine + mine + magasin) ou avertit « aucun magasin ne le vend », la perte à 30 j de la carte n°1 passe de −357 k$/mois à ≥ 0 ou n'est plus lancée sans alerte | résultat à 30 j de chaque carte recommandée (écart estimation/réel) | `mkSuggest` 12893, `makehere` 13140, `easyLaunch` 12510, 18402 |
+| 8 | Écran usine à 24 commandes, libellés qui se chevauchent | 4 | 5 | 4 | 5 | Regrouper/masquer : ≤ 12 commandes visibles sans perte de fonction | nb de commandes visibles (mesure DOM), chevauchements (`ui_audit.js`) | rendu immersif de `renderBuilding` 14216 |
+| 9 | Équilibre : boutiques et chaînes déficitaires par défaut face à Numérique/Luxe | 4 | 3 | 4 | 3 | Mode −119 % → ≥ +10 % sans toucher aux autres ; pain complet de −5 % à ≥ +12 % (test t65 en échec aujourd'hui) | EBITDA bench_magasins, chain_audit bread | `PROFILE` magasins, ferme de blé, prix de gros |
+| 10 | Rythme du Round : victoire en ≈ 27 min / 90, rivaux à 5-10 % de la valeur du joueur | 3 | 3 | 4 | 2,25 | À arbitrer avec Rémy (voir QUESTIONS) | jour de victoire des bots (2 068-2 208 aujourd'hui) | rivaux `stepRivalsAI` 3761, `CURVE` 23538, niveau IA |
+
+**Recommandation cible n°1 (petite, testable)** : sans toucher à l'économie. Dans la vue par défaut de l'usine (bandeau « Produit en cours ») et sur la ligne « Mes établissements », afficher le résultat en cash du jour (« Perd 11 595 $/j · tout part à l'export, aucun magasin ne le vend ») calculé depuis les chiffres que `facBook` fournit déjà (xRev, xLoss, sold, exp, dem). Critères d'acceptation : (a) usine du jour 32 du scénario « Outillage à main » ⇒ texte présent avec −11 5xx $/j ; (b) usine rentable ⇒ pas de verdict rouge ; (c) signe et ordre de grandeur égaux au HUD ; (d) aucun nouveau test en échec ; (e) capture avant/après. Dans la foulée, si le budget le permet, la cible « Fabriquer ici » (avertissement ou devis, n°7) en second changement.
