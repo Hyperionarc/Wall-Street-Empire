@@ -177,3 +177,7 @@ Leçons v4 : (1) le sprite du camion avait le toit de la benne et le panneau ava
 - Passer en ×2 (2048 px) un fond peint par FLUX ne crée pas de détail : l'herbe reste douce. Le dire, ne pas l'annoncer comme « HD ».
 - Intérieur : plusieurs variantes de modules réellement différentes (teinte, usure, remplissage, nids, tapis, grillage, rideaux), même matière/ombres que l'extérieur (post-traitement grain + gradient de lumière), mêmes mangeoires rondes jaunes, même silo gris dedans/dehors, poules visibles DANS les nids (≥1/3), œufs ≥8 px, tapis qui convergent vers la calibreuse, ouvriers qui portent/poussent des sacs jaunes. Pas de câbles/tubes flottants, pas de tuyau qui finit dans le vide.
 - Limite des mesures de « copie » : corrélation de patchs et identité de pixels ne séparent pas v2 de v3 ; on mesure donc des caractères distincts par module (I21/I22) et on le dit.
+
+## Intérieur v4 : changement ciblé sans toucher au reste
+- Pour modifier une zone d'une scène procédurale : importer la scène précédente, remplacer seulement ses éléments par nom (même emprise, même graine, aucun tirage supplémentaire sur le hasard de la scène) et PROUVER par un diff pixel que rien n'a changé hors de la zone (contrôle B2 : 0 pixel hors zone).
+- Une « boîte à œufs » se reconnaît à : alvéoles + œufs visibles, couvercle clair (translucide ou relevé), étiquette bleue, empilement en piles. Un carton porté par un sprite est repeint (même silhouette, ombrage conservé) plutôt que remplacé.
