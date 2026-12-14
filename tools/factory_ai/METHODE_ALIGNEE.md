@@ -166,3 +166,6 @@ sur 3 quand le gabarit contenait des arbres en cylindres ; arbres retirés du ga
 - Dossier `poulets_v4`, gabarit `scenes_poulets4.py` : poulailler 52 x 14 m (+21 %), 2 portes côté cour (quai + une), quai côté route (u 40..52), ROUTE d'asphalte le long du bord bas, camion sprite réparé tout à l'entrée (cabine vers la route, arrière à 0,4 m du quai), silo à grains (r 2,4 m, h 9 m) collé au bâtiment avec vis inclinée, tracteur sprite sur l'herbe à côté, mangeoires et auges JAUNES (abreuvoirs gris-bleu inchangés).
 - Chaîne : `repare_camion.py` -> `lance_poulets4.py` -> `ferme_poulets4.py` -> `verifier_poulets4.py` -> `ferme_poulets4_livrer.py` -> `planche_poulets_v3_v4.py`. Graine 501 conforme au premier rendu (4 lancés, 1 seul nécessaire).
 - Résultat : `assets/phase2_hd_cloud/pilote/_apercus/regles_ferme_poulets_v4.md`.
+
+## Annexe : intérieur sans FLUX (poulets int v2)
+Mêmes axes et même projection que la méthode alignée (x = ox + (u-v)·kx ; y = oy + (u+v)·kx/2 - z·1,225·kx), mais kx = 37,6 px/m, rendu 2x sur-échantillonné puis réduit. Contrôles : `verifier_poulets_int2.py` (I1-I20). Livraison : `ferme_poulets_int2_livrer.py`. Recherche : `RECHERCHE_POULETS.md`.
