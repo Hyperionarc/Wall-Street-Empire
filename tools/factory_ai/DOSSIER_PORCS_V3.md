@@ -94,3 +94,6 @@ Coquille VIDE (gabarit scenes_porcs3_int.py, FLUX seed 401) : même bâtiment 48
 Sans FLUX, memes bases (seeds 201 et 401), diff pixel prouve (0 px hors zones declarees) : `porcs_v4_compose.py` (ext), `porcs_v4_int_compose.py` (int), `diff_porcs_v4.py`.
 Ext v4 : cloture sur le toit effacee, blob du quai retire, halos des roues retires, poussiere d'alpha nettoyee, 4 porcs ecartes, porcs a l'echelle x0,8 (E_PORC 1,6). Int v3 : 2 cadres de portail effaces, sprites de porcs varies, 3 caillebotis clones differents.
 Registres : `assets/_apercus/audit/cochons_ext_v4/` et `cochons_int_v3/`. Verdict final : auditeur independant.
+
+## v5 (ext) / v4 (int) - corrections des regressions de v4/v3 (audit cochons_v4.md)
+Ext v5 : porc brun entier (plus aucun porc coupe par le masque du batiment), cabines de camion et tracteur intactes (`sans_halo` reecrit), ombres reduites, texture de tole transplantee sur le patch de toit, face du quai reconstruite, bord haut-gauche decoupe net, trous de citerne combles. Int v4 : coin sud-est reconstruit (rebord, barriere, mur). Preuves : `diff_porcs_v5.py` (0 px hors zones), `verifier_porcs_v3.py` (39 OK), `verifier_porcs_int_v2.py` (I1..I9 OK). Registres : `assets/_apercus/audit/cochons_ext_v5/`, `cochons_int_v4/`. Rien n'est verrouille.
