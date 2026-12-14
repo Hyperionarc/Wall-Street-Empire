@@ -8,7 +8,7 @@ from scipy import ndimage as ndi
 from skimage.color import rgb2lab
 ICI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ICI)
 import verifier_fermes as VF, scenes_porcs3_int as SI
-NOM = 'ferme_cochons_int_v2'
+NOM = os.environ.get('NOM_INT', 'ferme_cochons_int_v2')
 
 
 def verifier(d):

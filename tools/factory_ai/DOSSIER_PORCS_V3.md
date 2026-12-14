@@ -88,3 +88,9 @@ Aucune aire de gravier : toute surface dure (asphalte, béton) porte un véhicul
 ## Intérieur v2 (ferme_cochons_int_v2.png)
 
 Coquille VIDE (gabarit scenes_porcs3_int.py, FLUX seed 401) : même bâtiment 48 x 16 m et même brique que l'extérieur, 2 x 7 cases face à face, allée centrale, auge inox et abreuvoir par case, aire de chargement vers la porte du quai ; rien d'autre (ni haubans, ni plots jaunes, ni rampe). 24 porcs (21 en cases, 3 au parc de tri) et 2 ouvriers (factory_hd) posés en sprites par porcs_v3_int_compose.py ; poses_u_3 exclue. Contrôles : verifier_porcs_int_v2.py (10 mesures OK, assets/phase2_hd_cloud/pilote/_meta/regles_ferme_cochons_int_v2.md) + audit par tuiles (assets/_apercus/audit/cochons_int_v2/REGISTRE_cochons_int_v2.md : 0 critique, 0 majeur, 5 mineurs).
+
+## Retouches v4 (ext) et v3 (int) apres l'audit independant cochons_v3.md
+
+Sans FLUX, memes bases (seeds 201 et 401), diff pixel prouve (0 px hors zones declarees) : `porcs_v4_compose.py` (ext), `porcs_v4_int_compose.py` (int), `diff_porcs_v4.py`.
+Ext v4 : cloture sur le toit effacee, blob du quai retire, halos des roues retires, poussiere d'alpha nettoyee, 4 porcs ecartes, porcs a l'echelle x0,8 (E_PORC 1,6). Int v3 : 2 cadres de portail effaces, sprites de porcs varies, 3 caillebotis clones differents.
+Registres : `assets/_apercus/audit/cochons_ext_v4/` et `cochons_int_v3/`. Verdict final : auditeur independant.
