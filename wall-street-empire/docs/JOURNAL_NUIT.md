@@ -77,3 +77,32 @@ Parcours : Round Normal, ville de 100 000 hab., Baron industriel, 1280×720, Chr
 | 10 | Rythme du Round : victoire en ≈ 27 min / 90, rivaux à 5-10 % de la valeur du joueur | 3 | 3 | 4 | 2,25 | À arbitrer avec Rémy (voir QUESTIONS) | jour de victoire des bots (2 068-2 208 aujourd'hui) | rivaux `stepRivalsAI` 3761, `CURVE` 23538, niveau IA |
 
 **Recommandation cible n°1 (petite, testable)** : sans toucher à l'économie. Dans la vue par défaut de l'usine (bandeau « Produit en cours ») et sur la ligne « Mes établissements », afficher le résultat en cash du jour (« Perd 11 595 $/j · tout part à l'export, aucun magasin ne le vend ») calculé depuis les chiffres que `facBook` fournit déjà (xRev, xLoss, sold, exp, dem). Critères d'acceptation : (a) usine du jour 32 du scénario « Outillage à main » ⇒ texte présent avec −11 5xx $/j ; (b) usine rentable ⇒ pas de verdict rouge ; (c) signe et ordre de grandeur égaux au HUD ; (d) aucun nouveau test en échec ; (e) capture avant/après. Dans la foulée, si le budget le permet, la cible « Fabriquer ici » (avertissement ou devis, n°7) en second changement.
+
+
+---
+
+# Boucle gameplay — cycle 1, changement n°1 (14/12/2026) : résultat en cash lisible sur l'usine (cible n°1)
+
+**Cible** : l'usine « Outillage à main / Fabriquer ici » affichait « Marge nette 3 $/u » en vert alors qu'elle perdait ≈ 14 000 $/j. **Hypothèse** : si le résultat en cash et sa cause sont visibles d'emblée, le joueur lit la perte sans ouvrir la vue « Vente » (≥ 3 clics avant, 0 après) et l'écran ne contredit plus le HUD. **Périmètre** : affichage et texte uniquement, aucune règle d'économie modifiée. Statut : **à vérifier par un autre agent** (ne pas considérer comme « vérifié » avant sa relecture).
+
+## Mesure avant / après (jeu réel, Chromium headless 1280×720, scénario du journal : Baron industriel, 10 M$, Petite usine au port + Petit marché, `easyLaunch(usine, 'handtools')`, 32 jours simulés)
+| | Avant | Après |
+|---|---|---|
+| Vue par défaut de l'usine (cartes à droite) | « Marge nette actuelle **3 $/u** » en vert ; « Ventes/demande 0 / 1 478,7 » sans cause | Bloc rouge **« Perd 13 951 $ /j en cash — export à 67 % du prix, aucun magasin ne le vend »** ; la marge unitaire passe en gris-bleu et s'intitule « Marge nette /u (au cours) » |
+| Bureau (carnet de commandes) | Pas de résultat chiffré en cash ; conseil possible « Rien à changer » | « Résultat en cash : Perd 13 951 $ /j » + cause complète (export, aucun magasin, matières importées 37 066 $/j) ; conseil aligné quand l'usine perd |
+| Mes établissements, ligne de l'usine | −46 592 $/mois (valeur interne), texte « Usine déficitaire : les intrants coûtent plus… » ; total −40 080 $/mois | **−418 519 $/mois en cash**, ligne rouge « Perd 13 951 $ /j : export à 67 % du prix, aucun magasin ne le vend, matières importées… » ; total **−412 007 $/mois** (HUD du même jour : −382 597 $/mois) |
+| Écart avec le résultat net du jeu (`S.fin.net`, jour 32) | c.profit −1 553 $/j contre net −13 739 $/j (÷ 9) | cash −13 951 $/j contre net −13 739 $/j (+ 1,5 %) |
+| Carte « Fabriquer ici » (Outillage à main, avant lancement) | « +33 374 $ par mois (estimation) » sans alerte | « +33 374 $ par mois (estimation, pas une mesure) » + alerte orange « Aucun de tes magasins ne le met en rayon : le surplus partirait à l'export, à prix réduit. Le chiffre ci-dessus suppose un magasin qui le vend. » (drapeau `noShop` déjà calculé par `mkSim`) |
+
+Formule (`facCash`, produits finis seulement) : cash/j = export (S._xv du produit) + ventes en rayon × prix de l'usine (transfert interne), au prorata de la part de production de l'usine, moins matières **importées** (`c.inImp`), salaires, entretien, transport. Limites : valeur du dernier jour (peut être irrégulière si l'export est par à-coups) ; composants non couverts (pas de verdict) ; les ventes en rayon sont valorisées au prix de l'usine, pas au prix de rayon.
+
+## Fichiers
+`game.template.html` (+ `city.html` reconstruit) : `facCash` (nouveau), `facBook` (v.cs), `facAdvice` (cohérence), `carnetHTML`, `stageOv` (bloc `.kcv` + CSS), `vnMyb` (`vnCs`/`vnRes`, CSS `.myr small.cash`), `sgCardHTML` (`.sgwn`), exports `WSE.fac.cash` et `WSE.mk.card` pour les tests. Test ajouté : `tools/tests/t142_resultat_cash.js` (16 vérifications). Captures : `docs/journal/captures/cycle1_c1/` (`avant_usine.png`, `apres_usine.png`, `avant_etablissements.png`, `apres_etablissements.png`, `apres_catalogue.png`).
+
+## Tests
+Lancés après build (`NODE_PATH=$(npm root -g) node wall-street-empire/tools/tests/run.js <filtres>`, machine moins chargée qu'au cycle de base) :
+- **Nouveau** `t142_resultat_cash.js` : 16 PASS / 0 FAIL (échoue sur l'ancien code : pas de `facCash`, pas de bloc rouge, pas d'alerte « Fabriquer ici »).
+- Lot ciblé (t06, t09, t14, t41, t103, t105, t106, t142) : 150 PASS / 4 FAIL, les 4 FAIL = exactement ceux de t06_coherence dans `docs/journal/base_tests_cycle1.md` (salaires, ventes ustensiles/pain, production Empire). t105 passe (il échouait en base sur un délai de clic dû à la charge).
+- Lot élargi (t01, t04, t05, t07, t12, t24, t35, t43, t44, t60, t102, t113, t123) : 222 PASS / 7 FAIL, tous dans la base connue : t43 ×3 (maillon limite, campagne, pic enregistré), t60 ×4 (falgae ×2, « carnet = simulation », « conseil juste »). **Aucun nouvel échec.**
+- Non relancé : la suite complète (137 fichiers, > 4 h sous charge) ; bots de parties (aucune règle de simulation modifiée, donc leurs chiffres ne changent pas).
+- Un défaut trouvé et corrigé en cours de route : un premier bloc plus haut décalait la carte « Carnet de commandes » du canevas sous la barre d'outils ; le bloc a été compacté (libellé « en cash » sur la ligne du titre, cause limitée à 2 éléments dans la vue par défaut ; les 3 éléments sont dans le bureau et « Mes établissements »).
