@@ -1,0 +1,12 @@
+const L = require('./lib.js'); const SC = require('./batch.js');
+(async () => { const pk = process.argv[2], scope = process.argv[3] || 'main'; const pg = await L.open();
+ await pg.evaluate(`(()=>{const W=window.WSE,T=window.T;T.inP('port');W.quickProduce('${pk}',{scope:'${scope}'});})()`);
+ for (let d = 0; d < 40; d++) await pg.evaluate(() => { window.T.frz(); window.WSE.step(); });
+ const r = await pg.evaluate(() => { const W = window.WSE, S = W.S, T = window.T, R = W.recOf, TY = W.TYPES, bl = T.bldgs().filter(b => b.conn);
+   const mk = {}; bl.forEach(b => { const r = R(b); if (r && r.out) (mk[r.out] = mk[r.out] || []).push(b); if (TY[b.t].ext) (mk[TY[b.t].ext] = mk[TY[b.t].ext] || []).push(b); if (b._cq) Object.keys(b._cq).forEach(g => b._cq[g] > 0 && (mk[g] = mk[g] || []).push(b)); });
+   const rows = []; let leak = 0, tinTot = 0, inLocTot = 0;
+   bl.forEach(d => { const r = R(d); if (!r) return; const ins = Object.keys(r.in); const val = h => r.in[h] * (S.price[h] || 1); const vt = ins.reduce((a, h) => a + val(h), 0); let unpaid = 0, paid = 0;
+     ins.forEach(g => { const w = val(g) / vt; if (mk[g]) paid += (d.inLoc || 0) * w; else unpaid += (d.inLoc || 0) * w; });
+     inLocTot += d.inLoc || 0; leak += unpaid; rows.push({ t: d.t + ':' + (d.prod || ''), inLoc: Math.round(d.inLoc || 0), inImp: Math.round(d.inImp || 0), unpaid: Math.round(unpaid), ins: ins.map(g => g + (mk[g] ? '(mine)' : '(import)')).join(' ') }); });
+   return { rows, leak, inLocTot, finals: bl.filter(b => R(b) && W.PRODUCTS[R(b).out]).length }; });
+ console.log(pk, scope, 'leak(sum unpaid inLoc over inputs w/o local maker) =', Math.round(r.leak), 'inLoc total', Math.round(r.inLocTot)); r.rows.forEach(x => console.log(' ', JSON.stringify(x))); await pg.b.close(); })();
