@@ -55,6 +55,44 @@ exports.run = async (t, L) => {
   const { pg: pg4, r: o4 } = await mk('toys'); pgs.push(pg4);
   t.check('Jouets en plastique (deux usines de plastique + un puits) : une chaîne gagnante est affichée « Gagne » (la cause n\'apparaît qu\'en cas de perte), égale au résultat du jeu (± 5 %)', o4.n === 4 && !!o4.chain && !o4.chain.neg && near(o4.chain.total, o4.pre + o4.oth, 0.05) && /Chaîne « Jouets en plastique » : Gagne [\d\s  ]+ \$ \/j avant impôt/.test(o4.cn) && !/Cause :/.test(o4.cn), JSON.stringify({ n: o4.n, chaine: o4.chain && Math.round(o4.chain.total), fin: Math.round(o4.pre + o4.oth), neg: o4.chain && o4.chain.neg }));
 
+  // 2b. ÉLEVAGES (relecture du changement 5, défaut 1) : l'élevage vend aussi sa viande, son lait, son cuir, son agneau (co-produits) et solde ses périssables ; ces recettes sont dans la chaîne,
+  // donc la chaîne égale le résultat avant impôt du jeu à ± 5 % (avant : yaourts −10 %, œufs −8 %, fromage −61 %, bœuf −62 %)
+  const bad = [];
+  for (const pk of ['eggs', 'yogurt', 'beefmeat', 'cheese', 'sweater']) {
+    const { pg: pgl, r: ol } = await mk(pk); pgs.push(pgl);
+    const el = ol.chain && ol.chain.rows;
+    if (!ol.chain || !near(ol.chain.total, ol.pre + ol.oth, 0.05) || !near(ol.cs.cash, ol.ind, 0.01) || !(ol.n >= 4)) bad.push(pk + ' : chaîne ' + (ol.chain && Math.round(ol.chain.total)) + ' contre S.fin ' + Math.round(ol.pre + ol.oth) + ', usine ' + Math.round(ol.cs.cash) + ' contre ' + Math.round(ol.ind) + ', n=' + ol.n);
+  }
+  t.check('chaînes d\'élevage (œufs, yaourts, viande de bœuf, fromage, pulls : co-produits et soldes des périssables comptés) : chaîne = résultat avant impôt du jeu (± 5 %), usine finale = recalcul (± 1 %)', bad.length === 0, bad.join(' ; ') || '5 chaînes conformes');
+
+  // 2c. MAILLON AMONT PARTAGÉ (relecture du changement 5, défaut 2) : un moulin / un puits qui sert plusieurs usines finales est réparti entre elles ; la somme des chaînes ne dépasse pas le résultat réel
+  // et « Chaînes intégrées » n'additionne aucun doublon (avant : pain + pâtes −20 291 contre −8 276 réels ; deux boulangeries sur un moulin : −14 757 contre −2 745)
+  const MESURE2 = `(sc) => {
+    const W = window.WSE, S = W.S, T = window.T; S.unlockAll = true; S.cash = 1e10; T.inP('port'); const pks = sc.split('+');
+    pks.forEach(p => { if (p === 'bread2') { const f2 = T.inP('f1'); W.easyLaunch(f2, 'bread'); } else W.quickProduce(p, { scope: 'all' }); });
+    for (let i = 0; i < 45; i++) { T.frz(); W.step(); }
+    const fs = T.bldgs().filter(c => W.recOf(c) && W.PRODUCTS[W.recOf(c).out]), F = S.fin, pre = F.revRetail + F.revExport + F.revTech + F.revBank - F.wages - F.upkeep - F.transport - F.adv - F.interest - F.imports;
+    const mem = new Set(); let sum = 0, share = 0; const ch = fs.map(f => { const b = W.fac.book(f); if (b.chain) { b.chain.rows.forEach(r => { mem.add(r.b); if (r.up && r.k < 0.999) share++; }); sum += b.chain.total; } else { mem.add(f); sum += b.cs ? b.cs.cash : 0; } return { p: W.recOf(f).out, ch: b.chain ? b.chain.total : null, name: b.chain ? b.chain.nm : '' }; });
+    let oth = 0; T.bldgs().forEach(c => { if (!mem.has(c)) oth += (c.wages || 0) + (c.upk || 0) + (c.transport || 0) + (c.inImp || 0); });
+    window.B = { W }; W.vn.go('myb');
+    return { sum, fin: pre + oth, share, ch };
+  }`;
+  const sh = {};
+  for (const sc of ['bread+pasta', 'bread+bread2', 'toys+dolls']) { const pgs2 = await L.newPage({ w: 1280, h: 720, wait: 600 }); await L.setup(pgs2, { cash: 1e10 }); await L.inject(pgs2); pgs.push(pgs2);
+    await pgs2.addStyleTag({ content: '#modesel,#win,#endscr{display:none!important}' }); sh[sc] = await pgs2.evaluate(`(${MESURE2})('${sc}')`); await pgs2.waitForTimeout(600);
+    sh[sc].blk = await pgs2.evaluate(() => { const h = [...document.querySelectorAll('#vnMyb .mybg h4')].find(x => /Chaînes intégrées/.test(x.textContent)); return h ? h.textContent.replace(/\s+/g, ' ') : ''; }); }
+  t.check('pain + pâtes sur le même moulin : la somme des deux chaînes = résultat avant impôt du jeu (± 5 %), pas le double ; chaque chaîne ne compte qu\'une part de la ferme et du moulin', sh['bread+pasta'].ch.every(x => x.ch != null) && near(sh['bread+pasta'].sum, sh['bread+pasta'].fin, 0.05) && sh['bread+pasta'].share >= 2, JSON.stringify(sh['bread+pasta'].ch.map(x => [x.p, Math.round(x.ch)])) + ' somme ' + Math.round(sh['bread+pasta'].sum) + ' contre ' + Math.round(sh['bread+pasta'].fin));
+  t.check('deux boulangeries sur un seul moulin : somme des deux chaînes = résultat du jeu (± 5 %), chaque boulangerie a sa part du moulin et de la ferme', near(sh['bread+bread2'].sum, sh['bread+bread2'].fin, 0.05) && sh['bread+bread2'].share >= 2, JSON.stringify(sh['bread+bread2'].ch.map(x => [x.p, x.ch && Math.round(x.ch)])) + ' somme ' + Math.round(sh['bread+bread2'].sum) + ' contre ' + Math.round(sh['bread+bread2'].fin));
+  t.check('jouets + poupées (même plastique, même puits) : somme des chaînes = résultat du jeu (± 5 %)', near(sh['toys+dolls'].sum, sh['toys+dolls'].fin, 0.05) && sh['toys+dolls'].share >= 2, 'somme ' + Math.round(sh['toys+dolls'].sum) + ' contre ' + Math.round(sh['toys+dolls'].fin));
+  const blkN = x => { const m = /([−-]?)\s*([\d\s  ]+)\s*\$ \/ mois/.exec(x); return m ? (m[1] ? -1 : 1) * parseInt(m[2].replace(/\D/g, ''), 10) : NaN; };
+  t.check('« Chaînes intégrées » de « Mes établissements » : le total du bloc = somme des chaînes × 30 = résultat du jeu × 30 (± 5 %), sans doublon (pain + pâtes, deux boulangeries)', ['bread+pasta', 'bread+bread2'].every(k => near(blkN(sh[k].blk), sh[k].fin * 30, 0.05)), ['bread+pasta', 'bread+bread2'].map(k => sh[k].blk + ' vs ' + Math.round(sh[k].fin * 30)).join(' | '));
+
+  // 2d. un seul chiffre cash par maillon dans « Mes établissements » : la ligne de la ferme et le bloc « Chaîne » disent la même chose, et le vocabulaire d'initié a disparu
+  const dual = await pg.evaluate(() => { const { W } = window.B, d = document.getElementById('vnMyb'), rows = [...d.querySelectorAll('.myr')].map(r => ({ t: r.textContent.replace(/\s+/g, ' '), v: r.querySelector('.v').textContent.replace(/\s+/g, ' ') })); return { rows, html: d.textContent.replace(/\s+/g, ' ') }; });
+  const farm = dual.rows.find(r => /^Ferme de blé/.test(r.t)), cause = /Ferme de blé » qui perd ([\d\s  ]+) \$ \/ mois/.exec(dual.rows.find(r => /Chaîne « Pain »/.test(r.t)).t);
+  t.check('« Mes établissements » : la ferme de blé n\'a qu\'UN chiffre cash, le même dans sa ligne et dans la cause de la chaîne ; ses lignes sont libellées « en cash »', !!farm && !!cause && /en cash/.test(farm.v) && Math.abs(Math.abs(num(farm.v)) - parseInt(cause[1].replace(/\D/g, ''), 10)) <= 31, farm ? farm.v + ' | cause ' + (cause && cause[1]) : 'ligne absente');
+  t.check('textes sans jargon : plus de « Maillons », « cédées au prix du jeu », « reçus ou vendus » ; le détail est une phrase ponctuée (« Détail par étape, en cash : … . »)', !/Maillons|cédées|reçus ou vendus/.test(dual.html) && /Détail par étape, en cash : [^]*\./.test(dual.html) && !/Gagne de l'argent Maillons/.test(dual.html), dual.html.slice(dual.html.indexOf('Chaînes'), dual.html.indexOf('Chaînes') + 260));
+
   // 3. sans usine amont à toi (farine importée) : aucune chaîne affichée, verdict inchangé
   const pg5 = await L.newPage({ w: 1280, h: 720, wait: 600 }); await L.setup(pg5, { cash: 10e6 }); await L.inject(pg5); pgs.push(pg5);
   const o5 = await pg5.evaluate(() => { const W = window.WSE, S = W.S; S.unlockAll = true; const f = T.inP('f1'); T.inP('port'); T.inC('s1'); W.easyLaunch(f, 'bread'); f.wage = 2; for (let i = 0; i < 20; i++) { T.frz(); W.step(); }

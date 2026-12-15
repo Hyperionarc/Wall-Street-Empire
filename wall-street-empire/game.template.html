@@ -17700,44 +17700,49 @@ function facCash(c, v) {
   }
   return { cash, rev, imp, loc, fix, neg, exp, shop, wh, head: (neg ? 'Perd ' : 'Gagne ') + money(Math.abs(Math.round(cash))) + ' /j', why: parts.slice(0, 3).join(', '), why2: parts.slice(0, 2).join(', ') };
 }
-// Cycle 1, changement 5 : résultat de la CHAÎNE d'une usine de produit fini quand tu fabriques toi-même ses matières (farine du moulin, tissu, plastique, planches… jusqu'à la ferme, la mine ou le puits).
-// Les usines amont sont retrouvées en remontant les intrants de l'usine (tes bâtiments reliés qui produisent la matière). Chaque maillon est compté en cash : ce qu'il reçoit de l'aval au prix de cession du jeu
-// (c.inLoc de l'usine qui consomme, réparti sur ses intrants au prorata de leur valeur) + ce qu'il vend en surplus (export, marché local) − ses coûts (importations, matières prises à l'amont, salaires, entretien, transport).
-// Les cessions s'annulent entre maillons : le total est la somme de ce qui rentre et sort vraiment de la chaîne. Un maillon amont qui sert aussi d'autres usines n'est compté que pour la part consommée par la chaîne.
-// Affichage seulement : rien n'est écrit dans l'état du jeu.
-function facChain(c, v) {
-  const cs = v.cs, rec0 = recOf(c); if (!cs || !rec0 || !rec0.out) return null;
+// Cycle 1, changement 5 : résultat de la CHAÎNE d'une usine de produit fini quand tu fabriques toi-même ses matières (farine du moulin, tissu, plastique, planches, lait de l'élevage… jusqu'à la ferme, la mine ou le puits).
+// Graphe de l'économie du joueur (facGraph, calculé une fois par jour) : chaque usine de composant, ferme, mine, puits ou élevage reçoit de ses clients (tes usines qui lui prennent la matière) le prix de cession du jeu
+// (c.inLoc de l'usine cliente, réparti sur ses intrants au prorata de leur valeur, puis entre les fabricants de la matière au prorata de leur production), PLUS ce qu'il vend en surplus (export S._xv, marché local S.locSold × 0,97)
+// pour TOUTES ses matières, co-produits des élevages (viande, lait, cuir…) compris, MOINS ses coûts (importations, matières prises à l'amont, salaires, entretien, transport). Résultat en cash du maillon = own.
+// Un maillon qui sert plusieurs usines finales est réparti entre elles : sa part dans la chaîne d'une usine finale est calculée de l'aval vers l'amont (part de ses clients, récursivement), donc deux chaînes ne comptent
+// jamais deux fois le même maillon et leur somme ne dépasse pas le résultat réel. Affichage seulement : rien n'est écrit dans l'état du jeu.
+let _fgC = null;
+function facGraph() {
+  if (_fgC && _fgC.day === S.day && _fgC.grid === S.grid) return _fgC;
   const bl = []; eachBuilding(b => { if (b.conn && b.t !== 'npc' && TYPES[b.t]) bl.push(b); });
   const isF = b => FLEVEL[b.t] || b.t === 'foundry';
   const inOf = b => { const T = TYPES[b.t]; if (isF(b)) { const r = recOf(b); return r ? Object.keys(r.in) : []; } const k = []; if (T.ext && T.live) k.push('wheat'); if (T.ext && CROPS[T.ext] && b.fert) k.push('fert'); return k; };   // un élevage mange du blé, une ferme fertilisée du fertilisant
-  const makes = (b, g) => { const T = TYPES[b.t]; if (isF(b)) { const r = recOf(b); return !!(r && r.out === g && GOODS[g]); } return T.ext === g || !!(b._cq && b._cq[g] > 0); };
-  const qOf = (b, g) => { const r = isF(b) ? recOf(b) : null; return r && r.in[g] ? (b.out || 0) / Math.max(1, r.qty || 1) * r.in[g] : 0; };   // consommation de la matière g par jour
-  const mem = [{ b: c, g: rec0.out, up: false }], seen = new Set([c]);
-  for (let i = 0; i < mem.length && mem.length < 40; i++) inOf(mem[i].b).forEach(g => bl.forEach(b => { if (!seen.has(b) && makes(b, g)) { seen.add(b); mem.push({ b, g, up: true }); } }));
-  if (mem.length < 2) return null;   // aucune usine amont à toi : pas de chaîne à afficher
-  const goods = [...new Set(mem.filter(m => m.up).map(m => m.g))], fG = {}, shG = {};
-  goods.forEach(g => {
-    let qc = 0, qa = 0, oa = 0; bl.forEach(b => { if (isF(b)) { const q = qOf(b, g); qa += q; if (seen.has(b)) qc += q; } if (makes(b, g)) oa += b.out || 0; });
-    fG[g] = qa > 0.01 ? clamp(qc / qa, 0, 1) : 1; shG[g] = oa;
-  });
-  const xv = S._xv || {}, ls = S.locSold || {}, rows = [];
-  mem.forEach(m => {
-    const b = m.b, T = TYPES[b.t], fac = b === c;
-    if (fac) { rows.push({ b, name: 'Usine finale : ' + gName(rec0.out), own: cs.cash, up: false }); return; }
-    const f = fG[m.g] != null ? fG[m.g] : 1, sh = shG[m.g] > 0.01 ? (b.out || 0) / shG[m.g] : 1;
-    let tin = 0; mem.forEach(d => { if (d.b === b) return; const rd = isF(d.b) ? recOf(d.b) : null, ins = inOf(d.b); if (ins.indexOf(m.g) < 0) return;
-      const val = h => (rd && rd.in[h] ? rd.in[h] : 1) * gPriceAny(h), w = val(m.g) / Math.max(1e-9, ins.reduce((a, h) => a + val(h), 0)); tin += (d.b.inLoc || 0) * w * sh; });
-    const sur = ((xv[m.g] || 0) + (ls[m.g] || 0) * (S.price[m.g] || 0) * 0.97) * sh * f, cost = ((b.inImp || 0) + (b.inLoc || 0) + (b.wages || 0) + (b.upk || 0) + (b.transport || 0) + (b.adCost || 0)) * f;
-    rows.push({ b, name: T.ext ? T.name : (T.name + ' · ' + gName(m.g)), own: tin + sur - cost, rev: tin + sur, cost, up: true });
-  });
+  const goodsOf = b => { const T = TYPES[b.t], o = []; if (isF(b)) { const r = recOf(b); if (r && r.out && GOODS[r.out]) o.push(r.out); } else if (T.ext) { if (GOODS[T.ext]) o.push(T.ext); Object.keys(b._cq || {}).forEach(g => { if (b._cq[g] > 0 && o.indexOf(g) < 0) o.push(g); }); } return o; };
+  const qOf = (b, g) => { const T = TYPES[b.t]; return isF(b) || g === T.ext ? (b.out || 0) : ((b._cq && b._cq[g]) || 0); };   // production de la matière g par ce bâtiment
+  const mk = {}, tot = {}; bl.forEach(b => goodsOf(b).forEach(g => { (mk[g] || (mk[g] = [])).push(b); tot[g] = (tot[g] || 0) + qOf(b, g); }));
+  const shOf = (b, g) => tot[g] > 0.01 ? qOf(b, g) / tot[g] : 1 / mk[g].length;
+  const edge = new Map(), own = new Map(), tin = new Map(), rvv = new Map(), cst = new Map(), xv = S._xv || {}, ls = S.locSold || {}, pe = S._perish || {};   // pe : soldes des marchandises périssables (stepPerish), recette du surplus au même titre que l'export
+  bl.forEach(d => { const ins = inOf(d), rd = isF(d) ? recOf(d) : null, val = h => (rd && rd.in[h] ? rd.in[h] : 1) * gPriceAny(h), vt = Math.max(1e-9, ins.reduce((a, h) => a + val(h), 0));
+    ins.forEach(g => { if (!mk[g]) return; const pay = (d.inLoc || 0) * val(g) / vt; mk[g].forEach(b => { if (b === d) return; const e = edge.get(b) || edge.set(b, new Map()).get(b); e.set(d, (e.get(d) || 0) + pay * shOf(b, g)); tin.set(b, (tin.get(b) || 0) + pay * shOf(b, g)); }); }); });
+  bl.forEach(b => { const gs = goodsOf(b); if (!gs.length) return;
+    const sur = gs.reduce((a, g) => a + ((xv[g] || 0) + (ls[g] || 0) * (S.price[g] || 0) * 0.97 + (pe[g] ? pe[g].sv || 0 : 0)) * shOf(b, g), 0), cost = (b.inImp || 0) + (b.inLoc || 0) + (b.wages || 0) + (b.upk || 0) + (b.transport || 0) + (b.adCost || 0);
+    own.set(b, (tin.get(b) || 0) + sur - cost); rvv.set(b, (tin.get(b) || 0) + sur); cst.set(b, cost); });
+  return (_fgC = { day: S.day, grid: S.grid, edge, own, rv: rvv, cost: cst, tin, goodsOf });
+}
+// Résultat en cash d'un bâtiment qui fournit tes propres usines (null sinon) : ce que ses clients lui paient + son surplus vendu − ses coûts. Sert à « Mes établissements » (un seul chiffre par maillon).
+function facOwn(b) { try { const G = facGraph(); return G.own.has(b) && (G.tin.get(b) || 0) > 0.5 ? G.own.get(b) : null; } catch (e) { return null; } }
+function facChain(c, v) {
+  const cs = v.cs, rec0 = recOf(c); if (!cs || !rec0 || !rec0.out) return null;
+  const G = facGraph(), phi = new Map([[c, 1]]);
+  const go = b => { if (phi.has(b)) return phi.get(b); phi.set(b, 0); const E = G.edge.get(b); let t = 0, a = 0; if (E) E.forEach((p, d) => { t += p; a += p * go(d); }); const r = t > 0 ? a / t : 0; phi.set(b, r); return r; };   // part de ce maillon dans la chaîne de c : part de ses clients, de l'aval vers l'amont
+  const rows = [{ b: c, name: 'Usine finale : ' + gName(rec0.out), own: cs.cash, rev: 0, cost: 0, up: false, k: 1 }];
+  G.own.forEach((o, b) => { if (b === c) return; const k = go(b); if (k < 0.001) return; const T = TYPES[b.t], gs = G.goodsOf(b);
+    rows.push({ b, name: T.ext ? T.name : (T.name + ' · ' + gName(gs[0])), own: o * k, rev: G.rv.get(b) * k, cost: G.cost.get(b) * k, up: true, k }); });
+  if (rows.length < 2) return null;   // aucune usine amont à toi qui te fournit : pas de chaîne à afficher
+  rows.sort((a, b) => (a.up ? 1 : 0) - (b.up ? 1 : 0) || a.own - b.own);
   const total = rows.reduce((a, r) => a + r.own, 0), neg = total < -0.5, worst = rows.slice().sort((a, b) => a.own - b.own)[0];
   return { nm: 'Chaîne « ' + gName(rec0.out) + ' »', total, neg, rows, worst, n: rows.length };
 }
-// Textes de la chaîne (k = 1 : par jour ; k = DM : par mois ; u = unité écrite) : titre, cause principale (quel maillon perd) et détail des maillons, dont la somme est le résultat de la chaîne.
+// Textes de la chaîne (k = 1 : par jour ; k = DM : par mois ; u = unité écrite) : titre, cause principale (quelle étape perd), détail par étape (leur somme est le résultat de la chaîne).
 function facChainTxt(ch, k, u) {
   const m = x => money(Math.abs(Math.round(x * k))) + u, sg = x => (x < 0 ? '−' : '+') + m(x), w = ch.worst;
-  const cause = ch.neg && w && w.own < -0.5 ? (w.up ? 'c\'est « ' + w.name + ' » qui perd ' + m(w.own) + ' (' + m(w.cost) + ' de coûts pour ' + m(w.rev) + ' reçus ou vendus), pas l\'usine finale' : 'c\'est l\'usine finale qui perd ' + m(w.own)) : '';
-  return { head: ch.nm + ' : ' + (ch.neg ? 'Perd ' : 'Gagne ') + m(ch.total), short: (ch.neg ? 'perd ' : 'gagne ') + m(ch.total), cause, why: cause ? 'Cause : ' + cause + '.' : '', parts: 'Maillons (cash, matières cédées au prix du jeu) : ' + ch.rows.map(r => r.name + ' ' + sg(r.own)).join(' · ') };
+  const cause = ch.neg && w && w.own < -0.5 ? (w.up ? 'c\'est « ' + w.name + ' » qui perd ' + m(w.own) + ' (' + m(w.cost) + ' de coûts, ' + m(w.rev) + ' de recettes payées par l\'usine suivante ou vendues), pas l\'usine finale' : 'c\'est l\'usine finale qui perd ' + m(w.own)) : '';
+  return { head: ch.nm + ' : ' + (ch.neg ? 'Perd ' : 'Gagne ') + m(ch.total), short: (ch.neg ? 'perd ' : 'gagne ') + m(ch.total), cause, why: cause ? 'Cause : ' + cause + '.' : '', parts: 'Détail par étape, en cash : ' + ch.rows.map(r => r.name + ' ' + sg(r.own)).join(' · ') + '.' };
 }
 function facAdvice0(c, v, rec) {   // conseil d'une phrase, tiré du goulot réel puis de l'écart ; une action existante au plus
   const okCash = !!(v.cs && !v.cs.neg);   // cycle 1, changement 4 : l'usine gagne de l'argent (vente en gros comprise) : aucun conseil ne doit lui dire de baisser son prix ni que ses magasins la laissent sans débouché
@@ -27945,7 +27950,8 @@ const VN_CATN = { com: 'Commerces', indus: 'Usines et industrie', extr: 'Extract
 function vnCatOf(t) { const c = CATS.find(q => q.tools.indexOf(t) >= 0 && !(t === 'road' || t === 'link' || t === 'pipeline')); return c ? c.id : 'autre'; }
 const vnIco = k => { const i = ICONS[ICON_OF[k] || k] || ICONS[k]; return i ? `<svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'; };
 function vnCs(c) { try { const b = (FLEVEL[c.t] || c.t === 'foundry') && recOf(c) && recOf(c).out ? facBook(c) : null; return b && b.cs ? b.cs : null; } catch (e) { return null; } }   // résultat en cash d'une usine de produit fini (null sinon)
-const vnRes = c => { const q = vnCs(c); return q ? q.cash * DM : (c.profit || 0) * DM; };   // usines : cash réel ; autres : résultat du bâtiment
+const vnOwn = c => (FLEVEL[c.t] || c.t === 'foundry' || (TYPES[c.t] && TYPES[c.t].ext)) && !vnCs(c) ? facOwn(c) : null;   // changement 5 : bâtiment qui fournit tes propres usines : son résultat en cash (le même chiffre que dans le bloc « Chaîne »)
+const vnRes = c => { const q = vnCs(c); if (q) return q.cash * DM; const o = vnOwn(c); return o != null ? o * DM : (c.profit || 0) * DM; };   // usines : cash réel ; fournisseurs de tes usines : cash ; autres : résultat du bâtiment
 function vnChains() {   // cycle 1, changement 5 : une ligne par chaîne intégrée (usine finale + usines amont à toi), en cash, avant impôt, avec la cause principale
   const o = []; eachBiz(c => { if (ownerOf(c) !== 'me' || !FLEVEL[c.t]) return; try { const r = recOf(c); if (!r || !r.out || !PRODUCTS[r.out]) return; const b = facBook(c); if (b && b.chain) o.push({ c, ch: b.chain }); } catch (e) { /* usine sans carnet */ } });
   return o;
@@ -27960,13 +27966,13 @@ function vnMyb() {
     CH.sort((x, y) => x.ch.total - y.ch.total);
     h += `<div class="mybg"><h4><span>Chaînes intégrées · ${CH.length}</span><span class="${CH.reduce((a, q) => a + q.ch.total, 0) < 0 ? 'neg' : 'pos'}">${money(CH.reduce((a, q) => a + q.ch.total, 0) * DM)} / mois</span></h4>`;
     CH.forEach(q => { const x = facChainTxt(q.ch, DM, ' / mois');
-      h += `<div class="myr">${vnIco(q.c.t)}<span><b>${vnEsc(x.head.split(' : ')[0])}</b><small class="${q.ch.neg ? 'bad cash' : ''}">${vnEsc(q.ch.neg ? (x.why || 'Perd de l\'argent') : 'Gagne de l\'argent')} ${vnEsc(x.parts)} (en cash, avant impôt)</small></span><span class="v ${q.ch.neg ? 'neg' : ''}">${money(q.ch.total * DM)}<small>/ mois en cash</small></span><span class="a"><button class="btn" data-vact="open:${q.c.x},${q.c.y}" aria-label="Ouvrir l\'usine finale de ${vnEsc(x.head.split(' : ')[0])}">Ouvrir</button><button class="btn sec" data-vact="see:${q.c.x},${q.c.y}" aria-label="Voir sur la carte">Voir</button></span></div>`; });
+      h += `<div class="myr">${vnIco(q.c.t)}<span><b>${vnEsc(x.head.split(' : ')[0])}</b><small class="${q.ch.neg ? 'bad cash' : ''}">${vnEsc((q.ch.neg && x.why ? x.why + ' ' : '') + x.parts)}</small></span><span class="v ${q.ch.neg ? 'neg' : ''}">${money(q.ch.total * DM)}<small>/ mois en cash</small></span><span class="a"><button class="btn" data-vact="open:${q.c.x},${q.c.y}" aria-label="Ouvrir l\'usine finale de ${vnEsc(x.head.split(' : ')[0])}">Ouvrir</button><button class="btn sec" data-vact="see:${q.c.x},${q.c.y}" aria-label="Voir sur la carte">Voir</button></span></div>`; });
     h += '</div>';
   }
   Object.keys(VN_CATN).filter(k => G[k]).forEach(k => {
     const a = G[k].slice().sort((x, y) => vnRes(x) - vnRes(y)), sum = a.reduce((s, c) => s + vnRes(c), 0), all = vnSt.myAll[k], show = all ? a : a.slice(0, 12);
     h += `<div class="mybg"><h4><span>${VN_CATN[k]} · ${a.length}</span><span class="${sum < 0 ? 'neg' : 'pos'}">${money(sum)} / mois</span></h4>`;
-    show.forEach(c => { const T = TYPES[c.t]; let b = null; try { b = bottleneck(c); } catch (e) { b = null; } const cs = vnCs(c), vr = vnRes(c), st = c.conn === false ? { sev: 'warn', t: 'non relié à une route' } : cs && cs.neg ? { sev: 'bad', t: cs.head + (cs.why ? ' : ' + cs.why : ''), cash: 1 } : b;
+    show.forEach(c => { const T = TYPES[c.t]; let b = null; try { b = bottleneck(c); } catch (e) { b = null; } const cs = vnCs(c) || (vnOwn(c) != null ? { cash: 1 } : null), vr = vnRes(c), st = c.conn === false ? { sev: 'warn', t: 'non relié à une route' } : cs && cs.neg ? { sev: 'bad', t: cs.head + (cs.why ? ' : ' + cs.why : ''), cash: 1 } : b;
       h += `<div class="myr">${vnIco(c.t)}<span><b>${vnEsc(c.bn || T.name)}${c.prod ? ' · ' + vnEsc(gName(c.prod)) : ''}</b><small class="${st ? st.sev : ''}${st && st.cash ? ' cash' : ''}">${st ? vnEsc(st.t) : 'En marche'} · case ${c.x + 1}, ${c.y + 1}</small></span><span class="v ${vr < 0 ? 'neg' : ''}">${money(vr)}<small>${cs ? '/ mois en cash' : '/ mois'}</small></span><span class="a"><button class="btn" data-vact="open:${c.x},${c.y}" aria-label="Ouvrir ${vnEsc(T.name)}">Ouvrir</button><button class="btn sec" data-vact="see:${c.x},${c.y}" aria-label="Voir sur la carte">Voir</button></span></div>`; });
     if (a.length > show.length) h += `<button class="btn sec" data-vact="myall:${k}" style="margin-top:4px">Afficher les ${a.length} établissements</button>`;
     h += '</div>';
