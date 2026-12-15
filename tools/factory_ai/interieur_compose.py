@@ -83,7 +83,7 @@ TH_PROFIL = 0.62        # v4 : 0.8 (un poste de carrousel à moins de ~34° de l
 BROUTE_FOND = True          # v4 : False = la rangée du fond garde la tête haute (la tête baissée, très cisaillée, se lisait comme un dos)
 
 
-def composer(base, cam, plan, gen, E_vache=1.18, E_hum=1.3, graine=7, hp=0.5, carr=None, E_carr=1.0):
+def composer(base, cam, plan, gen, E_vache=1.18, E_hum=1.3, graine=7, hp=0.5, carr=None, E_carr=1.0, rang_fn=None):
     """base : RGBA de la coupe vide. plan = (rangees, carrousel, humains) de scenes_laiterie3_int.plan_interieur. Retourne (image, liste des éléments posés)."""
     rnd = random.Random(graine); im = base.convert('RGBA'); W, H = im.size; kz = cam.kz
     deb, car, hum = plan; items = []; ombres = Image.new('L', im.size, 0); log = []
@@ -98,6 +98,7 @@ def composer(base, cam, plan, gen, E_vache=1.18, E_hum=1.3, graine=7, hp=0.5, ca
     robes = ['holstein'] * 24 + ['pie_rousse'] * 2 + ['rousse_claire']
     for (u, v, th) in deb:                                                   # rangées face à face
         r = sprite_vache(cam, E_vache, th, rnd, gen, rnd.choice(robes), broute=(u > 44 and abs(math.cos(th)) > 0.9 and (BROUTE_FOND or math.cos(th) < 0)))
+        if rang_fn is not None: r = rang_fn(cam, E_vache, u, v, th, r) or r          # v5 : sprite de remplacement (ou None = on garde celui-ci)
         if r: ajoute(r[0], r[1], u, v, 0.0, 'vache_rangee', th, extra=dict(type=r[2]))
     cu, cv = carr['cu'], carr['cv']
     clus = []
