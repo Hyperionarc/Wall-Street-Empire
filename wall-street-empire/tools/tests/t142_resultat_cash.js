@@ -53,8 +53,10 @@ exports.run = async (t, L) => {
   const pr = await pg.evaluate(() => { const { W, f } = window.B, base = { isP: true, ready: true, prodTot: 100, mine: 100, price: 10, xRev: 0, sold: 80, exp: 0, dem: 100, xPct: null };
     const saved = [f.days, f.profit, f.inImp, f.wages, f.upk, f.transport]; f.days = 5; f.profit = 1; f.inImp = 100; f.wages = 50; f.upk = 10; f.transport = 0;
     const win = W.fac.cash(f, base), shared = W.fac.cash(f, Object.assign({}, base, { mine: 50 })), unready = W.fac.cash(f, Object.assign({}, base, { ready: false })), comp = W.fac.cash(f, Object.assign({}, base, { isP: false }));
-    [f.days, f.profit, f.inImp, f.wages, f.upk, f.transport] = saved; return { win, shared, unready, comp }; });
+    const svl = f.inLoc; f.inLoc = 300; const loc = W.fac.cash(f, base); f.inLoc = 5000; const locBig = W.fac.cash(f, Object.assign({}, base, { sold: 10 })); f.inLoc = svl;   // changement 5 : matière prise à tes propres usines (c.inLoc)
+    [f.days, f.profit, f.inImp, f.wages, f.upk, f.transport] = saved; return { win, shared, unready, comp, loc, locBig }; });
   t.check('usine rentable (800 $ de ventes - 160 $ de coûts) : « Gagne 640 $ /j », pas rouge, sans cause', pr.win && !pr.win.neg && pr.win.head === 'Gagne 640 $ /j' && pr.win.why === '', JSON.stringify(pr.win));
+  t.check('matière prise à tes propres usines (changement 5) : retranchée du verdict sans toucher aux importations (800 - 100 importé - 300 de tes usines - 60 = 340 $), et nommée comme cause quand elle domine', pr.loc && Math.round(pr.loc.cash) === 340 && Math.round(pr.loc.loc) === 300 && Math.round(pr.loc.imp) === 100 && pr.locBig.neg && /matières de tes propres usines/.test(pr.locBig.why), JSON.stringify([pr.loc && pr.loc.cash, pr.locBig && pr.locBig.why]));
   t.check('deux usines du même produit : la part de ventes suit la part de production (50 % : 400 - 160 = 240)', pr.shared && Math.round(pr.shared.cash) === 240, JSON.stringify(pr.shared));
   t.check('pas de verdict avant le premier jour simulé ni pour un composant (produits finis seulement)', pr.unready === null && pr.comp === null, JSON.stringify([pr.unready, pr.comp]));
   // 5b. vente en gros aux commerces de la ville (S.prod[g].b2b / b2bV) et référencements nommés (S.bsh) : comptés une fois, au prorata, sans double compte avec le rayon ni l'export (changement 3)

@@ -14217,7 +14217,7 @@ function stageOv(c) {   // surimpressions de la scène d'usine : argent / niveau
   if ((planAng === 'top' || planAng === 'plan') && scene && scene.top && rec) {
     const I = planTopInfo(scene, c), row = (l, v, p, col) => `<div class="kr"><small>${l}</small><b style="color:${col}">${v}</b><i><u style="width:${Math.round(clamp(p, 0, 1) * 100)}%;background:${col}"></u></i></div>`;
     const B = I.book, sv = B && B.dem > 0.01 ? clamp(B.sold / B.dem, 0, 1) : 0, dj = B && isFinite(B.days) ? (B.days > 99 ? '> 99 j' : f1(B.days) + ' j') : '—';
-    const cs = B && B.cs, cv = cs ? `<div class="kcv ${cs.neg ? 'neg' : 'pos'}" title="Résultat en cash de l'usine au dernier jour, avant impôt sur les sociétés : export, ventes en rayon et vente en gros, moins matières importées, salaires, entretien et transport."><b>${cs.head}<em> en cash, avant impôt</em></b>${cs.why2 ? '<span>' + cs.why2 + '</span>' : ''}</div>` : '';
+    const cs = B && B.cs, cv = cs ? `<div class="kcv ${cs.neg ? 'neg' : 'pos'}" title="Résultat en cash de l'usine au dernier jour, avant impôt sur les sociétés : export, ventes en rayon et vente en gros, moins matières importées, salaires, entretien et transport."><b>${cs.head}<em> en cash, avant impôt</em></b>${cs.why2 ? '<span>' + cs.why2 + '</span>' : ''}${B.chain ? '<span class="kch">' + facChainTxt(B.chain, 1, ' /j').head + '</span>' : ''}</div>` : '';
     kp = `<div class="kp">${cv}${row(cs ? 'Marge nette /u' : 'Marge nette actuelle', (I.mg >= 0 ? '' : '−') + money(Math.abs(I.mg)) + ' /u', 0.5 + I.mgPct, cs && cs.neg ? '#9fb0e0' : I.mg >= 0 ? '#46d39a' : '#ff5a5f')}${row('Ventes / demande', B && B.dem != null ? f1(B.sold) + ' / ' + f1(B.dem) + ' /j' : '—', sv, sv > 0.9 ? '#46d39a' : sv > 0.6 ? '#ffb347' : '#ff5a5f')}${row('Stock en jours de ventes', dj, B && isFinite(B.days) ? clamp(B.days / 15, 0, 1) : 0, '#b78cff')}</div>`;
   }
   const pal = '<span class="pt">Outils</span>' + ['buy', 'stock', 'make', 'sell', 'robot'].map(u => `<button class="tool${planTool === u ? ' on' : ''}" data-act="plantool:${u}" style="--tc:${PLAN_U[u].col}" aria-pressed="${planTool === u}" title="${PLAN_U[u].n} : choisis l'outil puis touche les cases (remplace une unité existante)">${PLAN_U[u].sh}</button>`).join('') + `<button class="tool${planTool === 'erase' ? ' on' : ''}" data-act="plantool:erase" style="--tc:#ff8a8e" aria-pressed="${planTool === 'erase'}" title="Gomme : retire l'unité de la case touchée (reprise à 50 %)">Gomme</button>`;
@@ -17657,6 +17657,7 @@ function facBook(c) {
   v.days = v.sold > 0.01 ? v.stock / v.sold : Infinity; v.fill = v.cap > 0 ? clamp(v.stock / v.cap, 0, 1) : 0;
   const bn = bottleneck(c); v.lim = c.limit || ''; v.limT = bn ? bn.t : ''; v.limSev = bn ? bn.sev : 'ok';
   v.cs = facCash(c, v);
+  v.chain = facChain(c, v);   // cycle 1, changement 5 : résultat de la chaîne entière quand une usine amont à toi existe (null sinon)
   v.tip = facAdvice(c, v, rec);
   _fbC.set(k0, { key, v }); return v;
 }
@@ -17683,35 +17684,84 @@ function facCash(c, v) {
   // Vente en gros (corrigé au cycle 1, changement 3) : ce que les commerces de la ville achètent à ton stock avant l'export du surplus (S.prod[g].b2b / b2bV, vente anonyme) et via les référencements
   // nommés (S.bsh, dernière livraison q × prix de gros). Ces quantités sont retirées du stock AVANT l'export (v.xRev) et ne sont pas des ventes en rayon (v.sold) : aucun double compte.
   const W0 = facWholesale(v.g, pr), whV = W0.v, whQ = W0.q;
-  const exp = (v.xRev || 0) * sh, shop = (v.sold || 0) * sh * pr, wh = whV * sh, rev = exp + shop + wh, imp = c.inImp || 0, fix = (c.wages || 0) + (c.upk || 0) + (c.transport || 0), cash = rev - imp - fix, neg = cash < -0.5;
+  // Cycle 1, changement 5 : les matières prélevées sur TON stock (farine du moulin, tissu de l'usine amont…) sont un vrai coût de cette usine, au prix de cession du jeu (c.inLoc = c.inCost − c.inImp : le jeu
+  // les compte déjà dans c.profit ; les importations c.inImp sont à part, donc aucun double compte). Avant : seule la matière importée était retranchée, la boulangerie affichait « Gagne 14 053 $ /j » pour +2 634 réels.
+  const exp = (v.xRev || 0) * sh, shop = (v.sold || 0) * sh * pr, wh = whV * sh, rev = exp + shop + wh, imp = c.inImp || 0, loc = Math.max(0, c.inLoc || 0), fix = (c.wages || 0) + (c.upk || 0) + (c.transport || 0), cash = rev - imp - loc - fix, neg = cash < -0.5, tot0 = rev + imp + loc;
   const out = (v.exp || 0) + (v.sold || 0) + whQ, parts = [];
   if (neg) {
     const noShop = v.dem > 0.5 && v.sold < 0.05 * v.dem, over = !noShop && v.st === 'over' && v.prodTot > 0 && (v.prodTot - v.dem - whQ) / v.prodTot >= 0.3;   // surproduction : même cause que le conseil (facAdvice) ; le surplus part en stock ou à l'étranger
     if (over) parts.push('surproduction : tu fabriques ' + fmt(Math.round(v.prodTot)) + ' /j, la ville en demande ' + fmt(Math.round(v.dem)) + ' /j' + (whQ >= 0.5 ? ' en magasin et ' + fmt(Math.round(whQ)) + ' /j en gros' : ''));
     if (v.exp > 0.01 && out > 0 && v.exp / out >= 0.3 && v.xPct != null) parts.push('surplus vendu à l\'étranger à ' + Math.round(v.xPct * 100) + ' % du prix local');
     if (noShop) parts.push(v.sold < 0.01 ? 'aucun magasin ne le vend' : 'tes magasins n\'en vendent que ' + f1(v.sold) + ' /j');
-    if (imp > 0.4 * (rev + imp) && !over) parts.push('matières importées ' + money(imp) + ' /j');
+    if (imp > 0.4 * tot0 && !over) parts.push('matières importées ' + money(imp) + ' /j');
+    else if (loc > 0.4 * tot0 && !over) parts.push('matières de tes propres usines ' + money(loc) + ' /j');
     else if (fix > rev && !parts.length) parts.push('salaires et frais plus élevés que les ventes');
     if (!parts.length && out < 0.01 * Math.max(1, v.prodTot)) parts.push('production encore en stock, rien n\'est vendu');
   }
-  return { cash, rev, imp, fix, neg, exp, shop, wh, head: (neg ? 'Perd ' : 'Gagne ') + money(Math.abs(Math.round(cash))) + ' /j', why: parts.slice(0, 3).join(', '), why2: parts.slice(0, 2).join(', ') };
+  return { cash, rev, imp, loc, fix, neg, exp, shop, wh, head: (neg ? 'Perd ' : 'Gagne ') + money(Math.abs(Math.round(cash))) + ' /j', why: parts.slice(0, 3).join(', '), why2: parts.slice(0, 2).join(', ') };
 }
-function facAdvice(c, v, rec) {   // conseil d'une phrase, tiré du goulot réel puis de l'écart ; une action existante au plus
+// Cycle 1, changement 5 : résultat de la CHAÎNE d'une usine de produit fini quand tu fabriques toi-même ses matières (farine du moulin, tissu, plastique, planches… jusqu'à la ferme, la mine ou le puits).
+// Les usines amont sont retrouvées en remontant les intrants de l'usine (tes bâtiments reliés qui produisent la matière). Chaque maillon est compté en cash : ce qu'il reçoit de l'aval au prix de cession du jeu
+// (c.inLoc de l'usine qui consomme, réparti sur ses intrants au prorata de leur valeur) + ce qu'il vend en surplus (export, marché local) − ses coûts (importations, matières prises à l'amont, salaires, entretien, transport).
+// Les cessions s'annulent entre maillons : le total est la somme de ce qui rentre et sort vraiment de la chaîne. Un maillon amont qui sert aussi d'autres usines n'est compté que pour la part consommée par la chaîne.
+// Affichage seulement : rien n'est écrit dans l'état du jeu.
+function facChain(c, v) {
+  const cs = v.cs, rec0 = recOf(c); if (!cs || !rec0 || !rec0.out) return null;
+  const bl = []; eachBuilding(b => { if (b.conn && b.t !== 'npc' && TYPES[b.t]) bl.push(b); });
+  const isF = b => FLEVEL[b.t] || b.t === 'foundry';
+  const inOf = b => { const T = TYPES[b.t]; if (isF(b)) { const r = recOf(b); return r ? Object.keys(r.in) : []; } const k = []; if (T.ext && T.live) k.push('wheat'); if (T.ext && CROPS[T.ext] && b.fert) k.push('fert'); return k; };   // un élevage mange du blé, une ferme fertilisée du fertilisant
+  const makes = (b, g) => { const T = TYPES[b.t]; if (isF(b)) { const r = recOf(b); return !!(r && r.out === g && GOODS[g]); } return T.ext === g || !!(b._cq && b._cq[g] > 0); };
+  const qOf = (b, g) => { const r = isF(b) ? recOf(b) : null; return r && r.in[g] ? (b.out || 0) / Math.max(1, r.qty || 1) * r.in[g] : 0; };   // consommation de la matière g par jour
+  const mem = [{ b: c, g: rec0.out, up: false }], seen = new Set([c]);
+  for (let i = 0; i < mem.length && mem.length < 40; i++) inOf(mem[i].b).forEach(g => bl.forEach(b => { if (!seen.has(b) && makes(b, g)) { seen.add(b); mem.push({ b, g, up: true }); } }));
+  if (mem.length < 2) return null;   // aucune usine amont à toi : pas de chaîne à afficher
+  const goods = [...new Set(mem.filter(m => m.up).map(m => m.g))], fG = {}, shG = {};
+  goods.forEach(g => {
+    let qc = 0, qa = 0, oa = 0; bl.forEach(b => { if (isF(b)) { const q = qOf(b, g); qa += q; if (seen.has(b)) qc += q; } if (makes(b, g)) oa += b.out || 0; });
+    fG[g] = qa > 0.01 ? clamp(qc / qa, 0, 1) : 1; shG[g] = oa;
+  });
+  const xv = S._xv || {}, ls = S.locSold || {}, rows = [];
+  mem.forEach(m => {
+    const b = m.b, T = TYPES[b.t], fac = b === c;
+    if (fac) { rows.push({ b, name: 'Usine finale : ' + gName(rec0.out), own: cs.cash, up: false }); return; }
+    const f = fG[m.g] != null ? fG[m.g] : 1, sh = shG[m.g] > 0.01 ? (b.out || 0) / shG[m.g] : 1;
+    let tin = 0; mem.forEach(d => { if (d.b === b) return; const rd = isF(d.b) ? recOf(d.b) : null, ins = inOf(d.b); if (ins.indexOf(m.g) < 0) return;
+      const val = h => (rd && rd.in[h] ? rd.in[h] : 1) * gPriceAny(h), w = val(m.g) / Math.max(1e-9, ins.reduce((a, h) => a + val(h), 0)); tin += (d.b.inLoc || 0) * w * sh; });
+    const sur = ((xv[m.g] || 0) + (ls[m.g] || 0) * (S.price[m.g] || 0) * 0.97) * sh * f, cost = ((b.inImp || 0) + (b.inLoc || 0) + (b.wages || 0) + (b.upk || 0) + (b.transport || 0) + (b.adCost || 0)) * f;
+    rows.push({ b, name: T.ext ? T.name : (T.name + ' · ' + gName(m.g)), own: tin + sur - cost, rev: tin + sur, cost, up: true });
+  });
+  const total = rows.reduce((a, r) => a + r.own, 0), neg = total < -0.5, worst = rows.slice().sort((a, b) => a.own - b.own)[0];
+  return { nm: 'Chaîne « ' + gName(rec0.out) + ' »', total, neg, rows, worst, n: rows.length };
+}
+// Textes de la chaîne (k = 1 : par jour ; k = DM : par mois ; u = unité écrite) : titre, cause principale (quel maillon perd) et détail des maillons, dont la somme est le résultat de la chaîne.
+function facChainTxt(ch, k, u) {
+  const m = x => money(Math.abs(Math.round(x * k))) + u, sg = x => (x < 0 ? '−' : '+') + m(x), w = ch.worst;
+  const cause = ch.neg && w && w.own < -0.5 ? (w.up ? 'c\'est « ' + w.name + ' » qui perd ' + m(w.own) + ' (' + m(w.cost) + ' de coûts pour ' + m(w.rev) + ' reçus ou vendus), pas l\'usine finale' : 'c\'est l\'usine finale qui perd ' + m(w.own)) : '';
+  return { head: ch.nm + ' : ' + (ch.neg ? 'Perd ' : 'Gagne ') + m(ch.total), short: (ch.neg ? 'perd ' : 'gagne ') + m(ch.total), cause, why: cause ? 'Cause : ' + cause + '.' : '', parts: 'Maillons (cash, matières cédées au prix du jeu) : ' + ch.rows.map(r => r.name + ' ' + sg(r.own)).join(' · ') };
+}
+function facAdvice0(c, v, rec) {   // conseil d'une phrase, tiré du goulot réel puis de l'écart ; une action existante au plus
   const okCash = !!(v.cs && !v.cs.neg);   // cycle 1, changement 4 : l'usine gagne de l'argent (vente en gros comprise) : aucun conseil ne doit lui dire de baisser son prix ni que ses magasins la laissent sans débouché
+  const shopTxt = v.sold < 0.5 ? 'ne vendent rien sur une demande de ' + f1s(v.dem) + ' /j' : 'ne vendent que ' + f1s(v.sold) + ' /j sur une demande de ' + f1s(v.dem) + ' /j';   // cycle 1, changement 5 : « ne vendent rien » et non « ne vendent que 0 /j »
   const L = v.lim, U = PL_BAD[L], uName = { make: 'une machine', buy: 'une ligne d\'achat', stock: 'un stock', sell: 'un quai de vente' };
   if (L === 'pl_sell0') return { t: 'Ouvre un quai de vente : rien ne sort de l\'usine.', a: 'alr:addunit:sell', l: 'Ajouter un quai' };
   if (L && GOODS[L] && rec.in[L]) return { t: 'Rupture ' + dEl(gName(L).toLowerCase()) + ' : choisis un fournisseur ou construis la source.', a: 'opensup:' + L, l: 'Choisir un fournisseur' };
   if (L === 'staff' || /^pl_s(buy|stock|sell)$/.test(L)) return { t: 'Il manque du personnel : monte les salaires ou construis des logements.', a: 'wage2', l: 'Salaires élevés' };
   if (L === '_full') return { t: 'Le stock est plein : trouve des débouchés (magasins, usines clientes) ou change de production.', a: 'catalog', l: 'Changer de production' };
+  if (v.st === 'short' && v.cs && v.cs.neg) return { t: 'La demande dépasse ta production, mais cette usine perd de l\'argent' + (v.cs.why ? ' : ' + v.cs.why : ' : ses coûts dépassent ses ventes') + '. Corrige d\'abord cette cause avant d\'agrandir l\'usine.', a: '', l: '' };   // cycle 1, changement 5 : jamais « ajoute une machine » à une usine qui perd de l'argent : le conseil suit la cause
   if (v.st === 'short') return U ? { t: 'La demande dépasse ta production : ajoute ' + uName[U] + ', c\'est le maillon qui limite.', a: 'alr:addunit:' + U, l: 'Ajouter ' + uName[U] } : { t: 'La demande dépasse ta production : ajoute une machine.', a: 'alr:addunit:make', l: 'Ajouter une machine' };
-  if (v.isP && okCash && v.dem > 0.5 && v.sold < 0.5 * Math.min(v.dem, v.prodTot)) return { t: 'L\'usine gagne de l\'argent, mais tes magasins ne vendent que ' + f1s(v.sold) + ' /j sur une demande de ' + f1s(v.dem) + ' /j : ouvre des magasins qui le mettent en rayon pour en vendre davantage.', a: '', l: '' };   // verdict positif (vente en gros, export) : info, jamais « baisse le prix »
-  if (v.isP && !okCash && v.dem > 0.5 && v.sold < 0.5 * Math.min(v.dem, v.prodTot)) return { t: 'Tes magasins ne vendent que ' + f1s(v.sold) + ' /j sur une demande de ' + f1s(v.dem) + ' /j : ouvre des magasins qui le mettent en rayon (le reste part à l\'export, avec une marge réduite). Baisser le prix n\'y changera rien.', a: '', l: '' };   // audit : rayons saturés, la demande n'est pas le problème
+  if (v.isP && okCash && v.dem > 0.5 && v.sold < 0.5 * Math.min(v.dem, v.prodTot)) return { t: 'L\'usine gagne de l\'argent, mais tes magasins ' + shopTxt + ' : ouvre des magasins qui le mettent en rayon pour en vendre davantage.', a: '', l: '' };   // verdict positif (vente en gros, export) : info, jamais « baisse le prix »
+  if (v.isP && !okCash && v.dem > 0.5 && v.sold < 0.5 * Math.min(v.dem, v.prodTot)) return { t: 'Tes magasins ' + shopTxt + ' : ouvre des magasins qui le mettent en rayon (le reste part à l\'export, avec une marge réduite). Baisser le prix n\'y changera rien.', a: '', l: '' };   // audit : rayons saturés, la demande n'est pas le problème
   if (v.st === 'over' && v.isP && v.ovK === 'none') { /* le stock ne grossit pas et rien ne part à l'export : pas de surplus à écouler, on passe au verdict en cash */ }
   else if (v.st === 'over' && v.isP && okCash) return { t: v.ovK === 'exp' ? 'Une partie part à l\'étranger à prix réduit, mais l\'usine gagne de l\'argent : rien d\'urgent. Plus de magasins qui le mettent en rayon le vendraient mieux.' : 'Le stock grossit de ' + f1s(Math.min(v.gap, v.dSt)) + ' /j : l\'usine gagne de l\'argent, mais cherche des débouchés (magasins, usines clientes) avant qu\'il soit plein.', a: '', l: '' };
   else if (v.st === 'over') return v.isP ? { t: 'Tu produis plus qu\'on ne te demande : baisse le prix ou mets le produit en rayon dans plus de magasins.', a: 'studio', l: 'Prix et marque' } : { t: 'Tu produis plus qu\'on ne te demande : alimente une usine cliente ou change de production.', a: 'catalog', l: 'Changer de production' };
   if (v.isP && !okCash && v.dem > 0.5 && v.sold < 0.85 * v.dem && v.days > 3) return { t: 'Le stock est là mais les magasins ne suivent pas : ouvre des rayons ou un magasin de plus.', a: '', l: '' };
   if (v.cs && v.cs.neg) return { t: 'Cette usine perd de l\'argent' + (v.cs.why ? ' : ' + v.cs.why : ' : ses coûts dépassent ses ventes') + '.', a: '', l: '' };   // cohérent avec le résultat en cash affiché
   return { t: v.st === 'na' ? 'Laisse tourner une journée pour lire le carnet.' : 'Rien à changer : l\'usine sert sa demande.', a: '', l: '' };
+}
+function facAdvice(c, v, rec) {   // cycle 1, changement 5 : une usine qui gagne mais dont la chaîne perd le dit (l'information « Rien à changer » serait trompeuse)
+  const a = facAdvice0(c, v, rec), ch = v.chain;
+  if (ch && ch.neg && v.cs && !v.cs.neg && !a.a) { const x = facChainTxt(ch, 1, ' /j'); a.t = a.t.replace(/^Rien à changer : l'usine sert sa demande\./, 'L\'usine sert sa demande et gagne de l\'argent.') + ' Mais la ' + ch.nm.charAt(0).toLowerCase() + ch.nm.slice(1) + ' ' + x.short + (x.cause ? ' : ' + x.cause : '') + '.'; }
+  return a;
 }
 function carnetHTML(c) {   // panneau du BUREAU : marché, offre, écart, stock, ventes, prix, goulot, conseil
   const v = facBook(c), head = `<div class="bph"><b>Bureau · Carnet de commandes</b><button class="ibtn" data-act="fx:close" aria-label="Fermer">×</button></div>`;
@@ -17720,8 +17770,9 @@ function carnetHTML(c) {   // panneau du BUREAU : marché, offre, écart, stock,
   const days = !isFinite(v.days) ? (v.stock > 0.5 ? 'aucune vente' : '—') : v.days > 99 ? '> 99 j' : f1(v.days) + ' j';
   return head + `<div class="plsel cbk" data-st="${v.st}"><div class="cbt"><b>${v.name}</b><small>${TYPES[c.t].name}${v.nFac > 1 ? ' · ' + v.nFac + ' usines le fabriquent' : ''}</small></div>
     ${v.cs ? `<div class="cbg" style="border-color:${v.cs.neg ? '#ff5a5f' : '#46d39a'};color:${v.cs.neg ? '#ff8a8e' : '#7fe3a0'}"><b>Résultat en cash : ${v.cs.head}<em> avant impôt</em></b>${v.cs.why ? '<small>' + v.cs.why + '</small>' : ''}</div>` : ''}
+    ${v.chain ? (x => `<div class="cbg" data-chain="1" style="border-color:${v.chain.neg ? '#ff5a5f' : '#46d39a'};color:${v.chain.neg ? '#ff8a8e' : '#7fe3a0'}"><b>${x.head}<em> avant impôt</em></b>${x.why ? '<small>' + x.why + '</small>' : ''}<small>${x.parts}</small></div>`)(facChainTxt(v.chain, 1, ' /j')) : ''}
     <h5>MARCHÉ ET OFFRE</h5>${bar('Demande', v.dem, '#ff9a3d')}${bar('Ta production', v.prodTot, '#ffd43b')}${v.nFac > 1 ? row('dont cette usine', pj(v.mine)) : ''}${row(v.rivL, pj(v.riv))}
-    <div class="cbg" style="border-color:${col};color:${col}"><b>${v.gap == null ? 'Écart —' : 'Écart ' + (v.gap >= 0 ? '+' : '−') + f1s(Math.abs(v.gap)) + ' /j'}</b><small>${facGapTxt(v)}</small></div>
+    <div class="cbg" style="border-color:${col};color:${col}"><b>${v.gap == null ? 'Écart —' : Math.abs(v.gap) < 0.5 ? 'Écart 0 /j' : 'Écart ' + (v.gap >= 0 ? '+' : '−') + f1s(Math.abs(v.gap)) + ' /j'}</b><small>${facGapTxt(v)}</small></div>
     <div class="cbc"><b>Conseil</b><span>${v.tip.t}</span>${v.tip.a ? `<button class="btn sec" data-act="${v.tip.a}">${v.tip.l}</button>` : ''}</div>
     ${v.exp > 0.01 ? row('Surplus exporté', pj(v.exp), 'neg') + row('Marge perdue à l\'export', '−' + money(v.xLoss) + ' /j', 'neg') + (v.xPct != null ? '<small>Vendu à l\'étranger, le surplus rapporte ' + Math.round(v.xPct * 100) + ' % du prix local.</small>' : '') : ''}
     <h5>STOCK ET VENTES</h5>${row('Ventes réelles', pj(v.sold))}${row('Stock', fmt(Math.round(v.stock)) + ' u · ' + Math.round(v.fill * 100) + ' % ' + v.capL)}${row('Autonomie', days)}
@@ -27318,7 +27369,7 @@ Object.assign(window.WSE, { occ: { OCC, A: OCC_A, AX: OCC_AX, R: OCC_R, FADE: OC
   hover: (x, y) => { hover = x == null ? null : { x, y }; }, select: (x, y) => { selected = x == null ? null : { x, y }; }, alt: v => { OCC.alt = !!v; }, touch: (x, y, ms) => { OCC.touch = x == null ? null : { id: -1, x, y }; OCC.touchT = performance.now() + (ms || 1e9); },
   list: () => [...OCC.set.keys()].map(a => ({ x: a.x, y: a.y, w: a.w, h: a.h, t: a.t, k: a.k || null, A: OCC.set.get(a), f: OCC.fade.has(a) ? OCC.fade.get(a) : 1 })), get drawn() { return OCC.drawn; }, get ms() { return OCC.ms; } } });   // passe 100 : transparence des bâtiments devant (tests t100)
 Object.assign(window.WSE, { ground: { GT, ROAD_SPR, GT_NAMES, kind: gtKind, active: gtActive, roadSpr: (x, y) => ROAD_SPR[roadMask(x, y)], clearing: gtClearing, tex: gtTex }, view: { get z() { return z; }, setZ: v => { fitted = true; z = clamp(v, 0.03, 1.8); }, centerOn, get dpr() { return dpr; } } });   // passe sol et routes
-Object.assign(window.WSE.fac, { book: facBook, carnet: carnetHTML, advice: facAdvice, cash: facCash, gapTxt: facGapTxt, wholesale: facWholesale, officeHit: planOfficeHit, openBook: () => { immPanel = 'carnet'; alMenu = null; planSel = -1; bvHtml = ''; renderBuilding(true); } });   // bureau de l'usine (carnet de commandes)
+Object.assign(window.WSE.fac, { book: facBook, carnet: carnetHTML, advice: facAdvice, cash: facCash, gapTxt: facGapTxt, wholesale: facWholesale, chain: facChain, chainTxt: facChainTxt, officeHit: planOfficeHit, openBook: () => { immPanel = 'carnet'; alMenu = null; planSel = -1; bvHtml = ''; renderBuilding(true); } });   // bureau de l'usine (carnet de commandes)
 window.WSE.spec = { T: SPEC_T, KEYS: SPEC_KEYS, FAM: SPEC_FAM, PF: PRODUCT_FAMILY, famOf: pFamOf, byFam: SPEC_BY_FAM, of: specOf, tab: specTab, share: specShare, famShare: specFamShare, mk: specMk, known: specKnown, locked: specLocked, need: specNeedTxt, shelfOk: specShelfOk, bcT: specBcT, stats: specStats, card: specCard, mall: specMallLine, edu: eduSpecHTML, PASS: SPEC_PASS, PRI: SPEC_PRI, day: () => S._spec || {} };   // passe 46 : magasins spécialisés
 window.WSE.air = { timeline: airTimeline, state: airState, anim: t => { AIRANIM.t = t == null ? null : +t; return AIRANIM.t; }, drawn: () => AIRANIM.drawn || null, cycle: airCycle, lvl: airLvl, slots: airVendorsLite, L: AIR_L, pos: airPos, ensure: airEnsure, pax: airPax, data: airData, html: airHTML, open: airOpen, close: airClose, isOpen: () => airOn, show: airShow, act: airAct, openShop: airOpenShop, closeShop: airCloseShop, shelf: airShelf, price: airPrice, step: airStep, san: airSan, K: { AIR_W, AIR_H, AIR_PAX0, AIR_BUY, AIR_MK, AIR_TAX, AIR_ENTRY, AIR_RENT, AIR_L } };   // passe 49 : aéroport et duty free
 window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { layout: () => mbLayout(), foule: now => mbFoule(now == null ? performance.now() : now, 0, 0), act: () => mbAct(), park: () => MB_PARK, MB, MKT: MB_MKT, atlas: () => mbAtlasOk(), cells: () => FOULE && Object.keys(FOULE.pos), cell: n => FOULE && FOULE.pos[n] }, hall: { cells: () => MH.cells, pts: () => { const cv = el('mhcv'); if (!cv) return []; const r = cv.getBoundingClientRect(); return MH.cells.map(c => { const [z0, z1] = MH_ZW(c.s.lvl), m = mhW(c.s, (c.s.a0 + c.s.a1) / 2, (z0 + z1) / 2); return { i: c.i, st: c.st, lvl: c.s.lvl, x: r.left + MH.tx + m[0] * MH.s, y: r.top + MH.ty + m[1] * MH.s, tile: c.tile || null, b: c.b ? { x: c.b.x, y: c.b.y, t: c.b.t } : null, riv: c.r ? c.r.id : null }; }); },
@@ -27895,11 +27946,23 @@ function vnCatOf(t) { const c = CATS.find(q => q.tools.indexOf(t) >= 0 && !(t ==
 const vnIco = k => { const i = ICONS[ICON_OF[k] || k] || ICONS[k]; return i ? `<svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'; };
 function vnCs(c) { try { const b = (FLEVEL[c.t] || c.t === 'foundry') && recOf(c) && recOf(c).out ? facBook(c) : null; return b && b.cs ? b.cs : null; } catch (e) { return null; } }   // résultat en cash d'une usine de produit fini (null sinon)
 const vnRes = c => { const q = vnCs(c); return q ? q.cash * DM : (c.profit || 0) * DM; };   // usines : cash réel ; autres : résultat du bâtiment
+function vnChains() {   // cycle 1, changement 5 : une ligne par chaîne intégrée (usine finale + usines amont à toi), en cash, avant impôt, avec la cause principale
+  const o = []; eachBiz(c => { if (ownerOf(c) !== 'me' || !FLEVEL[c.t]) return; try { const r = recOf(c); if (!r || !r.out || !PRODUCTS[r.out]) return; const b = facBook(c); if (b && b.chain) o.push({ c, ch: b.chain }); } catch (e) { /* usine sans carnet */ } });
+  return o;
+}
 function vnMyb() {
   const G = {}; let n = 0, tot = 0;
   eachBiz(c => { if (VN_NOB[c.t] || !TYPES[c.t] || ownerOf(c) !== 'me') return; const k = vnCatOf(c.t); (G[k] || (G[k] = [])).push(c); n++; tot += vnRes(c); });
   if (!n) return '<p class="note">Tu n\'as encore aucun établissement. Choisis un bâtiment dans la barre du bas (Commerce, Industrie, Agriculture…).</p>';
   let h = `<p class="note">${n} établissement${n > 1 ? 's' : ''} · résultat total ${money(tot)} / mois (usines : en cash, avant impôt). « Ouvrir » entre dans le bâtiment ; « Voir » le montre sur la carte.</p>`;
+  const CH = vnChains();
+  if (CH.length) {
+    CH.sort((x, y) => x.ch.total - y.ch.total);
+    h += `<div class="mybg"><h4><span>Chaînes intégrées · ${CH.length}</span><span class="${CH.reduce((a, q) => a + q.ch.total, 0) < 0 ? 'neg' : 'pos'}">${money(CH.reduce((a, q) => a + q.ch.total, 0) * DM)} / mois</span></h4>`;
+    CH.forEach(q => { const x = facChainTxt(q.ch, DM, ' / mois');
+      h += `<div class="myr">${vnIco(q.c.t)}<span><b>${vnEsc(x.head.split(' : ')[0])}</b><small class="${q.ch.neg ? 'bad cash' : ''}">${vnEsc(q.ch.neg ? (x.why || 'Perd de l\'argent') : 'Gagne de l\'argent')} ${vnEsc(x.parts)} (en cash, avant impôt)</small></span><span class="v ${q.ch.neg ? 'neg' : ''}">${money(q.ch.total * DM)}<small>/ mois en cash</small></span><span class="a"><button class="btn" data-vact="open:${q.c.x},${q.c.y}" aria-label="Ouvrir l\'usine finale de ${vnEsc(x.head.split(' : ')[0])}">Ouvrir</button><button class="btn sec" data-vact="see:${q.c.x},${q.c.y}" aria-label="Voir sur la carte">Voir</button></span></div>`; });
+    h += '</div>';
+  }
   Object.keys(VN_CATN).filter(k => G[k]).forEach(k => {
     const a = G[k].slice().sort((x, y) => vnRes(x) - vnRes(y)), sum = a.reduce((s, c) => s + vnRes(c), 0), all = vnSt.myAll[k], show = all ? a : a.slice(0, 12);
     h += `<div class="mybg"><h4><span>${VN_CATN[k]} · ${a.length}</span><span class="${sum < 0 ? 'neg' : 'pos'}">${money(sum)} / mois</span></h4>`;
