@@ -191,3 +191,45 @@ Relecteur : agent distinct de l'implémenteur. Rebuild (`tools/build.py`) : `cit
 
 **Verdict A : ACCEPTÉ** (texte exact, causes des autres usines intactes, aucun effet sur la simulation) ; pas de revert. **Défaut à traiter en priorité (changement n°3 conseillé, petit, affichage seulement)** : ajouter à `facCash` la part de l'usine dans `S._b2b.v` (vente en gros aux commerces) ; tant que ce n'est pas fait, le pain affiche une perte de 14 692 $/j alors que le jeu gagne 2 101 $/j, et les résultats « vérifié » de t142 ne valent que pour le cas Outillage à main (export), pas pour les produits vendus en gros.
 **Verdict B : ACCEPTÉ**, aucun revert ; réserves (a) à (c) à reformuler au prochain passage.
+
+
+---
+
+# Boucle gameplay — cycle 1, changement n°3 (15/12/2026) : le verdict en cash tient compte de la vente en gros (défaut hérité du changement 1) + 4 réserves de texte
+
+**Cible** : la relecture du changement 2 a montré que `facCash` ignorait la vente en gros aux commerces de la ville (`S.prod[g].b2b/b2bV` et référencements nommés `S.bsh`) : l'usine de pain affichait « Perd 14 669 $ /j » alors que le jeu gagne ≈ +2 100 $/j. **Hypothèse** : en ajoutant la part de l'usine dans la vente en gros, le verdict recalculé indépendamment depuis l'état du jeu et le résultat avant impôt du jeu coïncident à ± 5 % sur toutes les usines de produits finis. **Périmètre** : affichage seulement (aucune règle de simulation ni d'équilibre). Statut : **à vérifier par un autre agent**.
+
+## Correction (`facCash`)
+Recette = export du surplus (`S._xv`) + ventes en rayon × prix de l'usine + **vente en gros** (`ps.b2bV` si `ps.b2b > 0`, sinon 0 : `b2bV` n'est pas remis à zéro les jours sans vente ; plus, par référencement nommé, dernière livraison `q × px` de `S.bsh`), le tout au prorata de la part de production de l'usine ; moins matières importées, salaires, entretien, transport. **Pas de double compte** : la vente en gros est retirée du stock avant l'export du surplus (`b2bStep` puis boucle d'export) et n'est pas comptée dans `ps.sold` (ventes de TES magasins, séparées dans `b2bW`/`own` ligne 6802). Effets sur les causes : les unités vendues en gros comptent dans les débouchés (`out`) ; la cause « surproduction » exige que la production dépasse la demande en magasin **et** la vente en gros d'au moins 30 % et précise alors « … la ville en demande X /j en magasin et Y /j en gros ». Le résultat expose en plus `exp`, `shop`, `wh` (recettes par canal).
+
+## Mesure avant / après (jeu réel, Chromium headless 1280×720, Baron industriel, 10 M$, Petite usine + port + Petit marché, `easyLaunch`, jour 36). « Recalcul » = indépendant de `facCash` (export `S._xv` + rayon `ps.sold × prodPrice` + gros `ps.b2bV` + `S.bsh`, − `c.inImp/wages/upk/transport`). « Avant impôt du jeu » = `S.fin` (revenus − salaires − entretien − transport − pub − intérêts − importations) ; la colonne « modèle » = facCash + ventes de rayon − (ventes × prix usine) − coûts des autres bâtiments − importations hors usine, donc tout ce qui n'est pas l'usine est retiré. L'impôt sur les sociétés (24 %) n'est pas un coût de l'usine : le résultat net (`S.fin.net`) du pain, 2 101 $, est avant-impôt 2 764 $ moins 663 $ d'impôt.
+| Usine | facCash avant | facCash après | Recalcul indép. | Avant impôt du jeu / modèle | Écart modèle |
+|---|---|---|---|---|---|
+| Pain (gros 17 241 $/j) | **Perd 14 685 $/j** (faux) | **Gagne 2 556 $/j** | 2 556 | 2 764 / 2 764 | 0,02 % |
+| Pain, sans magasin | — | Gagne 2 580 $/j | 2 580 | 2 580 / 2 580 | 0 % |
+| Outillage à main (export seul) | Perd 13 978 | Perd 13 978 (inchangé) | −13 978 | −13 762 / −13 757 | 0,04 % |
+| Outillage, sans magasin | — | Perd 13 979 | −13 979 | −13 984 / −13 979 | 0,04 % |
+| Ustensiles (export + 16 /j en rayon) | Perd 10 768 | Perd 10 768 (inchangé) | −10 768 | −10 477 / −10 472 | 0,05 % |
+| T-shirts (export + gros 1 706 $/j) | Perd 4 948 | **Perd 3 242** | −3 242 | −2 997 / −2 994 | 0,1 % |
+| T-shirts, sans magasin | — | Perd 3 261 | −3 261 | −3 264 / −3 261 | 0,09 % |
+Le résultat en cash de l'usine n'est donc jamais plus loin que 0,1 % du résultat avant impôt du jeu une fois les autres bâtiments retirés (critère : ± 5 %). Écart brut facCash / résultat net du jeu (`S.fin.net`) avec un magasin en plus : outillage 1,6 %, ustensiles 2,8 %, T-shirts 8 %, pain +22 % (le net est après 24 % d'impôt) ; ces écarts viennent de la boutique (salaires, recettes de rayon) et de l'impôt, qui sont dans le net du jeu et pas dans l'usine, d'où le modèle corrigé ci-dessus. « Usine sans vente » : aucune usine réelle n'a pu être produite sans port ni magasin (`easyLaunch` suffit à exporter) ; le cas est couvert par une valeur injectée (aucune recette : perte = coûts, cause donnée).
+Causes vérifiées : pain devenu positif → plus de cause rouge (`why` vide) ; T-shirts négatif → « surproduction : tu fabriques 4 255 /j, la ville en demande 1 /j en magasin et 331 /j en gros, surplus vendu à l'étranger à 68 % du prix local » (juste : 1 u/j en rayon, ≈ 330 u/j en gros, ≈ 3 900 u/j exportées) ; outillage et ustensiles inchangés. Le même verdict (« Gagne 2 557 $ /j ») est affiché dans la vue de l'usine, le carnet et « Mes établissements » (76 702 $/mois en cash ; total 82 831 $/mois contre +73 256 du HUD, avant : −440 082 $/mois pour la ligne du pain).
+
+## Réserves de texte du relecteur (affichage seulement)
+| | Avant | Après |
+|---|---|---|
+| « (2 sur 3) » | « Ouvre un commerce de plus (2 sur 3). » ; idem « Élargis ta gamme (2 produits sur 3) » | « Ouvre un commerce de plus : tu en as 1, ce palier en demande 3. » ; « Élargis ta gamme : tu as 1 produit, ce palier en demande 3. Ajoute X » |
+| Deux parenthèses de suite (trésorerie dormante) | « Ta trésorerie dort (10 M$) : investis-la. Ouvre un commerce de plus (2 sur 3) (coût 110 016 $). » | « Ta trésorerie dort : 10 M$ sans emploi. Investis-la. Ouvre un commerce de plus : tu en as 1, ce palier en demande 3. Coût : 110 016 $. » |
+| Famille « Magasins » sautée | « …menu Commerce, « Petit marché », sur une case libre… » | « …menu Commerce, famille « Magasins », « Petit marché », sur une case libre près du Mall central. » (128 caractères, < 130) |
+| « Aucun de tes magasins… » alors qu'ils en vendent peu | « Aucun de tes magasins ne met « X » en rayon… » même à 3 /j | Si ses magasins en vendent un peu : « Tes magasins ne vendent que très peu de « X » (2 /j pour 1 121 /j demandés) : pose un magasin qui le met en rayon, ou change de produit. » ; « Aucun… » seulement s'ils n'en vendent pas du tout |
+Cohérence ajoutée : une usine dont le verdict en cash est positif (vente en gros comprise) n'est plus citée par la consigne comme « sans débouché » (sinon la consigne aurait contredit le verdict corrigé).
+
+## Fichiers et tests
+`game.template.html` (+ `city.html` reconstruit) : `facCash`, `nextStep` (4 textes, règle « unsold »), `COACH` (shop3, prod2). Tests : `t142_resultat_cash.js` (le test qui figeait le faux verdict est remplacé ; ajouts : 6 cas synthétiques de vente en gros [gros seul, prorata, gros + rayon + export sans double compte, `b2bV` périmé ignoré + référencements nommés, gros qui absorbe l'offre → pas de « surproduction », aucune vente] et 3 usines réelles recalculées indépendamment — pain, T-shirts, ustensiles — avec comparaison à ± 1 % du recalcul et à ± 5 % du résultat avant impôt du jeu corrigé) ; `t143_prochaine_etape.js` (+ 2 vérifications « très peu » et « usine rentable non signalée », règle « trésorerie » adaptée au nouveau libellé « Coût : », vérifications « famille Magasins », pas de « N sur 3 », pas de parenthèses en suite). **Sur l'ancien code (HEAD 422f30e) : t142 = 19 PASS / 12 FAIL** (les 12 = les nouveaux contrôles du gros et du pain/T-shirts) ; sur le nouveau : voir ci-dessous. Captures : `docs/journal/captures/cycle1_c3/` (`avant_`/`apres_pain_usine.png`, `…_pain_etablissements.png`, `…_consigne_depart.png`, `…_consigne_usine_sans_rayon.png`).
+
+**Limites** : le commerce en ligne (`ecomStep`) et les ventes aux rivaux/Mall hors référencement ne sont pas comptés (aucun cas rencontré) ; le texte « Écart +22 830 /j s'accumule en stock » et le conseil « baisse le prix… » du pain restent ceux de `facGapTxt`/`facAdvice`, qui ignorent la vente en gros (le verdict en cash, lui, est juste) : piste du prochain changement, hors périmètre ici ; valeur du dernier jour seulement (peut être irrégulière si l'export ou le gros viennent par à-coups).
+
+## Tests (build du jour, machine peu chargée)
+- `t142_resultat_cash.js` : 31 PASS / 0 FAIL ; `t143_prochaine_etape.js` : 19 PASS / 0 FAIL.
+- Lot voisin (t01, t06, t09, t14, t41, t60, t61, t98, t103, t105, t106, t142, t143, plus t140/t141 tirés par les filtres) : **278 PASS / 8 FAIL**, les 8 FAIL sont exactement ceux de `base_tests_cycle1.md` : t06 ×4 (salaires, ventes ustensiles, ventes pain, production Empire), t60 ×4 (falgae ×2, « carnet = simulation », « conseil juste : rayons saturés »). **Aucun nouvel échec.**
+- Non relancé : la suite complète (137 fichiers) ; bots de parties (aucune règle de simulation touchée).
