@@ -34,7 +34,7 @@ def cap_ecran(th):
 def choisit(th, objets):
     """Choix du sprite pour un cap : 'profil' (vache_1/2 cisaillée), 'face' ou 'dos'. objets : dict de listes de sprites disponibles."""
     dx, dy = cap_ecran(th); n = math.hypot(dx, dy)
-    if abs(dx) / n >= 0.62: return 'profil'
+    if abs(dx) / n >= TH_PROFIL: return 'profil'
     return 'face' if dy > 0 else 'dos'
 
 
@@ -79,6 +79,10 @@ def ombre_sol(layer, x, y, w, ep=0.17):
     d = ImageDraw.Draw(layer); d.ellipse([x - w * 0.55, y - w * ep + 1, x + w * 0.55, y + w * ep + 1], fill=95)
 
 
+TH_PROFIL = 0.62        # v4 : 0.8 (un poste de carrousel à moins de ~34° de la verticale d'écran se dessine de face ou de dos)
+BROUTE_FOND = True          # v4 : False = la rangée du fond garde la tête haute (la tête baissée, très cisaillée, se lisait comme un dos)
+
+
 def composer(base, cam, plan, gen, E_vache=1.18, E_hum=1.3, graine=7, hp=0.5, carr=None, E_carr=1.0):
     """base : RGBA de la coupe vide. plan = (rangees, carrousel, humains) de scenes_laiterie3_int.plan_interieur. Retourne (image, liste des éléments posés)."""
     rnd = random.Random(graine); im = base.convert('RGBA'); W, H = im.size; kz = cam.kz
@@ -93,7 +97,7 @@ def composer(base, cam, plan, gen, E_vache=1.18, E_hum=1.3, graine=7, hp=0.5, ca
         log.append(dict(nom=nom, u=round(u, 2), v=round(v, 2), z=z, th=None if th is None else round(th, 2), bbox=[x0, y0, spr.width, spr.height], **(extra or {})))
     robes = ['holstein'] * 24 + ['pie_rousse'] * 2 + ['rousse_claire']
     for (u, v, th) in deb:                                                   # rangées face à face
-        r = sprite_vache(cam, E_vache, th, rnd, gen, rnd.choice(robes), broute=(u > 44 and abs(math.cos(th)) > 0.9))
+        r = sprite_vache(cam, E_vache, th, rnd, gen, rnd.choice(robes), broute=(u > 44 and abs(math.cos(th)) > 0.9 and (BROUTE_FOND or math.cos(th) < 0)))
         if r: ajoute(r[0], r[1], u, v, 0.0, 'vache_rangee', th, extra=dict(type=r[2]))
     cu, cv = carr['cu'], carr['cv']
     clus = []

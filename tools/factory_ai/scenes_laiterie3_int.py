@@ -29,6 +29,9 @@ def cam_int(Wc=1280, Hc=800):
     return c
 
 
+V4 = False        # v4 : rangées de 15 vaches (pas 2,0 m), carrousel = seulement les postes vus de face ou de dos, plus de vaches d'attente, ouvrier d'allée = sprite tablette
+
+
 def plan_interieur(rnd):
     """Plan commun des animaux et des gens (u, v, cap en radians ; 0 = +u, pi/2 = +v) :
     - deux rangées de vaches debout face à face, la tête à la barrière verte, chacune devant son auge à foin (pas de vaches couchées) ;
@@ -36,18 +39,22 @@ def plan_interieur(rnd):
     - le carrousel : une vache par poste (tête vers l'extérieur, arrière vers la fosse), quelques postes vides à l'entrée ;
     - 4 personnes : 2 dans la fosse de traite, 1 à la jauge des tanks, 1 dans la stabulation."""
     rangees = []
-    for i in range(20):
-        v = 14.8 + 1.55 * i
-        rangees.append((45.5, v + rnd.uniform(-0.08, 0.08), 0.0)); rangees.append((52.5, v + 0.78 + rnd.uniform(-0.08, 0.08), math.pi))
+    for i in range(16 if V4 else 20):
+        v = (15.0 + 1.9 * i) if V4 else (14.8 + 1.55 * i)
+        rangees.append((45.5, v + rnd.uniform(-0.08, 0.08), 0.0)); rangees.append((52.5, v + (1.0 if V4 else 0.78) + rnd.uniform(-0.08, 0.08), math.pi))
     car = []
-    for k in range(CARRE['nb']):
-        a = 2 * math.pi * (k + 0.5) / CARRE['nb']
-        if k in CARRE['vides']: continue
+    NB = 24 if V4 else CARRE['nb']
+    for k in range(NB):
+        a = 2 * math.pi * (k + 0.5) / NB
+        if k in CARRE['vides'] and not V4: continue
+        if V4:
+            dx = math.cos(a) - math.sin(a); dy = 0.5 * (math.cos(a) + math.sin(a))
+            if abs(dx) / math.hypot(dx, dy) >= 0.8 or k in (0, NB - 1): continue          # seuls les postes vus de face ou de dos (sprites propres) ; pas de vache de profil sur le plateau
         car.append((CARRE['cu'] + CARRE['r_cow'] * math.cos(a), CARRE['cv'] + CARRE['r_cow'] * math.sin(a), a))
-    for (u, v, th) in ((40.6, 37.0, math.pi), (39.8, 43.0, 0.0)):            # cohorte d'attente dans les couloirs d'entrée / de sortie de la salle de traite (une entre, une sort)
+    for (u, v, th) in (() if V4 else ((40.6, 37.0, math.pi), (39.8, 43.0, 0.0))):            # cohorte d'attente dans les couloirs d'entrée / de sortie de la salle de traite (une entre, une sort)
         car.append((u, v, th)) if False else rangees.append((u, v, th))
-    hum = [('ouvrier_traire', CARRE['cu'] + 1.2, CARRE['cv'] - 1.3, 0.0, math.pi / 2), ('ouvrier_tablette', CARRE['cu'] - 1.6, CARRE['cv'] - 0.4, 0.0, math.pi / 4),
-           ('ouvrier_jauge', 24.4, 44.3, 0.0, 0.0), ('ouvrier_marche', 49.0, 30.0, 0.0, math.pi / 2)]
+    hum = [('ouvrier_traire', CARRE['cu'] + (1.1 if V4 else 1.2), CARRE['cv'] - (1.65 if V4 else 1.3), 0.0, math.pi / 2), ('ouvrier_tablette', CARRE['cu'] - (1.1 if V4 else 1.6), CARRE['cv'] + (1.65 if V4 else -0.4), 0.0, math.pi / 4),
+           ('ouvrier_jauge', 24.4, 44.3, 0.0, 0.0), ('ouvrier_tablette' if V4 else 'ouvrier_marche', 49.0, 30.0, 0.0, math.pi / 2)]
     return rangees, car, hum
 
 

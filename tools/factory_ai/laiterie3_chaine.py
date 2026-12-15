@@ -13,6 +13,7 @@ T = FP.T; T4 = os.path.join(ICI, 'travail', 'v4'); NOM = 'ferme_bovins_ext_v3'; 
 RACINE = os.path.normpath(os.path.join(ICI, '..', '..'))
 VEH = os.path.join(RACINE, 'assets', 'phase2_hd_cloud', 'pilote', 'vehicules')
 VEHS = {'camion_citerne': os.path.join(VEH, 'camion_citerne.png'), 'tracteur': os.path.join(VEH, 'tracteur.png'), 'remorque_balles': os.path.join(VEH, 'remorque_balles.png')}
+DM = 18
 HUM_EXT = [('ouvrier_tablette', 21.6, 47.4), ('ouvrier_marche', 12.5, 41.5), ('ouvrier_jauge', 29.0, 27.0)]       # chauffeur au camion, ouvrier au tracteur, ouvrier à l'aire d'attente
 from choix_laiterie3 import CHOIX as CHOIX_OBJ
 
@@ -46,7 +47,7 @@ def finaliser(sd, brut=None, sortie=None, graine_vaches=23, gen=None, n_pre=34, 
         im, mes['px_toit_repares'] = FP4.repare_toit(im, sc, occ, np.asarray(Image.open(brut).convert('RGB').resize((cam.W, cam.H))))
         im.save(os.path.join(sortie, NOM + '_sans_vivants.png'))
         W, H = im.size; mv = S2.masque_occulteurs(cam, m['occulteurs'], marge=8)
-        pre = VL.placer(cam, m, D['E_vache'], n_pre, graine=graine_vaches, mv=mv, shape=(H, W), recul=1.6, dist_min=18); vaches.extend(pre)
+        pre = VL.placer(cam, m, D['E_vache'], n_pre, graine=graine_vaches, mv=mv, shape=(H, W), recul=1.6, dist_min=DM); vaches.extend(pre)
         pm = dict(m); pm['parc'] = m['aire_attente']
         att = VL.placer(cam, pm, D['E_vache'], n_attente, graine=graine_vaches + 5, mv=mv, shape=(H, W), recul=0.9, centres_actifs=False, deja=pre, dist_min=15); vaches.extend(att)
         im = VL.poser(im, cam, vaches, D['E_vache'])

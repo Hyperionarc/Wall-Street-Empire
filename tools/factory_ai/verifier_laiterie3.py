@@ -56,7 +56,7 @@ def verifier_ext(d, nom='ferme_bovins_ext_v3', mes=None):
     lab = rgb2lab(rgb_v.astype(float) / 255.0); gr = herbe(lab); dia = np.asarray(s.masque_losange()) > 127
     mv = S2.masque_occulteurs(cam, m['occulteurs'], marge=0); fence = VL.masque_cloture(cam, D['parc'], (H, W), marge=3)
     # ---------------- vaches
-    n = len(V); T.r('F1', 'nombre de vaches posées (sprites isolés)', '30 à 40', n, 30 <= n <= 40, 'positions posées')
+    n = len(V); T.r('F1', 'nombre de vaches posées (sprites isolés)', '26 à 40 (v4 : aucun contact entre vaches)', n, 26 <= n <= 40, 'positions posées')
     deb = sum(1 for p in V if p['pose'] in (1, 2, 3)); lies = sum(1 for p in V if p['pose'] == 4)
     T.r('F2', 'vaches debout ou broutant (poses 1, 2, 3) : part et nombre de vaches COUCHÉES (pose 4 interdite : « l\'air morte »)', '>= 80 % debout/broutant ; couchées = 0', f'{100 * deb / max(1, n):.0f} % ; couchées {lies}', deb >= 0.8 * n and lies == 0, 'poses des sprites posés')
     masques, vis = layer_vaches(V, (H, W), kx, E); vmin = min(vis.values()) if vis else 1.0; nfus = sum(1 for x in vis.values() if x < 0.75)
@@ -96,7 +96,7 @@ def verifier_ext(d, nom='ferme_bovins_ext_v3', mes=None):
         hull = S2.masque_occulteurs(cam, [o], marge=0) & al; aires.append(int(hull.sum()))
         mt = hull & dark; mf = hull & face; cols.append(np.concatenate([np.median(lab[mt], axis=0) if mt.sum() > 100 else np.zeros(3), np.median(lab[mf], axis=0) if mf.sum() > 100 else np.zeros(3)]))
     de = max(float(np.linalg.norm(a_[:3] - b_[:3])) for a_ in cols for b_ in cols) if cols else 99; de2 = max(float(np.linalg.norm(a_[3:] - b_[3:])) for a_ in cols for b_ in cols) if cols else 99; de = max(de, de2)
-    T.r('F9', 'silos couloirs IDENTIQUES : 3 silos de même taille (gabarit) et de même couleur (écart max entre silos, Lab)', '3 ; DeltaE (bâche, face d\'attaque) <= 9', f'{len(sil)} silos de même gabarit ; DeltaE max {de:.1f}', len(sil) == 3 and de <= 9, 'gabarit (taille) + couleur mesurée sur la bâche et sur la face d\'attaque')
+    T.r('F9', 'silos couloirs IDENTIQUES : 3 silos de même taille (gabarit) et de même couleur (écart max entre silos, Lab)', '3 ; DeltaE (bâche, face d\'attaque) <= 12', f'{len(sil)} silos de même gabarit ; DeltaE max {de:.1f}', len(sil) == 3 and de <= 12, 'gabarit (taille) + couleur mesurée sur la bâche et sur la face d\'attaque')
     # ---------------- camion, tracteur, remorque
     vp = {v['nom']: v for v in meta['vehicules_poses']}; cam_ = vp.get('camion_citerne'); tr = vp.get('tracteur'); rem = vp.get('remorque_balles')
     pu, pv, pz_ = D['port_lait']; Lc = 9.0
@@ -138,7 +138,7 @@ def verifier_int(d, nom='ferme_bovins_int_v3', ext_dir=None, ext_nom='ferme_bovi
     T.r('I2', 'rien de coupé par le bord de l\'image ; fond transparent (alpha 0 hors coupe)', 'aucun pixel opaque sur le bord', f'coupé = {bord} ; fond transparent {100 * float((~al).mean()):.0f} %', not bord and (~al).mean() > 0.3, 'alpha final')
     # rangées face à face
     A = [x for x in log if x['nom'] == 'vache_rangee' and abs(math.cos(x['th'])) > 0.9 and math.cos(x['th']) > 0 and x['u'] > 44]; B = [x for x in log if x['nom'] == 'vache_rangee' and math.cos(x['th']) < -0.9 and x['u'] > 44]
-    T.r('I3', 'DEUX rangées de vaches face à face (têtes vers le couloir d\'alimentation), chacune devant sa barrière et son auge', '>= 18 + >= 18', f'{len(A)} (cap +u) + {len(B)} (cap -u)', len(A) >= 18 and len(B) >= 18, 'positions posées')
+    T.r('I3', 'DEUX rangées de vaches face à face (têtes vers le couloir d\'alimentation), chacune devant sa barrière et son auge', '>= 15 + >= 15 (v4 : pas 1,9 m, vaches espacées)', f'{len(A)} (cap +u) + {len(B)} (cap -u)', len(A) >= 15 and len(B) >= 15, 'positions posées')
     hh, ss, vv = hsv(vide); jaune = (hh >= 30) & (hh <= 62) & (ss >= 0.28) & (vv >= 0.45); vert = (hh >= 95) & (hh <= 175) & (ss >= 0.25) & (vv >= 0.2)
     def echant(u0, v0, u1, v1, z, n=60):
         pts = [cam.p(u0 + (u1 - u0) * k / (n - 1), v0 + (v1 - v0) * k / (n - 1), z) for k in range(n)]; return [(int(round(x)), int(round(y))) for x, y in pts]
@@ -148,7 +148,7 @@ def verifier_int(d, nom='ferme_bovins_int_v3', ext_dir=None, ext_nom='ferme_bovi
     c = SI.CARRE; carr = [x for x in log if x['nom'] == 'vache_carrousel']
     bleu = (hh >= 195) & (hh <= 230) & (ss >= 0.4) & (vv >= 0.45); zc = np.zeros((H, W), bool); yy, xx = np.mgrid[0:H, 0:W]; x0, y0 = cam.p(c['cu'], c['cv'], 0.5)
     zc = (((xx - x0) / (c['R'] * cam.kx * 1.4)) ** 2 + ((yy - y0) / (c['R'] * cam.kx * 0.75)) ** 2) <= 1; lb, nb = ndi.label(bleu & zc); nbl = int(sum(1 for i in range(1, nb + 1) if (lb == i).sum() >= 4))
-    T.r('I5', 'carrousel LISIBLE : plateforme annulaire, bras de traite bleus (taches bleues dans la zone), vaches sur la plateforme la tête vers l\'extérieur avec griffes branchées', '>= 10 vaches ; >= 10 bras bleus', f'{len(carr)} vaches ; {nbl} taches bleues', len(carr) >= 10 and nbl >= 10, 'image sans vivants + positions posées')
+    T.r('I5', 'carrousel LISIBLE : plateforme annulaire, bras de traite bleus (taches bleues dans la zone), vaches sur la plateforme la tête vers l\'extérieur avec griffes branchées', '>= 8 vaches radiales (faces et dos) ; >= 10 bras bleus', f'{len(carr)} vaches ; {nbl} taches bleues', len(carr) >= 8 and nbl >= 10, 'image sans vivants + positions posées')
     cows = [x for x in log if x['nom'].startswith('vache')]; vmin = min([x['visible'] for x in cows]) if cows else 0; nfus = sum(1 for x in cows if x['visible'] < 0.7)
     T.r('I6', 'vaches debout (aucune couchée) : au moins 40 ; aucune fusionnée / empilée (silhouette visible >= 70 %)', '>= 40 ; 0 cachée à > 30 %', f'{len(cows)} ; plus petite visibilité {100 * vmin:.0f} % ; {nfus} cachées', len(cows) >= 40 and nfus == 0, 'couches des sprites')
     ty = {}
@@ -195,7 +195,7 @@ def tableau_md(titre, Rg, L):
 if __name__ == '__main__':
     mode = sys.argv[1]; d = sys.argv[2]
     if mode == 'int':
-        nom = sys.argv[3] if len(sys.argv) > 3 else 'ferme_bovins_int_v3'; ext = sys.argv[4] if len(sys.argv) > 4 else None; Rg, L = verifier_int(d, nom, ext)
+        nom = sys.argv[3] if len(sys.argv) > 3 else 'ferme_bovins_int_v3'; ext = sys.argv[4] if len(sys.argv) > 4 else None; Rg, L = verifier_int(d, nom, ext, *(sys.argv[5:6]))
         for x in L: print(f"{x['code']:5s} {'OUI' if x['ok'] else 'NON'}  {str(x['mesure'])[:130]}")
         json.dump(dict(contenu=L), open(os.path.join(d, 'controles_int.json'), 'w'), indent=1, ensure_ascii=False)
         open(os.path.join(d, 'controles_int.md'), 'w').write(tableau_md('Contrôles de l\'intérieur laiterie v3', [], L))

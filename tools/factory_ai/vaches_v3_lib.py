@@ -82,6 +82,10 @@ def masque_cloture(cam, P, shape, h=1.5, marge=3):
     return ndi.binary_dilation(np.asarray(m) > 0, iterations=marge)
 
 
+EXACT = 0          # v4 : > 0 = test exact des silhouettes (aucun contact, marge de EXACT pixels) en plus des boîtes
+RX = (0.2, 0.8)          # part de la largeur du sprite qui compte pour le non-chevauchement (v4 : 0.0 / 1.0 = aucune boîte ne se touche)
+
+
 def placer(cam, meta, E, n=36, graine=11, mv=None, shape=(640, 1024), recul=2.2, centres_actifs=True, deja=None, dist_min=17):
     """Positions des vaches. `mv` : masque écran (bool) des volumes (déjà dilaté). Retourne une liste de dicts."""
     rnd = random.Random(graine); P = meta['parc']; kx = cam.kx
@@ -92,7 +96,13 @@ def placer(cam, meta, E, n=36, graine=11, mv=None, shape=(640, 1024), recul=2.2,
         for vv in np.arange(vb[0] + 2.5, vb[1], 5.0):
             if dans_poly(P, uu, vv) and dist_bords(P, uu, vv) > min(2.0, recul): prairies.append(('prairie', float(uu), float(vv)))
     rnd.shuffle(prairies)
-    sortie = list(deja or []); rects = [(q['bbox'][0] + 0.2 * q['bbox'][2], q['bbox'][1] + 0.4 * q['bbox'][3], q['bbox'][0] + 0.8 * q['bbox'][2], q['bbox'][1] + 0.98 * q['bbox'][3]) for q in sortie]
+    sortie = list(deja or []); rects = [(q['bbox'][0] + RX[0] * q['bbox'][2], q['bbox'][1] + 0.4 * q['bbox'][3], q['bbox'][0] + RX[1] * q['bbox'][2], q['bbox'][1] + 0.98 * q['bbox'][3]) for q in sortie]
+
+    occ = np.zeros(shape, bool) if EXACT else None
+    if EXACT:
+        for q in sortie:
+            sp_, (ax_, ay_) = sprite(q['pose'], q['mir'], q['robe'], kx, E, q.get('var', 0)); a_ = np.asarray(sp_.getchannel('A')) > 90; x_, y_ = round(q['x'] - ax_), round(q['y'] - ay_)
+            occ[max(0, y_):y_ + a_.shape[0], max(0, x_):x_ + a_.shape[1]] |= ndi.binary_dilation(a_, iterations=EXACT)[max(0, -y_):, max(0, -x_):][:shape[0] - max(0, y_), :shape[1] - max(0, x_)]
 
     def tente(u, v, typ):
         if not dans_poly(P, u, v) or dist_bords(P, u, v) < recul: return False
@@ -107,9 +117,11 @@ def placer(cam, meta, E, n=36, graine=11, mv=None, shape=(640, 1024), recul=2.2,
         al = np.asarray(im.getchannel('A')) > 90
         if mv is not None and (mv[y0:y1, x0:x1] & al).any(): return False
         if (mc[y0:y1, x0:x1] & al).any(): return False
-        rc = (x0 + 0.2 * im.width, y0 + 0.4 * im.height, x1 - 0.2 * im.width, y1 - 0.02 * im.height)
+        if EXACT and (occ[y0:y1, x0:x1] & al).any(): return False
+        rc = (x0 + RX[0] * im.width, y0 + 0.4 * im.height, x1 - RX[0] * im.width, y1 - 0.02 * im.height)
         if any(not (rc[2] < b[0] or rc[0] > b[2] or rc[3] < b[1] or rc[1] > b[3]) for b in rects): return False
         if any(math.hypot(x - q['x'], y - q['y']) < dist_min for q in sortie): return False
+        if EXACT: occ[y0:y1, x0:x1] |= ndi.binary_dilation(al, iterations=EXACT)
         rects.append(rc); sortie.append(dict(u=round(u, 2), v=round(v, 2), x=int(x), y=int(y), pose=pose, mir=bool(mir), robe=robe, type=typ, var=var, bbox=[x0, y0, im.width, im.height])); return True
 
     for typ, cu, cv in centres:                                      # 4 à 5 vaches autour de chaque abreuvoir / râtelier
