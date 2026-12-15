@@ -4,6 +4,7 @@
 Usage :
     python3 tools/factory_ai/auditer_tuiles.py IMAGE.png --sortie DOSSIER [--tuile 512] [--grille 4x4]
                                                  [--zoom 2] [--cible rose|brun|aucune]
+                                                 [--zone x0,y0,x1,y1 [--cible-zone noir|rose|brun]]   (repartition F+3)
 
 Produit dans DOSSIER :
     tuiles/tuile_L{ligne}_C{col}.png      tuiles a 100 % (recouvrement 25 %), fond gris neutre
@@ -585,6 +586,159 @@ def planche(full, tuiles, det, chemin):
     im.save(chemin)
 
 
+# --------------------------------------------------------------------------- detecteurs F+ (coherence fonctionnelle et vie)
+def _moy_anneau(mask, rgb, lab, i, n=10):
+    """pixels RGB de l'anneau (n px autour) de la composante i, hors composante."""
+    b = lab == i
+    ring = dilate(b, n) & ~dilate(b, 1)
+    return rgb[ring]
+
+
+def d_palette(rgb, masque, fen=256, pas=64, min_px=450):
+    """Regle 'pas d'arc-en-ciel' (F+8) : fenetre glissante fen x fen ; une famille de teinte compte si elle y a >= min_px pixels
+    satures (S > 0.45, V > 0.35). [HYPOTHESE] ARC-EN-CIEL si une fenetre contient >= 5 familles sur 6
+    (rouge, orange, jaune, vert, bleu, violet). Mesure sur poulets int : v4 (goulottes arc-en-ciel) 5-6 familles dans la meilleure fenetre,
+    v5 (calibreuse neutre) moins. Limites : herbe saturee (verts) et mangeoires colorees d'une meme logique = faux positifs possibles."""
+    h, s, v = hsv_arr(rgb)
+    sat = (s > 0.45) & (v > 0.35) & masque
+    fam = {"rouge": ((h >= 0.96) | (h < 0.03)), "orange": (h >= 0.03) & (h < 0.10), "jaune": (h >= 0.10) & (h < 0.19),
+           "vert": (h >= 0.19) & (h < 0.45), "bleu": (h >= 0.50) & (h < 0.72), "violet": (h >= 0.72) & (h < 0.96)}
+    H, W = sat.shape
+    # images integrales par famille
+    ints = {}
+    for nom, f in fam.items():
+        a = (sat & f).astype(np.int32)
+        ints[nom] = np.pad(a.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    best = (0, None, None)
+    for y in range(0, max(H - fen, 0) + 1, pas):
+        for x in range(0, max(W - fen, 0) + 1, pas):
+            y1, x1 = min(y + fen, H), min(x + fen, W)
+            comp = {nom: int(I[y1, x1] - I[y, x1] - I[y1, x] + I[y, x]) for nom, I in ints.items()}
+            n = sum(1 for c in comp.values() if c >= min_px)
+            if n > best[0]:
+                best = (n, (x, y, x1, y1), comp)
+    return {"applicable": True, "fenetre": fen, "min_px": min_px, "familles_max_dans_une_fenetre": best[0],
+            "fenetre_max": best[1], "px_par_famille_fenetre_max": best[2], "alerte_arc_en_ciel": best[0] >= 5,
+            "lecture": "[HYPOTHESE] >= 5 familles de teinte saturees dans une fenetre de %d px = risque d'arc-en-ciel ; confirmer a l'oeil" % fen}
+
+
+def d_repartition(rgb, masque, zone, cible="noir", points=None):
+    """F+3 : repartition des animaux dans une zone (x0,y0,x1,y1). Masque 'noir' (vaches noires et blanches),
+    'rose', 'brun'. Centroides de composantes (aire >= 60 px apres fermeture). Mesure : occupation d'une grille 3x3,
+    secteurs angulaires (8, ellipse iso : dy*2) autour du centre de la zone, part des 2 secteurs opposes les plus peuples.
+    [HYPOTHESE] GRAPPES si >= 6 animaux et (>= 70 % dans 2 secteurs opposes, ou <= 3 secteurs occupes sur 8, ou >= 5 cellules 3x3 vides sur 9)."""
+    x0, y0, x1, y1 = zone
+    sub = rgb[y0:y1, x0:x1]
+    mk = masque[y0:y1, x0:x1]
+    if points:  # centres releves a l'oeil par l'auditeur (un par animal) : plus fiable que le masque couleur
+        P0 = np.array(points, float)
+        pts = [(float(a), float(b), 0) for a, b in P0]
+        cible = "points releves a l'oeil"
+        lab, n = None, 0
+    elif cible == "noir":
+        h, s, v = hsv_arr(sub)
+        m = (v < 0.24) & (s < 0.6) & mk
+    else:
+        m = masque_cible(sub, cible) & mk
+    if not points:
+        m = erode(dilate(m, 3), 1)
+        lab, n = etiquette(m)
+        pts = []
+        for i in range(1, n + 1):
+            ys, xs = np.nonzero(lab == i)
+            if len(xs) >= 60:
+                pts.append((float(xs.mean()) + x0, float(ys.mean()) + y0, len(xs)))
+    if len(pts) < 3:
+        return {"applicable": True, "n_animaux": len(pts), "lecture": "[MESURE] trop peu de composantes pour juger la repartition"}
+    P = np.array([(p[0], p[1]) for p in pts])
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    ang = np.arctan2((P[:, 1] - cy) * 2.0, P[:, 0] - cx)
+    sect = ((ang + np.pi) / (2 * np.pi) * 8).astype(int) % 8
+    cnt = np.bincount(sect, minlength=8)
+    paires = [cnt[k] + cnt[k + 4] for k in range(4)]
+    # grille 3x3
+    gx = np.clip(((P[:, 0] - x0) / max(x1 - x0, 1) * 3).astype(int), 0, 2)
+    gy = np.clip(((P[:, 1] - y0) / max(y1 - y0, 1) * 3).astype(int), 0, 2)
+    occ = np.zeros((3, 3), int)
+    for a, b in zip(gx, gy):
+        occ[b, a] += 1
+    n_ = len(pts)
+    part2 = max(paires) / float(n_)
+    alertes = []
+    if n_ >= 6 and part2 >= 0.70:
+        alertes.append("GRAPPES : %.0f %% des composantes dans 2 secteurs opposes" % (part2 * 100))
+    if n_ >= 6 and int((cnt > 0).sum()) <= 3:
+        alertes.append("GRAPPES : seulement %d secteurs angulaires sur 8 occupes" % int((cnt > 0).sum()))
+    if n_ >= 6 and int((occ == 0).sum()) >= 5:
+        alertes.append("VIDES : %d cellules sur 9 de la grille 3x3 sans animal" % int((occ == 0).sum()))
+    lignes_ext = (occ[0].sum() + occ[2].sum()) / float(n_)
+    cols_ext = (occ[:, 0].sum() + occ[:, 2].sum()) / float(n_)
+    if n_ >= 6 and lignes_ext >= 0.85 and occ[1].sum() == 0:
+        alertes.append("CONCENTRES haut et bas : %.0f %% des animaux dans les bandes haute et basse, bande centrale vide" % (lignes_ext * 100))
+    if n_ >= 6 and cols_ext >= 0.85 and occ[:, 1].sum() == 0:
+        alertes.append("CONCENTRES gauche et droite : %.0f %% dans les bandes laterales, bande centrale vide" % (cols_ext * 100))
+    return {"applicable": True, "zone": list(zone), "cible": cible, "n_animaux": n_, "secteurs_8": cnt.tolist(),
+            "grille_3x3": occ.tolist(), "part_2_secteurs_opposes": round(part2, 2), "alertes": alertes,
+            "lecture": "[HYPOTHESE] composantes sombres = vaches mais aussi ouvriers, rails, ombres ; confirmer a l'oeil. Une alerte = a regarder, pas un verdict"}
+
+
+def d_objets_sur_toit(rgb, masque, aire_min=1200, aire_max=9000):
+    """F+1 : gros objet chaud (paille, bois : teinte 15-50 deg, saturation > 0.30, aire >= 1200 px) dont l'anneau de 12 px est
+    pour >= 25 % une surface grise (toit, gravier, beton : saturation < 0.22). [HYPOTHESE] candidats 'objet pose sur un toit ou
+    une dalle' ; a confirmer a l'oeil (gravier et beton donnent des faux positifs legitimes : remorque de balles sur gravier).
+    Teste : les balles rondes sur le toit de la laiterie (bovins ext v4) sortent en candidat avec le tas sur gravier."""
+    h, s, v = hsv_arr(rgb)
+    chaud = (h >= 0.04) & (h <= 0.14) & (s > 0.30) & (v > 0.35) & masque
+    chaud = erode(dilate(chaud, 2), 1)
+    lab, n = etiquette(chaud)
+    out = []
+    for i in range(1, n + 1):
+        b = lab == i
+        a = int(b.sum())
+        if a < aire_min or a > aire_max or solidite(b) < 0.72:
+            continue
+        ring = dilate(b, 12) & ~dilate(b, 2) & masque
+        px = rgb[ring].astype(int)
+        if len(px) < 80:
+            continue
+        mx, mn = px.max(1), px.min(1)
+        sat = (mx - mn) / np.maximum(mx, 1)
+        frac = float(((sat < 0.22) & (mx > 90)).mean())
+        if frac >= 0.25:
+            ys, xs = np.nonzero(b)
+            out.append({"x0": int(xs.min()), "y0": int(ys.min()), "x1": int(xs.max()) + 1, "y1": int(ys.max()) + 1, "aire": a, "part_anneau_gris": round(frac, 2)})
+    return {"applicable": True, "candidats": out,
+            "lecture": "[HYPOTHESE] %d gros objet(s) chaud(s) entoure(s) de gris (toit/gravier/beton) ; a confirmer a l'oeil" % len(out)}
+
+
+def d_monotonie(rgb, masque, cell=48):
+    """F+5 / F+8 : variabilite des cellules de sol (pixels peu satures, non sombres). Ecart-type, d'une cellule a l'autre, de la
+    luminance moyenne et du rapport 'salissure' (part de pixels brun fonce / gris fonce). Valeurs basses = sol uniformement propre.
+    [MESURE] chiffres ; seuil indicatif : ecart-type de luminance entre cellules < 3.5 ET salissure max < 6 % = 'sol uniforme'."""
+    h, s, v = hsv_arr(rgb)
+    g = lum(rgb.astype(np.float32))
+    H, W = g.shape
+    lums, sal = [], []
+    for y in range(0, H - cell + 1, cell):
+        for x in range(0, W - cell + 1, cell):
+            mk = masque[y:y + cell, x:x + cell]
+            if mk.mean() < 0.9:
+                continue
+            sl = (s[y:y + cell, x:x + cell] < 0.25) & (v[y:y + cell, x:x + cell] > 0.35)
+            if sl.mean() < 0.8:
+                continue
+            lums.append(float(g[y:y + cell, x:x + cell].mean()))
+            gg = g[y:y + cell, x:x + cell]
+            sal.append(float(((gg < 95) & (gg > 40)).mean()))
+    if len(lums) < 8:
+        return {"applicable": False}
+    ec = float(np.std(lums))
+    return {"applicable": True, "n_cellules_sol": len(lums), "ecart_type_luminance": round(ec, 2),
+            "salissure_moyenne": round(float(np.mean(sal)), 3), "salissure_max": round(float(np.max(sal)), 3),
+            "alerte_sol_uniforme": bool(ec < 3.5 and max(sal) < 0.06),
+            "lecture": "[MESURE] variabilite du sol d'une cellule 48 px a l'autre ; [HYPOTHESE] sol uniforme si ecart-type < 3.5 et salissure max < 6 % ; ne dit rien des animaux ni des humains"}
+
+
 def modele(nom, chemin_img, tuiles, det, chemin):
     L = []
     L.append("# Rapport d'audit : %s\n" % nom)
@@ -607,6 +761,15 @@ def modele(nom, chemin_img, tuiles, det, chemin):
     a = det["alpha"]
     if a.get("applicable"):
         L.append("- [MESURE] bord alpha : ratio de bord adouci %s (%s)" % (a["ratio_bord_adouci"], "ALERTE escalier/decoupe dure" if a["alerte"] else "ok"))
+    L.append("- [HYPOTHESE] F+ palette : %d familles de teinte saturees dans la meilleure fenetre %s%s" % (det["palette"]["familles_max_dans_une_fenetre"], det["palette"]["fenetre_max"], " -> ALERTE ARC-EN-CIEL" if det["palette"]["alerte_arc_en_ciel"] else ""))
+    for c in det["sur_toit"]["candidats"]:
+        L.append("  - [HYPOTHESE] F+1 gros objet chaud entoure de gris (toit/gravier) (%d,%d)-(%d,%d), anneau gris %s | [OEIL] confirme ? __" % (c["x0"], c["y0"], c["x1"], c["y1"], c["part_anneau_gris"]))
+    mo = det["monotonie"]
+    if mo.get("applicable"):
+        L.append("- [MESURE] F+5/F+8 sol : ecart-type luminance %s, salissure max %s%s" % (mo["ecart_type_luminance"], mo["salissure_max"], " -> ALERTE SOL UNIFORME" if mo["alerte_sol_uniforme"] else ""))
+    if det.get("repartition", {}).get("n_animaux"):
+        r = det["repartition"]
+        L.append("- [HYPOTHESE] F+3 repartition zone %s : %s animaux, secteurs %s, grille %s, alertes %s" % (r.get("zone"), r.get("n_animaux"), r.get("secteurs_8"), r.get("grille_3x3"), r.get("alertes") or "aucune"))
     L.append("\n## 2. Lecture tuile par tuile (obligatoire : un Read par tuile)\n")
     L.append("| Tuile | box (x0,y0,x1,y1) | Lue ? | Defauts vus [OEIL] (coordonnees tuile + gravite C/M/m) | Origine (FLUX peinture / sprite compose / autre) |")
     L.append("|---|---|---|---|---|")
@@ -652,6 +815,16 @@ CHECKLIST = {
         "profondeur : ordre d'affichage correct (rien devant ce qui devrait etre derriere)",
         "rien d'irrealiste (animal dans un mur, objet traversant un autre)",
     ],
+    "Coherence fonctionnelle et vie (F+1 a F+8)": [
+        "F+1 aucun objet pose sur un toit sans raison (balles, bois, vehicule) : regarder chaque toit",
+        "F+2 chaque humain/animal a les pieds sur un sol plan plausible avec ombre ; pas a cheval sur cloture/barriere/rail",
+        "F+3 animaux repartis de facon plausible sur la surface utile (pas de grappes haut/bas, cotes vides, confetti uniforme sans lien avec auges/abris)",
+        "F+4 fonction/pose : salle de traite = gobelets branches a chaque vache ; humains en action (pas de pose debout les bras ballants)",
+        "F+5 elevage interieur : nourriture visible dans les auges, humain qui nourrit ET humain qui nettoie, enclos propres ET sales",
+        "F+6 chaque vehicule correspond a sa fonction (camion-silo pneumatique pour l'aliment, citerne inox pour le lait, bétaillère au quai)",
+        "F+7 densite d'animaux par enclos/zone realiste (pas 1-2 porcs dans un enclos de 12 m2)",
+        "F+8 niveau AAA : traces, salissures, reflets, desordre controle ; scene ni sterile ni symetrique",
+    ],
     "Geometrie": [
         "pente 2:1 respectee (aretes du sol a +-26.57 deg)",
         "sol plat (pas de bosse/ondulation parasite), murs verticaux, emprise rectangulaire",
@@ -668,6 +841,9 @@ def main():
     ap.add_argument("--grille", default=None, help="ex. 4x4 ; sinon calcule pour un recouvrement de 25 %%")
     ap.add_argument("--zoom", type=int, default=2, help="agrandissement des tuiles de lecture (defaut 2, 1 = aucun)")
     ap.add_argument("--cible", default="rose", choices=["rose", "brun", "aucune"], help="couleur 'animal' pour le detecteur de blobs")
+    ap.add_argument("--zone", default=None, help="x0,y0,x1,y1 : zone (ex. carrousel) pour la repartition F+3")
+    ap.add_argument("--points", default=None, help="centres des animaux releves a l'oeil 'x,y;x,y;...' (repartition F+3 sur points, recommande)")
+    ap.add_argument("--cible-zone", default="noir", choices=["noir", "rose", "brun"], help="masque de la repartition F+3 (noir = vaches noires et blanches)")
     a = ap.parse_args()
 
     nom = os.path.splitext(os.path.basename(a.image))[0]
@@ -694,6 +870,12 @@ def main():
     det["blobs"] = d_blobs(rgb, masque, a.cible, crops, nom)
     det["doublons"] = d_doublons(rgb, masque)
     crops_doublons(full, det["doublons"], crops, nom)
+    det["palette"] = d_palette(rgb, masque)
+    det["sur_toit"] = d_objets_sur_toit(rgb, masque)
+    det["monotonie"] = d_monotonie(rgb, masque)
+    if a.zone:
+        det["repartition"] = d_repartition(rgb, masque, tuple(int(t) for t in a.zone.split(",")), a.cible_zone,
+                                         [tuple(float(u) for u in q.split(",")) for q in a.points.split(";")] if a.points else None)
     det["tuiles"] = tuiles
     json.dump(det, open(os.path.join(a.sortie, "detecteurs.json"), "w"), indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
     planche(full, tuiles, det, os.path.join(a.sortie, "planche_controle.png"))
