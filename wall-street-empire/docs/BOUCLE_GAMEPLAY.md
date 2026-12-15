@@ -14,6 +14,9 @@
 9. **Sobriété de jetons** : supervision courte ; pas de message à Rémy la nuit ; un seul agent d'implémentation à la fois ; rapport du matin = 8 lignes + captures « avant/après ».
 10. **Pas de dépense** ni d'envoi de données du projet vers Internet.
 
+## Horaires
+La nuit de Rémy = 21h à 7h (heure de Paris). La boucle travaille la nuit, sans le déranger ; elle s'arrête à 07:00 et livre le rapport du matin.
+
 ## Cycle (une itération)
 1. **Mesurer (référence)** : `tools/tests/` (liste des échecs connus = base, pas de nouveaux échecs), `tools/bot_round.js` / `tools/sim_batch.js` (parties de bots : trésorerie, faillites, temps avant premier profit, argent inactif), `tools/bench_*.js`, `tools/audit_*.js`. Enregistrer les chiffres dans `docs/JOURNAL_NUIT.md`.
 2. **Diagnostiquer** (avec des yeux neufs) : un agent « joueur novice » joue en navigateur headless (Playwright/Chromium préinstallé, `city.html`), 20-30 min de jeu simulé, et note : ce qu'il ne comprend pas, où il se perd, ce qui n'a pas de retour visible, ce qui est ennuyeux, ce qui est injuste ; sources complémentaires : `docs/AUDIT_JOUABILITE.md`, `docs/PRIORITES.md`, `docs/RAPPORT_GAMEPLAY_FIDELISATION.md`, `docs/EQUILIBRE_ECONOMIE.md`, `docs/ECONOMIE_LIBERALE.md`.
