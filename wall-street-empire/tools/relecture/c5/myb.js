@@ -1,0 +1,13 @@
+const { chromium } = require('playwright'); const fs = require('fs');
+const HELP = fs.readFileSync('/home/user/U2/wall-street-empire/tools/tests/lib.js', 'utf8').match(/const HELP = `([\s\S]*?)`;\nasync function inject/)[1];
+(async()=>{ const b = await chromium.launch(); const pg = await (await b.newContext({viewport:{width:1280,height:900}})).newPage(); const errs=[];
+ pg.on('pageerror',e=>errs.push(e.message)); pg.on('console',m=>{ if(m.type()==='error') errs.push(m.text()); });
+ await pg.goto('http://localhost:8765/city.html'); await pg.waitForTimeout(900);
+ await pg.evaluate(() => { const W = window.WSE; W.setSpeed(0); W.setCaste('industriel'); W.S.noEv = true; W.S.unlockAll = true; W.S.cash = 1e10; ['caste','hint','endscr'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); });
+ await pg.evaluate(HELP+';0'); await pg.addStyleTag({ content: '#modesel,#win,#endscr{display:none!important}' });
+ await pg.evaluate(`(()=>{const W=window.WSE,T=window.T;T.inP('port');W.quickProduce('bread',{scope:'all'});W.quickProduce('pasta',{scope:'all'});W.quickProduce('toys',{scope:'all'});const f=T.inP('f1');W.easyLaunch(f,'glassware');})()`);
+ for (let d=0; d<45; d++) await pg.evaluate(()=>{window.T.frz();window.WSE.step();});
+ await pg.evaluate(()=>{ window.WSE.vn.go('myb'); }); await pg.waitForTimeout(800);
+ const t = await pg.evaluate(()=>[...document.querySelectorAll('#vnMyb .mybg')].map(g=>g.querySelector('h4').textContent.replace(/\s+/g,' ')+'\n'+[...g.querySelectorAll('.myr')].map(r=>'   '+r.textContent.replace(/\s+/g,' ').slice(0,420)).join('\n')).join('\n'));
+ console.log(t); console.log('erreurs', errs.length);
+ await pg.evaluate(()=>{ const e=document.querySelector('#vnMyb .mybg'); if(e) e.scrollIntoView({block:'start'}); }); await pg.screenshot({path:'cap/multi_etab.png'}); await b.close(); })();
