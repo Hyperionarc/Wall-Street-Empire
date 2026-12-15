@@ -45,7 +45,7 @@ Colonnes = u (0 à 60 m, vers le bas-droite), lignes = v (0 à 60 m, vers le bas
 | Aire de collecte | [(19.0, 46.0), (36.0, 46.0), (36.0, 54.8), (19.0, 54.8)] | béton ; camion-citerne (UNE cabine) l'arrière collé à la prise, cabine vers +u |
 | Route | v 56-60, toute la largeur | asphalte, ligne d'axe pointillée |
 | Silos couloirs | 3 identiques : largeur 5.4 m, murs 2.4 m, ensilage 3.0 m, u0 1.0, v 15.5-35.5 | bâche sombre, face d'attaque jaune vers +v |
-| Tracteur + remorque | (9.4, 46.0) et (9.4, 40.5), cap +v | attelés devant les silos (gravier) |
+| Tracteur + remorque | (17.0, 45.5) et (17.0, 40.0), cap +v | attelés devant les silos (gravier) |
 | Pré clos | [(0, 0), (56, 0), (56, 11), (42, 11), (42, 28), (17.5, 28), (17.5, 14), (0, 14)] | 30 % du losange ; chemin de vaches vers le parc d'attente |
 | Abreuvoirs | [(26.0, 19.5), (9.0, 7.0), (48.0, 5.0)] | bac béton, eau bleue, tuyau + flotteur |
 | Râteliers | [(34.0, 22.0), (22.0, 9.5), (40.0, 6.0)] | balle ronde dans un anneau galvanisé |
@@ -101,7 +101,7 @@ Statut : **VÉRIFIÉE** = mesurée sur l'image, les sprites posés ou le gabarit
 
 - Même repère (u, v) et mêmes murs que l'extérieur ; toit et murs avant retirés (soubassement 0,5 m), murs arrière pleine hauteur ; fiche 1280 x 800, fond transparent.
 - Stabulation : couloir d'alimentation central en terre (u 46.8-51.2), 2 barrières vertes à barreaux, 2 auges à foin (((46.8, 47.8), (50.2, 51.2))), 2 rangées de 22 vaches face à face (la tête à la barrière), logettes vides derrière (aucune vache couchée), 2 abreuvoirs.
-- Salle de traite : carrousel dans le bâtiment de traite, centre (34.0, 40.0), rayon 5.2 m, 18 postes (2 vides à l'entrée), fosse du trayeur au centre, anneau de lait inox, bras bleus, garde-corps ; vaches tête vers l'extérieur, griffes bleues branchées sous le pis.
+- Salle de traite : carrousel dans le bâtiment de traite, centre (34.0, 40.0), rayon 5.2 m, 16 postes (2 vides à l'entrée), fosse du trayeur au centre, anneau de lait inox, bras bleus, garde-corps ; vaches tête vers l'extérieur, griffes bleues branchées sous le pis.
 - Laiterie : 2 tanks à lait inox horizontaux (axes u (22.9, 26.0)) avec jauge de niveau, tuyaux de lait depuis le carrousel, sortie vers la prise du mur extérieur.
 - Humains (sprites propres) : 1 trayeur qui pose une griffe, 1 qui contrôle sur tablette (dans la fosse), 1 à la jauge du tank, 1 qui marche dans la stabulation.
 - FLUX ne peint que le lieu VIDE ; vaches et humains sont des sprites posés : aucune fusion possible.

@@ -22,7 +22,7 @@ def finaliser(sd, brut=None, sortie=None, gen=None, graine=7, choix=None):
     raw = Image.open(brut).convert('RGB')
     if raw.size != (cam.W, cam.H): raw = raw.resize((cam.W, cam.H), Image.LANCZOS)
     vide = FP.detoure_interieur(raw, AvecSols(s)); vide.save(os.path.join(sortie, NOM + '_sans_vivants.png'), compress_level=3)
-    gen = gen if gen is not None else IC.charge_generes(choix or {})
+    from choix_laiterie3 import CHOIX; gen = gen if gen is not None else IC.charge_generes(choix or CHOIX)
     im, log = IC.composer(vide, cam, (m['rangees'], m['carrousel'], m['humains']), gen, carr=SI.CARRE, graine=graine)
     f = os.path.join(sortie, NOM + '.png'); im.save(f, compress_level=3)
     json.dump(dict(scene=NOM, seed=sd, canvas=[cam.W, cam.H], kx=cam.kx, log=log, carrousel=SI.CARRE, barrieres=SI.BARR_U, tanks=SI.TANKS, plan=dict(rangees=len(m['rangees']), carrousel=len(m['carrousel']), humains=m['humains'])),

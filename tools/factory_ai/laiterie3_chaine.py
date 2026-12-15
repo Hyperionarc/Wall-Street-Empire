@@ -13,8 +13,8 @@ T = FP.T; T4 = os.path.join(ICI, 'travail', 'v4'); NOM = 'ferme_bovins_ext_v3'; 
 RACINE = os.path.normpath(os.path.join(ICI, '..', '..'))
 VEH = os.path.join(RACINE, 'assets', 'phase2_hd_cloud', 'pilote', 'vehicules')
 VEHS = {'camion_citerne': os.path.join(VEH, 'camion_citerne.png'), 'tracteur': os.path.join(VEH, 'tracteur.png'), 'remorque_balles': os.path.join(VEH, 'remorque_balles.png')}
-HUM_EXT = [('ouvrier_tablette', 21.6, 47.4), ('ouvrier_marche', 19.8, 43.0), ('ouvrier_marche', 36.6, 31.0)]       # chauffeur au camion, ouvrier au tracteur, ouvrier à l'aire d'attente
-CHOIX_OBJ = {}                                                                                                     # rempli par choisir_sprites(): nom -> [fichiers sélectionnés]
+HUM_EXT = [('ouvrier_tablette', 21.6, 47.4), ('ouvrier_marche', 12.5, 41.5), ('ouvrier_jauge', 29.0, 27.0)]       # chauffeur au camion, ouvrier au tracteur, ouvrier à l'aire d'attente
+from choix_laiterie3 import CHOIX as CHOIX_OBJ
 
 
 def _scene():
@@ -36,7 +36,7 @@ def renomme(occ):
     return out
 
 
-def finaliser(sd, brut=None, sortie=None, graine_vaches=13, gen=None, n_pre=34, n_attente=0):
+def finaliser(sd, brut=None, sortie=None, graine_vaches=23, gen=None, n_pre=34, n_attente=0):
     sortie = sortie or os.path.join(T4, 'cand', f'laiterie_v3_{sd}'); os.makedirs(sortie, exist_ok=True); brut = brut or os.path.join(T, 'out', f'laiterie_v3_ext_{sd}.png')
     mes = {}; vaches = []; vehl = []; hums = []; gen = gen if gen is not None else IC.charge_generes(CHOIX_OBJ)
     def post(im, sc, meta):

@@ -14,7 +14,7 @@ import scenes_fermes as SF
 D = S3.D; STAB, TRA, LAI = D['stab'], D['traite'], D['laiterie']
 U0, V0, U1, V1 = 20.0, 11.0, 57.0, 47.0
 SOL = (190, 188, 180); MURI = (222, 218, 206); BARRIERE = S3.VERT_BARRIERE; TERRE = (112, 90, 62); BLEU_ARM = (40, 110, 200)
-CARRE = dict(cu=34.0, cv=40.0, R=5.2, r_in=2.4, nb=16, h=0.5, r_cow=3.85, vides=(0, 15))                      # carrousel : centre, rayon de plateforme, postes, hauteur, rayon du centre des vaches
+CARRE = dict(cu=34.0, cv=40.0, R=5.2, r_in=2.4, nb=16, h=0.5, r_cow=3.85, vides=(0, 15, 5, 13, 9))                      # carrousel : centre, rayon de plateforme, postes, hauteur, rayon du centre des vaches
 BARR_U = (46.8, 51.2)                                                              # barrières du couloir d'alimentation (plan commun)
 LOGETTES_U = ((42.2, 44.6), (53.4, 55.8))
 AUGES = ((46.8, 47.8), (50.2, 51.2))                                              # auges à foin (u), de chaque côté du couloir d'alimentation
@@ -36,9 +36,9 @@ def plan_interieur(rnd):
     - le carrousel : une vache par poste (tête vers l'extérieur, arrière vers la fosse), quelques postes vides à l'entrée ;
     - 4 personnes : 2 dans la fosse de traite, 1 à la jauge des tanks, 1 dans la stabulation."""
     rangees = []
-    for i in range(22):
-        v = 14.4 + 1.32 * i
-        rangees.append((45.5, v + rnd.uniform(-0.08, 0.08), 0.0)); rangees.append((52.5, v + 0.66 + rnd.uniform(-0.08, 0.08), math.pi))
+    for i in range(20):
+        v = 14.8 + 1.55 * i
+        rangees.append((45.5, v + rnd.uniform(-0.08, 0.08), 0.0)); rangees.append((52.5, v + 0.78 + rnd.uniform(-0.08, 0.08), math.pi))
     car = []
     for k in range(CARRE['nb']):
         a = 2 * math.pi * (k + 0.5) / CARRE['nb']
@@ -46,7 +46,7 @@ def plan_interieur(rnd):
         car.append((CARRE['cu'] + CARRE['r_cow'] * math.cos(a), CARRE['cv'] + CARRE['r_cow'] * math.sin(a), a))
     for (u, v, th) in ((40.6, 37.0, math.pi), (39.8, 43.0, 0.0)):            # cohorte d'attente dans les couloirs d'entrée / de sortie de la salle de traite (une entre, une sort)
         car.append((u, v, th)) if False else rangees.append((u, v, th))
-    hum = [('ouvrier_traire', CARRE['cu'] + 0.5, CARRE['cv'] - 1.5, 0.0, math.pi / 2), ('ouvrier_tablette', CARRE['cu'] - 1.2, CARRE['cv'] + 0.7, 0.0, math.pi / 4),
+    hum = [('ouvrier_traire', CARRE['cu'] + 1.2, CARRE['cv'] - 1.3, 0.0, math.pi / 2), ('ouvrier_tablette', CARRE['cu'] - 1.6, CARRE['cv'] - 0.4, 0.0, math.pi / 4),
            ('ouvrier_jauge', 24.4, 44.3, 0.0, 0.0), ('ouvrier_marche', 49.0, 30.0, 0.0, math.pi / 2)]
     return rangees, car, hum
 

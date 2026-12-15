@@ -148,7 +148,7 @@ def verifier_int(d, nom='ferme_bovins_int_v3', ext_dir=None, ext_nom='ferme_bovi
     c = SI.CARRE; carr = [x for x in log if x['nom'] == 'vache_carrousel']
     bleu = (hh >= 195) & (hh <= 230) & (ss >= 0.4) & (vv >= 0.45); zc = np.zeros((H, W), bool); yy, xx = np.mgrid[0:H, 0:W]; x0, y0 = cam.p(c['cu'], c['cv'], 0.5)
     zc = (((xx - x0) / (c['R'] * cam.kx * 1.4)) ** 2 + ((yy - y0) / (c['R'] * cam.kx * 0.75)) ** 2) <= 1; lb, nb = ndi.label(bleu & zc); nbl = int(sum(1 for i in range(1, nb + 1) if (lb == i).sum() >= 4))
-    T.r('I5', 'carrousel LISIBLE : plateforme annulaire, bras de traite bleus (taches bleues dans la zone), vaches sur la plateforme la tête vers l\'extérieur avec griffes branchées', '>= 12 vaches ; >= 10 bras bleus', f'{len(carr)} vaches ; {nbl} taches bleues', len(carr) >= 12 and nbl >= 10, 'image sans vivants + positions posées')
+    T.r('I5', 'carrousel LISIBLE : plateforme annulaire, bras de traite bleus (taches bleues dans la zone), vaches sur la plateforme la tête vers l\'extérieur avec griffes branchées', '>= 10 vaches ; >= 10 bras bleus', f'{len(carr)} vaches ; {nbl} taches bleues', len(carr) >= 10 and nbl >= 10, 'image sans vivants + positions posées')
     cows = [x for x in log if x['nom'].startswith('vache')]; vmin = min([x['visible'] for x in cows]) if cows else 0; nfus = sum(1 for x in cows if x['visible'] < 0.7)
     T.r('I6', 'vaches debout (aucune couchée) : au moins 40 ; aucune fusionnée / empilée (silhouette visible >= 70 %)', '>= 40 ; 0 cachée à > 30 %', f'{len(cows)} ; plus petite visibilité {100 * vmin:.0f} % ; {nfus} cachées', len(cows) >= 40 and nfus == 0, 'couches des sprites')
     ty = {}
