@@ -1513,7 +1513,7 @@ body #panel.pfull{width:auto;right:max(12px,env(safe-area-inset-right,0px));max-
 .myr{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(90px,auto) auto;gap:8px;align-items:center;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.06);font-size:12.5px}
 .myr svg{width:22px;height:22px;stroke:var(--gold);fill:none;stroke-width:1.7}
 .myr b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.myr small{display:block;color:var(--mut);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.myr small.cash{white-space:normal;overflow:visible}.myr small.bad{color:var(--red)}.myr small.warn{color:var(--orange)}
+.myr small.cash{white-space:normal;overflow:visible}.myr small details.chd{white-space:normal;overflow:visible;font-size:10.5px;margin-top:1px}details.chd>summary{cursor:pointer;color:var(--mut);white-space:nowrap;font-size:10.5px}.myr small.bad{color:var(--red)}.myr small.warn{color:var(--orange)}
 .myr .v{font-family:var(--font-m);text-align:right}
 .myr .a{display:flex;gap:4px}.myr .a .btn{min-height:44px;min-width:44px;padding:2px 10px;font-size:12px}
 .ann{list-style:none;margin:0;padding:0}.ann li{padding:6px 8px;border-left:3px solid var(--orange);border-bottom:1px solid rgba(255,255,255,.05);font-size:12.5px}.ann time{display:block;font:11px var(--font-m);color:var(--mut)}
@@ -17717,7 +17717,7 @@ function facGraph() {
   const mk = {}, tot = {}; bl.forEach(b => goodsOf(b).forEach(g => { (mk[g] || (mk[g] = [])).push(b); tot[g] = (tot[g] || 0) + qOf(b, g); }));
   const shOf = (b, g) => tot[g] > 0.01 ? qOf(b, g) / tot[g] : 1 / mk[g].length;
   const edge = new Map(), own = new Map(), tin = new Map(), rvv = new Map(), cst = new Map(), xv = S._xv || {}, ls = S.locSold || {}, pe = S._perish || {};   // pe : soldes des marchandises périssables (stepPerish), recette du surplus au même titre que l'export
-  bl.forEach(d => { const ins = inOf(d), rd = isF(d) ? recOf(d) : null, val = h => (rd && rd.in[h] ? rd.in[h] : 1) * gPriceAny(h), vt = Math.max(1e-9, ins.reduce((a, h) => a + val(h), 0));
+  bl.forEach(d => { const ins = inOf(d), rd = isF(d) ? recOf(d) : null, val = h => (rd && rd.in[h] ? rd.in[h] : 1) * gPriceAny(h), vt = Math.max(1e-9, ins.reduce((a, h) => a + (mk[h] ? val(h) : 0), 0));   // c.inLoc = matières prises sur TON stock : on ne la répartit que sur les intrants qu'un de tes bâtiments fabrique (la part achetée au port est déjà dans c.inImp, versée à personne)
     ins.forEach(g => { if (!mk[g]) return; const pay = (d.inLoc || 0) * val(g) / vt; mk[g].forEach(b => { if (b === d) return; const e = edge.get(b) || edge.set(b, new Map()).get(b); e.set(d, (e.get(d) || 0) + pay * shOf(b, g)); tin.set(b, (tin.get(b) || 0) + pay * shOf(b, g)); }); }); });
   bl.forEach(b => { const gs = goodsOf(b); if (!gs.length) return;
     const sur = gs.reduce((a, g) => a + ((xv[g] || 0) + (ls[g] || 0) * (S.price[g] || 0) * 0.97 + (pe[g] ? pe[g].sv || 0 : 0)) * shOf(b, g), 0), cost = (b.inImp || 0) + (b.inLoc || 0) + (b.wages || 0) + (b.upk || 0) + (b.transport || 0) + (b.adCost || 0);
@@ -17732,7 +17732,7 @@ function facChain(c, v) {
   const go = b => { if (phi.has(b)) return phi.get(b); phi.set(b, 0); const E = G.edge.get(b); let t = 0, a = 0; if (E) E.forEach((p, d) => { t += p; a += p * go(d); }); const r = t > 0 ? a / t : 0; phi.set(b, r); return r; };   // part de ce maillon dans la chaîne de c : part de ses clients, de l'aval vers l'amont
   const rows = [{ b: c, name: 'Usine finale : ' + gName(rec0.out), own: cs.cash, rev: 0, cost: 0, up: false, k: 1 }];
   G.own.forEach((o, b) => { if (b === c) return; const k = go(b); if (k < 0.001) return; const T = TYPES[b.t], gs = G.goodsOf(b);
-    rows.push({ b, name: T.ext ? T.name : (T.name + ' · ' + gName(gs[0])), own: o * k, rev: G.rv.get(b) * k, cost: G.cost.get(b) * k, up: true, k }); });
+    rows.push({ b, name: (T.ext ? T.name : (T.name + ' · ' + gName(gs[0]))) + (k < 0.995 ? ' (part de la chaîne : ' + Math.round(k * 100) + ' %)' : ''), own: o * k, rev: G.rv.get(b) * k, cost: G.cost.get(b) * k, up: true, k }); });
   if (rows.length < 2) return null;   // aucune usine amont à toi qui te fournit : pas de chaîne à afficher
   rows.sort((a, b) => (a.up ? 1 : 0) - (b.up ? 1 : 0) || a.own - b.own);
   const total = rows.reduce((a, r) => a + r.own, 0), neg = total < -0.5, worst = rows.slice().sort((a, b) => a.own - b.own)[0];
@@ -17741,9 +17741,12 @@ function facChain(c, v) {
 // Textes de la chaîne (k = 1 : par jour ; k = DM : par mois ; u = unité écrite) : titre, cause principale (quelle étape perd), détail par étape (leur somme est le résultat de la chaîne).
 function facChainTxt(ch, k, u) {
   const m = x => money(Math.abs(Math.round(x * k))) + u, sg = x => (x < 0 ? '−' : '+') + m(x), w = ch.worst;
-  const cause = ch.neg && w && w.own < -0.5 ? (w.up ? 'c\'est « ' + w.name + ' » qui perd ' + m(w.own) + ' (' + m(w.cost) + ' de coûts, ' + m(w.rev) + ' de recettes payées par l\'usine suivante ou vendues), pas l\'usine finale' : 'c\'est l\'usine finale qui perd ' + m(w.own)) : '';
-  return { head: ch.nm + ' : ' + (ch.neg ? 'Perd ' : 'Gagne ') + m(ch.total), short: (ch.neg ? 'perd ' : 'gagne ') + m(ch.total), cause, why: cause ? 'Cause : ' + cause + '.' : '', parts: 'Détail par étape, en cash : ' + ch.rows.map(r => r.name + ' ' + sg(r.own)).join(' · ') + '.' };
+  const cause = ch.neg && w && w.own < -0.5 ? (w.up ? 'c\'est « ' + w.name + ' » qui perd ' + m(w.own) + ', pas l\'usine finale' : 'c\'est l\'usine finale qui perd ' + m(w.own)) : '';
+  const list = ch.rows.map(r => r.name + ' ' + sg(r.own)).join(' · ') + '.' + (cause && w.up ? ' « ' + w.name + ' » : ' + m(w.cost) + ' de coûts, ' + m(w.rev) + ' de recettes payées par l\'usine suivante ou vendues.' : '');
+  return { head: ch.nm + ' : ' + (ch.neg ? 'Perd ' : 'Gagne ') + m(ch.total), short: (ch.neg ? 'perd ' : 'gagne ') + m(ch.total), cause, why: cause ? 'Cause : ' + cause + '.' : '', list, parts: 'Détail par étape, en cash : ' + list };
 }
+// Bloc de détail dépliable (2 à 3 lignes par chaîne à l'écran, détail replié)
+const facChainDet = x => '<details class="chd"><summary>Détail par étape, en cash :</summary> ' + x.list + '</details>';
 function facAdvice0(c, v, rec) {   // conseil d'une phrase, tiré du goulot réel puis de l'écart ; une action existante au plus
   const okCash = !!(v.cs && !v.cs.neg);   // cycle 1, changement 4 : l'usine gagne de l'argent (vente en gros comprise) : aucun conseil ne doit lui dire de baisser son prix ni que ses magasins la laissent sans débouché
   const shopTxt = v.sold < 0.5 ? 'ne vendent rien sur une demande de ' + f1s(v.dem) + ' /j' : 'ne vendent que ' + f1s(v.sold) + ' /j sur une demande de ' + f1s(v.dem) + ' /j';   // cycle 1, changement 5 : « ne vendent rien » et non « ne vendent que 0 /j »
@@ -17775,7 +17778,7 @@ function carnetHTML(c) {   // panneau du BUREAU : marché, offre, écart, stock,
   const days = !isFinite(v.days) ? (v.stock > 0.5 ? 'aucune vente' : '—') : v.days > 99 ? '> 99 j' : f1(v.days) + ' j';
   return head + `<div class="plsel cbk" data-st="${v.st}"><div class="cbt"><b>${v.name}</b><small>${TYPES[c.t].name}${v.nFac > 1 ? ' · ' + v.nFac + ' usines le fabriquent' : ''}</small></div>
     ${v.cs ? `<div class="cbg" style="border-color:${v.cs.neg ? '#ff5a5f' : '#46d39a'};color:${v.cs.neg ? '#ff8a8e' : '#7fe3a0'}"><b>Résultat en cash : ${v.cs.head}<em> avant impôt</em></b>${v.cs.why ? '<small>' + v.cs.why + '</small>' : ''}</div>` : ''}
-    ${v.chain ? (x => `<div class="cbg" data-chain="1" style="border-color:${v.chain.neg ? '#ff5a5f' : '#46d39a'};color:${v.chain.neg ? '#ff8a8e' : '#7fe3a0'}"><b>${x.head}<em> avant impôt</em></b>${x.why ? '<small>' + x.why + '</small>' : ''}<small>${x.parts}</small></div>`)(facChainTxt(v.chain, 1, ' /j')) : ''}
+    ${v.chain ? (x => `<div class="cbg" data-chain="1" style="border-color:${v.chain.neg ? '#ff5a5f' : '#46d39a'};color:${v.chain.neg ? '#ff8a8e' : '#7fe3a0'}"><b>${x.head}<em> avant impôt</em></b>${x.why ? '<small>' + x.why + '</small>' : ''}<small>${facChainDet(x)}</small></div>`)(facChainTxt(v.chain, 1, ' /j')) : ''}
     <h5>MARCHÉ ET OFFRE</h5>${bar('Demande', v.dem, '#ff9a3d')}${bar('Ta production', v.prodTot, '#ffd43b')}${v.nFac > 1 ? row('dont cette usine', pj(v.mine)) : ''}${row(v.rivL, pj(v.riv))}
     <div class="cbg" style="border-color:${col};color:${col}"><b>${v.gap == null ? 'Écart —' : Math.abs(v.gap) < 0.5 ? 'Écart 0 /j' : 'Écart ' + (v.gap >= 0 ? '+' : '−') + f1s(Math.abs(v.gap)) + ' /j'}</b><small>${facGapTxt(v)}</small></div>
     <div class="cbc"><b>Conseil</b><span>${v.tip.t}</span>${v.tip.a ? `<button class="btn sec" data-act="${v.tip.a}">${v.tip.l}</button>` : ''}</div>
@@ -27966,7 +27969,7 @@ function vnMyb() {
     CH.sort((x, y) => x.ch.total - y.ch.total);
     h += `<div class="mybg"><h4><span>Chaînes intégrées · ${CH.length}</span><span class="${CH.reduce((a, q) => a + q.ch.total, 0) < 0 ? 'neg' : 'pos'}">${money(CH.reduce((a, q) => a + q.ch.total, 0) * DM)} / mois</span></h4>`;
     CH.forEach(q => { const x = facChainTxt(q.ch, DM, ' / mois');
-      h += `<div class="myr">${vnIco(q.c.t)}<span><b>${vnEsc(x.head.split(' : ')[0])}</b><small class="${q.ch.neg ? 'bad cash' : ''}">${vnEsc((q.ch.neg && x.why ? x.why + ' ' : '') + x.parts)}</small></span><span class="v ${q.ch.neg ? 'neg' : ''}">${money(q.ch.total * DM)}<small>/ mois en cash</small></span><span class="a"><button class="btn" data-vact="open:${q.c.x},${q.c.y}" aria-label="Ouvrir l\'usine finale de ${vnEsc(x.head.split(' : ')[0])}">Ouvrir</button><button class="btn sec" data-vact="see:${q.c.x},${q.c.y}" aria-label="Voir sur la carte">Voir</button></span></div>`; });
+      h += `<div class="myr">${vnIco(q.c.t)}<span><b style="white-space:normal">${vnEsc(x.head.split(' : ')[0])}</b><small class="${q.ch.neg ? 'bad cash' : ''}">${vnEsc(q.ch.neg && x.why ? x.why : 'Gagne de l\'argent.')}<br>${facChainDet({ list: vnEsc(x.list) })}</small></span><span class="v ${q.ch.neg ? 'neg' : ''}">${money(q.ch.total * DM)}<small>/ mois en cash</small></span><span class="a"><button class="btn" data-vact="open:${q.c.x},${q.c.y}" aria-label="Ouvrir l\'usine finale de ${vnEsc(x.head.split(' : ')[0])}">Ouvrir</button><button class="btn sec" data-vact="see:${q.c.x},${q.c.y}" aria-label="Voir sur la carte">Voir</button></span></div>`; });
     h += '</div>';
   }
   Object.keys(VN_CATN).filter(k => G[k]).forEach(k => {

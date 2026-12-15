@@ -65,6 +65,22 @@ exports.run = async (t, L) => {
   }
   t.check('chaînes d\'élevage (œufs, yaourts, viande de bœuf, fromage, pulls : co-produits et soldes des périssables comptés) : chaîne = résultat avant impôt du jeu (± 5 %), usine finale = recalcul (± 1 %)', bad.length === 0, bad.join(' ; ') || '5 chaînes conformes');
 
+  // 2b'. USINE QUI IMPORTE UNE PARTIE DE SES INTRANTS (relecture n°2 du changement 5) : c.inLoc ne se répartit que sur les intrants qu'un de TES bâtiments fabrique ; la part achetée au port est déjà dans c.inImp.
+  // Avant : la part importée n'était versée à personne (console de jeux : « Perd 47 343 $ /j » alors que le jeu gagne 3 836 ; lave-linge 478 %, yaourts 9 %, plats cuisinés 15 %). Comparé à S.fin sur 8 jours.
+  const MESURE3 = `([pk, scope]) => {
+    const W = window.WSE, S = W.S, T = window.T; S.unlockAll = true; S.cash = 1e10; T.inP('port'); const ok = W.quickProduce(pk, { scope }); const ds = [];
+    for (let i = 0; i < 46; i++) { T.frz(); W.step(); if (i >= 38) { const f = T.bldgs().find(c => W.recOf(c) && W.recOf(c).out === pk), b = W.fac.book(f), F = S.fin, pre = F.revRetail + F.revExport + F.revTech + F.revBank - F.wages - F.upkeep - F.transport - F.adv - F.interest - F.imports;
+      const mem = new Set(b.chain ? b.chain.rows.map(r => r.b) : [f]); let oth = 0; T.bldgs().forEach(c => { if (!mem.has(c)) oth += (c.wages || 0) + (c.upk || 0) + (c.transport || 0) + (c.inImp || 0); });
+      ds.push({ ch: b.chain ? b.chain.total : null, fin: pre + oth, imp: f.inImp, loc: f.inLoc, n: b.chain ? b.chain.n : 0 }); } }
+    return { ok, ds };
+  }`;
+  const imp = [];
+  for (const [pk, sc] of [['console', 'main'], ['yogurt', 'all'], ['washer', 'main'], ['readymeal', 'main']]) { const pgi = await L.newPage({ w: 1280, h: 720, wait: 600 }); await L.setup(pgi, { cash: 1e10 }); await L.inject(pgi); pgs.push(pgi);
+    const ri = await pgi.evaluate(`(${MESURE3})(${JSON.stringify([pk, sc])})`); const a = ri.ds.reduce((x, d) => x + (d.ch == null ? NaN : d.ch), 0) / ri.ds.length, c = ri.ds.reduce((x, d) => x + d.fin, 0) / ri.ds.length;
+    const ok = ri.ok === true && isFinite(a) && ri.ds[0].imp > 0.05 * (ri.ds[0].imp + ri.ds[0].loc) && ri.ds[0].loc > 0 && near(a, c, 0.05) && ri.ds.every(d => near(d.ch, d.fin, 0.1));
+    if (!ok) imp.push(pk + ' (' + sc + ') : chaîne ' + Math.round(a) + ' contre S.fin ' + Math.round(c) + ', importé ' + Math.round(ri.ds[0].imp) + ', stock à toi ' + Math.round(ri.ds[0].loc)); }
+  t.check('usines qui IMPORTENT une partie de leurs intrants (console de jeux, yaourts, lave-linge, plats cuisinés) : chaîne = résultat avant impôt du jeu (± 5 % en moyenne sur 8 jours, ± 10 % chaque jour)', imp.length === 0, imp.join(' ; ') || '4 chaînes avec importations conformes');
+
   // 2c. MAILLON AMONT PARTAGÉ (relecture du changement 5, défaut 2) : un moulin / un puits qui sert plusieurs usines finales est réparti entre elles ; la somme des chaînes ne dépasse pas le résultat réel
   // et « Chaînes intégrées » n'additionne aucun doublon (avant : pain + pâtes −20 291 contre −8 276 réels ; deux boulangeries sur un moulin : −14 757 contre −2 745)
   const MESURE2 = `(sc) => {
@@ -80,6 +96,7 @@ exports.run = async (t, L) => {
   const sh = {};
   for (const sc of ['bread+pasta', 'bread+bread2', 'toys+dolls']) { const pgs2 = await L.newPage({ w: 1280, h: 720, wait: 600 }); await L.setup(pgs2, { cash: 1e10 }); await L.inject(pgs2); pgs.push(pgs2);
     await pgs2.addStyleTag({ content: '#modesel,#win,#endscr{display:none!important}' }); sh[sc] = await pgs2.evaluate(`(${MESURE2})('${sc}')`); await pgs2.waitForTimeout(600);
+    sh[sc].rowsTxt = await pgs2.evaluate(() => [...document.querySelectorAll('#vnMyb .myr')].map(r => r.textContent.replace(/\s+/g, ' ')).join(' || '));
     sh[sc].blk = await pgs2.evaluate(() => { const h = [...document.querySelectorAll('#vnMyb .mybg h4')].find(x => /Chaînes intégrées/.test(x.textContent)); return h ? h.textContent.replace(/\s+/g, ' ') : ''; }); }
   t.check('pain + pâtes sur le même moulin : la somme des deux chaînes = résultat avant impôt du jeu (± 5 %), pas le double ; chaque chaîne ne compte qu\'une part de la ferme et du moulin', sh['bread+pasta'].ch.every(x => x.ch != null) && near(sh['bread+pasta'].sum, sh['bread+pasta'].fin, 0.05) && sh['bread+pasta'].share >= 2, JSON.stringify(sh['bread+pasta'].ch.map(x => [x.p, Math.round(x.ch)])) + ' somme ' + Math.round(sh['bread+pasta'].sum) + ' contre ' + Math.round(sh['bread+pasta'].fin));
   t.check('deux boulangeries sur un seul moulin : somme des deux chaînes = résultat du jeu (± 5 %), chaque boulangerie a sa part du moulin et de la ferme', near(sh['bread+bread2'].sum, sh['bread+bread2'].fin, 0.05) && sh['bread+bread2'].share >= 2, JSON.stringify(sh['bread+bread2'].ch.map(x => [x.p, x.ch && Math.round(x.ch)])) + ' somme ' + Math.round(sh['bread+bread2'].sum) + ' contre ' + Math.round(sh['bread+bread2'].fin));
@@ -92,6 +109,14 @@ exports.run = async (t, L) => {
   const farm = dual.rows.find(r => /^Ferme de blé/.test(r.t)), cause = /Ferme de blé » qui perd ([\d\s  ]+) \$ \/ mois/.exec(dual.rows.find(r => /Chaîne « Pain »/.test(r.t)).t);
   t.check('« Mes établissements » : la ferme de blé n\'a qu\'UN chiffre cash, le même dans sa ligne et dans la cause de la chaîne ; ses lignes sont libellées « en cash »', !!farm && !!cause && /en cash/.test(farm.v) && Math.abs(Math.abs(num(farm.v)) - parseInt(cause[1].replace(/\D/g, ''), 10)) <= 31, farm ? farm.v + ' | cause ' + (cause && cause[1]) : 'ligne absente');
   t.check('textes sans jargon : plus de « Maillons », « cédées au prix du jeu », « reçus ou vendus » ; le détail est une phrase ponctuée (« Détail par étape, en cash : … . »)', !/Maillons|cédées|reçus ou vendus/.test(dual.html) && /Détail par étape, en cash : [^]*\./.test(dual.html) && !/Gagne de l'argent Maillons/.test(dual.html), dual.html.slice(dual.html.indexOf('Chaînes'), dual.html.indexOf('Chaînes') + 260));
+
+  // 2e. LISIBLE (relecture n°2) : un maillon partagé dit « part de la chaîne … % » ; à 390 px chaque chaîne tient en peu de lignes, titre entier, détail replié
+  t.check('maillon partagé (moulin, ferme sur pain + pâtes) : le chiffre cité dans la chaîne est dit « part de la chaîne … % » (≠ la ligne propre de la ferme)', /\(part de la chaîne : \d+ %\)/.test(sh['bread+pasta'].rowsTxt) && /Détail par étape, en cash :/.test(sh['bread+pasta'].rowsTxt), sh['bread+pasta'].rowsTxt.slice(0, 300));
+  await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(400);
+  const nar = await pg.evaluate(() => { const r = [...document.querySelectorAll('#vnMyb .myr')].find(x => /Chaîne « Pain »/.test(x.textContent)); if (!r) return null; const b = r.querySelector('b'), cs = getComputedStyle(r), lh = parseFloat(getComputedStyle(r.querySelector('small')).lineHeight) || 14;
+    const det = r.querySelector('details.chd'); return { h: r.getBoundingClientRect().height, lines: r.querySelector('small').getBoundingClientRect().height / lh, cut: b.scrollWidth > b.clientWidth + 1, det: !!det, open: !!det && det.open, w: r.getBoundingClientRect().width }; });
+  t.check('à 390 px : la chaîne du pain tient en 5 lignes de texte au plus (avant : 12 à 15), son titre n\'est pas tronqué et le détail par étape est replié (dépliable)', !!nar && nar.det && !nar.open && !nar.cut && nar.lines <= 5.2, JSON.stringify(nar));
+  await pg.setViewportSize({ width: 1280, height: 720 });
 
   // 3. sans usine amont à toi (farine importée) : aucune chaîne affichée, verdict inchangé
   const pg5 = await L.newPage({ w: 1280, h: 720, wait: 600 }); await L.setup(pg5, { cash: 10e6 }); await L.inject(pg5); pgs.push(pg5);

@@ -412,3 +412,25 @@ Relecteur : agent distinct de l'auteur et du 1er relecteur. Scripts de ma façon
 **5. Tests.** `t145` : **18 PASS / 7 FAIL sur 526b0d6** (les 7 vérifications ajoutées), **25 PASS / 0 FAIL sur a17892d** ; le diff de t145 n'a que des lignes ajoutées (+38 −0), aucun autre test touché ; aucune assertion affaiblie. Relancés sur a17892d : t41, t142, t143, t144 : **80 PASS / 0 FAIL** ; lot voisin différent (t13, t18, t21, t22, t23, t24, t31, t33, t39, t42) : **134 PASS / 1 FAIL**, l'échec (t13_acquisition, exception `click` sur null) **est dans `base_tests_cycle1.md`**. **Aucun nouvel échec.** Lacune : t145 ne couvre aucune usine qui importe une partie de ses intrants (le cas du défaut 3).
 
 **Décision : REJETÉ** (le jeu dit, avec ce commit, « Perd 47 343 $/j » pour une console qui gagne 3 836 $/j dès que le joueur choisit « Chaîne principale » ou fabrique un produit à terres rares). Correctif d'une ligne, localisé dans `facGraph`, **essayé sur une copie jetable de `city.html` (pas dans le dépôt)** : au lieu de `vt = Σ val(h)` sur tous les intrants, ne sommer que les intrants qui ont un fabricant à toi (`mk[h]`). Avec lui : yaourts 0,15 %, plats cuisinés 0,08 %, luminaire 0,08 %, console 3,9 % (tombe à 1,7 % le 4e jour), lave-linge 4,8 % (3,1 % en moyenne), et t145 + t142 passent toujours (57 PASS / 0 FAIL). À conserver tel quel : tout le reste du commit (répartition aval → amont, soldes de périssables, un chiffre par maillon, textes, t145). À ajouter à t145 : une usine qui importe un intrant et prend l'autre chez toi (yaourts ou plats cuisinés en « Chaîne principale »), et, de préférence, une phrase « part de la chaîne » pour un maillon partagé. Je ne reverte pas : décision au coordinateur (corriger `vt` puis nouvelle relecture courte, ou revert).
+
+
+## Correctif après la relecture n°2 (cycle 1, changement n°5) — usines qui importent une partie de leurs intrants
+
+**Défaut (relecture n°2, commit 88277e8)** : dans `facGraph`, `c.inLoc` (matière prélevée sur le stock du joueur) était répartie sur TOUS les intrants de l'usine, y compris ceux achetés au port ; la part importée n'était versée à aucun maillon, donc la chaîne était fausse dès qu'une usine importe une partie de ses intrants (console de jeux « Perd 47 343 $/j » pour +3 836 réels).
+
+**Correctif (affichage seulement, aucune règle de simulation)** : `c.inLoc` n'est répartie que sur les intrants qu'un de mes bâtiments fabrique (`mk[h]`) ; la part achetée au port est déjà dans `c.inImp`. Une seule ligne dans `facGraph` ; le relecteur l'avait essayée sur copie jetable et elle est juste : l'ancienne répartition faussait la valeur totale `vt`, donc la part payée à chaque fabricant.
+
+**Mesure** (chaîne contre `S.fin` avant impôt corrigé des bâtiments hors chaîne, moyenne de 8 jours) :
+| Cas | avant (a17892d) | après |
+|---|---|---|
+| Console de jeux (Chaîne principale) | −36 486 contre +14 008 | +13 682 contre +14 008, 2,3 % |
+| Lave-linge (principale) | −26 319 contre −4 552 (478 %) | −4 645, 2,0 % |
+| Yaourts (principale) | 8,9 % | 0,0 % |
+| Plats cuisinés (principale) | 14,8 % | 0,0 % |
+| Pulls | 16,2 % | 0,4 % |
+| Luminaire | 26,3 % | 0,1 % |
+Balayage `quickProduce` sur 31 produits (1 sur 3 de la liste) : « Chaîne principale » : 30 sur 31 à ± 2,4 % ou mieux, le plus loin est le lubrifiant à 4,3 % (−142 contre −149 : résultat proche de 0) ; « Chaîne complète » : 30 sur 31 à ± 1,2 % ou mieux, seul le sac est à 12,6 % (−1 667 contre −1 481 : écart de 186 $/j sur des flux de plusieurs dizaines de milliers, résultat proche de 0). Aucun écart de plus de 5 % sur un résultat qui ne soit pas proche de 0.
+
+**Lisibilité** : (1) un maillon qui sert plusieurs chaînes est écrit « Ferme de blé (part de la chaîne : 81 %) » dans le détail de la chaîne ; la ligne de la ferme dans « Mes établissements » garde son chiffre complet (ex. −538 472 dans la liste contre −437 908 dans la chaîne « Pain » : la différence est la part des autres chaînes). (2) À 390 px la chaîne n'est plus un bloc de 12 à 15 lignes : titre entier, cause en une phrase, « Détail par étape, en cash : » replié dans un `<details>` (capture `docs/journal/captures/cycle1_c5/apres_chaine_390px.png`). Même détail replié dans le carnet.
+
+**Tests** : `t145` étendu (28 vérifications, rien d'affaibli, t142 à t144 et t41 inchangés) : (a) console, yaourts, lave-linge, plats cuisinés = `S.fin` à ± 5 % en moyenne sur 8 jours et ± 10 % chaque jour ; (b) maillon partagé dit « part de la chaîne » ; (c) 390 px : ≤ 5 lignes de texte, titre non tronqué, détail replié. Sur a17892d : 25 PASS / 3 FAIL (ces trois vérifications) ; sur le correctif : 28 PASS / 0 FAIL. Lots voisins : mêmes échecs que `base_tests_cycle1.md` (t105 ×1, t06 ×4, t26 ×2, t60 ×4, t08_chaines ×3, t43 ×3), aucun nouveau.
