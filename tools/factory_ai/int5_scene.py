@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Interieur cochons v5 : assemble decor (int5_decor), porcs (int5_pigs), humains en action et accessoires (int5_props), rendu en profondeur (int5_render)."""
+import json, math, os, random, sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+ICI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ICI)
+import int5_decor as DC, int5_pigs as IP, int5_render as IR, int5_props as PR, scenes_porcs3_int as SI
+
+ETAT = {0: 'sale', 1: 'normal', 2: 'lavage', 3: 'lave', 4: 'sale', 5: 'normal', 6: 'lave', 7: 'normal', 8: 'sale', 9: 'lavage', 10: 'lave', 11: 'normal', 12: 'normal', 13: 'sale'}
+BASE = os.path.join(ICI, 'travail', 'v3', 'int_v4', 'ferme_cochons_int_v4_sans_vivants.png')
+
+
+def uv_depuis_xy(cam, x, y, z):
+    a = (x - cam.ox) / cam.kx; b = (y - cam.oy + cam.kz * z) / cam.ky; return (a + b) / 2, (b - a) / 2
+
+
+def decor(seed=5):
+    sc, meta = SI.interieur_porcs3(); cam = sc.cam_int; cs = SI.cases(); im = Image.open(BASE).convert('RGBA'); rng = np.random.default_rng(seed); DC.FM.update(DC.floor_masks(sc, im.size[::-1]))
+    for i, c in enumerate(cs):
+        e = ETAT[i]
+        if e == 'sale': im = DC.etat_sale(im, cam, c, rng, 1.0)
+        elif e == 'lave': im = DC.etat_lave(im, cam, c, rng, 1.0)
+        elif e == 'lavage': im = DC.etat_sale(DC.etat_lave(im, cam, c, rng, 0.8), cam, c, rng, 0.35)
+    for i, c in enumerate(cs): im = DC.nourrit_auge(im, cam, c, rng, 'vide' if ETAT[i] == 'lavage' else ('soupe' if i % 5 == 3 else 'granules'), 0.9)
+    im = DC.trace_allee(im, cam, rng); im = DC.detail_mur(im, cam, rng)
+    for pts in (((38.5, 15.0), (40.5, 11.5), (41.8, 9.4), (42.4, 8.6)), ((44.5, 14.6), (44.4, 12.0), (43.6, 9.9)), ((7.6, 5.4), (7.9, 6.9), (8.6, 8.2), (9.6, 8.6)), ((22.3, 9.5), (21.8, 8.9), (21.2, 8.1), (20.0, 7.8)), ((30.0, 8.0), (30.8, 8.3), (31.6, 8.1))):
+        im = DC.trace_chemin(im, cam, list(pts), rng, 0.45, (92, 78, 52), 0.42 if pts[0][0] < 36 else 0.2)
+    return sc, cam, cs, im, rng
+
+
+def item_calque(cam, calque, u, v, depth_dec=0.0, **kw):
+    img, pos = calque.result() if hasattr(calque, 'result') else calque
+    d = dict(img=img, pos=pos, u=u, v=v, depth=u + v + depth_dec); d.update(kw); return d
+
+
+def item_humain(cam, nom, u, v, mir, sombre=100, **kw):
+    spr, pos, anc, mains = PR.humain(cam, nom, u, v, mir)
+    return dict(img=spr, pos=pos, u=u, v=v, depth=u + v, kind='humain', sprite=nom, mir=mir, shadow=(anc[0], anc[1], spr.width * 0.30, 0.30), sombre=sombre, mains=mains, **kw)
+
+
+def porcs(cam, cs, rnd, E=0.80):
+    plan = []
+    for i, c in enumerate(cs):
+        if ETAT[i] == 'lavage': continue
+        n = rnd.randint(9, 12) if ETAT[i] != 'lave' else rnd.randint(8, 10)
+        tg = IP.augeocc(cam, c) if c['rangee'] == 'arriere' else None
+        for p in IP.plan_case(c, n, rnd):
+            p.update(robe=rnd.choice(IP.ROBES[:5]) if rnd.random() < 0.85 else IP.ROBES[5], etat=ETAT[i], E=E, case=i); p['tough'] = tg if (tg and p['v'] > 4.3) else None; plan.append(p)
+    # parc de tri (aire de chargement) : 5 porcs groupes derriere la barriere
+    for (u, v, pose, th) in ((38.2, 3.0, 'stand', math.pi / 2), (39.4, 4.4, 'eat', 0.3), (41.0, 2.2, 'lie', 0), (42.2, 3.6, 'stand', math.pi), (40.2, 5.4, 'stand', -math.pi / 2), (43.6, 4.6, 'lie', 0)):
+        plan.append(dict(u=u, v=v, pose=pose, th=th, robe=rnd.choice(IP.ROBES[:4]), etat='normal', E=E, case=-1, tough=None))
+    return plan
+
+
+def acteurs(cam, rnd):
+    """Humains en action + accessoires. Retourne (items, journal)."""
+    items = []; J = []
+    def note(**k): J.append(k)
+    # 1. NOURRIT : ouvrier pousse le chariot d'aliment dans l'allee (cap +u)
+    h = item_humain(cam, 'ouvrier_gilet_orange_machine', 11.0, 7.95, False); hu, hv = uv_depuis_xy(cam, h['mains'][0], h['mains'][1], 0.86)
+    ch = PR.chariot(cam, hu - 0.27, 7.95); items += [h, item_calque(cam, ch, hu + 1.0, 7.95, 0.3, kind='chariot')]; note(verbe='pousse le chariot d\'aliment', sprite=h['sprite'], u=11.0, v=7.95)
+    # 2. NOURRIT : ouvrier verse un seau de granules dans l'auge de l'enclos avant (cap +v)
+    h = item_humain(cam, 'ouvrier_h3_machine', 17.6, 8.55, True); hu, hv = uv_depuis_xy(cam, h['mains'][0], h['mains'][1], 0.86); items.append(h)
+    sa = PR.seau_granules(cam, hu, hv, 0.92); items.append(item_calque(cam, sa, hu, hv, 0.4, kind='seau'))
+    j = PR.chute_granules(cam, (hu + 0.05, hv + 0.1, 0.9), (hu + 0.25, 9.6, 0.32)); items.append(item_calque(cam, j, hu, 9.62, 0.5, kind='granules')); note(verbe='verse le seau de granules dans l\'auge', sprite=h['sprite'], u=17.6, v=8.55)
+    # 3. NETTOIE : jet haute pression dans l'enclos arriere 2 (cap +v), flexible raccorde a l'enrouleur mural
+    h = item_humain(cam, 'ouvrier_gilet_bleu_machine', 7.3, 3.25, True); hu, hv = uv_depuis_xy(cam, h['mains'][0], h['mains'][1], 0.86); items.append(h)
+    j = PR.jet_eau(cam, (hu, hv + 0.15, 0.80), (hu - 0.1, 5.0, 0.0), large=1.1); items.append(item_calque(cam, j, hu, 5.0, 0.6, kind='jet'))
+    tub = PR.tuyau(cam, [(9.69, 1.45, 0.03), (9.3, 2.0, 0.03), (8.6, 2.5, 0.03), (8.1, 2.8, 0.03), (7.6, 3.0, 0.05), (hu + 0.05, hv + 0.0, 0.8)]); items.append(item_calque(cam, tub, 8.0, 2.8, 0.2, kind='tuyau'))
+    note(verbe='lave l\'enclos au jet haute pression', sprite=h['sprite'], u=7.3, v=3.25)
+    # 4. NETTOIE : raclette, pousse le lisier vers le caillebotis dans l'enclos avant 4 (cap +v)
+    h = item_humain(cam, 'ouvrier_h3_machine', 22.3, 11.0, True); hu, hv = uv_depuis_xy(cam, h['mains'][0], h['mains'][1], 0.86); items.append(h)
+    rc = PR.raclette(cam, (hu, hv, 0.86), (hu - 0.05, hv + 0.95)); items.append(item_calque(cam, rc, hu, hv + 0.95, 0.4, kind='raclette'))
+    note(verbe='racle le lisier vers le caillebotis', sprite=h['sprite'], u=22.3, v=11.0)
+    # 5. NETTOIE / EVACUE : brouette de lisier poussee dans l'allee vers l'aire de chargement (cap +u)
+    h = item_humain(cam, 'ouvrier_gilet_orange_machine', 29.0, 8.05, False); hu, hv = uv_depuis_xy(cam, h['mains'][0], h['mains'][1], 0.86)
+    br = PR.brouette(cam, hu - 0.3, 8.05); items += [h, item_calque(cam, br, hu + 1.0, 8.05, 0.3, kind='brouette')]; note(verbe='evacue le lisier a la brouette', sprite=h['sprite'], u=29.0, v=8.05)
+    # 6. CHARGEMENT : chef d'equipe designe les porcs du parc de tri ; technicien (blouse blanche) controle avec une tablette
+    h = item_humain(cam, 'ouvrier_gilet_bleu_marche', 40.2, 8.3, False); items.append(h); note(verbe='designe les porcs a expedier', sprite=h['sprite'], u=40.2, v=8.3)
+    h = item_humain(cam, 'ingenieur_tablette', 37.2, 9.4, False); items.append(h); note(verbe='controle les effectifs sur tablette', sprite=h['sprite'], u=37.2, v=9.4)
+    # accessoires de l'aire de chargement (reduit l'impression de dalle vide) : 2 palettes de sacs d'aliment, seaux
+    for (u, v, h_) in ((38.6, 12.6, 3), (41.0, 13.4, 2)): items.append(item_calque(cam, PR.sacs_palette(cam, u, v, 2, h_), u + 0.6, v + 0.5, 0.0, kind='palette'))
+    items.append(item_calque(cam, PR.grille_sol(cam, 41.2, 10.4), 41.9, 10.7, -30.0, kind='grille'))
+    items.append(item_calque(cam, PR.pot_seaux(cam, 36.3, 13.9), 36.7, 14.2, 0.0, kind='seaux'))
+    items.append(item_calque(cam, PR.pot_seaux(cam, 44.0, 9.6, 2), 44.2, 9.8, 0.0, kind='seaux'))
+    return items, J
