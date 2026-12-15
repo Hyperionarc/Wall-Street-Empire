@@ -119,3 +119,20 @@ Relecteur : agent distinct de l'implémenteur. Rebuild fait (`city.html` identiq
 6. **Tests.** t142 : 16 PASS / 0 FAIL. Lot voisin (t02, t06, t08_scenarios, t08_chaines, t100, t105, t103, t124, t137, t14, t41, t60) : tous les FAIL sont dans `base_tests_cycle1.md` (t02 ×3, t06 ×4, t08_scenarios ×4, t105 délai de clic [charge], t60 ×4 dont « conseil juste : rayons saturés » et « carnet = simulation »). Un FAIL de t100 (« survol (Auto) … +5 ms », mesure de durée) absent de la base : relancé seul, **t100 = 24 PASS / 0 FAIL** (aléa de charge). **Aucun nouvel échec.**
 
 **Verdict : ACCEPTÉ.** Pas de revert. Suites possibles (petites) : reformuler (a) et (b), afficher le verdict sur téléphone, valider le cas « Gagne » sur une chaîne réelle rentable.
+
+
+---
+
+# Boucle gameplay — cycle 1, changement n°2A (15/12/2026) : les 3 réserves de la relecture du changement n°1 (affichage seulement)
+
+**Cible** : corriger les réserves (a), (b) et la cause « matières importées » de la relecture du changement n°1. **Statut** : à vérifier par un autre agent. Aucune règle d'économie touchée (texte et libellés seulement).
+
+| | Avant | Après |
+|---|---|---|
+| (a) Cause d'export | « export à 67 % du prix » | « surplus vendu à l'étranger à 67 % du prix local » (vue de l'usine, carnet, « Mes établissements ») ; note du carnet : « Vendu à l'étranger, le surplus rapporte 67 % du prix local. » |
+| (b) Jargon | « Marge nette /u (au cours) » | « Marge nette /u » |
+| (c) Produit en surproduction (pain : 22 895 u/j fabriquées pour 65 demandées, 0 export, le surplus s'accumule) | Verdict « Perd 14 669 $ /j — matières importées 12 262 $ /j » alors que le conseil dit « tu produis plus qu'on ne te demande » | « Perd 14 669 $ /j — surproduction : tu fabriques 22 895 /j, la ville en demande 65 /j » (même cause que le conseil ; les importations ne sont plus citées dans ce cas) |
+
+Règle de cause (`facCash`) : s'il n'y a pas « aucun magasin ne le vend » et que l'état est « surproduction » avec au moins 30 % de la production en trop, la cause est la surproduction ; sinon l'ordre reste export, magasins, importations (cas Outillage à main inchangé : « surplus vendu à l'étranger à 67 % du prix local, aucun magasin ne le vend, matières importées 37 066 $ /j »).
+
+**Test** : `t142_resultat_cash.js` mis à jour (nouveaux libellés, absence de « au cours ») et 2 vérifications ajoutées (pain en surproduction : cause = surproduction avec les deux chiffres, identique au conseil et au carnet) : 18 PASS / 0 FAIL ; les nouvelles vérifications échouent sur l'ancien code. Captures : `docs/journal/captures/cycle1_c2/` (`avant_`/`apres_usine_outillage.png`, `…_usine_pain.png`, `…_etablissements.png`). Limite non traitée : sur téléphone (< 600 px) le bloc de la vue dessus reste masqué (réserve (c) de la relecture).

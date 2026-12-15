@@ -24,7 +24,7 @@ exports.run = async (t, L) => {
   // 1. mesure : résultat en cash = mesure réelle (export + ventes - importations - salaires - entretien), même signe et même ordre de grandeur que le résultat net du jeu
   const m = await pg.evaluate(() => { const { W, S, f } = window.B, b = W.fac.book(f), cs = b.cs, net = S.fin.net;
     return { cs: cs && { cash: cs.cash, neg: cs.neg, head: cs.head, why: cs.why, imp: cs.imp }, net, exp: b.exp, sold: b.sold, xPct: b.xPct, tip: b.tip.t, profit: f.profit, inImp: f.inImp }; });
-  t.check('usine déficitaire : résultat en cash négatif (« Perd … /j ») avec une cause chiffrée (export, aucun magasin, importations)', !!m.cs && m.cs.neg && /^Perd /.test(m.cs.head) && /export à \d+ % du prix/.test(m.cs.why) && /aucun magasin ne le vend|n'en vendent que/.test(m.cs.why), JSON.stringify(m.cs));
+  t.check('usine déficitaire : résultat en cash négatif (« Perd … /j ») avec une cause chiffrée (export, aucun magasin, importations)', !!m.cs && m.cs.neg && /^Perd /.test(m.cs.head) && /surplus vendu à l'étranger à \d+ % du prix local/.test(m.cs.why) && !/au cours|export à/.test(m.cs.why) && /aucun magasin ne le vend|n'en vendent que/.test(m.cs.why), JSON.stringify(m.cs));
   const q = m.cs ? m.cs.cash / m.net : NaN;
   t.check('le résultat en cash de l\'usine est du même signe et de l\'ordre du résultat net du jeu (0,7 à 1,3 ×), pas de la marge interne (c.profit)', m.net < 0 && q > 0.7 && q < 1.3 && m.cs.cash < 3 * m.profit, JSON.stringify({ cash: m.cs && Math.round(m.cs.cash), net: Math.round(m.net), profit: Math.round(m.profit) }));
   t.check('le conseil du bureau ne dit plus « rien à changer » quand l\'usine perd de l\'argent', !/Rien à changer/.test(m.tip), m.tip);
@@ -34,8 +34,8 @@ exports.run = async (t, L) => {
   const v = await pg.evaluate(() => { const k = document.querySelector('#bvit .kcv'), col = k ? getComputedStyle(k.querySelector('b')).color : '', mg = [...document.querySelectorAll('#bvit .kr')].find(r => /Marge nette/i.test(r.textContent)), mgc = mg ? getComputedStyle(mg.querySelector('b')).color : '';
     return { has: !!k, neg: !!(k && k.classList.contains('neg')), txt: k ? k.textContent.replace(/\s+/g, ' ') : '', col, mgc, all: (document.getElementById('bvit').textContent || '').replace(/\s+/g, ' ') }; });
   const rgb = c => (c.match(/\d+/g) || []).map(Number), [r, g, b] = rgb(v.col), [mr, mg2, mb] = rgb(v.mgc);
-  t.check('vue par défaut de l\'usine : bloc « Perd X $ /j en cash » rouge avec la cause', v.has && v.neg && /Perd [\d\s  ]+ \$ \/j en cash/.test(v.txt) && /export/.test(v.txt) && r > 200 && r > g + 60 && r > b + 40, v.col + ' · ' + v.txt);
-  t.check('la ligne « Marge nette » (valeur interne) n\'est plus verte quand l\'usine perd de l\'argent', /Marge nette/i.test(v.all) && !(mg2 > mr && mg2 > mb), v.mgc);
+  t.check('vue par défaut de l\'usine : bloc « Perd X $ /j en cash » rouge avec la cause', v.has && v.neg && /Perd [\d\s  ]+ \$ \/j en cash/.test(v.txt) && /étranger/.test(v.txt) && r > 200 && r > g + 60 && r > b + 40, v.col + ' · ' + v.txt);
+  t.check('la ligne « Marge nette » (valeur interne) n\'est plus verte quand l\'usine perd de l\'argent, et sans jargon « au cours »', /Marge nette \/u/i.test(v.all) && !/au cours/i.test(v.all) && !(mg2 > mr && mg2 > mb), v.mgc);
   t.check('vue par défaut : « Ventes / demande » et « jours de ventes » toujours présents', /Ventes \/ demande/i.test(v.all) && /jours de ventes/i.test(v.all), v.all.slice(0, 160));
   // 3. carnet de commandes
   const cn = await pg.evaluate(() => { const { W, f } = window.B; return W.fac.carnet(f).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); });
@@ -45,7 +45,7 @@ exports.run = async (t, L) => {
   const e = await pg.evaluate(() => { const rows = [...document.querySelectorAll('#vnMyb .myr')].map(r => ({ t: r.textContent.replace(/\s+/g, ' '), bad: !!r.querySelector('small.bad.cash'), v: r.querySelector('.v').textContent, neg: r.querySelector('.v').classList.contains('neg') })), note = (document.querySelector('#vnMyb .note') || {}).textContent || '', f = window.B.f;
     return { rows, note, cash: window.WSE.fac.book(f).cs.cash * 30 }; });
   const fr = e.rows.find(r => /Outillage/.test(r.t));
-  t.check('« Mes établissements » : la ligne de l\'usine donne le verdict rouge (« Perd … /j : export … ») et le résultat mensuel en cash', !!fr && fr.bad && fr.neg && /Perd [\d\s  ]+ \$ \/j : export/.test(fr.t) && /en cash/.test(fr.v), fr ? fr.t.slice(0, 200) : 'ligne absente');
+  t.check('« Mes établissements » : la ligne de l\'usine donne le verdict rouge (« Perd … /j : export … ») et le résultat mensuel en cash', !!fr && fr.bad && fr.neg && /Perd [\d\s  ]+ \$ \/j : surplus vendu à l'étranger à \d+ % du prix local/.test(fr.t) && /en cash/.test(fr.v), fr ? fr.t.slice(0, 200) : 'ligne absente');
   const num = x => parseInt(x.replace(/[^\d−-]/g, '').replace('−', '-'), 10), shown = fr ? Math.abs(num(fr.v.replace(/\/.*$/, '').trim())) : 0;
   t.check('le montant mensuel affiché pour l\'usine = résultat en cash × 30 (à l\'arrondi près)', Math.abs(shown - Math.abs(e.cash)) <= 31, shown + ' vs ' + Math.round(e.cash));
   t.check('le total des établissements précise que les usines sont comptées en cash', /usines : en cash/.test(e.note), e.note.slice(0, 120));
@@ -57,6 +57,14 @@ exports.run = async (t, L) => {
   t.check('usine rentable (800 $ de ventes - 160 $ de coûts) : « Gagne 640 $ /j », pas rouge, sans cause', pr.win && !pr.win.neg && pr.win.head === 'Gagne 640 $ /j' && pr.win.why === '', JSON.stringify(pr.win));
   t.check('deux usines du même produit : la part de ventes suit la part de production (50 % : 400 - 160 = 240)', pr.shared && Math.round(pr.shared.cash) === 240, JSON.stringify(pr.shared));
   t.check('pas de verdict avant le premier jour simulé ni pour un composant (produits finis seulement)', pr.unready === null && pr.comp === null, JSON.stringify([pr.unready, pr.comp]));
-  t.check('aucune erreur de page', pg.errs.length === 0, pg.errs.slice(0, 2).join(' | '));
+  // 6. produit en surproduction (pain : l'usine fabrique des milliers d'unités pour quelques dizaines de demandées) : la cause affichée est la surproduction, comme le conseil
+  const pg2 = await L.newPage({ w: 1280, h: 720, wait: 600 }); await L.setup(pg2, { cash: 10e6 }); await L.inject(pg2);
+  await pg2.addStyleTag({ content: '#modesel,#win,#endscr{display:none!important}' });
+  const o = await pg2.evaluate(() => { const W = window.WSE, S = W.S; S.unlockAll = true; const f = T.inP('f1'); T.inP('port'); T.inC('s1'); W.easyLaunch(f, 'bread'); f.wage = 2; for (let i = 0; i < 32; i++) { T.frz(); W.step(); }
+    const b = W.fac.book(f), cn = W.fac.carnet(f).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); return { st: b.st, cs: b.cs && { neg: b.cs.neg, why: b.cs.why, why2: b.cs.why2 }, tip: b.tip.t, cn }; });
+  t.check('pain en surproduction : la cause affichée est « surproduction » (pas « matières importées »), avec les deux chiffres', o.st === 'over' && !!o.cs && o.cs.neg && /^surproduction : tu fabriques [\d\s  ]+ \/j, la ville en demande [\d\s  ]+ \/j/.test(o.cs.why) && !/matières importées/.test(o.cs.why2), JSON.stringify(o.cs));
+  t.check('pain : la cause du verdict et le conseil disent la même chose (surproduction), le carnet aussi', /produis plus qu'on ne te demande/.test(o.tip) && /Résultat en cash : Perd [^.]*surproduction/.test(o.cn), o.tip + ' | ' + o.cn.slice(0, 200));
+  await pg2.context().close();
+  t.check('aucune erreur de page', pg.errs.length === 0 && pg2.errs.length === 0, pg.errs.concat(pg2.errs).slice(0, 2).join(' | '));
   await pg.context().close();
 };
