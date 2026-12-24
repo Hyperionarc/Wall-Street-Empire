@@ -13,10 +13,41 @@ HAUT_PX = 158.0                                                                 
 _cache = {}
 
 
+VARIANTES = {     # tenues alternatives pour ne pas répéter le même ouvrier : (gilet, casque, pantalon) ; gilet = décalage de teinte en degrés ou None ; casque = 'blanc' | 'bleu' | 'orange' | None ; pantalon = 'gris' | 'kaki' | 'noir' | None
+    'a': dict(gilet='vert', casque='blanc', pantalon=None), 'b': dict(gilet='orange', casque=None, pantalon='gris'), 'c': dict(gilet='jaune', casque='blanc', pantalon='kaki'),
+    'd': dict(gilet='rouge', casque='bleu', pantalon='noir'), 'e': dict(gilet=None, casque='orange', pantalon='kaki')}
+
+
+def recolore(cell, var):
+    """Change gilet / casque / pantalon d'une cellule (ou d'un sprite) RGBA : mêmes poses, mêmes ombres, autre tenue."""
+    import cv2
+    spec = VARIANTES[var]; a = np.asarray(cell.convert('RGBA')).copy(); rgb = a[..., :3].astype(int); r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]; H = a.shape[0]; Y = np.arange(H)[:, None] * np.ones((1, a.shape[1]), int); op = a[..., 3] > 0
+    lum = 0.3 * r + 0.59 * g + 0.11 * b; hf = Y < 0.26 * H; hf = hf & (Y > 0.0)
+    casque = op & hf & (r > 190) & (g > 160) & (b < 110) | (op & hf & (r > 215) & (g > 215) & (b > 200))
+    v_or = op & ~hf & (r > 160) & (g > 60) & (g < 175) & (b < 95) & (r - g > 55); v_vert = op & ~hf & (g > 150) & (g > r) & (g - b > 70); v_bleu = op & ~hf & (b > 125) & (b > r + 55) & (b > g + 5) & (lum > 70)
+    pant = op & (Y > 0.50 * H) & (b > r + 12) & (lum < 92) & ~v_bleu
+    hsv = cv2.cvtColor(a[..., :3], cv2.COLOR_RGB2HSV).astype(float); out = a.copy()
+    def teinte(m, h, s_mul=1.0, v_mul=1.0):
+        hh = hsv.copy(); hh[..., 0][m] = h / 2.0; hh[..., 1][m] = np.clip(hh[..., 1][m] * s_mul, 0, 255); hh[..., 2][m] = np.clip(hh[..., 2][m] * v_mul, 0, 255)
+        out[..., :3] = np.where(m[..., None], cv2.cvtColor(hh.astype(np.uint8), cv2.COLOR_HSV2RGB), out[..., :3])
+    cible = {'vert': 88, 'orange': 22, 'jaune': 52, 'rouge': 4}.get(spec['gilet'])
+    if cible is not None:
+        teinte(v_or | v_vert | v_bleu, cible, 1.0, 1.0)
+    col = {'blanc': None, 'bleu': 215, 'orange': 18}.get(spec['casque'])
+    if spec['casque'] == 'blanc': out[..., :3] = np.where(casque[..., None], np.clip(np.stack([lum * 1.12 + 22] * 3, -1), 0, 255).astype(np.uint8), out[..., :3])
+    elif col is not None: teinte(casque, col, 1.0, 0.92)
+    if spec['pantalon']:
+        t = {'gris': (1.0, 1.0, 1.02, 1.25), 'kaki': (1.0, 0.92, 0.66, 1.7), 'noir': (0.9, 0.9, 0.92, 0.7)}[spec['pantalon']]; base = lum * t[3]
+        out[..., :3] = np.where(pant[..., None], np.clip(np.stack([base * t[0], base * t[1], base * t[2]], -1), 0, 255).astype(np.uint8), out[..., :3])
+    return Image.fromarray(out, 'RGBA')
+
+
 def cellule(nom, pose):
     k = (nom, pose)
     if k not in _cache:
-        sh = Image.open(os.path.join(HD, f'ouvrier_{nom}.png')).convert('RGBA'); i = POSES.index(pose); _cache[k] = sh.crop((i * 128, 0, i * 128 + 128, 200))
+        base, _, var = nom.partition('@')
+        sh = Image.open(os.path.join(HD, f'ouvrier_{base}.png')).convert('RGBA'); i = POSES.index(pose); c = sh.crop((i * 128, 0, i * 128 + 128, 200))
+        _cache[k] = recolore(c, var) if var else c
     return _cache[k].copy()
 
 
