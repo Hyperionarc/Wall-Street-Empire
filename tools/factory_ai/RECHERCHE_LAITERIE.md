@@ -78,3 +78,21 @@ Grande laiterie de référence (Missouri, 3 500 vaches) : rotative de 72 postes,
 - Plusieurs sites (OMAFRA en HTML, Dairyland, Penn State, Agriland) refusent la lecture automatique : les chiffres marqués RÉSUMÉ viennent de l'extrait de la recherche, pas du document ouvert. Les fiches OMAFRA et Teagasc, la politique DFNS, le Wisconsin et le Missouri ont été lus en entier (extraction du texte des PDF).
 - Aucune source ne donne un plan chiffré complet de 60 x 60 m : la parcelle du jeu (6 x 6 cases de 10 m) est bien plus petite qu'une laiterie réelle (1 à 2 ha). La v3 garde donc **le noyau** (traite, laiterie, camion, silo, balles, fosse, pré) à des dimensions réelles, et seulement 30 à 40 vaches visibles.
 - Distance de la fosse aux voies et aux puits : valeurs américaines (100 ft), à adapter à la réglementation française (aucune source française lue ici).
+
+## 6. Circulation des vaches (ajout tour 4 : retour de Rémy « on ne comprend pas comment elles vont à la traite »)
+
+Date : 2026-12-24. Recherche web courte, requêtes génériques (Wisconsin Dairyland Initiative, OMAFRA Ontario, Kansas State, Penn State, Lactanet). Sources : https://thedairylandinitiative.vetmed.wisc.edu/adult-cow-housing/milking-center-and-holding-area/ ; https://thedairylandinitiative.vetmed.wisc.edu/adult-cow-housing/alleyway-dimensions/ ; https://www.ontario.ca/page/dairy-housing-layout-options ; https://www.ontario.ca/page/milking-centre-design-and-construction-parlour-milking ; Lactanet, fiche « Building or renovating » (alleys).
+Légende : **LU** = chiffre lu dans l'extrait de la recherche ; **CHOIX** = valeur retenue pour le dessin.
+
+| Élément | Réalité (LU) | Retenu pour le dessin (CHOIX) |
+|---|---|---|
+| Logette | largeur 1,07 à 1,45 m centre à centre selon le poids ; longueur 2,5 à 3 m (+ élan de la tête 1 à 1,2 m contre un mur) | 1,2 m x 2,5 m, tête côté cornadis ou mur, ARRIÈRE côté allée |
+| Allée de raclage entre deux rangs | 3 à 3,6 m (10-12 ft) | 3,2 m |
+| Allée d'alimentation | 3,6 à 4,3 m en tête-à-tête (12-14 ft) ; 2,4 à 3 m si distribution par rail/bande | 3,8 m au centre, 3,0 m le long des murs |
+| Passage transversal | 2,4 à 4,3 m (8-14 ft) ; 1 pour 15 à 20 logettes + les deux bouts ; avec abreuvoir 4,3 à 4,9 m | 3,4 m, 2 passages + une allée de bout |
+| Aire d'attente | 1,4 à 1,8 m² par vache ; entrée étranglée sur UN couloir de ~1,1 m devant le carrousel ; vaches y restent 60 à 90 min par traite | 12 x 12 m, entrée à 1,3 m |
+| Sortie d'une rotative | un seul point de sortie : au moins 2 largeurs de vache (2,4 à 3 m) | 3,2 m |
+| Couloir de retour | pente < 5 %, sol béton rainuré, barrières tubulaires, ramène vers la stabulation par un passage transversal avec porte de tri | 3,2 m, porte de tri à l'entrée de la stabulation |
+| Stabulation 4 rangs | 11 m² par vache en tête-bêche ; largeur courante 25 à 40 m | 4 rangs, 25 m de large, 104 logettes |
+
+Principe de circulation retenu (boucle) : logette -> la vache RECULE dans l'allée de raclage -> allée -> passage transversal ou allée de bout -> couloir de sortie -> aire d'attente -> entrée unique du carrousel -> carrousel (une vache par poste) -> sortie du carrousel -> couloir de retour -> porte de tri -> passage transversal de la stabulation -> allée d'alimentation -> table d'alimentation / logette. Aucune vache dos à un mur plein (la tête est au cornadis ou au mur, l'arrière à l'allée), aucune impasse.
