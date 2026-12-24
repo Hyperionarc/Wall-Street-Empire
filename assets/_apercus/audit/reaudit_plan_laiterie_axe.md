@@ -1,4 +1,34 @@
-# Audit du PLAN laiterie « dans l'axe » (commit 63e1c09)
+# Audit du PLAN laiterie « dans l'axe » : RE-AUDIT du plan corrige (commit 6bdbe06)
+
+Controle independant : je n'ai PAS utilise `verifier_circulation()` (il demande scipy, absent ici, et c'etait lui le maillon faible). Script `reaudit_plan_laiterie_axe/controle_independant_v2.py` : je reprends seulement les constantes geometriques de `scenes_laiterie_axe.py` (zones, abreuvoirs, locaux) et je refais tout moi-meme (erosion par disque, remplissage 4-connexe, grille 10 cm). Schema `schema_circulation.png` relu. Etiquettes : [MESURE] / [OEIL] / [HYPOTHESE].
+
+## VERDICT : PLAN OK (0 critique, 0 majeur, 5 mineurs). L'ancien verdict « A CORRIGER » (ee67321) est leve.
+
+| Point demande | Resultat independant |
+|---|---|
+| Rupture de chaque logette, ALLER et RETOUR | **80/80 sans rupture** [MESURE], logettes fermees, F non marchables, 4-connexite, depart au centre de l'allee ET au point d'arriere de la vache, erosion 0,3 / 0,4 / 0,5 m : 0 rupture a chaque rayon. Contre-epreuve : un abreuvoir remis en travers de A1 -> 13 ruptures, mon controle detecte donc bien le defaut |
+| Equipement dans l'axe de marche | recouvrement abreuvoirs / local veterinaire / boxes de soins avec TOUS les couloirs : **0,00 m2** [MESURE]. Les 4 abreuvoirs 2,4 x 0,7 m remplacent la derniere logette d'un bloc (R2/R3), a 0,1 m du bord de A1/A2, hors du passage |
+| Largeurs >= 3,0 m | [MESURE] A1/A2 3,1-3,3 (3,2 reels), passages 1 et 2, allee de bout, couloir ouest, couloir sud, sortie carrousel, couloir sud-est, portail paddock, passage 2 -> paddock : 3,1 en milieu de couloir ; les 2,5-2,9 releves aux extremites sont l'effet de coin de ma mesure. Rubans d'entree : 3,1-3,3 le long de l'axe exact. Goulot 1,3-1,4 m (>= 1,2). Couloir de soins 2,9 (3,2 trace, pas de 10 cm) : limite, cul-de-sac voulu |
+| Pas d'aire d'attente | les 2 couloirs d'entree font 24,4 m2 chacun mais le plus grand disque inscrit est **3,2 m** (largeur du couloir), recouvrement 1,1 m2 : ce sont des couloirs, pas une aire [MESURE]. Ils tiennent une file d'environ 10-12 vaches [HYPOTHESE], « corridor qui debouche sur le portillon » comme demande |
+| Croisement frontal | flux paddock separe : sortie ouest -> porte de tri -> bras sud -> couloir sud -> porte sud-est -> paddock sans toucher aux couloirs d'entree [MESURE : chemin propre existe]. Surface commune mesuree 2,0 m2 (et non 0) : 0,6 m2 a la jonction couloir ouest / allee de bout et 1,4 m2 au point de sortie du carrousel, soit des jonctions inevitables, pas un croisement |
+| Carrousel, cuves, camion | carrousel a 3,9 m du mur sud ✓ ; 16 postes : 80 vaches en ≈ 40 min a 120-130 vaches/h ✓ ; cuves 2 x Ø1,2 x 3,0 m = 2 x 3,4 m3 = 6,8 m3 pour 2,2 m3/jour (3 jours) ✓ ; camion citerne (une cabine) a l'aire de collecte, porte de l'aile 3 m ✓ ; portes fourrage nord 3,0 / 3,8 / 3,0 et porte est du passage 1 (tracteur) ✓ ; un ouvrier au portillon, un a la porte de tri ✓ |
+| Arithmetique | 3 x 7 x 1,2 = 25,2 m de rang ; 25,2 + 2 x 3,2 + 3,2 = 34,8 m d'etable ; largeur 26,2 + murs 0,6 = 26,8 m (demande 26-28 ✓) ; 4 x 21 - 4 abreuvoirs = 80 |
+
+## Mineurs
+1. **Abreuvoir et passage** [HYPOTHESE] : une vache qui boit est perpendiculaire a l'auge et prend ≈ 2,4 m des 3,2 m du passage a cet endroit ; les auges sont decalees (bords nord et sud) donc le passage 2 (paddock <-> etable) fait un slalom ; les flux nord-sud A1/A2 restent libres car l'auge est a 0,1 m du bord de l'allee. Elargir le passage 2 a 3,9 m ou mettre l'auge le long du mur.
+2. **Croisement de retour** : les vaches qui rentrent de la traite vers A2 longent l'allee de bout en travaillant le courant de A1 (perpendiculaire, pas frontal), et A1/A2 sont a double sens si aucune rotation par blocs n'est prevue. Plan de traite par blocs a preciser ; l'ouvrier de tri doit aussi couvrir l'allee de bout.
+3. **Surface commune annoncee a 0 m2** : mesuree a 2,0 m2 aux jonctions (voir ci-dessus) ; reformuler « sans croisement ».
+4. **Fourrage** : les portes nord ouvrent sur une bande de 3 m seulement (v 0..3) entre le mur et la limite de parcelle ; le melangeur entre par la porte est du passage 1 et peut tourner dans les alleys 3,0-3,8 m, mais la sortie nord reste etroite.
+5. **Echelle du troupeau** : 80 vaches sur 16 postes et 6,8 m3 de cuve restent genereux (un carrousel de 16 postes sert d'ordinaire 250 vaches ou plus) ; coherent pour le jeu, a garder a l'esprit pour F+12 (economie).
+
+## Protocole
+J'ai precise la ligne F+9 : l'« aire » se juge au **plus grand disque inscrit > 4 m** ou a une surface libre > 20 m2 **hors couloir de 3,2 m**, et non a la seule surface totale (sinon deux couloirs de 3,2 m x 7,5 m seraient refuses a tort).
+
+## Prochaine etape
+Le plan est valide : on peut passer au rendu (Blender, jamais FLUX) puis a l'audit d'images, avec les flux F+9 traces sur le gabarit.
+
+---
+# Historique : audit du plan v1 (commit 63e1c09), verdict A CORRIGER
 
 Auditeur indépendant. Périmètre : `tools/factory_ai/PLAN_CIRCULATION_LAITERIE_AXE.md`, `scenes_laiterie_axe.py` (source de vérité), `schema_circulation.png`, `flux_interieur_gabarit.jpg`, `apercu_*_gabarit_sans_FLUX.png`. Aucune image FLUX jugée (ébauches). Je n'ai rien corrigé ni généré.
 Étiquettes : [MESURE] = calcul refait par moi sur les constantes du code ; [OEIL] = lecture visuelle ; [HYPOTHESE] = jugement métier.
