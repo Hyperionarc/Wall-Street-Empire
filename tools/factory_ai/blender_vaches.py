@@ -1,0 +1,1380 @@
+#!/usr/bin/env python3
+"""Acteurs VACHES et VEAUX 3D (Blender) pour Wall Street Empire : maillage organique unique (union voxel de tubes lissés), squelette + peau par pondération, marche sans patinage,
+12 robes appliquées en post-traitement sur des calques de rendu (robe blanche, robe noire, coordonnées de repos), 4 ou 8 directions iso, caméra EXACTE du jeu.
+
+Usage (module Python `bpy`, ou `blender -b -P ... -- args`) :
+    nice -n 10 python3 tools/factory_ai/blender_vaches.py --apercu vache marche [--dirs E,SE] [--robe 3]   # planche rapide (basse définition) dans le dossier d'aperçus
+    nice -n 10 python3 tools/factory_ai/blender_vaches.py --livrer [--espece vache|veau|paire|eleveur] [--pose marche]    # atlas @2x/@1x par robe + ombres + index.json (reprise possible)
+    python3 tools/factory_ai/blender_vaches.py --verifier                                                      # contrôles chiffrés sur les atlas livrés (sans Blender)
+    python3 tools/factory_ai/blender_vaches.py --planches                                                      # planches de contrôle à 100 % (planche_<pose>.png, globale, marche, comparatif)
+
+Convention : monde Blender (X, Y) = (u, -v) du jeu ; la vache regarde +Y local (comme les acteurs humains) ; direction « S » = vers le spectateur.
+Échelle = celle de humains_v2 : 6 x 132 px par case de 10 m en @2x ; 1 m au sol = 56,0 px, 1 m vertical = 48,55 px (@2x) ; vache de 2,4 m = 134 px @2x / 67 px @1x (sens E-O).
+Méthode des robes (une seule géométrie, 12 patrons, aucun rendu supplémentaire par robe) : pour chaque (frame, direction) on rend (1) la bête en robe « blanche » (albédo 0,9),
+(2) la même en robe « noire » (albédo 0,02), (3) les coordonnées de repos (x, y, z de la bête au repos, collées à la peau) ; la couleur finale d'un pixel est B + (W - B) * t avec
+t = (albédo voulu - 0,02) / 0,88, l'albédo étant calculé par un patron en 3D (bruit fractal seuillé + règles : pattes blanches, ventre, tête, mufle, sabots, pis).
+"""
+import math, os, sys, json, argparse, time, random
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import numpy as np
+import bpy, bmesh
+from mathutils import Vector, Matrix
+import blender_iso_gabarit as GAB
+
+REPO = os.path.dirname(os.path.dirname(HERE))
+SORTIE = os.path.join(REPO, 'wall-street-empire', 'assets', 'vaches_v1')
+APERCUS = os.path.join(REPO, 'wall-street-empire', 'assets', '_apercus_jeu', 'vaches_v1')
+SCRATCH = '/tmp/claude-0/s/008671911035/scratchpad/v'
+DIRS8 = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO']
+DIRS4 = ['NE', 'SE', 'SO', 'NO']                    # directions alignées sur la grille du jeu (axes u, v)
+DIR_VEC = {'S': (1, -1), 'E': (1, 1), 'N': (-1, 1), 'O': (-1, -1), 'NE': (0, 1), 'SE': (1, 0), 'SO': (0, -1), 'NO': (-1, 0)}
+PPC_BASE = 132
+ECH = 6                                           # @2x : 6 x 132 = 792 px par case
+CELL = (288, 224)     # = cellule humains_v2 ; corps de la vache +-83 px, -107 +30 px autour de l ancre (sondage), ombre ~ +100 px
+ANCRE = (136, 144)
+ALB_W, ALB_B = 0.90, 0.02                         # albédos des deux rendus de référence
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Algèbre : matrices 4x4 numpy
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def T4(v):
+    m = np.eye(4); m[:3, 3] = v; return m
+
+
+def Rx4(a):
+    a = math.radians(a); c, s = math.cos(a), math.sin(a); m = np.eye(4); m[1, 1], m[1, 2], m[2, 1], m[2, 2] = c, -s, s, c; return m
+
+
+def Ry4(a):
+    a = math.radians(a); c, s = math.cos(a), math.sin(a); m = np.eye(4); m[0, 0], m[0, 2], m[2, 0], m[2, 2] = c, s, -s, c; return m
+
+
+def Rz4(a):
+    a = math.radians(a); c, s = math.cos(a), math.sin(a); m = np.eye(4); m[0, 0], m[0, 1], m[1, 0], m[1, 1] = c, -s, s, c; return m
+
+
+def S4(k):
+    m = np.eye(4); m[0, 0] = m[1, 1] = m[2, 2] = k; return m
+
+
+def euler4(r):
+    return Rz4(r[2]) @ Ry4(r[1]) @ Rx4(r[0])
+
+
+def about(piv, M):
+    """Transformation M (4x4, en repère local) appliquée autour du pivot piv."""
+    return T4(piv) @ M @ T4(-np.asarray(piv, float))
+
+
+def nrm(v):
+    v = np.asarray(v, float); n = np.linalg.norm(v); return v / n if n > 1e-9 else v
+
+
+def sm(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
+
+
+def smv(u): u = np.clip(u, 0, 1); return u * u * (3 - 2 * u)
+
+
+def apply4(M, V):
+    return V @ M[:3, :3].T + M[:3, 3]
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Géométrie : tubes elliptiques lissés le long d'un chemin (maillage fermé), ellipsoïdes
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def loft_path(P, RX, RZ, OU=None, sides=14, up=(0, 0, 1), caps=(0.0, 0.0), ph=0.0, sub=4):
+    """Tube le long de la polyligne P (n,3) ; RX = demi-largeur latérale, RZ = demi-épaisseur (axe U), OU = décalage du centre selon U.
+    caps = longueur (m) de l'arrondi de chaque extrémité (0 = bout plat fermé). Renvoie (V (m,3), F liste de tuples)."""
+    P = np.asarray(P, float); n = len(P); RX = np.asarray(RX, float); RZ = np.asarray(RZ, float); OU = np.zeros(n) if OU is None else np.asarray(OU, float)
+    if sub > 1 and n > 2:                                            # interpolation de Catmull-Rom : anneaux plus denses, silhouette lisse
+        X = np.column_stack([P, RX, RZ, OU]); Y = []
+        for i in range(n - 1):
+            p0 = X[max(i - 1, 0)]; p1 = X[i]; p2 = X[i + 1]; p3 = X[min(i + 2, n - 1)]
+            for j in range(sub):
+                t = j / sub; Y.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+        Y.append(X[-1]); Y = np.array(Y); P, RX, RZ, OU = Y[:, :3], np.maximum(Y[:, 3], 1e-3), np.maximum(Y[:, 4], 1e-3), Y[:, 5]; n = len(P)
+    up = np.asarray(up, float); rings = []
+    Tg = np.zeros((n, 3))
+    for k in range(n):
+        a = P[max(k - 1, 0)]; b = P[min(k + 1, n - 1)]; Tg[k] = nrm(b - a)
+    S = np.zeros((n, 3)); U = np.zeros((n, 3)); prevS = None
+    for k in range(n):
+        s = np.cross(Tg[k], up)
+        if np.linalg.norm(s) < 0.2: s = prevS if prevS is not None else np.array([1.0, 0, 0])
+        s = nrm(s)
+        if prevS is not None and np.dot(s, prevS) < 0: s = -s
+        S[k] = s; prevS = s; U[k] = np.cross(S[k], Tg[k])
+    data = [(P[k], Tg[k], S[k], U[k], RX[k], RZ[k], OU[k]) for k in range(n)]
+    ext1 = []
+    if caps[1] > 0:
+        p0, t0, s0, u0, rx0, rz0, ou0 = data[-1]
+        for ang in (30, 55, 75, 88):
+            s_, c_ = math.sin(math.radians(ang)), math.cos(math.radians(ang)); ext1.append((p0 + t0 * caps[1] * s_, t0, s0, u0, rx0 * c_, rz0 * c_, ou0 * c_))
+    ext0 = []
+    if caps[0] > 0:
+        p0, t0, s0, u0, rx0, rz0, ou0 = data[0]
+        for ang in (88, 75, 55, 30):
+            s_, c_ = math.sin(math.radians(ang)), math.cos(math.radians(ang)); ext0.append((p0 - t0 * caps[0] * s_, t0, s0, u0, rx0 * c_, rz0 * c_, ou0 * c_))
+    rings = ext0 + data + ext1
+    V = []; m = len(rings)
+    for (c, t, s, u, rx, rz, ou) in rings:
+        for q in range(sides):
+            a = 2 * math.pi * q / sides + ph; V.append(c + u * ou + s * rx * math.cos(a) + u * rz * math.sin(a))
+    F = []
+    for i in range(m - 1):
+        for q in range(sides):
+            q2 = (q + 1) % sides; F.append((i * sides + q, i * sides + q2, (i + 1) * sides + q2, (i + 1) * sides + q))
+    for (ri, rev) in ((0, True), (m - 1, False)):
+        cidx = len(V); row = [ri * sides + q for q in range(sides)]; V.append(np.mean([V[j] for j in row], axis=0))
+        for q in range(sides):
+            a_, b_ = row[q], row[(q + 1) % sides]; F.append((a_, cidx, b_) if rev else (a_, b_, cidx))
+    return np.array(V), F
+
+
+def ellipsoid_mesh(c, r, n=8, seg=12, rot=None):
+    """Ellipsoïde centré en c, demi-axes r=(rx, ry, rz) ; rot = matrice 3x3 locale->monde optionnelle."""
+    V = []; F = []
+    for k in range(n + 1):
+        th = math.pi * k / n; z = -math.cos(th); rr = math.sin(th)
+        for q in range(seg):
+            a = 2 * math.pi * q / seg; V.append((rr * math.cos(a), rr * math.sin(a), z))
+    V = np.array(V) * np.array(r)
+    if rot is not None: V = V @ np.asarray(rot).T
+    V = V + np.asarray(c)
+    for k in range(n):
+        for q in range(seg):
+            q2 = (q + 1) % seg; F.append((k * seg + q, k * seg + q2, (k + 1) * seg + q2, (k + 1) * seg + q))
+    return V, F
+
+
+class PartMesh:
+    """Un morceau de maillage : sommets de repos, faces, et la manière de le poser."""
+    def __init__(s, name, V, F, kind='robe', rigid=None):
+        s.name = name; s.V = np.asarray(V, float); s.F = F; s.kind = kind; s.rigid = rigid      # rigid = nom d'os (transformation rigide) ou None
+        s.ob = None
+
+
+def merge_parts(parts):
+    V = []; F = []; off = 0
+    for (v, f) in parts:
+        V.append(v); F += [tuple(i + off for i in fc) for fc in f]; off += len(v)
+    return np.vstack(V), F
+
+
+def to_bpy_mesh(name, V, F, smooth=True):
+    me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in V], [], F); me.update()
+    for p in me.polygons: p.use_smooth = smooth
+    return me
+
+
+def remesh_union(V, F, voxel=0.012, smooth_iter=4, smooth_f=0.5, name='union'):
+    """Union de tous les volumes fermés par remaillage voxel, puis lissage de Laplace : une peau continue sans couture. Renvoie (V', F')."""
+    me = to_bpy_mesh(name, V, F, False); ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
+    md = ob.modifiers.new('r', 'REMESH'); md.mode = 'VOXEL'; md.voxel_size = voxel; md.adaptivity = 0.0; md.use_smooth_shade = True
+    sm_ = ob.modifiers.new('s', 'SMOOTH'); sm_.factor = smooth_f; sm_.iterations = smooth_iter
+    dg = bpy.context.evaluated_depsgraph_get(); ev = ob.evaluated_get(dg); m2 = ev.to_mesh()
+    n = len(m2.vertices); co = np.empty(n * 3, np.float32); m2.vertices.foreach_get('co', co); V2 = co.reshape(n, 3).astype(float)
+    F2 = [tuple(p.vertices) for p in m2.polygons]
+    ev.to_mesh_clear(); bpy.data.objects.remove(ob); bpy.data.meshes.remove(me)
+    return V2, F2
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Profils (vache adulte, veau) : l'anatomie est définie pour la vache adulte ; le veau applique une affine (x, y, z) + une tête et des oreilles plus grosses
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+PROFILS = {
+    'vache': dict(sx=1.0, sy=1.0, sz=1.0, tete=1.0, oreille=1.0, pis=True, bosse=0.025, label='Vache laitière Holstein (2,4 m x 1,45 m)'),
+    'veau': dict(sx=0.50, sy=0.47, sz=0.60, tete=1.28, oreille=1.35, pis=False, bosse=0.0, label='Veau Holstein (1,1 m x 0,87 m)'),
+}
+
+BONES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'fl1', 'fl2', 'fl3', 'fr1', 'fr2', 'fr3', 'hl1', 'hl2', 'hl3', 'hr1', 'hr2', 'hr3']
+LEGS = {'fl': dict(front=True, side=+1), 'fr': dict(front=True, side=-1), 'hl': dict(front=False, side=+1), 'hr': dict(front=False, side=-1)}
+# points clés de repos (vache adulte), x = latéral (gauche de la vache = +x), y = avant, z = haut
+PIV = dict(pelvis=(0, -0.70, 1.10), spine=(0, -0.15, 1.05), chest=(0, 0.30, 1.05), neck=(0, 0.58, 1.20), head=(0, 1.01, 1.31), jaw=(0, 1.09, 1.215))
+LEG_PTS = {   # hanche/épaule, genou ou jarret, boulet, bout du sabot (sol)
+    'f': [(0.19, 0.46, 1.08), (0.18, 0.52, 0.52), (0.18, 0.535, 0.125), (0.18, 0.62, 0.0)],
+    'h': [(0.23, -0.60, 1.18), (0.20, -0.90, 0.60), (0.17, -0.80, 0.125), (0.17, -0.72, 0.0)],
+}
+LEG_POLE = {'f': (0, 1, 0), 'h': (0, -1, 0)}
+
+
+def leg_pts(key, side):
+    p = np.array(LEG_PTS[key], float); p[:, 0] *= side; return p
+
+
+def build_rest(prof):
+    """Construit toutes les pièces au repos. Renvoie un dict : union (V, F), pièces rigides (yeux, narines, mâchoire, oreilles, pis…), points clés et longueurs de segments."""
+    A = np.array([prof['sx'], prof['sy'], prof['sz']], float); hs = prof['tete']; es = prof['oreille']
+    poll = np.array(PIV['head'], float)
+
+    def hd(p):                       # agrandit un point de la tête autour du crâne (veau : tête relativement plus grosse)
+        p = np.asarray(p, float); return poll + (p - poll) * hs
+
+    def aff(V): return np.asarray(V, float) * A
+    parts = []                       # (V, F) fusionnés en une peau
+    # ---- tronc (anneaux : y, demi-largeur, demi-hauteur, centre z) ----
+    tr = [(-1.03, 0.07, 0.11, 1.20), (-0.98, 0.13, 0.19, 1.19), (-0.90, 0.21, 0.26, 1.17), (-0.76, 0.28, 0.32, 1.145), (-0.58, 0.315, 0.35, 1.115), (-0.38, 0.325, 0.37, 1.085),
+          (-0.15, 0.345, 0.385, 1.06), (0.10, 0.36, 0.40, 1.05), (0.32, 0.365, 0.415, 1.055), (0.50, 0.345, 0.425, 1.07), (0.62, 0.30, 0.40, 1.09), (0.72, 0.23, 0.335, 1.115), (0.79, 0.15, 0.25, 1.15)]
+    P = [(0, y, cz) for (y, hw, hh, cz) in tr]
+    parts.append(loft_path(P, [t[1] for t in tr], [t[2] for t in tr], sides=30, caps=(0.04, 0.05), sub=5))
+    # hanches : masse des cuisses (croupe large, vue de derrière) et muscle de l'épaule
+    for sd in (1, -1):
+        parts.append(ellipsoid_mesh((sd * 0.215, -0.76, 0.98), (0.125, 0.23, 0.28), 8, 14))
+        parts.append(ellipsoid_mesh((sd * 0.19, 0.50, 0.99), (0.10, 0.17, 0.22), 8, 14))
+    for sd in (1, -1):
+        parts.append(ellipsoid_mesh((sd * 0.235, -0.52, 1.34), (0.075, 0.09, 0.07), 6, 10))      # pointes de hanche
+    parts.append(ellipsoid_mesh((0, 0.40, 1.46), (0.10, 0.16, 0.06), 6, 10))                      # garrot
+    # ---- cou ----
+    nk = [((0, 0.40, 1.24), 0.19, 0.28), ((0, 0.62, 1.30), 0.165, 0.245), ((0, 0.82, 1.32), 0.135, 0.195), ((0, 1.00, 1.325), 0.108, 0.155)]
+    nkp = [np.array(p) for (p, _, _) in nk]
+    parts.append(loft_path(nkp, [r[1] for r in nk], [r[2] for r in nk], OU=[-0.02, -0.035, -0.05, -0.04], sides=22))
+    # ---- tête (crâne + face, sans la mâchoire inférieure) : chemin du crâne au mufle ----
+    hp = [hd(p) for p in [(0, 1.01, 1.335), (0, 1.08, 1.30), (0, 1.16, 1.235), (0, 1.25, 1.14), (0, 1.34, 1.04), (0, 1.415, 0.965)]]
+    hrx = [0.105, 0.106, 0.098, 0.088, 0.083, 0.088]; hrz = [0.10, 0.105, 0.098, 0.082, 0.062, 0.054]; hou = [0.0, -0.004, -0.012, -0.012, -0.002, 0.004]
+    parts.append(loft_path(hp, np.array(hrx) * hs, np.array(hrz) * hs, np.array(hou) * hs, sides=18, caps=(0.03 * hs, 0.045 * hs)))
+    # joues (masse des mâchoires sous l'œil)
+    for sd in (1, -1):
+        parts.append(ellipsoid_mesh(hd((sd * 0.070, 1.11, 1.16)), (0.050 * hs, 0.10 * hs, 0.090 * hs), 7, 12))
+        parts.append(ellipsoid_mesh(hd((sd * 0.092, 1.165, 1.285)), (0.032 * hs, 0.042 * hs, 0.032 * hs), 6, 10))    # arcade sourcilière
+    # museau large
+    parts.append(ellipsoid_mesh(hd((0, 1.415, 0.985)), (0.094 * hs, 0.060 * hs, 0.066 * hs), 8, 14, rot=Rx4(-52)[:3, :3]))
+    # cornes : bourgeons d'écornage
+    if prof['bosse'] > 0:
+        for sd in (1, -1): parts.append(ellipsoid_mesh(hd((sd * 0.072, 1.005, 1.395)), (0.024, 0.028, 0.028), 6, 10))
+    # ---- pattes ----
+    L = {}
+    for key, lg in LEGS.items():
+        fr = 'f' if lg['front'] else 'h'; pts = leg_pts(fr, lg['side']); P0, P1, P2, P3 = pts
+        if lg['front']:
+            path = [P0 + (0, 0.0, 0.05), P0 * 0.6 + P1 * 0.4, P0 * 0.25 + P1 * 0.75, P1, P1 * 0.7 + P2 * 0.3, P1 * 0.3 + P2 * 0.7, P2]
+            rx = [0.115, 0.096, 0.078, 0.072, 0.057, 0.052, 0.058]; rz = [0.120, 0.104, 0.088, 0.080, 0.064, 0.058, 0.066]
+        else:
+            path = [P0 + (0, 0.0, 0.05), P0 * 0.6 + P1 * 0.4, P0 * 0.3 + P1 * 0.7, P1 + (0, 0.02, 0.04), P1 * 0.6 + P2 * 0.4 + (0, 0.0, 0.0), P1 * 0.25 + P2 * 0.75, P2]
+            rx = [0.150, 0.126, 0.098, 0.074, 0.054, 0.050, 0.058]; rz = [0.175, 0.158, 0.118, 0.086, 0.064, 0.057, 0.066]
+        parts.append(loft_path(np.array(path), rx, rz, sides=14, up=(0, 1, 0)))
+        # paturon + sabot : du boulet vers l'avant-bas
+        ph = P2 + (0, 0.015, -0.015); pe = P3 + (0, -0.015, 0.012)
+        parts.append(loft_path(np.array([P2, (P2 + P3) / 2 + (0, 0.015, 0.0), P3 + (0, -0.02, 0.018)]), [0.047, 0.052, 0.060], [0.052, 0.058, 0.080], sides=12, up=(0, 1, 0), caps=(0.0, 0.0)))
+        if not lg['front']:   # pointe du jarret
+            parts.append(ellipsoid_mesh(P1 + (0, -0.03, 0.03), (0.04, 0.055, 0.07), 6, 10))
+        else:
+            parts.append(ellipsoid_mesh(P1 + (0, 0.02, 0.0), (0.056, 0.060, 0.065), 6, 10))   # genou
+        L[key] = (path, pts)
+    # ---- pis, mamelle ----
+    if prof['pis']:
+        parts.append(ellipsoid_mesh((0, -0.58, 0.64), (0.215, 0.25, 0.19), 9, 16)); parts.append(ellipsoid_mesh((0, -0.40, 0.66), (0.14, 0.14, 0.10), 7, 12))
+    # ---- fusion en une peau continue ----
+    V, F = merge_parts([(aff(v), f) for (v, f) in parts])
+    out = dict(V=V, F=F)
+    # ---- pièces rigides (non fusionnées) ----
+    rig = []; ear_piv = {}
+    # mâchoire inférieure (pivot au condyle)
+    jaw_p = [hd(p) for p in [(0, 1.09, 1.215), (0, 1.17, 1.135), (0, 1.26, 1.045), (0, 1.34, 0.955), (0, 1.395, 0.90)]]
+    jv, jf = loft_path(np.array(jaw_p), np.array([0.050, 0.062, 0.064, 0.068, 0.070]) * hs, np.array([0.045, 0.045, 0.040, 0.034, 0.030]) * hs, np.array([-0.018, -0.030, -0.026, -0.016, -0.008]) * hs, sides=12, caps=(0.0, 0.03 * hs))
+    rig.append(PartMesh('machoire', aff(jv), jf, 'robe', 'jaw'))
+    # oreilles : feuille horizontale, nervure, étiquette
+    for sd in (1, -1):
+        base = hd((sd * 0.100, 1.025, 1.335)); ln = 0.25 * es * (hs ** 0.5); ear_piv['ear_%s' % ('g' if sd > 0 else 'd')] = aff(base[None])[0]
+        ep = np.array([base + (sd * ln * k, -0.05 * k, -0.075 * k * es) for k in (0.0, 0.25, 0.5, 0.75, 1.0)])
+        ew = np.array([0.026, 0.066, 0.078, 0.066, 0.030]) * es; et = np.array([0.012, 0.0085, 0.0065, 0.0055, 0.004]) * es
+        # coupe de l'oreille : large dans le sens avant-arrière (y), mince dans le sens z : chemin le long de x, « S » = y, « U » = z
+        ev_, ef_ = loft_path(ep, ew, et, sides=10, up=(0, 0, 1), caps=(0.0, 0.03 * es))
+        rig.append(PartMesh('oreille_%s' % ('g' if sd > 0 else 'd'), aff(ev_), ef_, 'robe', 'ear_%s' % ('g' if sd > 0 else 'd')))
+        tag_c = ep[3] + (0.0, -0.002, -0.014 * es); tv, tf = loft_path(np.array([tag_c + (-0.009 * sd, 0, 0), tag_c + (0.009 * sd, 0, 0)]), [0.016 * es, 0.016 * es], [0.019 * es, 0.019 * es], sides=8, up=(0, 0, 1), caps=(0.0, 0.0))
+        if sd > 0: rig.append(PartMesh('etiquette', aff(tv), tf, 'fixe_jaune', 'ear_g'))
+    # yeux, narines, langue (fixes sur la tête)
+    for sd in (1, -1):
+        c = hd((sd * 0.100, 1.145, 1.255)); ev_, ef_ = ellipsoid_mesh(c, (0.019 * hs, 0.024 * hs, 0.024 * hs), 7, 12); rig.append(PartMesh('oeil_%d' % sd, aff(ev_), ef_, 'fixe_oeil', 'head'))
+        c = hd((sd * 0.040, 1.448, 0.960)); nv, nf = ellipsoid_mesh(c, (0.016 * hs, 0.010 * hs, 0.020 * hs), 6, 10, rot=Rx4(-52)[:3, :3]); rig.append(PartMesh('narine_%d' % sd, aff(nv), nf, 'fixe_narine', 'head'))
+    # trayons
+    if prof['pis']:
+        for (x, y) in ((0.075, -0.52), (-0.075, -0.52), (0.07, -0.67), (-0.07, -0.67)):
+            tv, tf = loft_path(np.array([(x, y, 0.57), (x, y, 0.50), (x, y, 0.455)]), [0.021, 0.019, 0.017], [0.021, 0.019, 0.017], sides=8, up=(0, 1, 0), caps=(0.0, 0.015)); rig.append(PartMesh('trayon', aff(tv), tf, 'robe', 'pelvis'))
+    out['rig'] = rig; out['ear_piv'] = ear_piv; out['jaw_piv'] = aff(hd(np.array(PIV['jaw']))[None])[0]; out['tail_head'] = np.array([0, -1.00, 1.215]) * A
+    # points clés mis à l'échelle
+    out['A'] = A; out['hs'] = hs; out['piv'] = {k: np.array(v) * A for k, v in PIV.items()}
+    out['legs'] = {k: np.array([pt * A for pt in leg_pts('f' if LEGS[k]['front'] else 'h', LEGS[k]['side'])]) for k in LEGS}
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Peau : pondération des sommets de l'union par rapport au squelette
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def seg_dist(V, a, b):
+    """Distance de chaque sommet au segment [a, b] et paramètre le long du segment."""
+    ab = b - a; L2 = float(np.dot(ab, ab)); t = np.clip(((V - a) @ ab) / max(L2, 1e-9), 0, 1); d = np.linalg.norm(V - (a + t[:, None] * ab), axis=1); return d, t
+
+
+def skin_weights(V, rest):
+    """Matrice de poids (N, len(BONES)). Tronc : par abscisse y (bassin -> colonne -> poitrail), cou et tête par projection sur leur axe, pattes par distance à la chaîne osseuse."""
+    A = rest['A']; N = len(V); piv = rest['piv']; W = np.zeros((N, len(BONES)), np.float32); bi = {b: i for i, b in enumerate(BONES)}
+    y = V[:, 1]; z = V[:, 2]
+    yp, ys, yc, yn = piv['pelvis'][1], piv['spine'][1], piv['chest'][1], piv['neck'][1]
+    # tronc par tentes en y (transitions larges)
+    wp = 1 - smv((y - (yp - 0.05)) / 0.50); wc = smv((y - (ys + 0.0)) / 0.50); ws = np.clip(1 - wp - wc, 0, 1)
+    tors = np.zeros((N, 3)); tors[:, 0] = wp; tors[:, 1] = ws; tors[:, 2] = wc; tors /= np.maximum(tors.sum(1, keepdims=True), 1e-6)
+    # cou : projection sur l'axe poitrail -> point de la tête
+    cp = piv['chest'].copy(); hp = piv['head']; nd = nrm(hp - cp); tneck = ((V - cp) @ nd) / np.linalg.norm(hp - cp)
+    g_neck = smv((tneck - 0.50) / 0.30) * (z > piv['neck'][2] - 0.22 * A[2]) 
+    # tête : au-delà du point de la tête, mesurée le long de l'axe de la tête (vers le museau)
+    hd_dir = nrm(np.array([0, 0.40, -0.37]) * A); th = (V - hp) @ hd_dir
+    g_head = smv((th + 0.03 * A[1]) / (0.12 * A[1]))
+    wb = np.zeros((N, len(BONES)), np.float32)
+    body = (1 - g_head)[:, None] * (1 - g_neck)[:, None] * tors
+    wb[:, bi['pelvis']] = body[:, 0]; wb[:, bi['spine']] = body[:, 1]; wb[:, bi['chest']] = body[:, 2]
+    wb[:, bi['neck']] = (1 - g_head) * g_neck; wb[:, bi['head']] = g_head
+    # pattes
+    gl = {}; lw = {}
+    for key, lg in LEGS.items():
+        P0, P1, P2, P3 = rest['legs'][key]
+        d0, t0 = seg_dist(V, P0, P1); d1, t1 = seg_dist(V, P1, P2); d2, t2 = seg_dist(V, P2, P3)
+        d = np.minimum(np.minimum(d0, d1), d2)
+        rad = np.where(d0 <= np.minimum(d1, d2), 0.15 - 0.07 * t0, np.where(d1 <= d2, 0.075, 0.06)) * (A[0] if lg['front'] is False else A[0]) * (1.15 if not lg['front'] else 1.0)
+        g = 1 - smv((d - rad * 0.9) / (0.07 * A[0]))
+        ztop = P0[2] + 0.02; g = g * (1 - smv((z - (ztop - 0.10 * A[2])) / (0.25 * A[2]))) if not lg['front'] else g * (1 - smv((z - (ztop - 0.10 * A[2])) / (0.22 * A[2])))
+        # côté : le membre ne tire que la peau de son côté
+        g = g * (1 - smv((np.abs(V[:, 0] - P0[0]) - 0.20 * A[0]) / (0.12 * A[0])))
+        # répartition entre les 3 os de la patte par la hauteur le long de la chaîne
+        h = z; zk = P1[2]; zf = P2[2]; w1 = 1 - smv((zk - h) / (0.14 * A[2]) + 0.5); w3 = smv((zf + 0.04 * A[2] - h) / (0.10 * A[2]) + 0.5)
+        if lg['front'] is False:
+            w1 = 1 - smv((zk - h) / (0.16 * A[2]) + 0.5)
+        w1 = np.clip(w1, 0, 1); w3 = np.clip(w3, 0, 1); w2 = np.clip(1 - w1 - w3, 0, 1); s_ = np.maximum(w1 + w2 + w3, 1e-6)
+        gl[key] = g; lw[key] = (w1 / s_, w2 / s_, w3 / s_)
+    gsum = sum(gl.values()); norm = np.maximum(gsum, 1.0)
+    for key in LEGS:
+        g = gl[key] / norm; w1, w2, w3 = lw[key]
+        wb *= (1 - np.clip(gsum / norm, 0, 1))[:, None] if key == 'fl' else 1
+    # recombinaison propre : base (corps) * (1 - sum g) + legs
+    gtot = np.clip(sum(gl[k] / norm for k in LEGS), 0, 1); base = wb  # wb a été atténué plusieurs fois : on le recalcule
+    base = np.zeros((N, len(BONES)), np.float32)
+    base[:, bi['pelvis']] = body[:, 0]; base[:, bi['spine']] = body[:, 1]; base[:, bi['chest']] = body[:, 2]; base[:, bi['neck']] = (1 - g_head) * g_neck; base[:, bi['head']] = g_head
+    Wt = base * (1 - gtot)[:, None]
+    for key in LEGS:
+        g = gl[key] / norm; w1, w2, w3 = lw[key]
+        Wt[:, bi[key + '1']] += g * w1; Wt[:, bi[key + '2']] += g * w2; Wt[:, bi[key + '3']] += g * w3
+    Wt /= np.maximum(Wt.sum(1, keepdims=True), 1e-6)
+    return Wt.astype(np.float32)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Matériaux Blender
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+POS_LO = np.array([-0.55, -1.30, -0.10]); POS_HI = np.array([0.55, 1.75, 1.80])        # boîte des coordonnées de repos (repère adulte) encodées dans le calque « position »
+_MAT = {}
+
+
+def _principled(m):
+    return m.node_tree.nodes['Principled BSDF']
+
+
+def mat_fixe(nom, rgb, rough=0.5, spec=0.3, coat=0.0):
+    k = ('f', nom)
+    if k in _MAT:
+        try: _MAT[k].name; return _MAT[k]
+        except ReferenceError: pass
+    m = bpy.data.materials.new(nom); m.use_nodes = True; b = _principled(m)
+    b.inputs['Base Color'].default_value = (rgb[0], rgb[1], rgb[2], 1); b.inputs['Roughness'].default_value = rough
+    if 'Specular IOR Level' in b.inputs: b.inputs['Specular IOR Level'].default_value = spec
+    if coat and 'Coat Weight' in b.inputs: b.inputs['Coat Weight'].default_value = coat; b.inputs['Coat Roughness'].default_value = 0.1
+    _MAT[k] = m; return m
+
+
+def mat_robe(alb):
+    """Matériau poil : couleur constante (albédo de référence), grain de poil en bosse collé à la peau (coordonnées de repos), reflet de poil (sheen)."""
+    k = ('r', round(alb, 3))
+    if k in _MAT:
+        try: _MAT[k].name; return _MAT[k]
+        except ReferenceError: pass
+    m = bpy.data.materials.new('robe_%.2f' % alb); m.use_nodes = True; nt = m.node_tree; b = _principled(m)
+    b.inputs['Base Color'].default_value = (alb, alb, alb, 1); b.inputs['Roughness'].default_value = 0.58
+    if 'Specular IOR Level' in b.inputs: b.inputs['Specular IOR Level'].default_value = 0.30
+    if 'Sheen Weight' in b.inputs: b.inputs['Sheen Weight'].default_value = 0.35; b.inputs['Sheen Roughness'].default_value = 0.45
+    at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'rest'; at.attribute_type = 'GEOMETRY'
+    mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (90, 90, 90); nt.links.new(at.outputs['Vector'], mp.inputs['Vector'])
+    nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.0; nz.inputs['Detail'].default_value = 4.0; nz.inputs['Roughness'].default_value = 0.6; nt.links.new(mp.outputs['Vector'], nz.inputs['Vector'])
+    bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.18; bp.inputs['Distance'].default_value = 0.004; nt.links.new(nz.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], b.inputs['Normal'])
+    _MAT[k] = m; return m
+
+
+def mat_aov_pos():
+    k = ('aov', 'pos')
+    if k in _MAT:
+        try: _MAT[k].name; return _MAT[k]
+        except ReferenceError: pass
+    m = bpy.data.materials.new('aov_pos'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); em = nt.nodes.new('ShaderNodeEmission'); at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'rest'
+    mp = nt.nodes.new('ShaderNodeMapping'); mp.vector_type = 'POINT'
+    sc_ = 1.0 / (POS_HI - POS_LO); mp.inputs['Scale'].default_value = tuple(sc_); mp.inputs['Location'].default_value = tuple(-POS_LO * sc_)
+    # Mapping « POINT » : (v * scale) + location
+    nt.links.new(at.outputs['Vector'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], em.inputs['Color']); em.inputs['Strength'].default_value = 1.0; nt.links.new(em.outputs[0], out.inputs[0])
+    _MAT[k] = m; return m
+
+
+def mat_aov_noir():
+    k = ('aov', 'noir')
+    if k in _MAT:
+        try: _MAT[k].name; return _MAT[k]
+        except ReferenceError: pass
+    m = bpy.data.materials.new('aov_noir'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (0, 0, 0, 1); nt.links.new(em.outputs[0], out.inputs[0])
+    _MAT[k] = m; return m
+
+
+FIXES = {'fixe_oeil': ('oeil', (0.025, 0.015, 0.010), 0.12, 0.9, 0.6), 'fixe_narine': ('narine', (0.015, 0.012, 0.012), 0.5, 0.2, 0.0), 'fixe_jaune': ('etiquette', (0.85, 0.62, 0.04), 0.35, 0.5, 0.0),
+         'fixe_inox': ('inox', (0.62, 0.64, 0.66), 0.28, 0.6, 0.0), 'fixe_noir': ('caoutchouc', (0.03, 0.03, 0.035), 0.55, 0.3, 0.0), 'fixe_bleu': ('tuyau', (0.10, 0.22, 0.42), 0.45, 0.4, 0.0),
+         'fixe_foin': ('foin', (0.62, 0.50, 0.22), 0.8, 0.1, 0.0), 'fixe_langue': ('langue', (0.55, 0.20, 0.20), 0.45, 0.3, 0.0), 'fixe_lait': ('lait', (0.82, 0.80, 0.72), 0.35, 0.4, 0.0),
+         'fixe_biberon': ('biberon', (0.93, 0.93, 0.90), 0.3, 0.5, 0.0), 'fixe_tetine': ('tetine', (0.86, 0.55, 0.20), 0.4, 0.4, 0.0), 'fixe_verre': ('verre', (0.80, 0.85, 0.85), 0.12, 0.6, 0.0)}
+
+
+def mat_kind(kind, alb=None, aov=None):
+    if aov == 'pos': return mat_aov_pos() if kind == 'robe' else mat_aov_noir()
+    if kind == 'robe': return mat_robe(alb)
+    nm, rgb, rough, spec, coat = FIXES[kind]; return mat_fixe(nm, rgb, rough, spec, coat)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  La bête : maillage unique + pièces rigides + queue ; squelette, cinématique inverse des pattes, pose
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def seg_mat(a_r, b_r, a_w, b_w, s_w):
+    tr = nrm(b_r - a_r); sr = nrm(np.array([1.0, 0, 0]) - tr * tr[0]); cr = np.cross(sr, tr)
+    tw = nrm(b_w - a_w); sw = nrm(np.asarray(s_w) - tw * (np.asarray(s_w) @ tw)); cw = np.cross(sw, tw)
+    R = np.column_stack([sw, tw, cw]) @ np.column_stack([sr, tr, cr]).T
+    M = np.eye(4); M[:3, :3] = R; M[:3, 3] = a_w - R @ a_r; return M
+
+
+def ik2(J0, F, L1, L2, pole):
+    d = F - J0; D = np.linalg.norm(d); Dc = min(max(D, abs(L1 - L2) + 1e-3), (L1 + L2) * 0.9995); u = d / max(D, 1e-9)
+    a = (L1 * L1 - L2 * L2 + Dc * Dc) / (2 * Dc); h = math.sqrt(max(L1 * L1 - a * a, 0.0)); n = pole - u * (pole @ u)
+    if np.linalg.norm(n) < 1e-6: n = np.array([0, 1.0, 0]) - u * u[1]
+    n = nrm(n); J1 = J0 + u * a + n * h; return J1, J0 + u * Dc
+
+
+class Cow:
+    """Une bête (vache ou veau) : géométrie de repos, poids de peau, objets Blender (sous un empty racine orientable), pose(P)."""
+    def __init__(c, espece='vache', voxel=0.012):
+        c.esp = espece; c.prof = PROFILS[espece]; c.rest = build_rest(c.prof); A = c.rest['A']; c.A = A
+        V, F = remesh_union(c.rest['V'], c.rest['F'], voxel * (0.62 if espece == 'veau' else 1.0), smooth_iter=12)
+        c.V0 = V; c.F = F; c.W = skin_weights(V, c.rest); c.rest_pat = V / A
+        c.root = bpy.data.objects.new('root_' + espece, None); bpy.context.scene.collection.objects.link(c.root)
+        c.obj = {}; c.mats = {}
+        c.obj['union'] = c._mk('union', V, F, 'robe')
+        c.rigparts = c.rest['rig']
+        for p in c.rigparts: c.obj[p.name] = c._mk(p.name, p.V, p.F, p.kind, rest_v=p.V / A)
+        c.tail_ob = None; c.extras = []
+        c.state = None
+
+    def _mk(c, name, V, F, kind, rest_v=None):
+        me = to_bpy_mesh(name, V, F, True); ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); ob.parent = c.root
+        ob['kind'] = kind
+        if kind == 'robe':
+            rv = (V / c.A) if rest_v is None else rest_v
+            at = me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', np.asarray(rv, np.float32).reshape(-1))
+        ob.data.materials.append(mat_kind(kind, ALB_W)); return ob
+
+    def objects(c):
+        return list(c.obj.values()) + ([c.tail_ob] if c.tail_ob else []) + c.extras
+
+    def set_look(c, mode):
+        """mode : 'W' (robe blanche), 'B' (robe noire), 'pos' (coordonnées de repos), 'rgb' (rendu direct : robe noire/blanche moyenne pour aperçu)."""
+        for ob in c.objects():
+            kind = ob['kind']; alb = ALB_W if mode == 'W' else ALB_B
+            m = mat_kind(kind, alb, 'pos' if mode == 'pos' else None); ob.data.materials[0] = m
+
+    def clear_extras(c):
+        for ob in c.extras:
+            me = ob.data; bpy.data.objects.remove(ob); bpy.data.meshes.remove(me)
+        c.extras = []
+
+    def add_extra(c, name, V, F, kind, rest_v=None):
+        ob = c._mk(name, V, F, kind, rest_v); c.extras.append(ob); return ob
+
+    def _setco(c, ob, V):
+        me = ob.data; me.vertices.foreach_set('co', np.asarray(V, np.float32).reshape(-1)); me.update()
+
+    # ------------------------------------------------------------------ pose
+    def bone_mats(c, P):
+        A = c.A; piv = c.rest['piv']; R = P.get('root', {}); t = np.array(R.get('t', (0, 0, 0)), float) * A; r = R.get('r', (0, 0, 0))
+        Root = T4(t) @ euler4(r); br = P.get('bones', {}); sc = P.get('scale', {})
+        M = {}
+        def bm(name, parent):
+            rot = br.get(name, (0, 0, 0)); k = sc.get(name, 1.0); m = parent @ about(piv[name], euler4(rot) @ S4(k)); return m
+        M['pelvis'] = bm('pelvis', Root); M['spine'] = bm('spine', M['pelvis']); M['chest'] = bm('chest', M['spine'])
+        M['neck'] = bm('neck', M['chest']); M['head'] = bm('head', M['neck'])
+        M['root'] = Root; return M
+
+    def legs(c, P, M):
+        out = {}; Root = M['root']; A = c.A
+        for key, lg in LEGS.items():
+            parent = M['chest'] if lg['front'] else M['pelvis']; P0, P1, P2, P3 = c.rest['legs'][key]
+            L1 = np.linalg.norm(P1 - P0); L2 = np.linalg.norm(P2 - P1); v3 = P3 - P2
+            tgt = P['feet'][key]; H = np.array(tgt[:3], float) * A; flex = tgt[3] if len(tgt) > 3 else 0.0
+            v3w = apply4(Rx4(flex), v3[None])[0] if False else (Rx4(flex)[:3, :3] @ v3)
+            F = H - v3w; J0 = apply4(parent, P0[None])[0]
+            pole = Root[:3, :3] @ np.array(LEG_POLE['f' if lg['front'] else 'h'], float)
+            J1, F2 = ik2(J0, F, L1, L2, pole); sw = Root[:3, 0]
+            out[key + '1'] = seg_mat(P0, P1, J0, J1, sw); out[key + '2'] = seg_mat(P1, P2, J1, F2, sw); out[key + '3'] = seg_mat(P2, P3, F2, F2 + v3w, sw)
+            out[key + '_pts'] = (J0, J1, F2, F2 + v3w)
+        return out
+
+    def skin(c, Ms):
+        V = np.zeros_like(c.V0); W = c.W
+        for i, b in enumerate(BONES):
+            w = W[:, i]
+            if not w.any(): continue
+            Mb = Ms[b]; V += w[:, None] * (c.V0 @ Mb[:3, :3].T + Mb[:3, 3])
+        return V
+
+    def tail_path(c, P, n=10):
+        A = c.A; base = c.rest['tail_head']; tl = P.get('tail', {}); L = 0.98 * A[2]; seg = L / (n - 1)
+        amp_x, amp_y, ph, lift = tl.get('ax', 0.0), tl.get('ay', 0.0), tl.get('ph', 0.0), tl.get('lift', 0.0)
+        pts = [base.copy()]; ax = 0.0; ay = 0.0
+        for k in range(n - 1):
+            u = k / (n - 2)
+            ax += math.radians(amp_x) * math.sin(ph - 1.1 * u * 3.0) * (0.3 + u) / (n - 1) * 3.0
+            ay += math.radians(amp_y) * math.sin(ph - 1.1 * u * 3.0 + 1.0) * (0.3 + u) / (n - 1) * 3.0
+            ay += math.radians(lift) / (n - 1) * (1.0 if k < 3 else 0.2)
+            # direction : basculement fore-aft (ay) autour de l'axe x, latéral (ax) autour de l'axe y
+            dd = np.array([0.0, -0.10, -1.0]); dd = Rx4(math.degrees(ay))[:3, :3] @ dd; dd = Rz4(math.degrees(ax))[:3, :3] @ dd; dd = nrm(dd)
+            pts.append(pts[-1] + dd * seg)
+        return np.array(pts)
+
+    def tail_mesh(c, P):
+        n = 10; A = c.A
+        rad = np.array([0.034, 0.030, 0.026, 0.022, 0.019, 0.017, 0.020, 0.040, 0.046, 0.030]) * A[0]
+        pts = c.tail_path(P, n); rest_pts = c.tail_path({}, n)
+        V, F = loft_path(pts, rad, rad * 0.9, sides=8, up=(1, 0, 0), caps=(0.0, 0.02), sub=2); Vr, _ = loft_path(rest_pts, rad, rad * 0.9, sides=8, up=(1, 0, 0), caps=(0.0, 0.02), sub=2)
+        return V, F, Vr / A
+
+    def pose(c, P):
+        """Applique la pose P (voir les fonctions pose_* ci-dessous) : met à jour tous les objets."""
+        M = c.bone_mats(P); L = c.legs(P, M); Ms = {b: (M[b] if b in M else L[b]) for b in BONES}
+        c._setco(c.obj['union'], c.skin(Ms))
+        jaw = P.get('jaw', (0, 0, 0)); Mj = M['head'] @ about(c.rest['jaw_piv'], euler4((-jaw[0], 0, jaw[1])))
+        for p in c.rigparts:
+            ob = c.obj[p.name]; r = p.rigid
+            if r == 'jaw': Mt = Mj
+            elif r in ('ear_g', 'ear_d'): Mt = M['head'] @ about(c.rest['ear_piv'][r], euler4(P.get('ears', {}).get(r, (0, 0, 0))))
+            elif r == 'head': Mt = M['head']
+            else: Mt = M[r]
+            c._setco(ob, apply4(Mt, p.V))
+        # queue
+        if c.tail_ob is not None:
+            me = c.tail_ob.data; bpy.data.objects.remove(c.tail_ob); bpy.data.meshes.remove(me)
+        V, F, Vr = c.tail_mesh(P); c.tail_ob = c._mk('queue', apply4(M['pelvis'], V), F, 'robe', rest_v=Vr)
+        c.clear_extras(); c.state = dict(M=M, L=L, Mj=Mj)
+        for ex in P.get('extras', []): ex(c, M, L, Mj)
+        c.set_look(c._look)
+        return c.state
+
+    _look = 'W'
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Studio : caméra EXACTE du jeu, soleil du jeu, sol récepteur d'ombre ; rendu des calques
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+DIR_VEC_SCREEN = DIR_VEC
+
+
+class Studio:
+    def __init__(st, ech=ECH, cell=CELL, anc=ANCRE, samples=24, threads=2, ss=1):
+        bpy.ops.wm.read_factory_settings(use_empty=True); _MAT.clear()
+        sc = bpy.context.scene; st.sc = sc; st.ech = ech; st.ss = ss
+        sc.render.engine = 'CYCLES'; c = sc.cycles; c.device = 'CPU'; c.samples = samples; c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.max_bounces = 4; c.diffuse_bounces = 3
+        c.glossy_bounces = 2; c.transmission_bounces = 0; c.volume_bounces = 0; c.transparent_max_bounces = 2; c.use_adaptive_sampling = True; c.adaptive_threshold = 0.02; c.sample_clamp_indirect = 8.0
+        sc.render.threads_mode = 'FIXED'; sc.render.threads = threads
+        sc.render.film_transparent = True; sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_mode = 'RGBA'; sc.render.image_settings.color_depth = '16'
+        sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'; sc.render.filter_size = 1.1
+        f = ech / 6.0; W, H = int(round(cell[0] * f)), int(round(cell[1] * f)); ax, ay = anc[0] * f, anc[1] * f
+        st.W, st.H, st.ax, st.ay = W, H, ax, ay
+        sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = W * ss, H * ss, 100
+        ppc = PPC_BASE * ech * ss; cam = GAB.camera((1, 1), ppc, 5.0); st.ppm = cam['px_par_m'] / ss; st.ppm_v = GAB.PX_PAR_M_V_JEU * PPC_BASE * ech / GAB.TW
+        cd = bpy.data.cameras.new('cam_iso'); cd.type = 'ORTHO'; cd.ortho_scale = max(W, H) / st.ppm; cd.clip_start = 1; cd.clip_end = 400
+        co = bpy.data.objects.new('cam_iso', cd); sc.collection.objects.link(co); sc.camera = co; st.cam = co
+        co.rotation_euler = tuple(math.radians(x) for x in cam['rotation_deg']); co.location = tuple(cam['location'])
+        cd.shift_x = -(ax - W / 2) / max(W, H); cd.shift_y = (H / 2 - ay) / max(W, H)
+        bpy.context.view_layer.update(); px = st.project((0, 0, 0))
+        if abs(px[1] - ay) > 1.0: cd.shift_y = -cd.shift_y; bpy.context.view_layer.update(); px = st.project((0, 0, 0))
+        assert abs(px[0] - ax) < 1.0 and abs(px[1] - ay) < 1.0, ('ancre', px, (ax, ay))
+        sd = bpy.data.lights.new('soleil', 'SUN'); sd.energy = 4.4; sd.angle = math.radians(5.0); sd.color = (1.0, 0.96, 0.9)
+        so = bpy.data.objects.new('soleil', sd); sc.collection.objects.link(so); so.rotation_euler = Vector((0.80, 0.35, -0.70)).normalized().to_track_quat('-Z', 'Y').to_euler(); st.sun = so
+        wd = bpy.data.worlds.new('ciel'); wd.use_nodes = True; bg = wd.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.60, 0.68, 0.82, 1); bg.inputs['Strength'].default_value = 0.62; sc.world = wd; st.world = wd
+        bpy.ops.mesh.primitive_plane_add(size=14); g = bpy.context.active_object; g.name = 'sol'
+        gm = bpy.data.materials.new('sol'); gm.use_nodes = True; b = _principled(gm); b.inputs['Base Color'].default_value = (0.30, 0.26, 0.20, 1); b.inputs['Roughness'].default_value = 1.0; g.data.materials.append(gm)
+        g.visible_camera = False; st.ground = g
+        st.actors = []
+
+    def project(st, p):
+        from bpy_extras.object_utils import world_to_camera_view
+        v = world_to_camera_view(st.sc, st.cam, Vector(p)); return v.x * st.W, (1 - v.y) * st.H
+
+    def set_dir(st, root, name, extra_yaw=0.0):
+        x, y = DIR_VEC[name]; phi = math.degrees(math.atan2(y, x)); root.rotation_euler = (0, 0, math.radians(phi - 90 + extra_yaw))
+
+    def _render_exr(st, path):
+        st.sc.render.filepath = path; bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(path, check_existing=False); img.colorspace_settings.name = 'Non-Color'
+        w, h = img.size; arr = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(arr); bpy.data.images.remove(img)
+        return arr.reshape(h, w, 4)[::-1].copy()
+
+    def layers(st, cows, tmp, samples=None, shadow=True, ssamples=8):
+        """Rend les calques de la scène (cows = liste de Cow déjà posées et orientées) : robe blanche W, robe noire B, coordonnées de repos POS, ombre SH (demi-résolution).
+        Renvoie dict(W, B, POS, SH) en float32 (H, W, 4) / (H, W, 3) / (h, w)."""
+        sc = st.sc; os.makedirs(tmp, exist_ok=True); out = {}
+        if samples: sc.cycles.samples = samples
+        allobs = [o for c in cows for o in c.objects()]
+        sc.render.resolution_percentage = 100; st.ground.visible_camera = False; st.ground.is_shadow_catcher = False
+        for mode, key in (('W', 'W'), ('B', 'B')):
+            for c in cows: c._look = mode; c.set_look(mode)
+            for o in allobs: o.visible_camera = True
+            sc.cycles.use_denoising = True
+            out[key] = st._render_exr(os.path.join(tmp, 'l_%s.exr' % key))
+        # coordonnées de repos : émission pure, sans lumière ni débruitage
+        for c in cows: c._look = 'pos'; c.set_look('pos')
+        sc.cycles.use_denoising = False; s0 = sc.cycles.samples; sc.cycles.samples = 6; fs = sc.render.filter_size; sc.render.filter_size = 0.8
+        out['POS'] = st._render_exr(os.path.join(tmp, 'l_pos.exr')); sc.cycles.samples = s0; sc.render.filter_size = fs; sc.cycles.use_denoising = True
+        for c in cows: c._look = 'W'; c.set_look('W')
+        if shadow:
+            for o in allobs: o.visible_camera = False
+            st.ground.visible_camera = True; st.ground.is_shadow_catcher = True; sc.render.resolution_percentage = 50; sc.cycles.samples = ssamples
+            out['SH'] = st._render_exr(os.path.join(tmp, 'l_sh.exr'))[..., 3]
+            sc.render.resolution_percentage = 100; sc.cycles.samples = s0; st.ground.visible_camera = False; st.ground.is_shadow_catcher = False
+            for o in allobs: o.visible_camera = True
+        return out
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Robes : patrons 3D (bruit fractal seuillé + règles anatomiques), évalués par pixel sur les coordonnées de repos
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def _hash3(ix, iy, iz, seed):
+    h = (ix.astype(np.int64) * 73856093) ^ (iy.astype(np.int64) * 19349663) ^ (iz.astype(np.int64) * 83492791) ^ (seed * 2654435761)
+    h = (h ^ (h >> 13)) * 1274126177; h = (h ^ (h >> 16)) & 0xFFFFFFFF
+    return h.astype(np.float64) / 4294967295.0
+
+
+def vnoise(p, seed=0):
+    """Bruit de valeur 3D lissé, p (N,3) -> (N,) dans [0,1]."""
+    i = np.floor(p).astype(np.int64); f = p - i; u = f * f * (3 - 2 * f); r = np.zeros(len(p))
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (u[:, 0] if dx else 1 - u[:, 0]) * (u[:, 1] if dy else 1 - u[:, 1]) * (u[:, 2] if dz else 1 - u[:, 2])
+                r += w * _hash3(i[:, 0] + dx, i[:, 1] + dy, i[:, 2] + dz, seed)
+    return r
+
+
+def fbm(p, seed=0, octaves=3, lac=2.1, gain=0.5):
+    a = 1.0; tot = 0.0; r = np.zeros(len(p)); q = p.copy()
+    for o in range(octaves):
+        r += a * vnoise(q + 17.3 * o, seed + 31 * o); tot += a; a *= gain; q = q * lac
+    return r / tot
+
+
+def sstep(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0 + 1e-9), 0, 1); return t * t * (3 - 2 * t)
+
+
+NOIR = np.array([0.034, 0.030, 0.029]); BLANC = np.array([0.80, 0.78, 0.73]); ROUGE = np.array([0.30, 0.095, 0.045]); ROUGE_F = np.array([0.21, 0.062, 0.030]); ROSE = np.array([0.62, 0.38, 0.35])
+SABOT = np.array([0.075, 0.062, 0.055]); MUFLE_N = np.array([0.075, 0.055, 0.052]); BOUE = np.array([0.20, 0.145, 0.09])
+
+# id, libellé, base (couleur des plaques), couverture (0..1), échelle (taches/m), graine, jambes blanches, ventre blanc, tête ('noire'|'liste'|'blanche'|'rouge_liste'), queue blanche, selle, boue
+ROBES = [
+    dict(id='r01', label='Holstein classique noire et blanche', base=NOIR, cov=0.50, sc=1.5, seed=3, jambes=1.0, ventre=0.8, tete='liste', queue=1.0, selle=0.0, boue=0.15),
+    dict(id='r02', label='Holstein sombre, liste en tête', base=NOIR, cov=0.74, sc=1.3, seed=11, jambes=1.0, ventre=0.9, tete='liste', queue=1.0, selle=0.0, boue=0.2),
+    dict(id='r03', label='Holstein claire, oreilles noires', base=NOIR, cov=0.27, sc=1.7, seed=23, jambes=1.0, ventre=1.0, tete='blanche', queue=1.0, selle=0.0, boue=0.1),
+    dict(id='r04', label='Holstein à grandes taches', base=NOIR, cov=0.46, sc=0.85, seed=41, jambes=1.0, ventre=0.7, tete='noire', queue=1.0, selle=0.0, boue=0.25),
+    dict(id='r05', label='Holstein mouchetée', base=NOIR, cov=0.40, sc=3.4, seed=57, jambes=0.8, ventre=0.8, tete='liste', queue=1.0, selle=0.0, boue=0.1),
+    dict(id='r06', label='Holstein à selle blanche', base=NOIR, cov=0.58, sc=1.4, seed=63, jambes=1.0, ventre=0.9, tete='noire', queue=1.0, selle=1.0, boue=0.15),
+    dict(id='r07', label='Holstein tête blanche', base=NOIR, cov=0.52, sc=1.2, seed=77, jambes=1.0, ventre=0.8, tete='blanche', queue=1.0, selle=0.0, boue=0.3),
+    dict(id='r08', label='Holstein presque noire', base=NOIR, cov=0.90, sc=1.2, seed=89, jambes=1.0, ventre=0.9, tete='noire', queue=1.0, selle=0.0, boue=0.2),
+    dict(id='r09', label='Holstein rouge et blanche', base=ROUGE, cov=0.50, sc=1.4, seed=97, jambes=1.0, ventre=0.8, tete='rouge_liste', queue=1.0, selle=0.0, boue=0.15),
+    dict(id='r10', label='Rouge-pie claire', base=ROUGE, cov=0.30, sc=1.8, seed=101, jambes=1.0, ventre=1.0, tete='blanche', queue=1.0, selle=0.0, boue=0.1),
+    dict(id='r11', label='Montbéliarde pie rouge', base=ROUGE, cov=0.56, sc=1.1, seed=113, jambes=1.0, ventre=1.0, tete='montbeliarde', queue=1.0, selle=0.0, boue=0.2),
+    dict(id='r12', label='Montbéliarde foncée', base=ROUGE_F, cov=0.68, sc=1.0, seed=127, jambes=1.0, ventre=1.0, tete='montbeliarde', queue=1.0, selle=0.0, boue=0.25),
+]
+
+
+def albedo_robe(R, X, Y, Z):
+    """Albédo (N,3) linéaire d'une robe aux points de repos (X, Y, Z) (repère adulte). Toutes les règles anatomiques sont ici."""
+    N = len(X); p = np.column_stack([X, Y, Z]); sd = R['seed']
+    f = fbm(p * R['sc'] + sd * 3.1, sd, 3); thr = 0.5 - (R['cov'] - 0.5) * 0.46
+    fine = vnoise(p * 55.0, sd + 5); frange = vnoise(p * 14.0, sd + 8)                    # bord de plaque légèrement effiloché (poil)
+    plaque = sstep(thr - 0.030, thr + 0.030, f + (frange - 0.5) * 0.07 + (fine - 0.5) * 0.012)
+    if R['selle'] > 0:                                                                    # bande blanche autour du flanc (selle)
+        band = sstep(0.12, 0.02, np.abs(Y - 0.05) - 0.1 + 0.12 * (fbm(p * 2.0, sd + 9, 2) - 0.5)); plaque = plaque * (1 - band * R['selle'])
+    wob = fbm(p * 3.0, sd + 13, 2)
+    # pattes blanches, jusqu'au genou/jarret selon le patron
+    hauteur_blanc = 0.62 + 0.18 * (wob - 0.5)
+    pattes = sstep(hauteur_blanc + 0.04, hauteur_blanc - 0.05, Z) * (np.abs(X) > 0.0)
+    plaque = plaque * (1 - pattes * R['jambes'])
+    # dessous blanc (ventre, pis)
+    vent = sstep(0.84 + 0.10 * (wob - 0.5), 0.60, Z) * sstep(-1.0, -0.2, Y + 0.0) * (Y < 0.55)
+    plaque = plaque * (1 - vent * R['ventre'])
+    # queue : tout le toupillon blanc, partie haute selon la robe
+    queue = (np.abs(X) < 0.07) & (Y < -0.90) & (Z < 1.18); touffe = sstep(0.62, 0.52, Z) * queue
+    plaque = np.where(queue, np.where(Z < 0.62, 1 - R['queue'] * 1.0 * 0 + (1 - touffe), plaque), plaque) if False else plaque * (1 - touffe * R['queue'])
+    # tête
+    tete = (Y > 0.99) & (Z < 1.42) & (np.abs(X) < 0.16); cote = np.abs(X)
+    ligne_axe = sstep(0.050 + 0.02 * (wob - 0.5), 0.030, cote) * (Y > 1.04)
+    oeil = sstep(0.075, 0.035, np.sqrt((cote - 0.098) ** 2 + (Y - 1.145) ** 2 + (Z - 1.255) ** 2))
+    oreille = (np.abs(X) > 0.085) & (Y > 0.99) & (Y < 1.20) & (Z > 1.22)
+    mode = R['tete']
+    if mode in ('liste', 'rouge_liste'): ptete = np.clip(1 - ligne_axe, 0, 1) * (0.92 + 0.0 * f)
+    elif mode == 'noire': ptete = np.ones(N) * 0.97
+    elif mode == 'blanche': ptete = np.clip(oeil * 0.85 + 0.0, 0, 1)
+    else: ptete = np.clip(oeil * 0.9 + 0.12 * sstep(0.5, 0.7, fbm(p * 7.0, sd + 21, 2)), 0, 1)   # montbéliarde : tête blanche, quelques mouchetures, tour des yeux coloré
+    plaque = np.where(tete, ptete, plaque)
+    plaque = np.where(oreille, np.maximum(plaque, 0.97 if mode in ('liste', 'noire', 'rouge_liste', 'blanche', 'montbeliarde') else 0.0), plaque)
+    plaque = np.clip(plaque, 0, 1)
+    base = R['base']; blanc = BLANC * (0.97 + 0.05 * vnoise(p * 30, sd + 2))[:, None]
+    alb = blanc * (1 - plaque[:, None]) + base[None, :] * plaque[:, None] * (0.8 + 0.4 * fine[:, None])
+    # roux léger au bord des plaques noires (poil décoloré)
+    if base is NOIR:
+        bord = sstep(0.0, 0.05, np.abs(f - thr)) ; alb = alb + (1 - bord)[:, None] * plaque[:, None] * np.array([0.03, 0.014, 0.004]) * 0.5
+    # mufle, pis, trayons, sabots, boue
+    mufle = (Y > 1.355) & (Z < 1.05)
+    mclair = (mode in ('blanche', 'montbeliarde')) or (plaque < 0.5)
+    mcol = np.where((plaque[:, None] > 0.5), MUFLE_N[None, :], ROSE[None, :]); alb = np.where(mufle[:, None], mcol * (0.9 + 0.2 * vnoise(p * 80, sd + 3))[:, None], alb)
+    pis = (Z < 0.80) & (Y < -0.18) & (Y > -0.92) & (np.abs(X) < 0.28) & (Z > 0.40)
+    alb = np.where(pis[:, None], alb * 0.35 + ROSE[None, :] * 0.65 * (0.85 + 0.3 * vnoise(p * 40, sd + 4))[:, None], alb)
+    tray = (Z < 0.60) & (Z > 0.42) & (np.abs(X) < 0.13) & (Y < -0.45) & (Y > -0.75)
+    alb = np.where(tray[:, None], ROSE[None, :] * 0.8, alb)
+    pat = (np.abs(Z) < 0.075) & (np.abs(X) > 0.10)
+    alb = np.where(pat[:, None], SABOT[None, :] * (0.8 + 0.4 * fine[:, None]), alb)
+    # boue sur les pattes et le bas du corps
+    k = R['boue'] * sstep(0.55, 0.05, Z) * (0.35 + 0.65 * fbm(p * 9.0, sd + 31, 3)) ; alb = alb * (1 - k[:, None] * 0.75) + BOUE[None, :] * (k[:, None] * 0.75)
+    # grain de poil
+    alb = alb * (0.93 + 0.14 * vnoise(p * 140.0, sd + 6))[:, None]
+    return np.clip(alb, 0.012, 0.86)
+
+
+def srgb_enc(x):
+    x = np.clip(x, 0, 1); return np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(x, 1 / 2.4) - 0.055)
+
+
+def compose(L, R, cow_lo=POS_LO, cow_hi=POS_HI, fixe_alb=None):
+    """Combine les calques W, B, POS pour la robe R : renvoie RGBA uint8 (H, W, 4), alpha droit."""
+    W_, B_, POS = L['W'], L['B'], L['POS']; a = W_[..., 3]; H, Wd = a.shape; m = a > 0.004
+    out = np.zeros((H, Wd, 4), np.float32); idx = np.where(m)
+    aa = a[idx]; pos = POS[idx][:, :3] / np.maximum(POS[idx][:, 3:4], 1e-4)
+    P = cow_lo + np.clip(pos, 0, 1) * (cow_hi - cow_lo)
+    alb = albedo_robe(R, P[:, 0], P[:, 1], P[:, 2]); t = np.clip((alb - ALB_B) / (ALB_W - ALB_B), 0, 1.2)
+    Wp = W_[idx][:, :3]; Bp = B_[idx][:, :3]; C = Bp + (Wp - Bp) * t
+    rgb = srgb_enc(C / np.maximum(aa[:, None], 1e-4)); out[idx[0], idx[1], :3] = rgb; out[idx[0], idx[1], 3] = aa
+    return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+def compose_fixe(L):
+    """Acteur à matériaux fixes (humain) : le calque W suffit (premultiplié linéaire -> sRGB droit)."""
+    W_ = L['W']; a = W_[..., 3]; out = np.zeros(W_.shape, np.float32); m = a > 0.004
+    out[m, :3] = srgb_enc(W_[m][:, :3] / np.maximum(a[m][:, None], 1e-4)); out[..., 3] = a
+    return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Accessoires dynamiques : foin, langue, griffe de traite (en repère bête, parentés à l'os voulu)
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def ex_tube(nom, pts_local, r, kind, bone, rad_end=None, sub=3, sides=7):
+    """Accessoire tubulaire fixé à l'os `bone` ('head'|'jaw'|'pelvis'|'chest'|'root'), chemin donné dans le repère de repos (non mis à l'échelle)."""
+    def fn(c, M, L, Mj):
+        Mt = Mj if bone == 'jaw' else M[bone]; A = c.A
+        pts = np.asarray(pts_local, float) * A; n = len(pts)
+        rr = np.linspace(r, rad_end if rad_end is not None else r, n) * A[0]
+        V, F = loft_path(pts, rr, rr, sides=sides, up=(0, 0, 1) if True else (0, 1, 0), caps=(0.0, r * 1.2), sub=sub)
+        c.add_extra(nom, apply4(Mt, V), F, kind)
+    return fn
+
+
+def ex_hay(seed, n=5, bone='jaw', base=(0, 1.40, 0.975), longueur=0.16):
+    def fn(c, M, L, Mj):
+        rnd = random.Random(seed); A = c.A; Mt = Mj if bone == 'jaw' else M[bone]
+        for k in range(n):
+            x0 = (rnd.random() - 0.5) * 0.09; a0 = np.array([x0, base[1] + rnd.random() * 0.02, base[2] - 0.0 + (rnd.random() - 0.5) * 0.02]) * A
+            ln = longueur * (0.6 + 0.8 * rnd.random()) * A[2]; d = nrm(np.array([(rnd.random() - 0.5) * 0.7, 0.35 * rnd.random() + 0.1, -1.0])); pts = []
+            for q in range(5):
+                u = q / 4; pts.append(a0 + d * ln * u + np.array([0, 0.03 * math.sin(3 * u + k), -0.04 * u * u]) * A)
+            pts = np.array(pts); rr = np.full(5, 0.0042 * A[0]); V, F = loft_path(pts, rr, rr, sides=5, up=(0, 1, 0), caps=(0.0, 0.003), sub=1)
+            c.add_extra('foin', apply4(Mt, V), F, 'fixe_foin')
+    return fn
+
+
+def ex_langue(long=0.12, lateral=0.0, bone='jaw'):
+    def fn(c, M, L, Mj):
+        A = c.A; Mt = Mj
+        pts = np.array([(0, 1.33, 0.99), (0.5 * lateral, 1.40, 0.975), (lateral, 1.46 + long * 0.6, 0.95), (lateral * 1.5, 1.46 + long, 0.935)]) * A
+        V, F = loft_path(pts, [0.026 * A[0]] * 2 + [0.024 * A[0], 0.018 * A[0]], [0.011 * A[0]] * 4, sides=8, up=(0, 0, 1), caps=(0.0, 0.012), sub=3)
+        c.add_extra('langue', apply4(Mt, V), F, 'fixe_langue')
+    return fn
+
+
+def ex_griffe(c, M, L, Mj):
+    """Faisceau de traite : 4 gobelets inox sur les trayons, griffe, 4 courts tuyaux, long tuyau de lait vers l'arrière."""
+    A = c.A; Mp = M['pelvis']; cups = [(0.075, -0.52), (-0.075, -0.52), (0.07, -0.67), (-0.07, -0.67)]; claw = np.array([0.0, -0.595, 0.285])
+    def add(nm, pts, r, kind, caps=(0.0, 0.0), sides=8, rad2=None, up=(0, 1, 0), sub=2):
+        pts = np.asarray(pts, float) * A; rr = np.linspace(r, rad2 if rad2 is not None else r, len(pts)) * A[0]
+        V, F = loft_path(pts, rr, rr, sides=sides, up=up, caps=caps, sub=sub); c.add_extra(nm, apply4(Mp, V), F, kind)
+    for (x, y) in cups:
+        add('gobelet', [(x, y, 0.575), (x, y, 0.50), (x, y, 0.44)], 0.030, 'fixe_inox', sides=10, rad2=0.026, sub=1)
+        add('manchon', [(x, y, 0.585), (x, y, 0.565)], 0.034, 'fixe_noir', sides=10, sub=1)
+        add('tuyau_court', [(x, y, 0.435), (x * 0.7, y * 0.5 + claw[1] * 0.5, 0.36), (x * 0.25, claw[1] + (y - claw[1]) * 0.15, claw[2] + 0.03)], 0.011, 'fixe_noir', sides=6)
+    add('griffe', [claw + (0, 0, 0.03), claw + (0, 0, -0.03)], 0.050, 'fixe_verre', caps=(0.012, 0.012), sides=14, sub=1)
+    add('tuyau_lait', [claw + (0, 0, -0.03), (0, -0.66, 0.20), (0, -0.95, 0.12), (0, -1.25, 0.05), (0, -1.50, 0.025)], 0.016, 'fixe_noir', sides=8, sub=3)
+    add('tuyau_pulsation', [claw + (0.03, 0, 0.0), (0.12, -0.72, 0.24), (0.18, -1.05, 0.12), (0.20, -1.30, 0.05), (0.21, -1.45, 0.02)], 0.008, 'fixe_bleu', sides=6, sub=3)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Poses de la vache (unités « vache adulte », mises à l'échelle par la bête) ; chaque pose : f(i, n, ctx) -> P
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def rest_feet():
+    out = {}
+    for k, lg in LEGS.items():
+        p = LEG_PTS['f' if lg['front'] else 'h'][3]; out[k] = [p[0] * lg['side'], p[1], p[2], 0.0]
+    return out
+
+
+def gait_foot(u, S, lift, duty, y0, flex_swing=(-34.0, 12.0)):
+    """Phase u in [0,1[ : appui (u < duty) le pied recule de +S/2 à -S/2 par rapport à son point de repos y0, puis envol avec arc. Renvoie (y, z, flex)."""
+    if u < duty:
+        k = u / duty; y = y0 + S / 2 - S * k; z = 0.0; flex = flex_swing[1] * (1 - min(1, k / 0.18)) * 0.0
+        flex = (flex_swing[1] * max(0.0, 1 - k / 0.2)) - 14.0 * sm((k - 0.8) / 0.2)       # talon qui se lève en fin d'appui
+        z = 0.012 * sm((k - 0.85) / 0.15)
+    else:
+        k = (u - duty) / (1 - duty); e = sm(k); y = y0 - S / 2 + S * e; z = lift * (math.sin(math.pi * k) ** 0.85) + 0.012 * (1 - k); flex = flex_swing[0] * (1 - sm(k * 1.15)) + flex_swing[1] * sm(k)
+    return y, z, flex
+
+
+def pose_debout(i, n, ctx=None):
+    ctx = ctx or {}; ph = i / n; s = math.sin(2 * math.pi * ph); c_ = math.cos(2 * math.pi * ph)
+    P = dict(feet=rest_feet(), bones={}, scale={}, ears={})
+    P['root'] = dict(t=(0.004 * s, 0, 0.002 * s), r=(0.3 * s, 0.6 * c_, 0))
+    P['bones'] = dict(neck=(-3 + 1.5 * s, 0, 1.0 * c_), head=(2 - 1.2 * s, 0, -1.5 * c_), chest=(0, 0, 0.8 * s))
+    P['scale'] = dict(chest=1 + 0.010 * s, spine=1 + 0.012 * s)
+    P['ears'] = dict(ear_g=(0, 0, -4 + 5 * s), ear_d=(0, 0, 4 - 3 * c_) if i % 2 == 0 else (0, 0, 4 - 14 * s))
+    P['tail'] = dict(ax=14, ay=6, ph=2 * math.pi * ph, lift=0)
+    P['jaw'] = (0, 0)
+    return P
+
+
+def pose_mange(i, n, ctx=None):
+    P = pose_debout(i, n, ctx); ph = i / n; s = math.sin(2 * math.pi * ph); c_ = math.cos(2 * math.pi * ph)
+    pull = [0.0, 1.0, 0.5, 0.0][i % 4]
+    P['bones'] = dict(neck=(-52 + 3 * pull - 2 * s, 0, 1.5 * s), head=(-18 + 6 * pull, 0, 0), chest=(1.5, 0, 0))
+    P['root'] = dict(t=(0, 0.01, -0.005), r=(-1.5, 0, 0))
+    f = P['feet']; f['fl'][1] += 0.08; f['fr'][1] -= 0.04
+    P['jaw'] = ([2.0, 9.0, 3.0, 6.0][i % 4], [0, 2, 4, -3][i % 4])
+    P['ears'] = dict(ear_g=(0, 0, 6 + 4 * c_), ear_d=(0, 0, -4 + 4 * s))
+    ex = [ex_hay(5 + i, 5, 'jaw', longueur=0.18)]
+    if i % 4 == 1: ex.append(ex_langue(0.10, 0.0))
+    P['extras'] = ex; P['tail']['ax'] = 18
+    return P
+
+
+def pose_boit(i, n, ctx=None):
+    P = pose_debout(i, n, ctx); ph = i / n; s = math.sin(2 * math.pi * ph)
+    d = [0.0, 1.0, 0.4][i % 3]
+    P['bones'] = dict(neck=(-36 + 4 * d, 0, 0), head=(-20 + 5 * d, 0, 0), chest=(1, 0, 0))
+    P['root'] = dict(t=(0, 0.01, -0.004), r=(-1.0, 0, 0)); P['feet']['fl'][1] += 0.05
+    P['jaw'] = ([1.0, 3.0, 5.0][i % 3], 0); P['ears'] = dict(ear_g=(0, 0, 5), ear_d=(0, 0, -5 + 4 * s))
+    return P
+
+
+def pose_rumine(i, n, ctx=None):
+    P = pose_debout(i, n, ctx); ph = i / n; s = math.sin(2 * math.pi * ph); c_ = math.cos(2 * math.pi * ph)
+    P['bones'] = dict(neck=(-7 + 1.5 * s, 0, 2), head=(-4 + 1.0 * c_, 0, 0), chest=(0, 0, 0))
+    P['jaw'] = ([5.0, 2.0, 4.0][i % 3], [0, 4.5, -4.5][i % 3]); P['ears'] = dict(ear_g=(0, 0, -6 + 4 * s), ear_d=(0, 0, 6 - 4 * c_))
+    return P
+
+
+def pose_traite(i, n, ctx=None):
+    P = pose_debout(i, n, ctx); ph = i / n; s = math.sin(2 * math.pi * ph); c_ = math.cos(2 * math.pi * ph)
+    f = P['feet']; f['hl'][0] += 0.07; f['hr'][0] -= 0.07; f['hl'][1] -= 0.06; f['hr'][1] -= 0.06
+    P['bones'] = dict(neck=(-4 + 1.5 * s, 0, 3), head=(0 - 1 * c_, 0, 2), chest=(0, 0, 0))
+    P['jaw'] = ([3.0, 0.5][i % 2], [0, 3.5][i % 2]); P['tail']['lift'] = 38; P['tail']['ax'] = 10; P['ears'] = dict(ear_g=(0, 0, 8), ear_d=(0, 0, -8))
+    P['extras'] = [ex_griffe]; return P
+
+
+def pose_leche(i, n, ctx=None):
+    P = pose_debout(i, n, ctx); ph = i / n; s = math.sin(2 * math.pi * ph); c_ = math.cos(2 * math.pi * ph); k = [0.0, 0.6, 1.0][i % 3]
+    P['bones'] = dict(neck=(-16 + 3 * k, 0, 46 + 6 * k), head=(-14, 0, 22 + 6 * k), chest=(0, 0, 7), spine=(0, 0, 4))
+    P['root'] = dict(t=(0, 0, 0), r=(0, 0, 0)); P['jaw'] = (7 * (0.4 + 0.6 * k), 0)
+    P['tail'] = dict(ax=40, ay=20, ph=2 * math.pi * ph + 1.0, lift=14); P['ears'] = dict(ear_g=(0, 0, 10), ear_d=(0, 0, -9 + 4 * s))
+    P['extras'] = [ex_langue(0.10 + 0.05 * k, -0.01)]; return P
+
+
+def pose_couchee(i, n, ctx=None):
+    ph = i / n; s = math.sin(2 * math.pi * ph); c_ = math.cos(2 * math.pi * ph)
+    P = dict(feet={}, bones={}, scale={}, ears={})
+    P['root'] = dict(t=(0, -0.02, -0.405), r=(0, 0, 0))
+    P['feet'] = dict(fl=[0.20, 0.30, 0.07, 10.0], fr=[-0.20, 0.90, 0.06, 30.0], hl=[0.34, -0.12, 0.07, 10.0], hr=[-0.30, -0.30, 0.07, 10.0])
+    P['bones'] = dict(neck=(5 + 1.5 * s, 0, -6), head=(8 - 1.5 * s, 0, 4), chest=(-2, 0, 0), pelvis=(-1, 0, 0))
+    P['scale'] = dict(chest=1 + 0.012 * s, spine=1 + 0.014 * s); P['jaw'] = ([4.0, 1.5][i % 2], [-3.5, 3.5][i % 2])
+    P['ears'] = dict(ear_g=(0, 0, -7 + 3 * s), ear_d=(0, 0, 7 - 3 * c_)); P['tail'] = dict(ax=8, ay=4, ph=2 * math.pi * ph, lift=12); return P
+
+
+def walk_feet(i, n, S, lift, duty, phases, direction=1, shift=0.0):
+    """Pieds d'un cycle de marche : phases = {patte: décalage (0..1)} ; direction -1 = recul (le même cycle remonté dans le temps)."""
+    f = rest_feet(); ph = (i / n)
+    for k, off in phases.items():
+        u = ((direction * ph) + off + shift) % 1.0; y, z, fl = gait_foot(u, S, lift, duty, f[k][1], (-34.0, 12.0) if direction > 0 else (-30.0, 10.0))
+        f[k] = [f[k][0], y, z, fl]
+    return f
+
+
+WALK_PHASES = dict(hl=0.0, fl=0.25, hr=0.5, fr=0.75)
+
+
+def pose_marche(i, n, ctx=None):
+    ph = i / n; w = 2 * math.pi * ph; S = 1.05; duty = 0.667
+    P = dict(bones={}, scale={}, ears={}); P['feet'] = walk_feet(i, n, S, 0.14, duty, WALK_PHASES)
+    P['root'] = dict(t=(0.006 * math.sin(w), 0, 0.012 * math.cos(2 * w)), r=(0.8 * math.cos(2 * w + 0.5), 1.6 * math.sin(w), 0))
+    P['bones'] = dict(pelvis=(0, 0, 3.0 * math.sin(w)), spine=(0, 0, -1.0 * math.sin(w)), chest=(0, 0, -3.2 * math.sin(w)), neck=(-9 + 2.2 * math.cos(2 * w + 0.6), 0, 2.5 * math.sin(w + 0.4)), head=(-3 + 1.5 * math.cos(2 * w + 0.9), 0, -1.8 * math.sin(w + 0.4)))
+    P['ears'] = dict(ear_g=(0, 0, -3 + 5 * math.sin(2 * w)), ear_d=(0, 0, 3 - 5 * math.sin(2 * w + 1.5))); P['tail'] = dict(ax=24, ay=10, ph=w, lift=0); P['jaw'] = (0, 0)
+    return P
+
+
+def pose_recule(i, n, ctx=None):
+    ph = i / n; w = 2 * math.pi * ph; S = 0.62; duty = 0.75
+    P = dict(bones={}, scale={}, ears={}); P['feet'] = walk_feet(i, n, S, 0.11, duty, WALK_PHASES, direction=-1, shift=0.125)
+    P['root'] = dict(t=(0.004 * math.sin(w), 0, 0.008 * math.cos(2 * w)), r=(-0.6, 1.2 * math.sin(w), 0))
+    P['bones'] = dict(pelvis=(0, 0, -2.0 * math.sin(w)), chest=(0, 0, 2.4 * math.sin(w)), neck=(-17 + 2 * math.cos(2 * w), 0, -2 * math.sin(w)), head=(-6, 0, 1.5 * math.sin(w)))
+    P['ears'] = dict(ear_g=(0, 0, 14), ear_d=(0, 0, -14)); P['tail'] = dict(ax=16, ay=8, ph=-w, lift=6); P['jaw'] = (0, 0)
+    return P
+
+
+COW_POSES = {   # pose : (frames, fn, dirs, fps, boucle, déplacement par frame en mètres le long de l'axe de la bête : + avance, - recul ; None = sur place)
+    'debout': (2, pose_debout, DIRS8, 2, None), 'mange': (4, pose_mange, DIRS4, 4, None), 'rumine': (3, pose_rumine, DIRS4, 3, None), 'couchee': (2, pose_couchee, DIRS4, 1.5, None),
+    'boit': (3, pose_boit, DIRS4, 3, None), 'marche': (6, pose_marche, DIRS8, 6, (1.05 / 0.667) / 6), 'recule': (4, pose_recule, DIRS8, 4, -(0.62 / 0.75) / 4),
+    'traite': (2, pose_traite, DIRS4, 2, None), 'leche': (3, pose_leche, DIRS4, 3, None),
+}
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Rendu d'une pose : calques bruts mis en cache, composition par robe, ombres, atlas
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def ombre_douce(sh, size, force=0.62):
+    """Ombre rendue à demi-résolution (alpha du récepteur d'ombre) -> taille de la cellule, adoucie, noire à alpha = force x ombre."""
+    from PIL import Image, ImageFilter
+    a_ = Image.fromarray((np.clip(sh, 0, 1) * 255).astype(np.uint8)).resize(size, Image.BICUBIC).filter(ImageFilter.GaussianBlur(1.2)); a_ = a_.point(lambda v: int(v * force))
+    out = Image.new('RGBA', size, (14, 16, 24, 0)); out.putalpha(a_); return out
+
+
+def reduire_demi(im):
+    from PIL import Image
+    return im.convert('RGBa').resize((im.width // 2, im.height // 2), Image.LANCZOS).convert('RGBA')
+
+
+def cache_path(tmp, esp, pose, fi, d):
+    return os.path.join(tmp, 'cache_%s_%s_%d_%s.npz' % (esp, pose, fi, d))
+
+
+def calques(st, cows, esp, pose, fi, d, tmp, samples, ssamples, extra=None, reutiliser=True):
+    p = cache_path(tmp, esp, pose, fi, d)
+    if reutiliser and os.path.exists(p):
+        z = np.load(p); return {k: z[k].astype(np.float32) for k in z.files}
+    L = st.layers(cows, tmp, samples=samples, ssamples=ssamples)
+    np.savez_compressed(p, **{k: v.astype(np.float16) for k, v in L.items()}); return L
+
+
+def apercu(espece, pose, dirs=None, frames=None, robe=0, samples=14, out=None, fond=(196, 200, 190), shadow=True, ech=6):
+    from PIL import Image
+    st = Studio(ech=ech, samples=samples); c = Cow(espece); st.actors = [c]
+    fns = COW_POSES if espece == 'vache' else VEAU_POSES
+    nfr, fn, pdirs, fps, dep = fns[pose]; dirs = dirs or pdirs; frames = list(range(nfr)) if frames is None else frames
+    tmp = os.path.join(SCRATCH, 'prev'); os.makedirs(tmp, exist_ok=True); W, H = st.W, st.H
+    sheet = Image.new('RGBA', (W * len(frames), H * len(dirs)), fond + (255,))
+    for fi_, fi in enumerate(frames):
+        c.pose(fn(fi, nfr, {}))
+        for di, d in enumerate(dirs):
+            st.set_dir(c.root, d); L = st.layers([c], tmp, samples=samples, shadow=shadow, ssamples=8)
+            cell = Image.fromarray(compose(L, ROBES[robe]), 'RGBA')
+            if shadow: sheet.alpha_composite(ombre_douce(L['SH'], (W, H)), (fi_ * W, di * H))
+            sheet.alpha_composite(cell, (fi_ * W, di * H))
+    out = out or os.path.join(tmp, '%s_%s.png' % (espece, pose)); sheet.convert('RGB').save(out); return out
+
+
+VEAU_POSES = {}
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Veau (poses en unités « adulte », la bête est mise à l'échelle par son profil)
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def pose_veau_debout(i, n, ctx=None):
+    P = pose_debout(i, n, ctx); ph = i / n; s = math.sin(2 * math.pi * ph)
+    P['bones'] = dict(neck=(2 + 1.5 * s, 0, 2 * s), head=(-2, 0, 0), chest=(0, 0, 0)); P['tail']['ax'] = 24; P['ears'] = dict(ear_g=(0, 0, 8 * s), ear_d=(0, 0, 10 - 16 * s)); return P
+
+
+def pose_veau_tete_levee(i, n, ctx=None):
+    P = pose_debout(i, n, ctx); ph = i / n; s = math.sin(2 * math.pi * ph)
+    P['bones'] = dict(neck=(14 + 2 * s, 0, 5 * s), head=(14, 0, 0), chest=(1, 0, 0)); P['jaw'] = (4 + 3 * s, 0); P['ears'] = dict(ear_g=(0, 0, 22), ear_d=(0, 0, -22))
+    P['tail']['ax'] = 36; P['feet']['fl'][1] += 0.06; P['feet']['fr'][1] += 0.04; return P
+
+
+def pose_veau_tete_biberon(i, n, ctx=None):
+    P = pose_debout(i, n, ctx); ph = i / n; s = math.sin(2 * math.pi * ph); c_ = math.cos(2 * math.pi * ph)
+    push = [0.0, 1.0, 0.35][i % 3]
+    P['bones'] = dict(neck=(20 + 5 * push, 0, 4 * s), head=(14 + 4 * push, 0, 0), chest=(2 - 3 * push, 0, 0)); P['jaw'] = ([1.5, 3.5, 0.5][i % 3], 0)
+    P['ears'] = dict(ear_g=(0, 0, 18), ear_d=(0, 0, -18)); P['tail'] = dict(ax=46, ay=10, ph=6 * math.pi * ph, lift=18)
+    P['root'] = dict(t=(0, 0.02 * push, 0), r=(-1.5 * push, 0, 0)); P['feet']['fl'][1] += 0.07; P['feet']['fr'][1] += 0.07; return P
+
+
+def pose_veau_marche(i, n, ctx=None):
+    ph = i / n; w = 2 * math.pi * ph; S = 1.0; duty = 0.75
+    P = dict(bones={}, scale={}, ears={}); P['feet'] = walk_feet(i, n, S, 0.17, duty, WALK_PHASES)
+    P['root'] = dict(t=(0.004 * math.sin(w), 0, 0.014 * math.cos(2 * w)), r=(1.2 * math.cos(2 * w + 0.5), 2.0 * math.sin(w), 0))
+    P['bones'] = dict(pelvis=(0, 0, 3.5 * math.sin(w)), chest=(0, 0, -3.6 * math.sin(w)), neck=(2 + 2 * math.cos(2 * w + 0.6), 0, 3 * math.sin(w + 0.4)), head=(-2 + 2 * math.cos(2 * w + 0.9), 0, -2 * math.sin(w + 0.4)))
+    P['ears'] = dict(ear_g=(0, 0, 6 * math.sin(2 * w)), ear_d=(0, 0, -6 * math.sin(2 * w + 1.5))); P['tail'] = dict(ax=34, ay=14, ph=w, lift=12); P['jaw'] = (0, 0); return P
+
+
+VEAU_POSES.update({
+    'debout': (2, pose_veau_debout, DIRS4, 2, None), 'tete_levee': (2, pose_veau_tete_levee, DIRS4, 2, None), 'tete_biberon': (3, pose_veau_tete_biberon, DIRS4, 5, None),
+    'couche': (2, pose_couchee, DIRS4, 1.5, None), 'marche': (4, pose_veau_marche, DIRS8, 5, (1.0 / 0.75) / 4),
+})
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Éleveur au biberon / au seau à tétines (acteur humain créé ici : blender_humains.py n'a pas de pose équivalente) et scène « paire » veau + éleveur
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def _humains():
+    import blender_humains as BH
+    return BH
+
+
+def prop_biberon(BH, a, kw):
+    """Biberon de 2 L : corps translucide gradué, lait, collerette, tétine orange. `c` = point de prise de la main, `dir` = axe du fond vers la tétine."""
+    V3 = BH.V3; g = BH.prop_group(a, 'biberon'); c = V3(kw['c']); d = V3(kw['dir']).normalized()
+    bot = c - d * 0.15; top = c + d * 0.10; neck = c + d * 0.135; tip = c + d * (0.135 + kw.get('tetine', 0.075))
+    BH.path_tube('biberon', [bot, bot + d * 0.02, top - d * 0.02, top], 0.043, BH.M('#e4eae6', 0.2, spec=0.7), g, sides=16)
+    BH.path_tube('lait', [bot + d * 0.012, bot + d * 0.03, c + d * 0.04], 0.037, BH.M('#f2efe4', 0.4), g, sides=14)
+    BH.path_tube('bague', [top, neck], 0.034, BH.M('#d8cf9a', 0.5), g, sides=14, r_end=0.027)
+    BH.path_tube('tetine', [neck, neck + d * 0.03, tip], 0.022, BH.M('#d9822a', 0.4, spec=0.5), g, sides=12, r_end=0.011)
+    BH.path_tube('fond', [bot - d * 0.012, bot + d * 0.004], 0.040, BH.M('#c9ccd0', 0.5), g, sides=14)
+    return g
+
+
+def prop_seau_tetines(BH, a, kw):
+    """Seau de lait pour veaux : seau rouge de 8 L, 4 tétines orange près du fond, anse métal. Origine du groupe = point de prise (apex de l'anse)."""
+    V3 = BH.V3; g = BH.prop_group(a, 'seau_tetines'); g.location = V3(kw['c']); rim = -0.17; hb = -0.43
+    BH.loft('seau', [(hb, 0.112, 0.112, 0, 0), (rim, 0.150, 0.150, 0, 0)], 'z', 20, BH.M('#c23a2a', 0.45, spec=0.4), step=0.02, parent=g, cap0=0.01)
+    BH.ellipsoid('lait', (0, 0, rim - 0.035), (0.139, 0.139, 0.012), BH.M('#f2efe4', 0.4), g, n=3, sides=18)
+    BH.path_tube('bord', [V3((0.150 * math.cos(t), 0.150 * math.sin(t), rim)) for t in [i * math.pi / 8 for i in range(17)]], 0.008, BH.M('#a52e22', 0.45), g, sides=6)
+    for q in range(4):
+        an = math.radians(45 + 90 * q); u = V3((math.cos(an), math.sin(an), 0)); p0 = u * 0.118 + V3((0, 0, hb + 0.07)); p1 = p0 + u * 0.065 + V3((0, 0, -0.018))
+        BH.path_tube('tetine', [p0 - u * 0.01, p0 + (p1 - p0) * 0.5, p1], 0.020, BH.M('#d9822a', 0.4, spec=0.5), g, sides=10, r_end=0.010)
+    BH.path_tube('anse', [V3((-0.148, 0, rim)), V3((-0.09, 0, rim + 0.12)), V3((0, 0, 0.0)), V3((0.09, 0, rim + 0.12)), V3((0.148, 0, rim))], 0.006, BH.M('#9aa0a8', 0.35, metal=0.7), g)
+    return g
+
+
+def install_humains():
+    """Enregistre dans blender_humains : l'acteur `eleveur_biberon`, les accessoires `biberon` / `seau_tetines` et les poses `biberon`, `seau_tetines` (idempotent)."""
+    BH = _humains()
+    if 'eleveur_biberon' in BH.PERSOS: return BH
+    spec = dict(BH.PERSOS['eleveur']); spec['label'] = 'Éleveur au biberon (veaux)'; spec['id'] = 'eleveur_biberon'; spec['poses'] = ['debout', 'marche', 'biberon', 'seau_tetines']; spec['ctx'] = {}
+    BH.PERSOS['eleveur_biberon'] = spec; old = BH.build_prop
+
+    def build_prop(a, kind, J, P, **kw):
+        if kind == 'biberon': return prop_biberon(BH, a, kw)
+        if kind == 'seau_tetines': return prop_seau_tetines(BH, a, kw)
+        return old(a, kind, J, P, **kw)
+    BH.build_prop = build_prop; V3 = BH.V3
+
+    def pose_biberon(b, i, n, ctx):
+        k = i / n; sw = math.sin(2 * math.pi * k); tgt = V3(ctx.get('cible', (0.10, 0.80, 0.80))); ref = V3((0.14, 0.40, 1.02))
+        d = (tgt - ref).normalized(); c = tgt - d * 0.215 + V3((0, 0.006 * math.sin(4 * math.pi * k), 0.004 * math.sin(4 * math.pi * k)))
+        P = BH.stand_feet(b, spread=1.6, dy=0.07, yaw=9)
+        P['pelvis_pos'] = (0.008 * sw, 0.0, b.hipZ * 0.975); P['pelvis_rot'] = (3, 1.5 * sw, -2 * sw); P['waist'] = (9, 0, 2 * sw); P['chest'] = (3, 0, 0)
+        P['head'] = (16 + 2 * sw, 0, math.degrees(math.atan2(-(tgt.x), max(tgt.y, 0.2))) * 0.35)
+        P['hand_R'] = dict(pos=tuple(c), f=tuple(d), n=(-1, 0, 0.25), grip=0.9, pole=(0.9, -0.25, -0.45))
+        P['hand_L'] = dict(pos=tuple(c - d * 0.10 + V3((-0.075, 0.0, 0.0))), f=tuple(d), n=(1, 0, 0.3), grip=0.65, pole=(-0.9, -0.25, -0.4))
+        return P, [('biberon', dict(c=tuple(c), dir=tuple(d)))]
+
+    def pose_seau(b, i, n, ctx):
+        k = i / n; sw = math.sin(2 * math.pi * k); hz = b.shZ - 0.60 - 0.008 * sw; hx = b.shX + 0.10
+        P = BH.stand_feet(b, spread=1.7, dy=0.05, yaw=8)
+        P['pelvis_pos'] = (-0.012 + 0.008 * sw, 0.0, b.hipZ * 0.975); P['pelvis_rot'] = (2, 3 * sw, -3 * sw); P['waist'] = (4, -2, 2 * sw); P['chest'] = (2, 0, 0); P['head'] = (6, 0, 2 * sw)
+        P['hand_R'] = dict(pos=(hx, 0.10, hz), f=(0, 0.1, -1), n=(-1, 0.1, 0), grip=0.95, pole=(0.9, -0.5, -0.2))
+        P['hand_L'] = dict(pos=(-(b.shX + 0.07), 0.05, b.shZ - 0.54), grip=0.3, n=(1, 0.2, 0))
+        return P, [('seau_tetines', dict(c=(hx, 0.10, hz + 0.02)))]
+    BH.POSES['biberon'] = (2, pose_biberon); BH.POSES['seau_tetines'] = (2, pose_seau)
+    return BH
+
+
+class ActeurWrap:
+    """Fait entrer un acteur humain (blender_humains.Actor) dans la chaîne de calques : mêmes passes W/B/POS/SH que la bête (matériaux fixes)."""
+    def __init__(w, actor): w.a = actor; w._look = 'W'
+    def objects(w): return [o for o in w.a.all_objects() if o.type != 'EMPTY']
+    def set_look(w, mode): pass
+
+
+MUSEAU_REPOS = np.array([0.0, 1.448, 0.955])
+
+
+def bouche_monde(c):
+    """Position (repère de la bête) du bout du museau, d'après la pose courante."""
+    M = c.state['M']; return apply4(M['head'], (MUSEAU_REPOS * c.A)[None])[0]
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Livraison : atlas par pose et par robe, ombres séparées, index.json
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+ESPECES = {
+    'vache': dict(label=PROFILS['vache']['label'], longueur_m=2.4, hauteur_garrot_m=1.45, poses=COW_POSES),
+    'veau': dict(label=PROFILS['veau']['label'], longueur_m=1.1, hauteur_garrot_m=0.87, poses=VEAU_POSES),
+}
+FPS = {}
+
+
+def _project_pts(st, root, pts):
+    M = root.matrix_world; return [list(map(lambda v: round(v, 2), st.project(M @ Vector(tuple(p))))) for p in pts]
+
+
+def poser_scene(esp, st, cows, fn, fi, nfr, extra=None):
+    P = fn(fi, nfr, {}); cows[0].pose(P); return P
+
+
+def rendre_entree(st, tmp, esp, pose, nfr, dirs, poser, acteurs, samples, ssamples, mesures):
+    """Rend toutes les (frame, direction) d'une entrée ; renvoie (calques {(fi, d): L}, mesures {(fi,d): dict})."""
+    out = {}
+    for fi in range(nfr):
+        poser(fi)
+        for d in dirs:
+            for a_ in acteurs:
+                if a_['root'] is not None: st.set_dir(a_['root'], d)
+            L = calques(st, [a_['obj'] for a_ in acteurs], esp, pose, fi, d, tmp, samples, ssamples)
+            out[(fi, d)] = L; mesures[(fi, d)] = {}
+            for a_ in acteurs:
+                if a_.get('mesure'): mesures[(fi, d)].update(a_['mesure'](st))
+    return out
+
+
+def ecrire_atlas(sortie, base, W, H, nfr, dirs, cells, shadow_cells=None, robes=None, entrees_index=None):
+    from PIL import Image
+    files = {}
+    if robes:
+        for R in robes:
+            at = Image.new('RGBA', (W * nfr, H * len(dirs)), (0, 0, 0, 0))
+            for (fi, d), arr in cells[R['id']].items(): at.paste(Image.fromarray(arr, 'RGBA'), (fi * W, dirs.index(d) * H))
+            n2 = '%s_%s@2x.png' % (base, R['id']); at.save(os.path.join(sortie, n2), optimize=True)
+            n1 = '%s_%s@1x.png' % (base, R['id']); reduire_demi(at).save(os.path.join(sortie, n1), optimize=True); files[R['id']] = (n2, n1)
+    return files
+
+
+def livrer(especes=None, poses_sel=None, robes_sel=None, sortie=SORTIE, samples=24, ssamples=8, tmp=os.path.join(SCRATCH, 'liv'), refaire=False, ss=1):
+    from PIL import Image
+    os.makedirs(sortie, exist_ok=True); os.makedirs(tmp, exist_ok=True)
+    idx_path = os.path.join(sortie, 'index.json'); robes = [R for R in ROBES if not robes_sel or R['id'] in robes_sel]
+    especes_arg = especes; especes = especes or ['vache', 'veau', 'paire', 'eleveur']
+    complet = refaire and not poses_sel and not especes_arg      # --refaire seul : tout est regénéré ; avec --pose / --espece : seules ces entrées le sont (l'index et le reste sont gardés)
+    index = json.load(open(idx_path)) if (os.path.exists(idx_path) and not complet) else None
+    for groupe in especes:
+        Wd, Hd = CELL; anc = ANCRE
+        if groupe in ('vache', 'veau'):
+            st = Studio(cell=CELL, anc=ANCRE, samples=samples, ss=ss); c = Cow(groupe); st.actors = [c]; table = ESPECES[groupe]['poses']
+            acteurs = [dict(obj=c, root=c.root, mesure=lambda st_, c=c: mesure_bete(st_, c))]
+        elif groupe == 'paire':
+            BH = install_humains(); st = Studio(cell=CELL, anc=ANCRE, samples=samples, ss=ss); BH._MATS.clear(); c = Cow('veau'); st.actors = [c]
+            hum = BH.Actor(BH.PERSOS['eleveur_biberon']); hum.root.parent = c.root; table = PAIRE_POSES
+            acteurs = [dict(obj=c, root=c.root, mesure=lambda st_, c=c: mesure_bete(st_, c)), dict(obj=ActeurWrap(hum), root=None)]
+        elif groupe == 'eleveur':
+            BH = install_humains(); Wd, Hd = BH.CELL; anc = BH.ANCRE; st = Studio(cell=BH.CELL, anc=BH.ANCRE, samples=samples, ss=ss); BH._MATS.clear()
+            hum = BH.Actor(BH.PERSOS['eleveur_biberon']); st.actors = [hum]; table = HUMAIN_POSES
+            acteurs = [dict(obj=ActeurWrap(hum), root=hum.root)]
+        W, H = st.W, st.H
+        if index is None:
+            index = dict(version=1, genere_par='tools/factory_ai/blender_vaches.py', camera=dict(type='orthographique', rotation_deg=[60, 0, 45], elevation_deg=30, pente_dalle=0.5, source='tools/factory_ai/blender_iso_gabarit.py'),
+                         echelle=dict(ppc_2x=PPC_BASE * ECH, px_par_m_sol_2x=round(st.ppm, 3), px_par_m_vertical_2x=round(st.ppm_v, 3), px_par_m_sol_1x=round(st.ppm / 2, 3), px_par_m_vertical_1x=round(st.ppm_v / 2, 3),
+                                      vache_24m_px_2x=round(2.4 * st.ppm, 1), vache_24m_px_1x=round(2.4 * st.ppm / 2, 1), humain_175_px_2x=round(1.75 * st.ppm_v, 1),
+                                      note='memes echelles que humains_v2 : 1 px jeu = 6 px @2x ; 1 m au sol = 56,0 px @2x (28,0 @1x) ; une vache de 2,4 m dans le sens E-O = 134 px @2x / 67 px @1x'),
+                         cellule_2x=[W, H], cellule_1x=[W // 2, H // 2], ancrage_pieds_2x=[ANCRE[0], ANCRE[1]], ancrage_pieds_1x=[ANCRE[0] / 2, ANCRE[1] / 2], directions8=DIRS8, directions4=DIRS4,
+                         robes=[dict(id=R['id'], label=R['label'], couleur_base='noir' if R['base'] is NOIR else 'rouge') for R in ROBES],
+                         disposition='un fichier par (espece, pose, robe) : colonnes = frames, lignes = directions dans l ordre de `directions` de l entree ; fichier _ombre = calque d ombre separe (noir, alpha), commun a toutes les robes',
+                         especes={k: dict(label=v['label'], longueur_m=v['longueur_m'], hauteur_garrot_m=v['hauteur_garrot_m']) for k, v in ESPECES.items()}, entrees=[])
+        for pose, spec in table.items():
+            if poses_sel and pose not in poses_sel: continue
+            nfr, fn, dirs, fps, dep = spec[:5]
+            nom = {'vache': 'vache', 'veau': 'veau', 'paire': 'paire_biberon', 'eleveur': 'eleveur_biberon'}[groupe]; base = '%s_%s' % (nom, pose)
+            if not refaire and any(e['espece'] == nom and e['pose'] == pose for e in index['entrees']) and os.path.exists(os.path.join(sortie, base + '_ombre@2x.png')): print('deja fait', base); continue
+            t0 = time.time(); mesures = {}
+            if refaire:
+                for f_ in os.listdir(tmp):
+                    if f_.startswith('cache_%s_%s_' % (nom, pose)): os.remove(os.path.join(tmp, f_))
+            if groupe == 'paire': poser = lambda fi, fn=fn, nfr=nfr, c=c, hum=hum: fn(fi, nfr, c, hum, st)
+            elif groupe == 'eleveur': poser = lambda fi, fn=fn, nfr=nfr, hum=hum: fn(fi, nfr, hum)
+            else: poser = lambda fi, fn=fn, nfr=nfr, c=c: c.pose(fn(fi, nfr, {}))
+            Ls = rendre_entree(st, tmp, nom, pose, nfr, dirs, poser, acteurs, samples, ssamples, mesures)
+            cellsets = {R['id']: {} for R in (robes if groupe != 'eleveur' else [ROBES[0]])}; shadow = {}; bbs = {}
+            for (fi, d), L in Ls.items():
+                for R in (robes if groupe != 'eleveur' else [ROBES[0]]): cellsets[R['id']][(fi, d)] = compose_fixe(L) if groupe == 'eleveur' else compose(L, R)
+                shadow[(fi, d)] = ombre_douce(L['SH'], (W, H)); a_ = (L['W'][..., 3] * 255) > 20; ys, xs = np.where(a_)
+                bbs['%d_%s' % (fi, d)] = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1] if len(xs) else None
+            om = Image.new('RGBA', (W * nfr, H * len(dirs)), (0, 0, 0, 0))
+            for (fi, d), im in shadow.items(): om.paste(im, (fi * W, dirs.index(d) * H))
+            om.save(os.path.join(sortie, base + '_ombre@2x.png'), optimize=True); reduire_demi(om).save(os.path.join(sortie, base + '_ombre@1x.png'), optimize=True)
+            if groupe == 'eleveur':
+                at = Image.new('RGBA', (W * nfr, H * len(dirs)), (0, 0, 0, 0))
+                for (fi, d), arr in cellsets[ROBES[0]['id']].items(): at.paste(Image.fromarray(arr, 'RGBA'), (fi * W, dirs.index(d) * H))
+                at.save(os.path.join(sortie, base + '@2x.png'), optimize=True); reduire_demi(at).save(os.path.join(sortie, base + '@1x.png'), optimize=True)
+                fichiers = dict(fichier_2x=base + '@2x.png', fichier_1x=base + '@1x.png')
+            else:
+                ecrire_atlas(sortie, base, W, H, nfr, dirs, cellsets, robes=robes)
+                fichiers = dict(fichier_2x=base + '_{robe}@2x.png', fichier_1x=base + '_{robe}@1x.png')
+            ent = dict(espece=nom, pose=pose, frames=nfr, fps=fps, boucle=True, directions=dirs, ombre_2x=base + '_ombre@2x.png', ombre_1x=base + '_ombre@1x.png', cellule_2x=[W, H], ancrage_pieds_2x=[ANCRE[0], ANCRE[1]],
+                       ancrage_note='origine = point du sol sous le centre du corps (entre les pattes), identique dans toutes les directions et toutes les frames', bbox_alpha_2x=bbs,
+                       robes=[R['id'] for R in robes] if groupe != 'eleveur' else None, **fichiers)
+            if dep is not None: ent['avance_par_frame_m'] = round(dep * (PROFILS[groupe]['sy'] if groupe in PROFILS else 1.0), 4); ent['avance_note'] = 'deplacement du corps par frame le long de son axe (m) : positif = avance (marche), negatif = recule ; les pieds d appui ne glissent pas si le sprite avance de cette valeur'
+            if any(mesures.values()):
+                ent['pieds_px_2x'] = {'%d_%s' % k: v['pieds'] for k, v in mesures.items() if 'pieds' in v}; ent['bouche_px_2x'] = {'%d_%s' % k: v['bouche'] for k, v in mesures.items() if 'bouche' in v}
+            index['entrees'] = [e for e in index['entrees'] if not (e['espece'] == nom and e['pose'] == pose)]; index['entrees'].append(ent)
+            json.dump(index, open(idx_path, 'w'), ensure_ascii=False, indent=1)
+            print('livre', base, '%.0fs' % (time.time() - t0), flush=True)
+    return index
+
+
+def mesure_bete(st, c):
+    """Positions écran (px @2x) des 4 sabots (x, y, hauteur au sol en m) et de la bouche, pour la pose courante."""
+    L = c.state['L']; A = c.A; pieds = []
+    M = c.root.matrix_world
+    for key in ('fl', 'fr', 'hl', 'hr'):
+        J = L[key + '_pts'][3]; x, y = st.project(M @ Vector(tuple(J))); pieds.append([round(x, 2), round(y, 2), round(float(J[2]), 4)])
+    bm = bouche_monde(c); bx, by = st.project(M @ Vector(tuple(bm)))
+    return dict(pieds=pieds, bouche=[round(bx, 2), round(by, 2), round(float(bm[2]), 3)])
+
+
+# --- scène paire : le veau lève la tête vers le biberon, l'éleveur le tient. Éleveur à 0,62 m devant le museau, face à la bête (regard vers l'arrière gauche du veau)
+HUM_FACE = np.array([-0.75, -0.66]) / math.hypot(0.75, 0.66)
+
+
+def pose_paire(base_pose):
+    def fn(fi, nfr, c, hum, st):
+        BH = install_humains(); P = VEAU_POSES[base_pose][1](fi, nfr, {}); c.pose(P)
+        mb = bouche_monde(c); f = HUM_FACE; r = np.array([f[1], -f[0]])
+        root = mb[:2] - f * 0.52 - r * 0.10; hum.root.location = (float(root[0]), float(root[1]), 0.0); hum.root.rotation_euler = (0, 0, math.atan2(-f[0], f[1]))
+        BH.show_pose(hum, 'biberon', fi % 2, dict(cible=(0.10, 0.52, float(mb[2]) / hum.body.k)))
+        bpy.context.view_layer.update()
+    return fn
+
+
+PAIRE_POSES = {'tete_levee': (2, pose_paire('tete_levee'), DIRS4, 2, None), 'tete_biberon': (3, pose_paire('tete_biberon'), DIRS4, 5, None)}
+
+
+def pose_humain(nom):
+    def fn(fi, nfr, hum):
+        BH = install_humains(); BH.show_pose(hum, nom, fi, {}); bpy.context.view_layer.update()
+    return fn
+
+
+HUMAIN_POSES = {'biberon': (2, pose_humain('biberon'), DIRS8, 2, None), 'seau_tetines': (2, pose_humain('seau_tetines'), DIRS8, 2, None)}
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Contrôles chiffrés sur les atlas livrés (sans Blender) et planches de contrôle à 100 %
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+def verifier(sortie=SORTIE):
+    """Contrôles : caméra/échelle, fichiers et dimensions, cellules non découpées, pieds sur l'ancre, longueur de la vache, 12 robes, boucle de marche, appui sans patinage. Code 1 si un contrôle échoue."""
+    from PIL import Image
+    ko = 0; idx = json.load(open(os.path.join(sortie, 'index.json'))); E = idx['echelle']; W, H = idx['cellule_2x']; ax, ay = idx['ancrage_pieds_2x']
+    ok, m = GAB.verifier_sans_blender((1, 1), PPC_BASE * ECH)
+    print('caméra (gabarit, ppc %d) :' % (PPC_BASE * ECH), 'OK' if ok else 'ECHEC', 'pente %.4f' % m['pente_gauche_bas'], 'm vertical %.3f px' % m['px_par_m_vertical']); ko += (not ok)
+    print('vache 2,4 m = %.1f px @2x / %.1f px @1x (sens E-O) ; humain 1,75 m = %.1f px @2x' % (E['vache_24m_px_2x'], E['vache_24m_px_1x'], E['humain_175_px_2x']))
+    print('robes : %d patrons' % len(idx['robes'])); ko += len(idx['robes']) < 12
+    manque = []; dim = []; coupes = []; pieds_ko = []; longs = []; n = 0
+    for e in idx['entrees']:
+        W_, H_ = e['cellule_2x']; nfr = e['frames']; nd = len(e['directions'])
+        fich = [e['ombre_2x'], e['ombre_1x']]
+        if e.get('robes'):
+            for r in e['robes']: fich += [e['fichier_2x'].replace('{robe}', r), e['fichier_1x'].replace('{robe}', r)]
+        else: fich += [e['fichier_2x'], e['fichier_1x']]
+        for f in fich:
+            p = os.path.join(sortie, f)
+            if not os.path.exists(p): manque.append(f); continue
+            with Image.open(p) as im:
+                sc = 2 if '@1x' in f else 1
+                if im.size != ((W_ // sc) * nfr, (H_ // sc) * nd): dim.append('%s %s' % (f, im.size))
+        for k, bb in e['bbox_alpha_2x'].items():
+            n += 1
+            if bb is None: coupes.append((e['espece'], e['pose'], k, 'vide')); continue
+            x0, y0, x1, y1 = bb; d = k.split('_', 1)[1]
+            if x0 <= 0 or y0 <= 0 or x1 >= W_ or y1 >= H_: coupes.append((e['espece'], e['pose'], k, bb))
+            if e['espece'] in ('vache', 'veau') and e['pose'] not in ('couchee', 'couche') and not (ay - 14 <= y1 <= ay + 42): pieds_ko.append((e['espece'], e['pose'], k, y1 - ay))
+            if e['espece'] == 'vache' and e['pose'] in ('debout', 'marche') and d in ('E', 'O'): longs.append(x1 - x0)
+    print('cellules contrôlées : %d ; fichiers manquants : %d ; dimensions fausses : %d ; cellules découpées au bord : %d ; pieds hors [ancre-14 ; ancre+42] px : %d' % (n, len(manque), len(dim), len(coupes), len(pieds_ko)))
+    for lst, nom in ((manque, 'manque'), (dim, 'dimension'), (coupes, 'coupée'), (pieds_ko, 'pieds')):
+        for q in lst[:6]: print('  ', nom, q)
+    ko += bool(manque) + bool(dim) + bool(coupes) + bool(pieds_ko)
+    if longs:
+        mn = min(longs); print('longueur de la vache (E/O, debout et marche) : mini %d px @2x = %.1f px @1x (exigence >= 60 px @1x)' % (mn, mn / 2)); ko += (mn / 2 < 60)
+    # marche : boucle et appui sans patinage (données mesurées par projection des sabots)
+    for e in idx['entrees']:
+        if e['pose'] not in ('marche', 'recule') or 'pieds_px_2x' not in e: continue
+        nfr = e['frames']; dm = abs(e.get('avance_par_frame_m', 0)); sgn = 1 if e.get('avance_par_frame_m', 0) > 0 else -1; worst = 0.0; nst = 0
+        for d in e['directions']:
+            vx, vy = DIR_VEC[d]; ppm = E['px_par_m_sol_2x']
+            # vecteur écran d'un déplacement de 1 m le long de (vx, vy) normalisé : x = (X+Y)/sqrt2 * ppm, y = (X-Y)/sqrt2 * ppm * 0.5
+            nx, ny = vx / math.hypot(vx, vy), vy / math.hypot(vx, vy); ex = (nx + ny) / math.sqrt(2) * ppm; ey = (nx - ny) / math.sqrt(2) * ppm * 0.5
+            for f in range(nfr):
+                a = e['pieds_px_2x']['%d_%s' % (f, d)]; b = e['pieds_px_2x']['%d_%s' % ((f + 1) % nfr, d)]
+                for p, q in zip(a, b):
+                    if p[2] < 0.02 and q[2] < 0.02:
+                        dx = (q[0] - p[0]) + sgn * dm * ex; dy = (q[1] - p[1]) + sgn * dm * ey; worst = max(worst, math.hypot(dx, dy)); nst += 1
+        print('%s %s : appui sans patinage, écart max d\'un sabot posé %.2f px @2x sur %d paires (tolérance 1,5)' % (e['espece'], e['pose'], worst, nst)); ko += (worst > 1.5 or nst == 0)
+        # boucle : la dernière frame doit enchaîner sur la première aussi bien que deux frames voisines
+        for r in (e['robes'] or [None])[:1]:
+            f2 = os.path.join(sortie, e['fichier_2x'].replace('{robe}', r) if r else e['fichier_2x']); im = np.asarray(Image.open(f2).convert('RGBA')).astype(np.float32)
+            Wc, Hc = e['cellule_2x']
+            def cell(fi, di): return im[di * Hc:(di + 1) * Hc, fi * Wc:(fi + 1) * Wc]
+            for di, d in enumerate(e['directions'][:1]):
+                dif = [np.abs(cell(fi, di) - cell((fi + 1) % nfr, di)).mean() for fi in range(nfr)]
+                print('   %s %s boucle : écart moyen entre frames voisines %s ; dernier -> premier %.2f (doit être du même ordre)' % (e['pose'], d, ' '.join('%.2f' % x for x in dif[:-1]), dif[-1])); ko += dif[-1] > 2.2 * max(dif[:-1])
+    return 1 if ko else 0
+
+
+def planches(sortie=SORTIE, apercus=APERCUS):
+    """Planches à 100 % (@2x pixel pour pixel) : une par pose (frames x directions, robe r01), globale @1x (toutes les poses, 12 robes), marche @1x (6 frames), comparatif avec les vaches actuelles."""
+    from PIL import Image, ImageDraw
+    os.makedirs(apercus, exist_ok=True); idx = json.load(open(os.path.join(sortie, 'index.json'))); fond = (201, 207, 190)
+    def charge(e, robe, sc):
+        f = (e['fichier_%dx' % sc]).replace('{robe}', robe) if robe else e['fichier_%dx' % sc]; return Image.open(os.path.join(sortie, f)).convert('RGBA'), Image.open(os.path.join(sortie, e['ombre_%dx' % sc])).convert('RGBA')
+    for e in idx['entrees']:
+        W, H = e['cellule_2x']; nfr = e['frames']; ds = e['directions']; robe = e['robes'][0] if e.get('robes') else None
+        col, om = charge(e, robe, 2); sheet = Image.new('RGBA', (W * nfr, H * len(ds)), fond + (255,)); dr = ImageDraw.Draw(sheet)
+        for di, d in enumerate(ds):
+            for fi in range(nfr):
+                box_ = (fi * W, di * H, (fi + 1) * W, (di + 1) * H); sheet.alpha_composite(om.crop(box_), (fi * W, di * H)); sheet.alpha_composite(col.crop(box_), (fi * W, di * H)); dr.text((fi * W + 4, di * H + 3), '%s %s %s f%d' % (e['espece'], e['pose'], d, fi), fill=(30, 30, 30, 255))
+        sheet.convert('RGB').save(os.path.join(apercus, 'planche_%s_%s.png' % (e['espece'], e['pose'])))
+    # globale @1x : chaque pose, frame 0, direction E ou SE, 12 robes en colonnes pour la vache et le veau
+    W1, H1 = idx['cellule_1x']; rows = [e for e in idx['entrees'] if e['espece'] in ('vache', 'veau')]
+    sheet = Image.new('RGBA', (W1 * 12, H1 * len(rows)), fond + (255,))
+    for ri, e in enumerate(rows):
+        di = e['directions'].index('E') if 'E' in e['directions'] else e['directions'].index('SE')
+        for qi, R in enumerate(idx['robes']):
+            col, om = charge(e, R['id'], 1); box_ = (0, di * H1, W1, (di + 1) * H1); sheet.alpha_composite(om.crop(box_), (qi * W1, ri * H1)); sheet.alpha_composite(col.crop(box_), (qi * W1, ri * H1))
+    sheet.convert('RGB').save(os.path.join(apercus, 'planche_globale_1x.png'))
+    # marche @1x : 6 frames, 8 directions ; plus recule
+    for nom in ('marche', 'recule'):
+        e = [q for q in idx['entrees'] if q['espece'] == 'vache' and q['pose'] == nom]
+        if not e: continue
+        e = e[0]; col, om = charge(e, e['robes'][0], 1); sheet = Image.new('RGBA', (W1 * e['frames'], H1 * 8), fond + (255,))
+        for di in range(8):
+            for fi in range(e['frames']):
+                box_ = (fi * W1, di * H1, (fi + 1) * W1, (di + 1) * H1); sheet.alpha_composite(om.crop(box_), (fi * W1, di * H1)); sheet.alpha_composite(col.crop(box_), (fi * W1, di * H1))
+        sheet.convert('RGB').save(os.path.join(apercus, 'planche_%s_1x.png' % nom))
+    print('planches ->', apercus)
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('--apercu', nargs=2, metavar=('ESPECE', 'POSE')); ap.add_argument('--livrer', action='store_true'); ap.add_argument('--verifier', action='store_true'); ap.add_argument('--planches', action='store_true')
+    ap.add_argument('--espece', action='append', help='vache | veau | paire | eleveur (répétable)'); ap.add_argument('--pose', action='append'); ap.add_argument('--robe', type=int, default=0); ap.add_argument('--robes', help='ids de robes séparés par des virgules')
+    ap.add_argument('--samples', type=int, default=24); ap.add_argument('--ssamples', type=int, default=8); ap.add_argument('--dirs'); ap.add_argument('--ech', type=int, default=6); ap.add_argument('--sortie', default=SORTIE)
+    ap.add_argument('--refaire', action='store_true'); ap.add_argument('--ss', type=int, default=1)
+    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    a = ap.parse_args(argv)
+    if a.verifier: sys.exit(verifier(a.sortie))
+    if a.planches: planches(a.sortie); return
+    if a.livrer:
+        livrer(a.espece, a.pose, a.robes.split(',') if a.robes else None, a.sortie, samples=a.samples, ssamples=a.ssamples, refaire=a.refaire, ss=a.ss); return
+    if a.apercu:
+        print(apercu(a.apercu[0], a.apercu[1], dirs=a.dirs.split(',') if a.dirs else None, robe=a.robe, samples=a.samples, ech=a.ech))
+
+
+if __name__ == '__main__':
+    main()
