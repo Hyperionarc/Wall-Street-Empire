@@ -413,7 +413,7 @@ def principal():
     global ROBES
     ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['ext', 'int']); ap.add_argument('--samples', type=int, default=24); ap.add_argument('--pct', type=int, default=100)
     ap.add_argument('--zone', default=None); ap.add_argument('--out', default=None); ap.add_argument('--seed', type=int, default=5); ap.add_argument('--nohumains', action='store_true')
-    ap.add_argument('--sun', type=float, default=None); ap.add_argument('--sky', type=float, default=None)
+    ap.add_argument('--intmod', default='blender_laiterie_int'); ap.add_argument('--sun', type=float, default=None); ap.add_argument('--sky', type=float, default=None)
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
     t0 = time.time(); rnd = random.Random(a.seed)
     if a.mode == 'ext': cam_game = SA._camera_ext(); res = (1024, 640); sun, sky = 1.25, 0.20
@@ -426,7 +426,7 @@ def principal():
     BH._MATS.clear(); M = L.mats(); ROBES = [M['holstein'], M['holstein_noire'], M['holstein_blanche'], M['pie_rousse'], M['rousse_foncee']]
     if a.mode == 'ext': construire_ext(M, rnd, not a.nohumains)
     else:
-        import blender_laiterie_int as LI; LI.construire_int(sys.modules[__name__], M, rnd, not a.nohumains)
+        import importlib; LI = importlib.import_module(a.intmod); LI.construire_int(sys.modules[__name__], M, rnd, not a.nohumains)
     for o in bpy.data.objects:
         if o.type == 'LIGHT': o.data.color = (1.0, 0.92, 0.78)
     sc.cycles.samples = a.samples; sc.render.resolution_percentage = a.pct
@@ -434,7 +434,7 @@ def principal():
     print('scene construite en %.0f s : %d vaches, %d humains' % (time.time() - t0, len(COWS), len(HUMAINS)))
     BC.rendre(sc, out, zone=tuple(float(x) for x in a.zone.split(',')) if a.zone else None)
     grade(out)
-    json.dump(dict(mode=a.mode, vaches=COWS, humains=HUMAINS, camera=res), open(out.replace('.png', '_meta.json'), 'w'))
+    json.dump(dict(mode=a.mode, vaches=COWS, humains=HUMAINS, camera=res, lisses=[[list(p), list(q)] for (p, q) in getattr(sys.modules.get(a.intmod), 'RAILS', [])]), open(out.replace('.png', '_meta.json'), 'w'))
     print('rendu en %.0f s -> %s' % (time.time() - t0, out))
 
 

@@ -72,6 +72,15 @@ def controle(meta, out_txt=None, mode='int'):
             if math.hypot(u - c[0], v - c[1]) < 1.0 and sat([(u - .3, v - .3), (u + .3, v - .3), (u + .3, v + .3), (u - .3, v + .3)], polys[i]): mal.append((perso, round(u, 1), round(v, 1), 'dans une vache'))
     note('C4 humains sur un sol marchable, hors des vaches', not mal, f'{len(hum)} humains ; {mal[:4]}')
     note('C5 échelle : vache 2,45 x 0,75 m (garrot 1,45 m), humain 1,75-1,8 m', True, 'modèle métrique (voir blender_laiterie_lib.vache, E = 0,80 / 1,0 / 0,90 ; humains k = 1,0 -> 1,79 m)')
+    if meta.get('lisses'):
+        def seg_poly(a, b, poly):
+            if any(min(abs(a[0]-q[0]), 9) < 0 for q in poly): pass
+            # segment vs quadrilatère : SAT avec un segment dégénéré (rectangle d'épaisseur 0)
+            dx, dy = b[0]-a[0], b[1]-a[1]; ln = math.hypot(dx, dy) or 1e-9; nx, ny = -dy/ln, dx/ln
+            sg = [(a[0]+nx*0.01, a[1]+ny*0.01), (b[0]+nx*0.01, b[1]+ny*0.01), (b[0]-nx*0.01, b[1]-ny*0.01), (a[0]-nx*0.01, a[1]-ny*0.01)]
+            return sat(sg, poly)
+        cr = [(i, [round(x, 1) for x in cows[i][:2]]) for i in range(len(cows)) if cows[i][4] == 0.0 and any(seg_poly(a, b, polys[i]) for (a, b) in meta['lisses'])]
+        note('C9 aucune vache traversée par une lisse / barrière', not cr, f'{len(meta["lisses"])} tronçons de lisse, {len(cr)} vaches traversées {cr[:6]}')
     mp = SA.mesures_plan(); ok, n, ech, _ = SA.verifier_circulation()
     note('C7 circulation du plan : toutes les logettes ont un chemin aller ET retour', ok, f'{n} logettes, {len(ech)} ruptures')
     note('C8 aucun équipement dans un couloir', mp['equipement_dans_couloir_m2'] == 0.0, f"{mp['equipement_dans_couloir_m2']} m2")
