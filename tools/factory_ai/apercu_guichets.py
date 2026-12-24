@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Aperçu des 4 intérieurs « guichets » v2 (port de plaisance, chantier naval, station-service, bornes de recharge) DANS LE JEU RÉEL, sur une COPIE de test hors dépôt.
     python3 tools/factory_ai/apercu_guichets.py <dossier_de_test> [avant,apres]
-Sorties : <dossier>/city_avant.html (jeu inchangé) et <dossier>/city_apres.html (même jeu, mais l'onglet Intérieur de marina / shipyd / sfuel / scharge affiche l'image 3D *_int_v3.png).
+Sorties : <dossier>/city_avant.html (jeu inchangé) et <dossier>/city_apres.html (même jeu, mais l'onglet Intérieur de marina / shipyd / sfuel / scharge affiche l'image 3D *_int_v4.png).
 Ne modifie ni wall-street-empire/city.html, ni game.template.html, ni build.py, ni dist/ : les deux petits correctifs (nom des images dans P2_NAMES/P2_FP du build, crochet drawOff + sceneReset du gabarit)
 sont appliqués à la copie. Le rendu par défaut du jeu n'est PAS changé ; pour l'adopter, il faudrait reporter ces deux correctifs (voir CRO_BUILD / CRO_SCENE / CRO_DRAW ci-dessous) après l'audit indépendant."""
 import os, shutil, subprocess, sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.normpath(os.path.join(ICI, '..', '..'))
-IMGS = {'marina': 'port_plaisance_int_v3', 'shipyd': 'chantier_naval_int_v3', 'sfuel': 'station_service_int_v3', 'scharge': 'station_recharge_int_v3'}
+IMGS = {'marina': 'port_plaisance_int_v4', 'shipyd': 'chantier_naval_int_v4', 'sfuel': 'station_service_int_v4', 'scharge': 'station_recharge_int_v4'}
 LEG = {'marina': 'port de plaisance', 'shipyd': 'chantier naval', 'sfuel': 'station-service', 'scharge': 'bornes de recharge'}
 
 CRO_BUILD = "P2_NAMES += %r; P2_FP.update({n: 8 for n in %r})   # intérieurs guichets v3 (aperçu de test)\n" % (list(IMGS.values()), list(IMGS.values()))
