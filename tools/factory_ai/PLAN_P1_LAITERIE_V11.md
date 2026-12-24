@@ -1,0 +1,20 @@
+# Plan P1 laiterie (int v11 / ext v9) : à auditer AVANT rendu
+
+Base : plan v9 validé (76 logettes, 0 rupture) + retour de Rémy sur int v10. Source unique : `tools/factory_ai/scenes_laiterie_axe.py`. Schéma : `schema_p1.png`.
+
+## Ce qui ne change pas (principe de l'int v8, conservé)
+- 4 rangs de logettes qui se font FACE par paires : R2 | F2 | R3 au centre, R1 face à F1 (mur ouest), R4 face à F3 (mur est). Au CENTRE (et sur les deux bords) l'allée de fourrage F1/F2/F3 de 3 à 3,8 m, devant les cornadis.
+- À l'ARRIÈRE de chaque paire de rangs, une allée de service A1 / A2 (2,5 m + rangs) avec caniveau de raclage ; la vache RECULE hors de sa logette dans A1 ou A2, descend l'allée, prend l'un des 2 couloirs de 3,2 m (prolongements de A1 et A2) -> goulot 1,4 m -> carrousel.
+- Carrousel 16 postes en bout de bâtiment, sortie ouest -> couloir de retour -> porte de tri -> étable (par l'allée de bout) ou paddock (couloir sud -> porte sud-est).
+
+## Changements P1
+1. **Fourrage visible** : table continue de foin / ensilage / ration (0,35 à 0,6 m, sans trous) devant CHAQUE cornadis (F1, F2, F3), balles rondes en tas, une mélangeuse automotrice dans F2 (conducteur assis), un ouvrier qui pousse le fourrage (F3), un ouvrier à la brouette (F1). Les vaches des logettes mangent (tête sous le cornadis) ou ruminent ; elles se font face de part et d'autre de F2.
+2. **Fumier** : dans A1 et A2 un caniveau de raclage central (0,5 m, fond sombre) + un racleur automatique (lame inox sur chariot) ; un ouvrier au jet d'eau dans A1 (propre/mouillé), un ouvrier au racleur manuel dans A2 (sale). Contraste propre / sale conservé. Évacuation vers l'allée de bout puis la fosse (flèches marron du schéma).
+3. **Couloirs VIDES** (2 couloirs d'entrée, goulot, sortie du carrousel, couloir ouest, couloir sud, couloir paddock) : aucun abreuvoir, barrière, auge, matériel, humain à poste fixe. Portillon d'entrée et porte de tri : battants REPLIÉS contre les flancs (rien dans le passage). Les 2 ouvriers de poste (entrée, tri) sont à côté des couloirs (îlot entre les deux couloirs ; poche au nord de la sortie), jamais dedans. Pas plus de 2 vaches en marche dans l'ensemble des couloirs, jamais à l'arrêt. Marquage au sol : chevrons blancs dans le sens du flux. Abreuvoirs UNIQUEMENT dans les 4 alcôves latérales (déjà hors passage).
+4. **Aile des tanks** : 3 tanks verticaux inox Ø3,0 m x 5,2 m (+ dôme) = 3 x 37 = 110 m3 (110 000 L), échelle, trou d'homme, vannes, nourrice commune ; local haut (égout 7,0 m). Conduite de lait **à 4,6 m** (> 3 m), sur potences et colliers, le long du bord sud de la sortie du carrousel (v 49,0), passe au-dessus de la cloison vitrée et descend à la nourrice des tanks.
+5. **Zone des veaux** (dans le local des tanks, mur sud bas donc visible) : 6 cases individuelles (1,2 x 1,25 m, paille) le long du mur sud, couloir de travail de 2 m devant, table de préparation du lait (chauffe-lait, seaux à tétines, biberons) ; robinet de soutirage sur la nourrice des tanks -> table (3 m de tuyau inox) -> biberon. 2 ouvriers : l'un prépare le lait, l'autre tient le biberon à un veau. Porte de service sud 3 m (même porte dehors). Dehors : niches à veaux existantes + un ouvrier au biberon, cohérent. Aucun veau ni humain dans un couloir de vaches.
+6. **Vaches HD** : modèle dédié (tête, oreilles, yeux, naseaux, pis et trayons, queue à houppe, sabots, garrot et bassin marqués) ; poses : mange au cornadis, rumine couchée tête tournée, boit, marche (pattes en phase), regarde ; plus de vaches indifférentes. Rendu à 2x (2880 x 1440) puis réduit : >= 48 px pour 2,4 m à l'échelle 1x.
+
+## Vérifications automatiques prévues (avant et après rendu)
+`scenes_laiterie_axe.py` : circulation (76 logettes, aller + retour, 0 rupture, 4-connexité, érosion 0,3 m) ; contre-épreuve ; largeurs >= 3,0 m (goulot 1,2) ; équipement en couloir 0 m2.
+`controle_laiterie_axe.py` : vaches sans chevauchement ni lévitation ni lisse traversée ; humains hors couloirs si à poste fixe ; couloirs sans objet ; conduite de lait >= 3 m ; veaux dans leurs cases ; tuiles x2 ; flèches de flux sur l'image finale.

@@ -63,10 +63,15 @@ TRAIT_PARTITION_V = BARN_V1                                                     
 OUV_PARTITION = [(20.4, 23.6), BU['A1'], BU['A2']]                                                 # seules ouvertures : couloir ouest, A1, A2
 
 # ------------------------------------------------------------------ aile perpendiculaire : tanks + local technique
-LAITERIE = dict(u0=6.0, u1=20.0, v0=44.0, v1=53.5, egout=3.8, faite=5.0, mur=BLANC, toit=(150, 154, 156))
-TANKS = (9.5, 12.6)                                                                                # u des 2 cuves (axe le long de v) : Ø1,2 x 3,0 m = 2 x 3,4 m3
-TANK_R = 0.6; TANK_L = 3.0; TANK_V0 = 46.2
-CAB_TECH = [(17.3, 46.0, 2.6, 1.6), (17.3, 49.6, 2.2, 1.4)]
+LAITERIE = dict(u0=6.0, u1=20.0, v0=44.0, v1=53.5, egout=7.0, faite=8.4, mur=BLANC, toit=(150, 154, 156))      # P1 : local des tanks haut (tanks verticaux de 5,2 m + dôme)
+TANKS = (8.7, 12.1, 15.5)                                                                          # P1 : 3 grands tanks VERTICAUX inox (u des axes), Ø3,0 m x 5,2 m utiles ~ 37 m3 pièce = ~110 000 L
+TANK_R = 1.5; TANK_L = 5.2; TANK_V0 = 46.6                                                         # rayon, hauteur de virole, v de l'axe
+CAB_TECH = [(18.4, 45.4, 1.8, 1.1)]                                                                # armoire technique (tanks) ; tout le reste du local = aire de travail
+VEAUX_PENS = [(6.8 + 1.2 * k, 52.0, 8.0 + 1.2 * k, 53.25) for k in range(6)]                       # 6 cases à veaux le long du mur sud (bas) du local des tanks
+PREP_VEAUX = (15.2, 50.0, 17.4, 51.1)                                                              # table de préparation du lait (chauffe-lait, seaux à tétines, biberons)
+ROBINET_TANK = (16.9, 48.5)                                                                        # soutirage du lait sur la nourrice des tanks
+TUYAU_LAIT_Z = 4.6                                                                                 # conduite de lait : 4,6 m au-dessus du sol, sur potences (>= 3 m exigé)
+TUYAU_LAIT_V = 49.0
 
 D = dict(
     nom='fcattle_axe', emprise=(6, 6), stab=STAB, laiterie=LAITERIE, port_lait=(7.6, 53.5, 1.1),
@@ -256,7 +261,7 @@ def mesures_plan():
     from scipy.ndimage import binary_dilation
     st3 = np.ones((7, 7), bool)
     m['croisement_entree_vs_paddock_m2'] = round(float((binary_dilation(aller, st3) & binary_dilation(pad | ouest_sud, st3)).sum()) * PAS * PAS, 2)      # avec 0,3 m de tolérance : jonctions seulement
-    vol = 2 * math.pi * TANK_R ** 2 * TANK_L; m['cuves_m3'] = round(vol, 1)
+    vol = len(TANKS) * math.pi * TANK_R ** 2 * TANK_L; m['cuves_m3'] = round(vol, 1)
     m['nb_logettes'] = len(logettes()); return m
 
 
@@ -308,7 +313,9 @@ def schema_circulation(chemin_png, K=16):
     for r in ALCOVES: R(r, (238, 238, 232), (120, 120, 120))
     for r in ABREUVOIRS_INT: R(r, (96, 150, 190), (30, 60, 120))
     cu, cv, Rr = CARRE['cu'], CARRE['cv'], CARRE['R']; d.ellipse([P(cu - Rr, cv - Rr), P(cu + Rr, cv + Rr)], fill=(190, 190, 190), outline=(40, 40, 40), width=2); d.ellipse([P(cu - 2.0, cv - 2.0), P(cu + 2.0, cv + 2.0)], fill=(120, 120, 120))
-    for ut in TANKS: d.ellipse([P(ut - TANK_R, TANK_V0), P(ut + TANK_R, TANK_V0 + TANK_L)], fill=(214, 218, 222), outline=(90, 90, 90))
+    for ut in TANKS: d.ellipse([P(ut - TANK_R, TANK_V0 - TANK_R), P(ut + TANK_R, TANK_V0 + TANK_R)], fill=(214, 218, 222), outline=(90, 90, 90), width=2); d.ellipse([P(ut - 0.5, TANK_V0 - 0.5), P(ut + 0.5, TANK_V0 + 0.5)], outline=(120, 120, 120))
+    for r in VEAUX_PENS: R((r[0], r[1], r[2], r[3]), (236, 222, 176), (150, 120, 60), 2)
+    R(PREP_VEAUX, (200, 215, 235), (50, 90, 150), 2); T(PREP_VEAUX[0], PREP_VEAUX[1] - 1.0, 'prepa lait', (50, 90, 150))
     for c in CORNADIS: d.line([P(c, 3.6), P(c, BARN_V1 - 3.2)], fill=(30, 140, 70), width=3)
     for l in logettes():
         x, y = P(l['u'], l['v']); dx = math.cos(l['cap']) * 0.9 * K; d.ellipse([x - 0.65 * K, y - 0.22 * K, x + 0.65 * K, y + 0.22 * K], fill=(50, 50, 50)); d.ellipse([x + dx - 0.2 * K, y - 0.2 * K, x + dx + 0.2 * K, y + 0.2 * K], fill=(200, 60, 60))
@@ -347,13 +354,54 @@ def schema_circulation(chemin_png, K=16):
               f"Logettes {n}. Ruptures : {len(echecs)} {'(AUCUNE)' if not echecs else echecs[:3]}  [logettes fermees, F1/F2/F3 non marchables, 4-connexite, erosion 0,3 m, ALLER + RETOUR pour chaque logette]",
               'Largeurs libres mesurees (m, exigee) : ' + ' | '.join(f'{k} {float(v[0])}/{v[1]}' for k, v in LG.items()),
               f"Entonnoir : 2 couloirs, {mp['funnel_m2']} m2 au total, zone de fusion {mp['fusion_m2']} m2, plus grand disque {mp['funnel_plus_grand_disque_m']} m ; carrousel a {mp['carrousel_dist_mur_sud_m']} m du mur sud (couloir sud entre les deux, {mp['carrousel_dist_couloir_sud_m']} m de garde)",
-              f"Equipement dans un couloir : {mp['equipement_dans_couloir_m2']} m2 ; surface commune flux d'entree / flux paddock (tolerance 0,3 m) : {mp['croisement_entree_vs_paddock_m2']} m2 (jonctions) ; cuves 2 x {mp['cuves_m3'] / 2:.1f} = {mp['cuves_m3']} m3"]
+              f"Equipement dans un couloir : {mp['equipement_dans_couloir_m2']} m2 ; surface commune flux d'entree / flux paddock (tolerance 0,3 m) : {mp['croisement_entree_vs_paddock_m2']} m2 (jonctions) ; 3 tanks verticaux = {mp['cuves_m3']} m3"]
     out = []
     for l_ in lignes:
         while len(l_) > 168: k = l_.rfind(' ', 0, 168); out.append(l_[:k]); l_ = '  ' + l_[k + 1:]
         out.append(l_)
     for i, s_ in enumerate(out): d.text((8, y0 + i * 14), s_, fill=(0, 0, 0))
     im.save(chemin_png); return ok, n, echecs
+
+
+def schema_p1(chemin_png, K=16):
+    """Plan P1 (v11) : schéma de base + flèches nourrissage / évacuation du fumier / traite / lait / veaux."""
+    schema_circulation(chemin_png, K)
+    im = Image.open(chemin_png).convert('RGB'); W, H = im.size
+    im2 = Image.new('RGB', (W, H + 150), (244, 243, 238)); im2.paste(im, (0, 0)); d = ImageDraw.Draw(im2, 'RGBA')
+    P = lambda u, v: (u * K, v * K)
+    def fl(pts, col, w=5, dash=False):
+        xy = [P(*p_) for p_ in pts]
+        if dash:
+            for (a_, b_) in zip(xy[:-1], xy[1:]):
+                L_ = math.hypot(b_[0] - a_[0], b_[1] - a_[1]); n_ = max(1, int(L_ / 14))
+                for k in range(0, n_, 2): d.line([(a_[0] + (b_[0] - a_[0]) * k / n_, a_[1] + (b_[1] - a_[1]) * k / n_), (a_[0] + (b_[0] - a_[0]) * (k + 1) / n_, a_[1] + (b_[1] - a_[1]) * (k + 1) / n_)], fill=col, width=w)
+        else: d.line(xy, fill=col, width=w, joint='curve')
+        (x0, y0), (x1, y1) = xy[-2], xy[-1]; ang = math.atan2(y1 - y0, x1 - x0)
+        d.polygon([(x1, y1), (x1 - 14 * math.cos(ang - 0.4), y1 - 14 * math.sin(ang - 0.4)), (x1 - 14 * math.cos(ang + 0.4), y1 - 14 * math.sin(ang + 0.4))], fill=col)
+    OLIVE, MARR, BLEU, CYAN = (120, 150, 20, 235), (120, 70, 20, 235), (20, 70, 220, 235), (0, 160, 200, 235)
+    for n_ in ('F1', 'F2', 'F3'):                                                       # 1) NOURRISSAGE : table de fourrage continue + mélangeuse
+        u = (BU[n_][0] + BU[n_][1]) / 2; d.rectangle([P(u - 0.35, IN['v0']), P(u + 0.35, BARN_V1)], fill=(214, 190, 80, 120)) if False else None
+        fl([(u, 5.0), (u, 34.0)], OLIVE, 7)
+    d.text(P(BU['F2'][0] + 0.2, 31.0), 'melangeuse + ouvrier', fill=(80, 100, 10)); d.rectangle([P(BU['F2'][0] + 0.8, 17.0), P(BU['F2'][1] - 0.8, 21.0)], fill=(200, 60, 40, 200), outline=(90, 20, 10))
+    for n_ in ('A1', 'A2'):                                                             # 2) FUMIER : caniveau de raclage central + racleur automatique, vers le bout, puis fosse
+        u = (BU[n_][0] + BU[n_][1]) / 2; d.rectangle([P(u - 0.25, IN['v0']), P(u + 0.25, BARN_V1 - 1.5)], fill=(90, 60, 30, 170)); fl([(u + 0.7, 4.0), (u + 0.7, 33.0)], MARR, 5, True)
+    d.text(P(BU['A1'][0] + 0.1, 35.0), 'caniveau + racleur', fill=(110, 60, 20)); d.text(P(BU['A2'][0] + 0.1, 35.0), 'caniveau + racleur', fill=(110, 60, 20))
+    fl([(BU['A1'][0] + 1.5, 36.3), (23.5, 36.3), (21.8, 36.3)], MARR, 3, True)
+    # 3) TRAITE : desengagement par l'arriere (deja trace en orange/rouge) ; 4) LAIT : carrousel -> conduite 4,6 m -> nourrice des tanks -> robinet -> table de preparation -> veaux
+    cu, cv = CARRE['cu'], CARRE['cv']
+    fl([(cu - 1.8, TUYAU_LAIT_V), (13.9, TUYAU_LAIT_V), (ROBINET_TANK[0] + 1.0, TUYAU_LAIT_V)], BLEU, 6, True)
+    fl([ROBINET_TANK, (ROBINET_TANK[0] - 0.3, PREP_VEAUX[1])], CYAN, 5, False)
+    for r in VEAUX_PENS[:3]: fl([(PREP_VEAUX[0] - 0.3, PREP_VEAUX[1] + 0.5), ((r[0] + r[2]) / 2, r[1] - 0.2)], CYAN, 2)
+    d.text(P(7.0, 53.7), '6 cases veaux (biberon)', fill=(20, 90, 130)); d.text(P(6.5, 43.0), '3 tanks verticaux 3 x 37 m3', fill=(40, 40, 40))
+    d.text(P(23.0, 48.9), 'conduite de lait a 4,6 m (potences) ', fill=(20, 70, 220))
+    d.rectangle([(0, H), (W, H + 150)], fill=(244, 243, 238))
+    lg = ["P1 : olive = table de fourrage CONTINUE devant les cornadis, vaches face a face (F1 | F2 | F3), melangeuse + ouvrier pousse-fourrage ; marron pointille = caniveau de raclage + racleur dans A1/A2 (a l'arriere des logettes) -> fosse ;",
+          "orange = la vache RECULE hors de sa logette dans A1/A2 ; rouge = 2 couloirs VIDES de 3,2 m (aucun abreuvoir, barriere, auge, materiel, humain a poste fixe) -> goulot -> carrousel ; vert = sortie -> couloir de retour VIDE -> porte de tri -> etable ou paddock ;",
+          "bleu pointille = conduite de lait au plafond (4,6 m) carrousel -> 3 tanks ; cyan = robinet de soutirage -> table de preparation -> 6 cases veaux (humain avec biberon). Abreuvoirs UNIQUEMENT dans les 4 alcoves laterales hors passage."]
+    for i, l_ in enumerate(lg):
+        while len(l_) > 170: k = l_.rfind(' ', 0, 170); d.text((8, H + 6 + i * 36), l_[:k], fill=(0, 0, 0)); l_ = l_[k + 1:]; i += 0.5
+        d.text((8, H + 6 + i * 36), l_, fill=(0, 0, 0))
+    im2.save(chemin_png)
 
 
 def contre_epreuve():
@@ -372,4 +420,4 @@ if __name__ == '__main__':
     LG, _ = largeurs()
     for k, v in LG.items(): print('  largeur', k, v, 'OK' if v[0] >= v[1] - 0.05 else '<<< TROP ETROIT')
     print(mesures_plan())
-    schema_circulation(os.path.join(o, 'schema_circulation.png'))
+    schema_circulation(os.path.join(o, 'schema_circulation.png')); schema_p1(os.path.join(o, 'schema_p1.png'))
