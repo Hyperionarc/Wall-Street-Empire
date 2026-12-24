@@ -1436,6 +1436,11 @@ body.vnx #vnav .vnd::before,body.vnm #vnav .vnd::before{height:auto;margin-botto
 #vnav .vni .vnt{opacity:0;transition:opacity .12s;color:var(--fg);overflow:hidden;text-overflow:ellipsis}
 body.vnx #vnav .vni .vnt,body.vnm #vnav .vni .vnt{opacity:1}
 #vnav .vni:hover{background:rgba(255,255,255,.06);color:var(--fg)}
+#vntip{position:fixed;z-index:200;display:none;max-width:260px;padding:8px 11px;border-radius:9px;background:rgba(9,13,36,.97);border:1px solid rgba(242,184,75,.6);box-shadow:0 6px 22px rgba(0,0,0,.55);color:var(--fg);pointer-events:none;font:12.5px/1.35 var(--font-b)}
+#vntip b{display:block;color:var(--gold);font-size:13.5px;margin-bottom:2px}
+#vntip::before{content:"";position:absolute;left:-6px;top:var(--ay,16px);width:10px;height:10px;background:rgba(9,13,36,.97);border-left:1px solid rgba(242,184,75,.6);border-bottom:1px solid rgba(242,184,75,.6);transform:rotate(45deg)}
+#vnav .vni:focus-visible{background:rgba(255,255,255,.06);color:var(--fg);outline:2px solid rgba(242,184,75,.7);outline-offset:-2px}
+
 #vnav .vni[aria-current="true"]{background:linear-gradient(90deg,rgba(242,184,75,.22),rgba(242,184,75,.04));border-color:rgba(242,184,75,.55);color:var(--gold)}
 #vnav .vni[aria-current="true"] .vnt{color:var(--gold)}
 #vnav .vni .ndot{position:absolute;top:7px;left:31px;width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px rgba(9,13,36,.95)}
@@ -27841,10 +27846,10 @@ const VN = [
   { k: 'mfg', n: 'Guide du fabricant', d: 'de quoi chaque produit est fait', act: () => vnGuide(false) },
   { k: 'farm', n: 'Guide du fermier', d: 'cultures et élevages', act: () => vnGuide(true) },
   { k: 'goals', n: 'Objectifs et missions', d: 'scénario, jalons, tutoriel, apprendre', tabs: [['goals', 'Objectifs'], ['edu', 'Apprendre']] },
-  { k: 'dec', n: 'Décisions en attente', btn: 'decBtn', xp: 'decp' },
+  { k: 'dec', n: 'Décisions en attente', d: 'offres, contrats, licences, offensives : le jeu continue pendant que tu choisis', btn: 'decBtn', xp: 'decp' },
   { k: 'game', n: 'Réglages et partie', d: 'sauvegarde, nouvelle partie, calque, transparence', tabs: [['game', 'Partie']] },
-  { k: 'help', n: 'Aide', btn: 'helpBtn', xp: 'helpp' },
-  { k: 'jr', n: 'Journal', btn: 'jrBtn', xp: 'jrp', dock: 1 },
+  { k: 'help', n: 'Aide', d: 'étape du tutoriel et conseil selon ta situation', btn: 'helpBtn', xp: 'helpp' },
+  { k: 'jr', n: 'Journal', d: 'tout ce qui s\'est passé, daté et classé : le jeu continue', btn: 'jrBtn', xp: 'jrp', dock: 1 },
   { k: 'city', n: 'Ville et économie', d: 'population, emploi, humeur, macroéconomie', tabs: [['city', 'Ville et économie'], ['net', 'Réseau']], dock: 1 },
   { k: 'rd', n: 'Recherches', d: 'technologies, R&D, brevets', tabs: [['tech', 'Technologies'], ['rdp', 'R&D et brevets']], dock: 1 },
   { k: 'annc', n: 'Annonces des concurrents', d: 'offres, lancements, offensives, OPA, classements', tabs: [['annc', 'Annonces'], ['rivals', 'Concurrents'], ['rank', 'Classements']], dock: 1 }
@@ -27924,6 +27929,13 @@ function vnBuild() {
     if (i && VN[i - 1] && !g.dock && (g.k === 'mfg' || g.k === 'dec')) L.insertAdjacentHTML('beforeend', '<i class="vnsep" aria-hidden="true"></i>');
     (g.dock ? D : L).appendChild(b);
   });
+  // Infobulle immédiate au survol / au clavier : nom de la rubrique + ce qu'elle contient (le title natif met 1 s à venir et se perd)
+  const tip = document.createElement('div'); tip.id = 'vntip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip);
+  const tipOf = b => { const g = vnGrp(b.dataset.vn); if (!g) return b.getAttribute('aria-label') || ''; const act = vnActive() === g.k; return `<b>${g.n}</b>${g.d ? g.d.charAt(0).toUpperCase() + g.d.slice(1) : ''}${g.dock ? '<br><i style="opacity:.7">Accès rapide</i>' : ''}${act ? '<br><i style="color:var(--gold)">Ouvert : clique pour refermer</i>' : ''}`; };
+  const tipShow = b => { tip.innerHTML = tipOf(b); tip.style.display = 'block'; const r = b.getBoundingClientRect(), h = tip.offsetHeight; let y = Math.round(r.top + r.height / 2 - h / 2); y = Math.max(6, Math.min(innerHeight - h - 6, y)); tip.style.left = Math.round(r.right + 10) + 'px'; tip.style.top = y + 'px'; tip.style.setProperty('--ay', Math.round(r.top + r.height / 2 - y - 5) + 'px'); };
+  const tipHide = () => { tip.style.display = 'none'; };
+  nav.querySelectorAll('[data-vn]').forEach(b => { b.removeAttribute('title'); b.addEventListener('pointerenter', () => tipShow(b)); b.addEventListener('pointerleave', tipHide); b.addEventListener('focus', () => { if (b.matches(':focus-visible')) tipShow(b); }); b.addEventListener('blur', tipHide); b.addEventListener('click', tipHide); });
+  nav.addEventListener('scroll', tipHide, true); window.addEventListener('blur', tipHide);
   ['pointerdown', 'pointerup', 'wheel'].forEach(t => nav.addEventListener(t, ev => ev.stopPropagation(), { passive: true }));
   el('vnTgl').addEventListener('click', e => { e.stopPropagation(); if (isCmp()) vnDrawer(false); else vnExpand(!document.body.classList.contains('vnx')); });
   el('vnMob').addEventListener('click', e => { e.stopPropagation(); vnDrawer(!document.body.classList.contains('vnm')); vnSync(); });
