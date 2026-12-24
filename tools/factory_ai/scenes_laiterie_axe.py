@@ -67,9 +67,11 @@ LAITERIE = dict(u0=6.0, u1=20.0, v0=44.0, v1=53.5, egout=7.0, faite=8.4, mur=BLA
 TANKS = (8.7, 12.1, 15.5)                                                                          # P1 : 3 grands tanks VERTICAUX inox (u des axes), Ø3,0 m x 5,2 m utiles ~ 37 m3 pièce = ~110 000 L
 TANK_R = 1.5; TANK_L = 5.2; TANK_V0 = 46.6                                                         # rayon, hauteur de virole, v de l'axe
 CAB_TECH = [(18.4, 45.4, 1.8, 1.1)]                                                                # armoire technique (tanks) ; tout le reste du local = aire de travail
-VEAUX_PENS = [(6.8 + 1.2 * k, 52.0, 8.0 + 1.2 * k, 53.25) for k in range(6)]                       # 6 cases à veaux le long du mur sud (bas) du local des tanks
-PREP_VEAUX = (15.2, 50.0, 17.4, 51.1)                                                              # table de préparation du lait (chauffe-lait, seaux à tétines, biberons)
-ROBINET_TANK = (16.9, 48.5)                                                                        # soutirage du lait sur la nourrice des tanks
+NURSERIE = dict(u0=0.9, u1=6.0, v0=44.0, v1=53.5, egout=3.0, faite=4.2, mur=BLANC, toit=(150, 154, 156))   # petit bâtiment attenant à l'OUEST de l'aile du lait (hygiène : pas de veaux dans le local des tanks)
+VEAUX_PENS = [(1.2, 44.8 + 1.3 * k, 2.7, 44.8 + 1.3 * (k + 1)) for k in range(6)]                  # 6 cases individuelles le long du mur ouest de la nurserie (paille), couloir de travail à l'est
+PREP_VEAUX = (3.1, 50.2, 4.9, 51.4)                                                                # table de préparation du lait (chauffe-lait, seaux à tétines, biberons)
+PASSE_LAIT = (6.0, 47.9, 49.5)                                                                     # petit couloir : ouverture 1,6 m dans le mur ouest de l'aile (u, v0, v1), 2,3 m de haut
+ROBINET_TANK = (6.6, 48.4)                                                                         # soutirage du lait sur la nourrice, côté ouest, devant l'ouverture
 TUYAU_LAIT_Z = 4.6                                                                                 # conduite de lait : 4,6 m au-dessus du sol, sur potences (>= 3 m exigé)
 TUYAU_LAIT_V = 49.0
 
@@ -279,8 +281,8 @@ def cam_int(Wc=1440, Hc=720, kx=14.2):
     from gabarit_iso import Cam
     import contrat as K
     wc = 2 * K.CASE_M * kx; c = Cam(1, 1, wc, Wc, Hc); ky = kx / 2; kz = c.kz
-    xmin, xmax = (6.0 - 53.5), (46.8 - 3.0)
-    ymin = min((20.0 + 3.0) * ky - kz * 5.4, (6.0 + 44.0) * ky - kz * 4.8)
+    xmin, xmax = (NURSERIE['u0'] - 53.8), (46.8 - 3.0)
+    ymin = min((20.0 + 3.0) * ky - kz * 5.4, (6.0 + 44.0) * ky - kz * LAITERIE['egout'], (NURSERIE['u0'] + 44.0) * ky - kz * NURSERIE['egout'])
     c.ox = Wc / 2 - (xmin + xmax) / 2 * kx; c.oy = 44 - ymin
     return c
 
@@ -314,8 +316,9 @@ def schema_circulation(chemin_png, K=16):
     for r in ABREUVOIRS_INT: R(r, (96, 150, 190), (30, 60, 120))
     cu, cv, Rr = CARRE['cu'], CARRE['cv'], CARRE['R']; d.ellipse([P(cu - Rr, cv - Rr), P(cu + Rr, cv + Rr)], fill=(190, 190, 190), outline=(40, 40, 40), width=2); d.ellipse([P(cu - 2.0, cv - 2.0), P(cu + 2.0, cv + 2.0)], fill=(120, 120, 120))
     for ut in TANKS: d.ellipse([P(ut - TANK_R, TANK_V0 - TANK_R), P(ut + TANK_R, TANK_V0 + TANK_R)], fill=(214, 218, 222), outline=(90, 90, 90), width=2); d.ellipse([P(ut - 0.5, TANK_V0 - 0.5), P(ut + 0.5, TANK_V0 + 0.5)], outline=(120, 120, 120))
+    R((NURSERIE['u0'], NURSERIE['v0'], NURSERIE['u1'], NURSERIE['v1']), (246, 240, 226), (50, 50, 50), 3)
     for r in VEAUX_PENS: R((r[0], r[1], r[2], r[3]), (236, 222, 176), (150, 120, 60), 2)
-    R(PREP_VEAUX, (200, 215, 235), (50, 90, 150), 2); T(PREP_VEAUX[0], PREP_VEAUX[1] - 1.0, 'prepa lait', (50, 90, 150))
+    R(PREP_VEAUX, (200, 215, 235), (50, 90, 150), 2); T(PREP_VEAUX[0], PREP_VEAUX[1] - 0.8, 'prepa lait', (50, 90, 150)); d.line([P(PASSE_LAIT[0], PASSE_LAIT[1]), P(PASSE_LAIT[0], PASSE_LAIT[2])], fill=(244, 243, 238), width=5)
     for c in CORNADIS: d.line([P(c, 3.6), P(c, BARN_V1 - 3.2)], fill=(30, 140, 70), width=3)
     for l in logettes():
         x, y = P(l['u'], l['v']); dx = math.cos(l['cap']) * 0.9 * K; d.ellipse([x - 0.65 * K, y - 0.22 * K, x + 0.65 * K, y + 0.22 * K], fill=(50, 50, 50)); d.ellipse([x + dx - 0.2 * K, y - 0.2 * K, x + dx + 0.2 * K, y + 0.2 * K], fill=(200, 60, 60))
@@ -390,9 +393,9 @@ def schema_p1(chemin_png, K=16):
     # 3) TRAITE : desengagement par l'arriere (deja trace en orange/rouge) ; 4) LAIT : carrousel -> conduite 4,6 m -> nourrice des tanks -> robinet -> table de preparation -> veaux
     cu, cv = CARRE['cu'], CARRE['cv']
     fl([(cu - 1.8, TUYAU_LAIT_V), (13.9, TUYAU_LAIT_V), (ROBINET_TANK[0] + 1.0, TUYAU_LAIT_V)], BLEU, 6, True)
-    fl([ROBINET_TANK, (ROBINET_TANK[0] - 0.3, PREP_VEAUX[1])], CYAN, 5, False)
-    for r in VEAUX_PENS[:3]: fl([(PREP_VEAUX[0] - 0.3, PREP_VEAUX[1] + 0.5), ((r[0] + r[2]) / 2, r[1] - 0.2)], CYAN, 2)
-    d.text(P(7.0, 53.7), '6 cases veaux (biberon)', fill=(20, 90, 130)); d.text(P(6.5, 43.0), '3 tanks verticaux 3 x 37 m3', fill=(40, 40, 40))
+    fl([ROBINET_TANK, (5.0, 48.7), (4.2, PREP_VEAUX[1])], CYAN, 5, False)
+    for r in VEAUX_PENS[:3]: fl([(PREP_VEAUX[0] - 0.2, PREP_VEAUX[1] + 0.1), (r[2] + 0.5, (r[1] + r[3]) / 2)], CYAN, 2)
+    d.text(P(0.9, 53.8), 'NURSERIE : 6 cases veaux', fill=(20, 90, 130)); d.text(P(6.5, 43.0), '3 tanks verticaux 3 x 37 m3', fill=(40, 40, 40))
     d.text(P(23.0, 48.9), 'conduite de lait a 4,6 m (potences) ', fill=(20, 70, 220))
     d.rectangle([(0, H), (W, H + 150)], fill=(244, 243, 238))
     lg = ["P1 : olive = table de fourrage CONTINUE devant les cornadis, vaches face a face (F1 | F2 | F3), melangeuse + ouvrier pousse-fourrage ; marron pointille = caniveau de raclage + racleur dans A1/A2 (a l'arriere des logettes) -> fosse ;",
