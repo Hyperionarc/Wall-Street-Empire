@@ -20162,7 +20162,7 @@ function navBoatsDraw(now) {   // bateaux en mouvement (au-dessus du bâti, comm
 }
 // Avant le bâti : pontons et bateaux amarrés (port municipal, tes ports), cales et navires à flot des chantiers
 function navWaterDraw(vr) {
-  if (!S || !S.grid) return; const A = S.nav, vis = (x, y) => x >= vr.x0 - 4 && x <= vr.x1 + 4 && y >= vr.y0 - 4 && y <= vr.y1 + 4;
+  if (!S || !S.grid) return; const A = S.nav, XM = CN2_ON ? 12 : 4, vis = (x, y) => x >= vr.x0 - XM && x <= vr.x1 + 4 && y >= vr.y0 - 4 && y <= vr.y1 + 4;   // ?cn=v2 : le remorqueur est à 10 cases à l'est du chantier, il ne doit pas disparaître quand le chantier sort du cadre
   if (BAY.on && vis(80, 22)) { const oc = A && A.tm && A.tm.B ? A.tm.occ / A.tm.B : 0.7; [79.5, 80.5, 81.5].forEach((x, i) => navPontoons(x, 23, [0, -1], 2.3, oc, 7 + i, 0)); }
   eachBiz(c => { if (!NAV_T[c.t] || !vis(c.x, c.y)) return; const d = navWaterDir(c.x, c.y, c.w, c.h); if (!d) return; const e = [-d[1], d[0]];
     const sp = d[0] ? c.h : c.w, ex0 = d[0] > 0 ? c.x + c.w : d[0] < 0 ? c.x : c.x, ey0 = d[1] > 0 ? c.y + c.h : d[1] < 0 ? c.y : c.y, at = k => [ex0 + (d[0] ? 0 : k), ey0 + (d[1] ? 0 : k)];
@@ -20231,7 +20231,7 @@ function cnOrders(a) {   // [sur cale], [à flot], navire livré à quai
 }
 function cnDrawYard(a, now) {   // bâti (case avant) : chantier, coques sur la cale, portique ; renvoie false si le dessin HD ne s'applique pas
   const d = cnDir(a); if (!d || !cnOk()) return false; const O = cnOrders(a);
-  ctx.save(); cnMirror(a, d); const top = cnSpr('chantier_naval', a, 0, 0, 3, 3, 0);
+  ctx.save(); cnMirror(a, d); const top = cnSpr(CN2_ON && vvOk('chantier_naval_v2') ? 'chantier_naval_v2' : 'chantier_naval', a, 0, 0, 3, 3, 0);
   const sl = O.slip.map(o => ({ o, k: CN_KIND[NAV_SHIPS[o.k].kind] })).filter(q => CN_HULL[q.k]), put = [];
   if (sl.length) { put.push([sl[0], 28.6]); if (sl[1] && CN_HULL[sl[0].k][0] + CN_HULL[sl[1].k][0] <= 27) put.push([sl[1], 28.6 - CN_HULL[sl[0].k][0] - 0.8]); }   // deux petites coques en tandem si elles tiennent sur la cale
   put.reverse().forEach(([q, xs]) => { const F = cnHullFrame(q.k); cnSpr(cnHullName(q.k, cnStage(q.o.pr)), a, xs - (F.L + 1), 20 - F.zc, F.W / 10, F.D / 10, CN_KY * CN_ZPM); });
@@ -20245,9 +20245,38 @@ function cnHullAfloat(a, k, st, X, Zc) {   // navire à flot le long du ponton :
   cnSpr(name, a, X - 1, Zc - F.zc, F.W / 10, F.D / 10, -F.Tw * CN_ZPM); ctx.restore();
   ctx.save(); ctx.globalAlpha = 0.35; ctx.strokeStyle = '#e8f1f4'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.stroke(); ctx.restore();   // liseré d'écume à la flottaison
 }
+// ---- ?cn=v2 : bassin du chantier (docs/journal/chantier_naval_v2.md) ----
+const CN_TUG = { L: 28, B: 8.4, FR: 2, W: 3.2, D: 1.24 };   // remorqueur portuaire ASD (m) ; image chantier_remorqueur_v2 : cadre (L + 4) × (B + 4), proue vers la mer (+X), flottaison dans le plan de la dalle
+const cnTugPlan = t => t < 0.1 ? 0.8 + 0.2 * Math.sqrt(Math.max(0, 1 - Math.pow(1 - t / 0.1, 2))) : t < 0.56 ? 1 : Math.pow(Math.max(0, 1 - Math.pow((t - 0.56) / 0.44, 1.7)), 0.6);   // même contour que tugPlan (chantier.js)
+function cnWater2(a, d, list) {
+  const pn = performance.now(), ph = (a.x * 7 + a.y * 3) % 6.28, T = CN_TUG, w = (u, v, h) => { const q = iso(a.x + u / 10, a.y + v / 10); return [q.x, q.y - (h || 0) * CN_ZPM]; };
+  ctx.save(); cnMirror(a, d); cnSpr('chantier_ponton', a, 30, 0, 3, 1, 0);
+  const X0 = 34; let z = 4.5, last = null;   // proue à 4 m de la tête du quai (le pied du quai et ses défenses ne mordent plus la coque), bord contre les défenses du ponton (Z 4,3)
+  list.forEach(q => { const F = cnHullFrame(q.k), zc = z + F.B / 2; cnHullAfloat(a, q.k, cnStage(q.o.pr), X0, zc); last = { X: X0 + F.L, zc, B: F.B }; z += F.B + 0.6; });
+  // remorqueur : au milieu du bassin, proue vers la sortie, aussière tendue de son treuil arrière à la poupe du navire le plus à l'extérieur ; sans navire à flot il attend au large
+  const tow = !!last, XT = (tow ? last.X + 10 + T.L / 2 : 64) + 0.35 * Math.sin(pn / 3100 + ph) + (tow ? 0 : 1.6 * Math.sin(pn / 7300 + ph)), ZT = (tow ? last.zc + 8 : 19) + (tow ? 0 : 0.8 * Math.sin(pn / 5600 + ph));
+  const bob = 0.9 * Math.sin(pn / 1250 + ph) * CN_ZPM / 4;
+  const out = k => { const P0 = [], P1 = []; for (let i = 0; i <= 28; i++) { const t = i / 28, hw = T.B / 2 * cnTugPlan(t) + k; P0.push(w(XT - T.L / 2 + t * T.L, ZT - hw)); P1.push(w(XT - T.L / 2 + t * T.L, ZT + hw)); } return P0.concat(P1.reverse()); };
+  const poly = (pts, f) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); f(); };
+  ctx.save(); poly(out(0.9), () => { ctx.fillStyle = 'rgba(12,38,58,0.20)'; ctx.fill(); });   // eau assombrie sous et autour de la coque
+  const wash = (u, v, r, al) => { const c = w(u, v), g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r * 13.2); g.addColorStop(0, 'rgba(240,248,250,' + al + ')'); g.addColorStop(1, 'rgba(240,248,250,0)'); ctx.save(); ctx.translate(c[0], c[1]); ctx.scale(1, 0.5); ctx.translate(-c[0], -c[1]); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c[0], c[1], r * 13.2, 0, 7); ctx.fill(); ctx.restore(); };
+  const sw = 0.55 + 0.45 * Math.sin(pn / 900 + ph);   // brassage des hélices azimutales (deux nuages d'écume sous la poupe)
+  if (tow) { [-2.3, 2.3].forEach(dz => wash(XT - T.L / 2 - 1.8, ZT + dz, 2.3 + 0.25 * sw, 0.42 + 0.1 * sw)); } else [-2.3, 2.3].forEach(dz => wash(XT - T.L / 2 - 1.0, ZT + dz, 1.5, 0.16));
+  ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(236,246,250,0.20)'; ctx.lineWidth = 1.4; [-3, -1, 1, 3].forEach((dz, i) => { const q0 = w(XT - T.L / 2 - 2.4 - i * 0.5, ZT + dz), q1 = w(XT - T.L / 2 - 8 - 3 * (i % 2), ZT + dz * 1.5); ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.stroke(); });   // filets de remous derrière
+  poly(out(0.35), () => { ctx.strokeStyle = 'rgba(236,246,250,0.62)'; ctx.lineWidth = 2.2; ctx.stroke(); });   // liseré d'écume à la flottaison
+  { const b = w(XT + T.L / 2 + 0.2, ZT); ctx.fillStyle = 'rgba(240,248,250,0.5)'; ctx.beginPath(); ctx.ellipse(b[0] - 3, b[1] + 1, 12, 5, 0, 0, 7); ctx.fill(); }   // moustache d'étrave
+  ctx.restore();
+  cnSpr('chantier_remorqueur_v2', a, XT - (T.L + 2 * T.FR) / 2, ZT - (T.B + 2 * T.FR) / 2, T.W, T.D, bob);
+  if (tow) {   // aussière : du rouleau de l'arche de remorquage (≈ 5 m) à la poupe du navire (bitte de pont, ≈ 1,7 m), légère chute au milieu
+    const p0 = w(XT - T.L / 2 + 1.05, ZT, 5.0 + bob / CN_ZPM), p1 = w(last.X - 1.4, last.zc, 1.7), mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2 + 3.5;
+    ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(32,28,22,0.95)'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.quadraticCurveTo(mx, my, p1[0], p1[1]); ctx.stroke();
+    ctx.strokeStyle = 'rgba(176,152,106,0.95)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.quadraticCurveTo(mx, my, p1[0], p1[1]); ctx.stroke(); ctx.restore(); }
+  ctx.restore();
+}
 function cnWater(a) {   // avant le bâti : ponton d'armement, navires à couple (le plus avancé contre le ponton), remorqueur
   const d = cnDir(a); if (!d || !cnOk() || !vvOk('chantier_ponton')) return false; const O = cnOrders(a);
   const list = O.afloat.slice().sort((p, q) => q.pr - p.pr).concat(O.done ? [O.done] : []).map(o => ({ o, k: CN_KIND[NAV_SHIPS[o.k].kind] })).filter(q => CN_HULL[q.k]).slice(0, 2);
+  if (CN2_ON && vvOk('chantier_remorqueur_v2')) { cnWater2(a, d, list); return true; }   // ?cn=v2 : coques à 4 m de la tête du quai, remorqueur au milieu du bassin
   ctx.save(); cnMirror(a, d); cnSpr('chantier_ponton', a, 30, 0, 3, 1, 0);
   let z = 4.35; list.forEach((q, j) => { const F = cnHullFrame(q.k), zc = z + F.B / 2; cnHullAfloat(a, q.k, cnStage(q.o.pr), 30.6, zc); z += F.B + 0.5; });
   if (list.length && vvOk('port_remorqueur_ne')) { const F = cnHullFrame(list[list.length - 1].k), t = iso(a.x + (30.6 + F.L * 0.62) / 10, a.y + (z + 2.4) / 10); vvSpr('port_remorqueur_ne', t.x, t.y, 34); }   // remorqueur en poussée contre le bordé
@@ -20525,7 +20554,7 @@ function mpZoneDraw(p, x, y) {   // zone du chantier naval : aplat jaune, liser�
   [[0, -1, A, B], [1, 0, B, C], [0, 1, C, D], [-1, 0, D, A]].forEach(([dx, dy, a, b]) => { if (!inZ(x + dx, y + dy) && !gtWater(x + dx, y + dy)) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); } }); ctx.stroke();
   ctx.strokeStyle = 'rgba(214,170,52,.6)'; ctx.lineWidth = lw; ctx.setLineDash([8, 8]); ctx.beginPath(); const m = 0.12, a = P(m, m), b = P(1 - m, m), c = P(1 - m, 1 - m), d = P(m, 1 - m);
   ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.stroke(); ctx.restore();
-  const dn = CN_DECO[x + ',' + y]; if (dn && vvOk(dn)) vvDraw(dn, p, 1, null, [1, 1]);   // aire de stockage du chantier (décor)
+  const dn0 = CN_DECO[x + ',' + y], dn = CN2_ON && dn0 === 'chantier_travelift' && vvOk('chantier_travelift_v2') ? 'chantier_travelift_v2' : dn0; if (dn && vvOk(dn)) vvDraw(dn, p, 1, null, [1, 1]);   // aire de stockage du chantier (décor)
 }
 const fdmPair = c => !!c && c.t === 'npc' && c.k === 'fdm' && FDM.on && c.x === 75 && (c.y === 19 || c.y === 20) && [19, 20].every(v => { const q = S.grid[idx(75, v)]; return q && q.t === 'npc' && q.k === 'fdm'; });
 const FDM_HV = { vm: 1, t: 'npc', k: 'fdm', x: 75, y: 19, w: 1, h: 2 };   // Hôtel du Port : emprise virtuelle (tri de profondeur au centre)
@@ -25871,6 +25900,12 @@ function isoV2Apply(n, e) {
   e.im = c2; P2DIM[n] = nd; return true;
 }
 Object.keys(P2HD).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; im.onload = () => { try { if (ISO2_ON) isoV2Apply(n, e); } catch (er) { /* sprite d'origine conservé */ } e.ok = true; }; im.src = P2HD[n]; });
+/* Chantier naval v2 (INTERRUPTEUR ?cn=v2, désactivé par défaut : sans lui, rien ci-dessous ne s'exécute et le rendu est celui d'avant). Retour de Rémy : « une espèce de bateau sous un ponton »
+   (coque amarrée contre la tête du quai), remorqueur « amarré à l'arrière » qui ne ressemble pas à un remorqueur. Sprites _v2 chargés depuis assets/phase2_hd (jamais embarqués dans city.html) ;
+   entrées P2DIM calculées par tools/sprites_procedural/pack_chantier_v2.py. */
+const CN2_ON = (() => { try { return new URLSearchParams(location.search).get('cn') === 'v2'; } catch (e) { return false; } })();
+const CN2_DIM = { chantier_naval_v2: [1200, 912, 6, 6, 1194, 905, 6, 1194, 570.4, 1.0, -1, -1], chantier_remorqueur_v2: [891, 516, 96, 6, 857, 438, 5.9, 885.1, 294.6, 1.0, -1, -1], chantier_travelift_v2: [408, 362, 25, 7, 382, 353, 6, 402, 256.1, 1.0, -1, -1] };
+if (CN2_ON) Object.keys(CN2_DIM).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; P2DIM[n] = CN2_DIM[n]; im.onload = () => { e.ok = true; }; im.src = '../assets/phase2_hd/' + n + '.png'; });
 // Grille stricte : le centre de la dalle détecté au build (rangée la plus large) est parfois une avancée de toit ou un auvent, très au-dessus du sol ; le bâtiment serait alors dessiné
 // une demi-case trop bas, « au milieu de 4 cases ». Pour les sprites de bâtiments, le centre de la dalle est recalculé depuis le bas de la silhouette (sommet avant du losange) quand l'écart dépasse 20 % de sa largeur.
 const P2_FIXC = {};
@@ -27410,7 +27445,7 @@ window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { l
 window.WSE.elev = { NV: ELEV_NV, T: ELEV_T, SPR: ELEV_SPR, INT: ELEV_INT, hens: elevHens, annex: elevAnnex, ZONE6: FARM_ZONE6, DENS: ELEV_DENS, HEN_K: ELEV_HEN_K, HEN_MAX: ELEV_HEN_MAX, nv: elevNV, tof: farmTof, costs: (T_, w_, h_) => farmCosts(T_, w_, h_), herd: (a, now) => herdList(a, now || 0, null) };   // nouvelles fermes d'élevage 6×6 (interrupteur, tests et captures)
 window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAudit, spr: fpSprCheck, city: fpTestCity, snap: snapAt, periOk, periDist, migrate: fpMigrate, monLink, monMulti, monFront };   // barème des tailles et grille stricte
 window.WSE.mpq = { MPQ, MPC, MP_BEACH, MP_LOTS, MP_ROADS, MP_YARD, MP_SZ, yard: mpYardState, bathers: mpBathers, season: mpSeason, beachN: mpBeachN, pair: fdmPair, clear: mpClear, set: mpSet };   // marina et plage : tests (t135)
-window.WSE.cn = { HULL: CN_HULL, KIND: CN_KIND, DECO: CN_DECO, STAGE: CN_STAGE, stage: cnStage, txt: cnStageTxt, ok: cnOk, dir: cnDir, orders: cnOrders, yardC: MP_YARD_C };   // chantier naval HD : tests (t137)
+window.WSE.cn = { HULL: CN_HULL, KIND: CN_KIND, DECO: CN_DECO, STAGE: CN_STAGE, stage: cnStage, txt: cnStageTxt, ok: cnOk, dir: cnDir, orders: cnOrders, yardC: MP_YARD_C, v2: CN2_ON, dim2: CN2_DIM, tug: CN_TUG };   // chantier naval HD : tests (t137)
 window.WSE.fdm = { FDM, FDM_C, FDM_LOTS, FDM_PROM, FDM_NPC, pole: fdmPole, trf: fdmTrf, reach: fdmReach, mk: fdmMk, rent: fdmRent, src: fdmSrc, shops: fdmShops, card: fdmCard, kind: fdmKind, V: () => S._fdmV };   // front de mer : tests (t129)
 window.WSE.traffic = { cars: () => cars.filter(c => c.off == null), all: () => cars, reset: () => { cars = []; }, update: updateCars, refresh: refreshRoadList, pos: carPos, close: carsClose, geom: carGeom, rec: VEH_REC, own: () => carOwn, dec: i => !!decor[i], meta: () => VEH_META, ok: () => VEH_OK, img: () => VEH_IMG, pick: vehPick, gap: carGapOf, air: { exit: () => carAirX, stop: () => carAirS, pick: carAirPick, dist: (x, y) => carAirD && inb(x, y) ? carAirD[idx(x, y)] : -1, K: CAR_AIR_K, st: CAR_AIR } };   // route de l'aéroport : sortie de carte, dépose
 window.WSE.nav = { NAV_T, NAV_SHIPS, BAY, BAY_X, TOWN_MAR, S: () => navS(), bom: navBom, worldPx: navWorldPx, share: navShare, act: navAct, step: navStep, waterDir: navWaterDir, yards: navYards, marinas: navMarinas, cyc: navCyc, hh: navHH, portK: navPortK, loops: navLoops, loopAt: navLoop, svc: c => navSvc(c, c.t, { util: 0, kpi: [], inH: '', outH: '' }, (b, t) => b + ' ' + t, (t, d, sev) => ({ t, d, sev })) };   // Responsable Nautisme : tests (t124)
