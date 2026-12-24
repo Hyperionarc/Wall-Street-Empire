@@ -1,23 +1,32 @@
-# Plan de circulation de la laiterie « dans l'axe » (ext v8 / int v9) — écrit AVANT de dessiner
+# Plan de circulation de la laiterie « dans l'axe » v2 (ext v8 / int v9), corrigé après le ré-audit ee67321
 
-Source unique : `scenes_laiterie_axe.py` (parcelle 60 x 60 m). Schéma annoté : `travail/v8/schema_circulation.png` (copie livrée : `assets/_apercus/audit/laiterie_v9/schema_circulation.png`).
-Correction de Rémy appliquée : UN seul grand bâtiment long ; la salle de traite est dans la continuité de l'étable (bas-gauche à l'écran) ; **pas d'aire d'attente** ; aucun équipement dans un couloir ; aile perpendiculaire = tank à lait.
+Source unique : `scenes_laiterie_axe.py` (parcelle 60 x 60 m, mètres, u vers le bas-droite, v vers le bas-gauche). Schéma : `travail/v8/schema_circulation.png` (copie : `assets/_apercus/audit/laiterie_v9/schema_circulation.png`).
+Rendu : Blender direct (plan B), jamais FLUX. Même plan dehors et dedans, échelle unique (vache 2,4 x 1,45 m, humain 1,75 m, camion citerne rigide 7,6 m).
 
-## Le bâtiment (même plan dedans et dehors)
-- Un seul rectangle : 25,8 m x 52,8 m (u 20..45,8 ; v 3..55,8). Haut (v 3..37,8) = étable à 4 rangs de logettes (3 blocs de 7 = **84 logettes**) ; bas (v 37,8..55,8) = salle de traite avec le carrousel de 16 postes.
-- Rangs : R1 | A1 (raclage) | R2 | F2 (alimentation centrale) | R3 | A2 (raclage) | R4, avec F1 et F3 le long des murs. Chaque vache : tête au cornadis, arrière vers A1/A2.
-- 2 passages transversaux de 3,2 m (abreuvoirs collés au bord nord, 2,5 m libres) + 1 allée de bout de 3,2 m.
-- **A1 et A2 se prolongent** (allée de bout) en un corridor en entonnoir (de 16,6 m à 2,6 m) qui débouche sur le portillon du carrousel : c'est le seul « tampon », c'est un corridor, pas une aire.
-- Carrousel (centre 32,9 ; 50,8), rayon 4,5 m, 16 postes, entrée au nord, sortie à l'ouest. Fosse avec 3 ouvriers.
-- Couloir de retour (3,6 m) le long du mur ouest, porte de tri bleue, qui remonte vers l'allée de bout puis F1 / passages -> cornadis. Second sens : porte est -> couloir clôturé -> paddock.
-- Aile perpendiculaire (ouest) : salle du tank (2 cuves inox, local technique), cloison vitrée basse sur la salle de traite ; camion citerne sur l'aire de collecte, flexible de la prise au camion.
-- Zone calme (est du carrousel) : 2 boxes de soins / vêlage, hors circulation.
+## Ce qui a changé (réponse à l'audit)
+| Audit | Correction |
+|---|---|
+| C1 abreuvoirs sur l'embouchure de A1/A2 | **Plus aucun équipement dans un couloir.** 4 abreuvoirs de 2,4 x 0,7 m remplacent la dernière logette d'un bloc, collés au bord du passage (R2/R3, jamais sur A1/A2) : passages libres sur 3,2 m. 80 logettes. |
+| M1 entonnoir de 79 m2 | **Deux couloirs de 3,2 m** = prolongement exact de A1 et A2, qui se rejoignent en un **goulot de 1,4 m** (portillon bleu) devant le carrousel. Zone de fusion 3,8 m2, plus grand disque 3,3 m. Aucune aire d'attente. |
+| M2/M4 largeurs | Tous les couloirs mesurés ≥ 3,0 m (A1, A2, passages, allée de bout, couloir ouest, couloir sud, sortie carrousel, couloir de soins, couloir clôturé, portails 3,2 m) ; F1/F3 à 3,0 m (bâtiment 26,8 m) ; goulot 1,4 m. |
+| M3 croisement | **Le flux post-traite vers le paddock a son propre couloir** : sortie ouest du carrousel -> porte de tri -> bras sud du couloir ouest -> couloir sud (sous le carrousel) -> porte sud-est -> couloir clôturé -> portail du paddock. Surface commune avec le flux d'entrée : 0 m2. Le bras nord du couloir ouest ramène à l'étable. Une 2e porte libre (passage 2 -> paddock) permet l'aller-retour paddock/étable hors traite. |
+| m1 carrousel / mur | Carrousel R 4,4 m à 3,9 m du mur sud, avec le couloir sud entre les deux. |
+| m2 triangles morts | Local vétérinaire (ouest), réserve de produits de traite (îlot entre les couloirs), boxes de soins + couloir de soins (est). |
+| m3 cuves | 2 cuves Ø1,2 x 3,0 m = 2 x 3,4 m3 = 6,8 m3 (3 jours de lait de 80 vaches). |
+| m6 clé `aire_attente` | renommée `paddock`. |
+| m7 fourrage | portes nord sur F1/F2/F3 (3,0 / 3,8 / 3,0 m, côté silos) + grande porte est dans le passage 1 (tracteur). |
+
+## Le bâtiment (un seul toit, 26,8 x 52,8 m, u 20..46,8 ; v 3..55,8)
+- Étable (v 3,3..38,1) : bandes F1 3,0 | R1 2,5 | A1 3,2 | R2 2,5 | F2 3,8 | R3 2,5 | A2 3,2 | R4 2,5 | F3 3,0 ; 3 blocs de 7 logettes de 1,2 m, 2 passages de 3,2 m, allée de bout 3,2 m. La vache recule de sa logette dans A1/A2.
+- Salle de traite (v 38,1..55,5), même bâtiment : cloison basse à v 38,1 ouverte seulement sur A1, A2 et le couloir ouest ; carrousel 16 postes (centre 33,4 ; 47,2), entrée au nord, sortie à l'ouest ; un ouvrier au portillon d'entrée, un à la porte de tri.
+- Aile perpendiculaire (ouest, 14 x 9,5 m) : 2 cuves inox + local technique ; camion citerne (une cabine) sur l'aire de collecte, flexible de la prise au camion.
 
 ## La boucle
-1. La vache RECULE de sa logette dans A1 ou A2. 2. Elle descend jusqu'à l'allée de bout. 3. Elle entre dans l'entonnoir (file naturelle, tête vers le portillon) : **un ouvrier au portillon** repousse la file et branche. 4. Un tour de carrousel (griffes). 5. Sortie ouest : couloir de retour, **un ouvrier à la porte de tri**. 6. Retour vers F1 / passages / cornadis (elle mange) OU porte est -> couloir clôturé -> paddock.
+1. Logette -> la vache recule dans A1 ou A2 -> descend (flèches rouges) -> allée de bout -> couloir de 3,2 m -> goulot -> portillon -> carrousel (270 degrés de tour).
+2. Sortie ouest -> porte de tri : bras nord (retour étable : allée de bout -> A1/A2 -> sa logette, cornadis), ou bras sud (couloir sud -> porte sud-est -> couloir clôturé -> paddock), ou couloir de soins.
+3. Paddock <-> étable hors traite : porte du passage 2 (couloir 3,2 m, portail), sans toucher aux couloirs de traite.
 
-## Preuve
-`scenes_laiterie_axe.verifier_circulation()` : grille 25 cm, chemins « aller » (sans le couloir de retour) et « retour » (sans l'entonnoir) pour CHACUNE des 84 logettes + sortie -> paddock -> étable : 0 rupture. Flèches projetées sur l'image : `laiterie_v9/flux_interieur_v9.jpg`.
-
-## Échelle commune
-Vache E = 0,86 (2,45 m), ouvrier 1,75 m, camion rigide 7,6 m (facteur 0,85), tracteur 4,2 m : intérieur ≈ 14,2 px/m, extérieur 8 px/m, mêmes cotes (bâtiment 52,8 x 25,8 m, aile 14 x 9,5 m).
+## Preuve (`python scenes_laiterie_axe.py`)
+`verifier_circulation()` : logettes **fermées**, allées d'alimentation F non marchables (sauf là où elles coupent un passage), grille 10 cm, **4-connexité** (scipy.ndimage.label), **érosion 0,3 m**, ALLER (logette -> entrée du carrousel) et RETOUR (sortie -> logette) pour CHACUNE des 80 logettes, tour du carrousel, sortie -> paddock, paddock -> étable par le passage 2. Résultat : **80/80, 0 rupture**.
+`contre_epreuve()` : les 4 abreuvoirs remis à l'ancienne place (3,0 x 0,7 m sur l'embouchure de A1/A2) -> **107 ruptures** : le contrôle détecte bien le défaut de l'audit.
+`largeurs()` : largeur libre = 2 x distance à l'obstacle (transformée de distance) le long de chaque axe. `mesures_plan()` : surfaces, équipement dans un couloir (0 m2), croisement (0 m2), cuves, dégagement du carrousel.

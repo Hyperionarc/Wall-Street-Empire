@@ -1,408 +1,372 @@
 #!/usr/bin/env python3
-"""LAITERIE « DANS L'AXE » (ext v8 / int v9) : UN seul grand bâtiment long (stabulation 4 rangs + salle de traite dans l'axe, au bout), aile perpendiculaire = tank à lait + local technique.
-Retour de Rémy : pas de bâtiment de traite à la perpendiculaire ; les allées arrière des rangées se PROLONGENT en corridors vers le carrousel ; pas d'aire d'attente dessinée (juste un corridor qui
-débouche sur l'entrée du carrousel, file naturelle, un ouvrier qui gère) ; aucun équipement au milieu d'un couloir ; retour après traite = couloir parallèle vers l'étable OU porte vers le paddock.
-Plan 60 x 60 m. u -> bas-droite, v -> bas-gauche.  Source unique extérieur / intérieur / circulation / contrôles.   /root/imggen/venv/bin/python scenes_laiterie_axe.py
-BOUCLE : logette (la vache RECULE dans l'allée de raclage A1/A2) -> A1/A2 se prolongent -> allée de bout -> corridor en entonnoir -> entrée du carrousel -> 16 postes -> sortie (ouest)
--> couloir de retour (porte de tri) -> allée de bout -> allée d'alimentation F1 / passages transversaux -> cornadis, OU porte est -> couloir clôturé -> paddock."""
+"""LAITERIE « DANS L'AXE » v2 (ext v8 / int v9) : UN seul grand bâtiment long (stabulation 4 rangs + salle de traite dans l'axe, au bout), aile perpendiculaire = tanks + local technique.
+SOURCE UNIQUE du plan (constantes, circulation, contrôles, schéma).  Parcelle 60 x 60 m ; u -> bas-droite, v -> bas-gauche ; mètres.   /root/imggen/venv/bin/python scenes_laiterie_axe.py
+Corrections du ré-audit du plan (ee67321) :
+  C1  abreuvoirs sortis de l'axe : un abreuvoir remplace la dernière logette d'un bloc, collé au bord du passage (qui reste libre sur 3,2 m) ;
+  M1  plus d'entonnoir : DEUX couloirs de 3,2 m (prolongement exact de A1 et A2) qui se rejoignent en un goulot de 1,4 m devant le carrousel (aucune surface libre) ;
+  M2  passages 3,2 m libres ; M3  le flux post-traite vers le paddock a SON couloir (sortie ouest -> couloir sud -> porte sud-est -> couloir clôturé -> paddock), sans croiser le flux d'entrée ;
+  M4  tous les couloirs >= 3,0 m (F1/F3 à 3,0 m), porte fourrage (mur nord sur F1/F2/F3 + porte est du passage 1) ; carrousel à 3,9 m du mur sud (couloir sud entre les deux) ;
+  m2  triangles morts affectés (local vétérinaire / boxes de soins) ; m3  cuves 2 x 3,4 m3 ; m6  clé `aire_attente` renommée `paddock`.
+Le vérificateur (verifier_circulation) : logettes FERMÉES, allées d'alimentation non marchables, 4-connexité, érosion 0,3 m, ALLER et RETOUR pour chaque logette, largeurs mesurées par transformée de distance."""
 import math, os, sys
 import numpy as np
 from PIL import Image, ImageDraw
 ICI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ICI)
-import scenes_laiterie3 as S3
-from gabarit_iso import Cam, ombre
-from gabarit_objets import Scene3
-from dossiers_fermes import HERBE
 
-CLE = S3.CLE; BETON = S3.BETON; GRAVIER = S3.GRAVIER; INOX = S3.INOX; BLANC = S3.BLANC; MUR = S3.MUR; TOIT = S3.TOIT; ASPHALTE = S3.ASPHALTE
-GALVA = (176, 182, 188)
+BLANC = (232, 232, 228); MUR = (214, 200, 168); TOIT = (96, 100, 104); GALVA = (176, 182, 188); INOX = (200, 206, 212)
 
-STAB = dict(u0=20.0, u1=45.8, v0=3.0, v1=55.8, egout=5.4, faite=8.8, mur=MUR, toit=TOIT)        # bâtiment unique : étable (v 3..37,8) + salle de traite (v 37,8..55,8)
-BARN_V1 = 37.8
-BANDES = [('F1', 20.3, 22.8), ('R1', 22.8, 25.3), ('A1', 25.3, 28.5), ('R2', 28.5, 31.0), ('F2', 31.0, 34.8), ('R3', 34.8, 37.3), ('A2', 37.3, 40.5), ('R4', 40.5, 43.0), ('F3', 43.0, 45.5)]
+# ------------------------------------------------------------------ bâtiment unique
+STAB = dict(u0=20.0, u1=46.8, v0=3.0, v1=55.8, egout=5.4, faite=8.8, mur=MUR, toit=TOIT)       # 26,8 x 52,8 m ; intérieur u 20,3..46,5 / v 3,3..55,5
+IN = dict(u0=20.3, u1=46.5, v0=3.3, v1=55.5)
+BARN_V1 = 38.1                                                                                    # fin de l'étable ; salle de traite v 38,1..55,5
+BANDES = [('F1', 20.3, 23.3), ('R1', 23.3, 25.8), ('A1', 25.8, 29.0), ('R2', 29.0, 31.5), ('F2', 31.5, 35.3), ('R3', 35.3, 37.8), ('A2', 37.8, 41.0), ('R4', 41.0, 43.5), ('F3', 43.5, 46.5)]
 BU = {n: (a, b) for n, a, b in BANDES}
-CORNADIS = (22.8, 31.0, 34.8, 43.0)
-BLOCS = [(3.0, 7), (14.6, 7), (26.2, 7)]
+CORNADIS = (23.3, 31.5, 35.3, 43.5)
 LOG_W = 1.2
-CP = [(11.4, 14.6), (23.0, 26.2)]
-ALLEE_BOUT = (34.6, 37.8)
-RANGS = {'R1': (24.05, math.pi, 'A1'), 'R2': (29.75, 0.0, 'A1'), 'R3': (36.05, math.pi, 'A2'), 'R4': (41.75, 0.0, 'A2')}
-BLOC_TRAITE = dict(u0=20.0, u1=45.8, v0=37.8, v1=55.8)                    # (même bâtiment, même toit : sert aux contrôles)
-LAITERIE = dict(u0=6.0, u1=20.0, v0=44.0, v1=53.5, egout=3.8, faite=5.0, mur=BLANC, toit=(150, 154, 156))     # aile perpendiculaire : tank à lait + local technique
-CARRE = dict(cu=32.9, cv=50.8, R=4.5, r_in=2.2, nb=16, h=0.5, r_cow=3.55, entree=-math.pi / 2, sortie=math.pi)
-ENTONNOIR = [(24.6, 37.8), (41.2, 37.8), (34.2, 46.0), (31.6, 46.0)]       # corridor qui débouche sur l'entrée du carrousel (pas d'aire d'attente)
-ENTREE_LANE = (31.6, 46.0, 34.2, 46.4)
-RETOUR_H = (20.6, 49.2, 28.6, 52.4)                                         # sortie du carrousel (ouest) -> couloir de retour
-RETOUR_V = (20.6, 37.8, 24.2, 52.4)                                         # couloir de retour, longe le mur ouest vers l'allée de bout
-GATE_TRI = 41.5                                                             # v de la porte de tri (bleue) dans RETOUR_V
-PORTE_EST = (34.8, 37.6)                                                    # porte du mur est (v0, v1) -> couloir clôturé -> paddock
-LANE_EST = (45.8, 34.8, 50.0, 37.6)
-PADDOCK = (50.0, 22.0, 59.5, 47.0)
-PORTAIL = (34.8, 37.6, 50.0)                                                # portail dans la clôture ouest du paddock : v0, v1, u
-SOINS = [(41.9, 40.3, 45.5, 45.8), (41.9, 46.3, 45.5, 52.0)]                # boxes de soins / vêlage (zone calme, non circulée)
-TANKS = (9.5, 13.0)                                                         # u des deux cuves (axe le long de v)
+BLOCS = [(3.3, 7), (14.9, 7), (26.5, 7)]                                                          # (v0, nb de logettes)
+CP = [(11.7, 14.9), (23.3, 26.5)]                                                                 # passages transversaux (3,2 m)
+ALLEE_BOUT = (34.9, 38.1)
+RANGS = {'R1': ((23.3 + 25.8) / 2, math.pi, 'A1'), 'R2': ((29.0 + 31.5) / 2, 0.0, 'A1'), 'R3': ((35.3 + 37.8) / 2, math.pi, 'A2'), 'R4': ((41.0 + 43.5) / 2, 0.0, 'A2')}
+# abreuvoirs : (rang, bloc, indice de la logette remplacée) ; 2,4 x 0,7 m, collés au bord du passage, jamais dans un couloir
+ABREUV_SLOTS = [('R2', 0, 6), ('R3', 1, 0), ('R3', 1, 6), ('R2', 2, 0)]
+ABREUVOIRS_INT = []                                                                               # rempli plus bas : (u0, v0, u1, v1)
+for (r_, b_, i_) in ABREUV_SLOTS:
+    a_, b2_ = BU[r_]; v0_ = BLOCS[b_][0] + LOG_W * i_
+    vv = (v0_ + LOG_W - 0.7, v0_ + LOG_W) if i_ == BLOCS[b_][1] - 1 else (v0_, v0_ + 0.7)
+    ABREUVOIRS_INT.append((a_ + 0.1, vv[0], b2_ - 0.1, vv[1]))
+LOCAL_VETO = (23.9, 41.3, 28.0, 44.9)                                                             # triangle ouest affecté : local vétérinaire / consommables
+SOINS = [(41.9, 43.6, 46.1, 48.4), (41.9, 49.0, 46.1, 51.6)]                                       # boxes de soins / vêlage (est du carrousel)
+SOINS_LANE = (38.4, 43.6, 41.6, 52.1)                                                              # couloir (3,2 m) d'accès aux boxes, ouvert sur le couloir sud
+
+# ------------------------------------------------------------------ salle de traite (même bâtiment)
+CARRE = dict(cu=33.4, cv=47.2, R=4.4, r_in=2.0, nb=16, h=0.8, entree=-math.pi / 2, sortie=math.pi)   # entrée au nord, sortie à l'ouest (270 degrés de tour)
+GOULOT = (32.7, 41.4, 34.1, 43.3)                                                                  # 1,4 m, portillon d'entrée (bleu) à v = 42,3
+PORTILLON_V = 42.3
+RUBAN_W = 3.2
+A1S = [(27.4, 37.9), (27.4, 38.9), (33.4, 41.3)]                                                   # axes des deux couloirs qui prolongent A1 et A2
+A2S = [(39.4, 37.9), (39.4, 38.9), (33.4, 41.3)]
+EXIT_LANE = (23.6, 45.6, 29.8, 48.8)                                                               # sortie du carrousel (ouest)
+COUL_OUEST = (20.4, 37.9, 23.6, 55.3)                                                              # couloir de retour le long du mur ouest, 3,2 m
+GATE_TRI_V = 44.6                                                                                  # porte de tri (bleue) : ferme le bras nord (retour étable) ou le bras sud (paddock)
+COUL_SUD = (20.4, 52.1, 46.5, 55.3)                                                                # couloir post-traite vers le paddock, 3,2 m, sous le carrousel
+PORTE_SE = (52.1, 55.3)                                                                            # porte du mur est (v0, v1) -> couloir clôturé
+LANE_EST = (46.8, 44.8, 50.0, 55.3)
+PORTE_PADDOCK2 = (23.3, 26.5)                                                                      # porte du mur est dans le passage 2 : sortie libre vers le paddock (hors flux de traite)
+LANE_P2 = (46.8, 23.3, 50.0, 26.5)
+PADDOCK = (50.0, 22.0, 59.5, 48.0)
+PORTAIL = (44.8, 48.0, 50.0)                                                                       # portail 3,2 m du couloir sud-est dans la clôture ouest du paddock : v0, v1, u
+PORTAIL2 = (23.3, 26.5, 50.0)
+PORTE_FOURRAGE_EST = CP[0]                                                                         # grande porte du mur est dans le passage 1 (tracteur / mélangeuse)
+PORTES_NORD = [BU['F1'], BU['F2'], BU['F3']]                                                       # portes de livraison du fourrage, mur nord (3,0 / 3,8 / 3,0 m)
 PIGNON_PORTE = (28.0, 31.0)
+TRAIT_PARTITION_V = BARN_V1                                                                        # cloison basse étable / salle de traite
+OUV_PARTITION = [(20.4, 23.6), BU['A1'], BU['A2']]                                                 # seules ouvertures : couloir ouest, A1, A2
+
+# ------------------------------------------------------------------ aile perpendiculaire : tanks + local technique
+LAITERIE = dict(u0=6.0, u1=20.0, v0=44.0, v1=53.5, egout=3.8, faite=5.0, mur=BLANC, toit=(150, 154, 156))
+TANKS = (9.5, 12.6)                                                                                # u des 2 cuves (axe le long de v) : Ø1,2 x 3,0 m = 2 x 3,4 m3
+TANK_R = 0.6; TANK_L = 3.0; TANK_V0 = 46.2
+CAB_TECH = [(17.3, 46.0, 2.6, 1.6), (17.3, 49.6, 2.2, 1.4)]
 
 D = dict(
-    nom='fcattle_axe', emprise=(6, 6), stab=STAB, traite=BLOC_TRAITE, laiterie=LAITERIE,
-    port_lait=(7.6, 53.5, 1.1),
-    aire_collecte=[(0.0, 53.5), (32.0, 53.5), (32.0, 57.0), (0.0, 57.0)],
-    route=[(0.0, 57.0), (60.0, 57.0), (60.0, 60.0), (0.0, 60.0)],
+    nom='fcattle_axe', emprise=(6, 6), stab=STAB, laiterie=LAITERIE, port_lait=(7.6, 53.5, 1.1),
+    aire_collecte=[(0.0, 53.5), (32.0, 53.5), (32.0, 57.0), (0.0, 57.0)], route=[(0.0, 57.0), (60.0, 57.0), (60.0, 60.0), (0.0, 60.0)],
     silos=dict(n=3, u0=0.6, larg=5.4, mur=0.3, v0=1.0, v1=13.5, h_mur=2.4, h_ens=3.0),
-    tracteur=('tracteur', 54.5, 14.0, 'u', 1.0), remorque=('remorque_balles', 49.0, 14.0, 'u', 1.0),
-    camion=('camion_citerne', 13.0, 55.0, 'u', 0.85),
+    tracteur=('tracteur', 54.5, 14.0, 'u', 1.0), remorque=('remorque_balles', 49.4, 14.0, 'u', 1.0), camion=('camion_citerne', 13.0, 55.0, 'u', 0.85),
     hangar=dict(u0=1.0, u1=13.0, v0=22.0, v1=27.5, egout=4.0, faite=5.4, mur=MUR, toit=(120, 126, 128)),
-    niches=dict(u0=48.5, v=50.8, n=6, pas=1.6),
-    fosse=dict(u0=48.0, u1=58.0, v0=3.0, v1=9.0),
-    parc=[(PADDOCK[0], PADDOCK[1]), (PADDOCK[2], PADDOCK[1]), (PADDOCK[2], PADDOCK[3]), (PADDOCK[0], PADDOCK[3])],
-    aire_attente=[(PADDOCK[0], PADDOCK[1]), (PADDOCK[2], PADDOCK[1]), (PADDOCK[2], PADDOCK[3]), (PADDOCK[0], PADDOCK[3])],
-    abreuvoirs=[(56.0, 29.0, 0.0), (56.0, 41.0, 0.0)], rateliers=[(53.5, 25.5), (53.8, 44.0)],
+    niches=dict(u0=51.5, v=52.2, n=5, pas=1.6), fosse=dict(u0=48.0, u1=58.0, v0=3.0, v1=9.0),
+    paddock=PADDOCK, abreuvoirs=[(56.0, 29.0, 0.0), (56.0, 41.0, 0.0)], rateliers=[(53.5, 25.5), (53.8, 44.0)],
     E_vache=1.0, E_ouvrier=1.0,
 )
-ABREUVOIRS_INT = [(26.9, 11.75), (39.0, 11.75), (26.9, 23.35), (39.0, 23.35)]      # dans les passages transversaux, collés au bord nord, jamais dans l'axe de marche
 
 
 def logettes():
     out = []
     for r, (uc, cap, al) in RANGS.items():
         for b, (v0, nb) in enumerate(BLOCS):
-            for i in range(nb): out.append(dict(rang=r, bloc=b, i=i, u=uc, v=v0 + LOG_W * (i + 0.5), cap=cap, allee=al))
+            for i in range(nb):
+                if (r, b, i) in ABREUV_SLOTS: continue
+                out.append(dict(rang=r, bloc=b, i=i, u=uc, v=v0 + LOG_W * (i + 0.5), cap=cap, allee=al))
     return out
 
 
-PAS = 0.25
+# ------------------------------------------------------------------ grille de circulation (10 cm)
+PAS = 0.1; NU = int(62 / PAS); NV = int(60 / PAS)
 
 
-def _poly_mask(pts, nu, nv):
-    im = Image.new('L', (nu, nv), 0); ImageDraw.Draw(im).polygon([(u / PAS, v / PAS) for (u, v) in pts], fill=1); return np.asarray(im).astype(bool)
+def _rect(G, r, val=True):
+    u0, v0, u1, v1 = r; G[int(round(v0 / PAS)):int(round(v1 / PAS)), int(round(u0 / PAS)):int(round(u1 / PAS))] = val
 
 
-def grille(mode='tout'):
-    """mode : 'aller' (sans le couloir de retour), 'retour' (sans l'entonnoir ni le carrousel), 'tout'."""
-    nu, nv = int(62 / PAS), int(60 / PAS); G = np.zeros((nv, nu), bool)
-    def rect(u0, v0, u1, v1, val=True): G[int(v0 / PAS):int(math.ceil(v1 / PAS)), int(u0 / PAS):int(math.ceil(u1 / PAS))] = val
-    for n in ('F1', 'A1', 'F2', 'A2', 'F3'): rect(BU[n][0], 3.3, BU[n][1], BARN_V1)
-    for (a, b) in CP: rect(20.3, a, 45.5, b)
-    rect(20.3, ALLEE_BOUT[0], 45.5, ALLEE_BOUT[1])
-    for r in RANGS:
-        a, b = BU[r]
-        for (v0, nb) in BLOCS: rect(a, v0, b, v0 + nb * LOG_W)
-    for c in CORNADIS:
-        for (v0, nb) in BLOCS: rect(c - 0.06, v0, c + 0.06, v0 + nb * LOG_W, False)
-    for (ua, va) in ABREUVOIRS_INT: rect(ua - 1.5, va - 0.35, ua + 1.5, va + 0.35, False)
-    if mode != 'retour': G |= _poly_mask(ENTONNOIR, nu, nv); rect(31.6, 45.5, 34.2, 46.8)
-    cu, cv, R, ri = CARRE['cu'], CARRE['cv'], CARRE['R'], CARRE['r_in']
-    if mode != 'retour':
-        for k in range(nv):
-            for l in range(nu):
-                u, v = (l + 0.5) * PAS, (k + 0.5) * PAS
-                if ri + 0.5 < math.hypot(u - cu, v - cv) < R - 0.2: G[k, l] = True
-    if mode != 'aller': rect(*RETOUR_H); rect(*RETOUR_V); rect(28.4, 49.6, 29.9, 52.0)
-    rect(*LANE_EST); rect(*PADDOCK)
-    rect(45.5, PORTE_EST[0], 45.9, PORTE_EST[1])
+def _poly(G, pts, val=True):
+    im = Image.new('L', (NU, NV), 0); ImageDraw.Draw(im).polygon([(u / PAS, v / PAS) for (u, v) in pts], fill=1); G[np.asarray(im).astype(bool)] = val
+
+
+def ruban(axe, w=RUBAN_W):
+    """Polygone (miter) d'un ruban de largeur w autour de la ligne brisée axe."""
+    n = len(axe); L, R = [], []
+    for i, p in enumerate(axe):
+        if i == 0: d = (axe[1][0] - p[0], axe[1][1] - p[1]); l = math.hypot(*d); d = (d[0] / l, d[1] / l); nm = (-d[1], d[0]); m = 1.0
+        elif i == n - 1: d = (p[0] - axe[i - 1][0], p[1] - axe[i - 1][1]); l = math.hypot(*d); d = (d[0] / l, d[1] / l); nm = (-d[1], d[0]); m = 1.0
+        else:
+            d1 = (p[0] - axe[i - 1][0], p[1] - axe[i - 1][1]); l1 = math.hypot(*d1); d1 = (d1[0] / l1, d1[1] / l1)
+            d2 = (axe[i + 1][0] - p[0], axe[i + 1][1] - p[1]); l2 = math.hypot(*d2); d2 = (d2[0] / l2, d2[1] / l2)
+            nm = (-(d1[1] + d2[1]), d1[0] + d2[0]); l = math.hypot(*nm); nm = (nm[0] / l, nm[1] / l); m = 1.0 / max(0.3, nm[0] * (-d1[1]) + nm[1] * d1[0])
+        L.append((p[0] + nm[0] * w / 2 * m, p[1] + nm[1] * w / 2 * m)); R.append((p[0] - nm[0] * w / 2 * m, p[1] - nm[1] * w / 2 * m))
+    return L + R[::-1]
+
+
+def zones():
+    """Masques nommés (bool, NV x NU)."""
+    Z = {}
+    def z(n): Z[n] = np.zeros((NV, NU), bool); return Z[n]
+    g = z('A');  [_rect(g, (BU[n][0], IN['v0'], BU[n][1], BARN_V1 + 0.1)) for n in ('A1', 'A2')]
+    g = z('passages'); [_rect(g, (IN['u0'], a, IN['u1'], b)) for (a, b) in CP]
+    g = z('bout'); _rect(g, (IN['u0'], ALLEE_BOUT[0], IN['u1'], ALLEE_BOUT[1]))
+    g = z('funnel'); _poly(g, ruban(A1S)); _poly(g, ruban(A2S)); _rect(g, GOULOT)
+    h = z('mouth')
+    g = z('carrousel'); cu, cv, R, ri = CARRE['cu'], CARRE['cv'], CARRE['R'], CARRE['r_in']
+    yy, xx = np.mgrid[0:NV, 0:NU]; rr = np.hypot((xx + 0.5) * PAS - cu, (yy + 0.5) * PAS - cv); g[(rr > ri + 0.45) & (rr < R - 0.25)] = True
+    g = z('exit'); _rect(g, EXIT_LANE)
+    g = z('ouest'); _rect(g, COUL_OUEST)
+    g = z('sud'); _rect(g, COUL_SUD); _rect(g, (IN['u1'] - 0.1, PORTE_SE[0], IN['u1'] + 0.4, PORTE_SE[1]))
+    g = z('lane'); _rect(g, LANE_EST)
+    g = z('paddock'); _rect(g, PADDOCK); _rect(g, (PORTAIL[2] - 0.3, PORTAIL[0], PORTAIL[2] + 0.4, PORTAIL[1]))
+    g = z('p2'); _rect(g, (IN['u1'] - 0.1, PORTE_PADDOCK2[0], IN['u1'] + 0.4, PORTE_PADDOCK2[1])); _rect(g, LANE_P2); _rect(g, (PORTAIL2[2] - 0.3, PORTAIL2[0], PORTAIL2[2] + 0.4, PORTAIL2[1]))
+    g = z('soins_lane'); _rect(g, SOINS_LANE)
+    return Z
+
+
+OBSTACLES_EXTRA = []      # pour les contre-épreuves (ex. un abreuvoir posé sur l'embouchure d'une allée)
+
+
+def grille(mode):
+    """aller : logette -> entrée du carrousel (sans le couloir de retour) ; retour : sortie du carrousel -> logette ou paddock (sans les couloirs d'entrée) ; paddock_seul : couloirs post-traite -> paddock."""
+    Z = zones(); G = np.zeros((NV, NU), bool)
+    comp = {'aller': ('A', 'passages', 'bout', 'funnel', 'carrousel'),
+            'retour': ('A', 'passages', 'bout', 'exit', 'ouest', 'sud', 'lane', 'paddock', 'p2', 'soins_lane'),
+            'paddock_seul': ('exit', 'ouest', 'sud', 'lane', 'paddock')}[mode]
+    for c in comp: G |= Z[c]
+    for r in ABREUVOIRS_INT + [LOCAL_VETO] + SOINS + OBSTACLES_EXTRA: _rect(G, r, False)      # équipements : jamais marchables
     return G
 
 
-def chemin(G, depart, arrivee):
-    from collections import deque
-    nv, nu = G.shape; s = (int(depart[1] / PAS), int(depart[0] / PAS)); t = (int(arrivee[1] / PAS), int(arrivee[0] / PAS))
-    if not (G[s] and G[t]): return None
-    prev = {s: None}; q = deque([s])
-    while q:
-        c = q.popleft()
-        if c == t: break
-        for dv in (-1, 0, 1):
-            for du in (-1, 0, 1):
-                if not (dv or du): continue
-                n = (c[0] + dv, c[1] + du)
-                if 0 <= n[0] < nv and 0 <= n[1] < nu and G[n] and n not in prev: prev[n] = c; q.append(n)
-    if t not in prev: return None
-    p = []; c = t
-    while c: p.append(((c[1] + 0.5) * PAS, (c[0] + 0.5) * PAS)); c = prev[c]
-    return p[::-1]
-
-
 def point_arriere(L):
-    uc, cap, al = RANGS[L['rang']]; sens = 1.0 if cap == math.pi else -1.0
-    return (L['u'] + sens * 1.35, L['v'])
+    uc, cap, al = RANGS[L['rang']]; a, b = BU[al]
+    return (a + 0.55, L['v']) if cap == math.pi else (b - 0.55, L['v'])          # point dans l'allée, 55 cm après l'arrière de la logette (la vache a reculé)
 
 
-def point_entree_carrousel(): return (CARRE['cu'] + (CARRE['R'] - 0.8) * math.cos(CARRE['entree']), CARRE['cv'] + (CARRE['R'] - 0.8) * math.sin(CARRE['entree']))
+def point_entree_carrousel(): return (33.4, 43.0)
+def point_sortie_carrousel(): return (27.6, 47.2)
 
 
-def point_sortie_carrousel(): return (CARRE['cu'] + (CARRE['R'] - 0.8) * math.cos(CARRE['sortie']), CARRE['cv'] + (CARRE['R'] - 0.8) * math.sin(CARRE['sortie']))
+def erosion(G, r=0.3):
+    from scipy.ndimage import distance_transform_edt, label
+    d = distance_transform_edt(np.pad(G, 1, constant_values=False))[1:-1, 1:-1] * PAS
+    return d >= r, d
 
 
-def verifier_circulation():
-    """(ok, nb, echecs, chemins). Pour CHAQUE logette : recul -> allée -> allée de bout -> entonnoir -> entrée du carrousel ; sortie du carrousel -> couloir de retour -> logette ; + sortie -> paddock -> logette."""
-    Ga = grille('aller'); Gr = grille('retour'); L = logettes(); echecs = []; ch = {}
-    cc = chemin(grille('tout'), point_entree_carrousel(), point_sortie_carrousel())
-    if cc is None: echecs.append(('carrousel', 0, 'tour impossible'))
-    pe = point_entree_carrousel(); ps = point_sortie_carrousel()
+def verifier_circulation(r_ero=0.3):
+    """(ok, nb, echecs, details). 4-connexité (scipy.ndimage.label), érosion r_ero, logettes fermées, F non marchables."""
+    from scipy.ndimage import label
+    L = logettes(); echecs = []; det = {}
+    cc = {}
+    for mode in ('aller', 'retour', 'paddock_seul'):
+        G = grille(mode); E, d = erosion(G, r_ero); lab, n = label(E); cc[mode] = (G, E, d, lab)
+    pe, ps = point_entree_carrousel(), point_sortie_carrousel()
+    ix = lambda p: (int(p[1] / PAS), int(p[0] / PAS))
+    labA = cc['aller'][3]; labR = cc['retour'][3]
+    if labA[ix(pe)] == 0: echecs.append(('carrousel', 'entree hors zone marchable'))
+    if labR[ix(ps)] == 0: echecs.append(('carrousel', 'sortie hors zone marchable'))
+    if labA[ix(pe)] != labA[ix(point_sortie_carrousel())] and False: pass
     for l in L:
-        p0 = point_arriere(l)
-        if not Ga[int(p0[1] / PAS), int(p0[0] / PAS)]: echecs.append((l['rang'], l['bloc'], l['i'], 'arriere bloque')); continue
-        c1 = chemin(Ga, p0, pe); c2 = chemin(Gr, ps, p0)
-        if c1 is None: echecs.append((l['rang'], l['bloc'], l['i'], 'aller'))
-        elif c2 is None: echecs.append((l['rang'], l['bloc'], l['i'], 'retour'))
-        else: ch[(l['rang'], l['bloc'], l['i'])] = (c1, c2)
-    pp = chemin(Gr, ps, (PADDOCK[0] + 2.0, 35.2)); pr = chemin(Gr, (PADDOCK[0] + 2.0, 35.2), point_arriere(L[0]))
-    if pp is None: echecs.append(('paddock', 0, 'sortie du carrousel -> paddock impossible'))
-    if pr is None: echecs.append(('paddock', 1, 'paddock -> etable impossible'))
-    ch['paddock'] = (pp, pr)
-    return len(echecs) == 0, len(L), echecs, ch
+        p0 = point_arriere(l); k = ix(p0); tag = (l['rang'], l['bloc'], l['i'])
+        if labA[k] == 0 or labR[k] == 0: echecs.append(tag + ('depart non marchable',)); continue
+        if labA[k] != labA[ix(pe)]: echecs.append(tag + ('aller',))
+        if labR[k] != labR[ix(ps)]: echecs.append(tag + ('retour',))
+    # tour du carrousel : l'anneau relie l'entrée à la sortie
+    Gt = zones()['carrousel'] | zones()['exit'] | zones()['funnel']; Et, _ = erosion(Gt, r_ero); lt, _ = label(Et)
+    if lt[ix(pe)] == 0 or lt[ix(pe)] != lt[ix(ps)]: echecs.append(('carrousel', 'tour impossible'))
+    # post-traite vers le paddock : sortie -> paddock, par son propre couloir ; retour libre paddock -> étable par la porte du passage 2
+    labP = cc['paddock_seul'][3]; Z = zones(); pp = (PADDOCK[0] + 2.0, 35.0)
+    if labP[ix(pp)] == 0 or labP[ix(pp)] != labP[ix(ps)]: echecs.append(('paddock', 'sortie du carrousel -> paddock impossible'))
+    if labR[ix(pp)] != labR[ix(point_arriere(L[0]))]: echecs.append(('paddock', 'paddock -> logette impossible'))
+    p2 = (IN['u1'] + 2.0, 24.9); a2 = (BU['A1'][0] + 1.6, 24.9)
+    G2 = zones(); Gp2 = G2['passages'] | G2['p2'] | G2['paddock'] | G2['A']; Ep2, _ = erosion(Gp2, r_ero); l2, _ = label(Ep2)
+    if l2[ix(p2)] == 0 or l2[ix(p2)] != l2[ix(a2)]: echecs.append(('paddock', 'porte du passage 2 -> allee impossible'))
+    det['labels'] = {m: int(cc[m][3].max()) for m in cc}
+    return len(echecs) == 0, len(L), echecs, det
 
 
-# ------------------------------------------------------------------ caméras
+def largeurs():
+    """Largeur libre (2 x distance à l'obstacle, sol marchable de TOUS les couloirs réunis) le long des axes de circulation. Renvoie {nom: (min_m, exigé_m)}."""
+    Z = zones(); G = np.zeros((NV, NU), bool)
+    for c in Z: G |= Z[c]
+    from scipy.ndimage import distance_transform_edt
+    d = distance_transform_edt(np.pad(G, 1, constant_values=False))[1:-1, 1:-1] * PAS
+    def ligne(pts, marge_fin=1.7):
+        out = []
+        for (a, b) in zip(pts[:-1], pts[1:]):
+            ln = math.hypot(b[0] - a[0], b[1] - a[1]); n = max(2, int(ln / 0.1))
+            for k in range(n + 1):
+                t = k / n; out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        return out[int(marge_fin / 0.1):len(out) - int(marge_fin / 0.1)] if len(out) > 2 * int(marge_fin / 0.1) + 2 else out
+    R = {}
+    def mesure(nom, pts, exige, marge=1.7):
+        v = [2 * d[int(p[1] / PAS), int(p[0] / PAS)] for p in ligne(pts, marge)]
+        R[nom] = (round(min(v), 2) if v else 0.0, exige)
+    for n in ('A1', 'A2'): mesure(n, [((BU[n][0] + BU[n][1]) / 2, 4.5), ((BU[n][0] + BU[n][1]) / 2, 34.0)], 3.0)
+    for i, (a, b) in enumerate(CP): mesure(f'passage{i + 1}', [(21.5, (a + b) / 2), (45.3, (a + b) / 2)], 3.0, 1.3)
+    mesure('allee_bout', [(21.5, 36.5), (45.3, 36.5)], 3.0, 1.3)
+    mesure('ruban_A1', A1S[1:], 3.0, 0.0); mesure('ruban_A2', A2S[1:], 3.0, 0.0)
+    mesure('goulot', [(33.4, 41.6), (33.4, 42.9)], 1.2, 0.0)
+    mesure('sortie_carrousel', [(24.4, 47.2), (29.2, 47.2)], 3.0, 0.4)
+    mesure('couloir_ouest', [(22.0, 39.0), (22.0, 54.0)], 3.0, 1.3)
+    mesure('couloir_sud', [(22.0, 53.7), (46.0, 53.7)], 3.0, 1.3)
+    mesure('porte_sud_est_lane', [(45.0, 53.7), (48.4, 53.7), (48.4, 46.0)], 3.0, 0.5)
+    mesure('couloir_soins', [(40.1, 44.5), (40.1, 51.5)], 3.0, 0.6)
+    mesure('portail_paddock', [(48.8, 46.4), (51.2, 46.4)], 3.0, 0.0)
+    mesure('porte_passage2', [(45.0, 24.9), (50.6, 24.9)], 3.0, 0.5)
+    return R, d
+
+
+def mesures_plan():
+    """Surfaces / dégagements demandés par l'audit."""
+    Z = zones(); m = {}
+    f = Z['funnel']; a1 = np.zeros_like(f); a2 = np.zeros_like(f); _poly(a1, ruban(A1S)); _poly(a2, ruban(A2S))
+    m['funnel_m2'] = round(float(f.sum()) * PAS * PAS, 1); m['fusion_m2'] = round(float((a1 & a2).sum()) * PAS * PAS + (GOULOT[2] - GOULOT[0]) * (GOULOT[3] - GOULOT[1]), 1)
+    from scipy.ndimage import distance_transform_edt
+    G = np.zeros((NV, NU), bool)
+    for c in Z: G |= Z[c]
+    d = distance_transform_edt(np.pad(G, 1, constant_values=False))[1:-1, 1:-1] * PAS
+    from scipy.ndimage import distance_transform_edt as _edt
+    df = _edt(np.pad(f, 1, constant_values=False))[1:-1, 1:-1] * PAS
+    m['funnel_plus_grand_disque_m'] = round(float(2 * df[f].max()), 2)
+    m['carrousel_dist_mur_sud_m'] = round(IN['v1'] - (CARRE['cv'] + CARRE['R']), 2)
+    m['carrousel_dist_couloir_sud_m'] = round(COUL_SUD[1] - (CARRE['cv'] + CARRE['R']), 2)
+    # équipements dans un couloir ? (abreuvoirs, local véto, boxes de soins, cuves) intersectés avec tout ce qui est marchable
+    eq = np.zeros((NV, NU), bool)
+    for r in ABREUVOIRS_INT + [LOCAL_VETO] + SOINS: _rect(eq, r)
+    walk = np.zeros((NV, NU), bool)
+    for c in ('A', 'passages', 'bout', 'funnel', 'exit', 'ouest', 'sud', 'lane', 'soins_lane'): walk |= Z[c]
+    m['equipement_dans_couloir_m2'] = round(float((eq & walk).sum()) * PAS * PAS, 3)
+    # croisement : surface commune entre le flux d'entrée (A, passages, bout, rubans) et le flux post-traite vers le paddock (sortie, couloirs ouest-sud, lane, portail)
+    aller = Z['A'] | Z['passages'] | Z['bout'] | Z['funnel']; pad = Z['exit'] | Z['sud'] | Z['lane']
+    ouest_sud = np.zeros((NV, NU), bool); _rect(ouest_sud, (COUL_OUEST[0], GATE_TRI_V + 0.2, COUL_OUEST[2], COUL_OUEST[3]))
+    m['croisement_entree_vs_paddock_m2'] = round(float((aller & (pad | ouest_sud)).sum()) * PAS * PAS, 3)
+    vol = 2 * math.pi * TANK_R ** 2 * TANK_L; m['cuves_m3'] = round(vol, 1)
+    m['nb_logettes'] = len(logettes()); return m
+
+
+# ------------------------------------------------------------------ caméras (identiques à celles du jeu : Cam de gabarit_iso)
 def _camera_ext():
+    from gabarit_iso import Cam
     w, h = D['emprise']; W_, H_ = 1024, 640; wc = (W_ - 64) * 2 / (w + h)
     return Cam(w, h, wc, W_, H_, marge_bas=24)
 
 
-U0, V0, U1, V1 = 6.0, 3.0, 45.8, 55.8
+U0, V0, U1, V1 = 6.0, 3.0, 46.8, 55.8
 
 
 def cam_int(Wc=1440, Hc=720, kx=14.2):
+    from gabarit_iso import Cam
     import contrat as K
     wc = 2 * K.CASE_M * kx; c = Cam(1, 1, wc, Wc, Hc); ky = kx / 2; kz = c.kz
-    xmin, xmax = (6.0 - 53.5), (45.8 - 3.0)
+    xmin, xmax = (6.0 - 53.5), (46.8 - 3.0)
     ymin = min((20.0 + 3.0) * ky - kz * 5.4, (6.0 + 44.0) * ky - kz * 4.8)
     c.ox = Wc / 2 - (xmin + xmax) / 2 * kx; c.oy = 44 - ymin
     return c
 
 
-# ------------------------------------------------------------------ extérieur
-def _cloture(s, pts, h=1.3, col=(120, 100, 80), pas=4.0):
-    for a_, b_ in zip(pts[:-1], pts[1:]):
-        n_ = max(1, int(math.hypot(b_[0] - a_[0], b_[1] - a_[1]) / pas))
-        for k in range(n_): s.barriere([(a_[0] + (b_[0] - a_[0]) * k / n_, a_[1] + (b_[1] - a_[1]) * k / n_), (a_[0] + (b_[0] - a_[0]) * (k + 1) / n_, a_[1] + (b_[1] - a_[1]) * (k + 1) / n_)], h=h, col=col)
-
-
-def exterieur_laiterie7(seed=5):
-    cam = _camera_ext(); s = Scene3(cam, fond=CLE, sol=HERBE); meta = dict(vehicules=[], zones={})
-    S, L_ = D['stab'], D['laiterie']
-    ro = D['route']; s.plat(ro[0][0], ro[0][1], ro[2][0], ro[2][1], ASPHALTE)
-    for k in range(10): s.plat(1.5 + 6 * k, 58.4, 4.5 + 6 * k, 58.7, (226, 222, 200))
-    ac = D['aire_collecte']; s.plat(ac[0][0], ac[0][1], ac[2][0], ac[2][1], BETON)
-    s.plat(0.8, 14.0, 19.0, 21.0, GRAVIER); s.plat(45.8, 0.5, 60.0, 21.0, GRAVIER); s.plat(32.0, 53.5, 60.0, 57.0, GRAVIER); s.plat(45.8, 37.6, 50.0, 53.5, GRAVIER)
-    P = D['parc']; s.plat(PADDOCK[0], PADDOCK[1], PADDOCK[2], PADDOCK[3], (150, 134, 96))
-    s.plat(LANE_EST[0], LANE_EST[1], LANE_EST[2], LANE_EST[3], (150, 150, 146))
-    _cloture(s, [(PADDOCK[0], PADDOCK[3]), (PADDOCK[2], PADDOCK[3]), (PADDOCK[2], PADDOCK[1]), (PADDOCK[0], PADDOCK[1])])
-    _cloture(s, [(PADDOCK[0], PADDOCK[1]), (PADDOCK[0], PORTAIL[0] - 0.0)]); _cloture(s, [(PADDOCK[0], PORTAIL[1]), (PADDOCK[0], PADDOCK[3])])
-    _cloture(s, [(LANE_EST[0], LANE_EST[1]), (LANE_EST[2], LANE_EST[1])], h=1.4, col=GALVA, pas=2.5); _cloture(s, [(LANE_EST[0], LANE_EST[3]), (LANE_EST[2], LANE_EST[3])], h=1.4, col=GALVA, pas=2.5)
-    pu = PORTAIL[2]                                                               # portail à deux battants, vert, ouvert vers l'intérieur du paddock
-    for v in (PORTAIL[0], PORTAIL[1]): s.ecyl((pu, v, 0), (pu, v, 1.6), 0.07, (60, 120, 84), prof=pu + v + 1)
-    for (v, dv) in ((PORTAIL[0], -1.5), (PORTAIL[1], 1.5)):
-        s.tube((pu, v, 1.55), (pu + 1.5, v + dv * 0.2 + 0.0, 1.55), 4, (60, 120, 84), prof=pu + v + 2); s.tube((pu, v, 0.7), (pu + 1.5, v + dv * 0.2, 0.7), 4, (60, 120, 84), prof=pu + v + 2)
-    occ = []
-    for (au, av, th) in D['abreuvoirs']:
-        s.obox(au, av, 0.0, 3.6, 0.9, 0.62, th, (150, 152, 154), toit=(70, 130, 190), prof=au + av + 0.8)
-        occ.append(('abreuvoir', [(au - 1.9, av - 0.6), (au + 1.9, av + 0.6)], 0.9))
-    for (fu, fv) in D['rateliers']:
-        s.ecyl((fu, fv, 0.0), (fu, fv, 1.2), 0.78, (200, 170, 92), prof=fu + fv + 0.2, capcol=(214, 184, 106))
-        for k in range(8):
-            a_ = k * math.pi / 4; s.ecyl((fu + 1.15 * math.cos(a_), fv + 1.15 * math.sin(a_), 0), (fu + 1.15 * math.cos(a_), fv + 1.15 * math.sin(a_), 1.35), 0.04, (170, 174, 178), prof=fu + fv + 0.4 + 0.3 * math.sin(a_))
-        s.ecyl((fu, fv, 1.3), (fu, fv, 1.35), 1.18, (170, 174, 178), prof=fu + fv + 0.9, capcol=(190, 194, 198))
-        occ.append(('ratelier', [(fu - 1.3, fv - 1.3), (fu + 1.3, fv + 1.3)], 1.4))
-    sc_ = D['silos']; sl = []
-    for i in range(sc_['n']):
-        u0 = sc_['u0'] + i * (sc_['larg'] + sc_['mur']); u1 = u0 + sc_['larg']
-        s.boite(u0 + 0.35, sc_['v0'], u1 - 0.35, sc_['v1'], 0.0, sc_['h_ens'], (176, 164, 78), toit=(46, 74, 50))
-        s.boite(u0, sc_['v0'], u0 + 0.35, sc_['v1'], 0.0, sc_['h_mur'], (184, 182, 176)); s.boite(u1 - 0.35, sc_['v0'], u1, sc_['v1'], 0.0, sc_['h_mur'], (184, 182, 176))
-        s.boite(u0, sc_['v0'] - 0.35, u1, sc_['v0'], 0.0, sc_['h_mur'], (184, 182, 176))
-        for uc_ in (u0 + 1.3, (u0 + u1) / 2, u1 - 1.3):
-            for k_ in range(9): s.ecyl((uc_, sc_['v0'] + 0.9 + 1.3 * k_, sc_['h_ens']), (uc_, sc_['v0'] + 0.9 + 1.3 * k_, sc_['h_ens'] + 0.2), 0.3, (22, 22, 24), prof=uc_ + sc_['v0'] + 0.9 + 1.3 * k_ + 0.5)
-        sl.append((u0, u1)); occ.append(('silo_couloir', [(u0, sc_['v0'] - 0.35), (u1, sc_['v1'])], sc_['h_ens']))
-    meta['silos'] = sl
-    # bâtiment unique
-    s.batiment(S['u0'], S['v0'], S['u1'], S['v1'], S['egout'], S['faite'], S['mur'], S['toit'], axe='v')
-    dep = (S['u0'] + S['u1'] + S['v0'] + S['v1']) / 2 + 0.01; vm = (S['u0'] + S['u1']) / 2
-    # pignon sud (salle de traite) : porte du personnel, grande baie vitrée sur le carrousel
-    for (a, b, h) in ((PIGNON_PORTE[0], PIGNON_PORTE[1], 2.9), ):
-        s.quad([(a, S['v1'] + 0.02, 0), (b, S['v1'] + 0.02, 0), (b, S['v1'] + 0.02, h), (a, S['v1'] + 0.02, h)], (62, 58, 54), dep + 5)
-    s.quad([(33.5, S['v1'] + 0.02, 1.4), (43.5, S['v1'] + 0.02, 1.4), (43.5, S['v1'] + 0.02, 3.4), (33.5, S['v1'] + 0.02, 3.4)], (108, 134, 150), dep + 5)
-    s.quad([(22.0, S['v1'] + 0.02, 1.6), (26.5, S['v1'] + 0.02, 1.6), (26.5, S['v1'] + 0.02, 3.0), (22.0, S['v1'] + 0.02, 3.0)], (96, 112, 122), dep + 5)
-    # mur est (face visible) : bande de fenêtres, porte de sortie vers le couloir clôturé, grandes portes
-    for k in range(8):
-        v_a = S['v0'] + 1.5 + k * 4.2
-        if v_a + 3.4 > PORTE_EST[0] - 0.4 and v_a < PORTE_EST[1] + 0.4: continue
-        s.quad([(S['u1'] + 0.02, v_a, 2.6), (S['u1'] + 0.02, v_a + 3.4, 2.6), (S['u1'] + 0.02, v_a + 3.4, 4.4), (S['u1'] + 0.02, v_a, 4.4)], (96, 112, 122), dep + 5)
-    s.quad([(S['u1'] + 0.02, PORTE_EST[0], 0), (S['u1'] + 0.02, PORTE_EST[1], 0), (S['u1'] + 0.02, PORTE_EST[1], 3.4), (S['u1'] + 0.02, PORTE_EST[0], 3.4)], (62, 58, 54), dep + 5)
-    for k in range(5): s.quad([(S['u1'] + 0.02, 40.0 + k * 3.0, 2.6), (S['u1'] + 0.02, 42.2 + k * 3.0, 2.6), (S['u1'] + 0.02, 42.2 + k * 3.0, 4.2), (S['u1'] + 0.02, 40.0 + k * 3.0, 4.2)], (96, 112, 122), dep + 5)
-    for k in range(9): s.obox(vm, S['v0'] + 3 + k * 5.6, S['faite'], 0.7, 1.8, 0.55, 0, (160, 164, 166), toit=(176, 180, 182), prof=1.0)
-    # aile perpendiculaire : tank à lait + local technique
-    s.batiment(L_['u0'], L_['v0'], L_['u1'], L_['v1'], L_['egout'], L_['faite'], L_['mur'], L_['toit'], axe='u')
-    dl = (L_['u0'] + L_['u1'] + L_['v0'] + L_['v1']) / 2 + 0.01
-    s.quad([(15.5, L_['v1'] + 0.02, 0), (18.5, L_['v1'] + 0.02, 0), (18.5, L_['v1'] + 0.02, 2.5), (15.5, L_['v1'] + 0.02, 2.5)], (150, 154, 158), dl + 5)
-    s.quad([(9.0, L_['v1'] + 0.02, 1.2), (14.0, L_['v1'] + 0.02, 1.2), (14.0, L_['v1'] + 0.02, 2.6), (9.0, L_['v1'] + 0.02, 2.6)], (96, 112, 122), dl + 5)
-    pu_, pv_, pz_ = D['port_lait']
-    s.ecyl((pu_, pv_, pz_), (pu_, pv_ + 0.9, pz_), 0.12, INOX, prof=pu_ + pv_ + 3); s.obox(pu_, pv_ + 0.1, pz_ - 0.25, 0.5, 0.2, 0.5, 0, (170, 174, 178), toit=INOX, prof=pu_ + pv_ + 2.5)
-    s.ecyl((12.0, 48.0, L_['faite']), (12.0, 48.0, L_['faite'] + 1.4), 0.15, INOX, prof=12 + 48 + 2)
-    H = D['hangar']; s.batiment(H['u0'], H['v0'], H['u1'], H['v1'], H['egout'], H['faite'], H['mur'], H['toit'], axe='u')
-    s.quad([(4.0, H['v1'] + 0.02, 0), (10.0, H['v1'] + 0.02, 0), (10.0, H['v1'] + 0.02, 3.7), (4.0, H['v1'] + 0.02, 3.7)], (62, 58, 54), (H['u0'] + H['u1'] + H['v0'] + H['v1']) / 2 + 5)
-    N = D['niches']
-    for k in range(N['n']):
-        u = N['u0'] + k * N['pas'] + 0.8
-        s.obox(u, N['v'], 0, 1.3, 1.8, 1.15, 0, (240, 240, 236), toit=(250, 250, 246), prof=u + N['v'])
-        s.quad([(u - 0.35, N['v'] + 0.92, 0), (u + 0.35, N['v'] + 0.92, 0), (u + 0.35, N['v'] + 0.92, 0.75), (u - 0.35, N['v'] + 0.92, 0.75)], (40, 40, 40), u + N['v'] + 1.5)
-    occ.append(('niches', [(N['u0'], N['v'] - 0.9), (N['u0'] + N['n'] * N['pas'] + 0.2, N['v'] + 0.9)], 1.2))
-    F = D['fosse']
-    s.plat(F['u0'] - 1.0, F['v0'] - 1.0, F['u1'] + 1.0, F['v1'] + 1.0, (118, 124, 78)); s.plat(F['u0'], F['v0'], F['u1'], F['v1'], (74, 62, 42))
-    for a_, b_ in (((F['u0'] - 1.2, F['v0'] - 1.2), (F['u1'] + 1.2, F['v0'] - 1.2)), ((F['u1'] + 1.2, F['v0'] - 1.2), (F['u1'] + 1.2, F['v1'] + 1.2)),
-                   ((F['u1'] + 1.2, F['v1'] + 1.2), (F['u0'] - 1.2, F['v1'] + 1.2)), ((F['u0'] - 1.2, F['v1'] + 1.2), (F['u0'] - 1.2, F['v0'] - 1.2))):
-        s.barriere([a_, b_], h=1.2, col=(120, 120, 124))
-    occ.append(('fosse', [(F['u0'] - 1.2, F['v0'] - 1.2), (F['u1'] + 1.2, F['v1'] + 1.2)], 1.2))
-    occ.insert(0, ('stabulation', [(S['u0'], S['v0']), (S['u1'], S['v1'])], S['faite'])); occ.insert(1, ('laiterie', [(L_['u0'], L_['v0']), (L_['u1'], L_['v1'])], L_['faite']))
-    occ.append(('hangar', [(H['u0'], H['v0']), (H['u1'], H['v1'])], H['faite']))
-    meta['occulteurs'] = [dict(nom=n, rect=r_, haut=hz) for (n, r_, hz) in occ]
-    meta['parc'] = P; meta['aire_attente'] = D['aire_attente']; meta['aire_collecte'] = ac; meta['route'] = ro
-    meta['vehicules'] = [dict(nom=D[k][0], u=D[k][1], v=D[k][2], axe=D[k][3], facteur=D[k][4]) for k in ('camion', 'tracteur', 'remorque')]
-    return s, meta
-
-
-# ------------------------------------------------------------------ intérieur
-def interieur_laiterie7(seed=5):
-    import random
-    cam = cam_int(); s = Scene3(cam, fond=CLE, sol=CLE); meta = {}
-    S, L_ = STAB, LAITERIE
-    CONC = (178, 176, 170); CONC2 = (160, 158, 152); LIT = (192, 164, 104)
-    s.plat(S['u0'], S['v0'], S['u1'], S['v1'], CONC, 'sol_stab')
-    for n in ('A1', 'A2'): s.plat(BU[n][0], 3.3, BU[n][1], BARN_V1, CONC2, 'allee_' + n)
-    for n in ('F1', 'F2', 'F3'): s.plat(BU[n][0], 3.3, BU[n][1], BARN_V1, (170, 164, 150), 'alim_' + n)
-    for r in RANGS:
-        for (v0, nb) in BLOCS: s.plat(BU[r][0], v0, BU[r][1], v0 + nb * LOG_W, LIT, 'logettes')
-    for (a, b) in CP: s.plat(20.3, a, 45.5, b, CONC2, 'passage')
-    s.plat(20.3, ALLEE_BOUT[0], 45.5, ALLEE_BOUT[1], CONC2, 'allee_bout')
-    s.plat(24.6, 37.8, 41.2, 46.0, CONC2, 'entonnoir'); s.plat(31.6, 46.0, 34.2, 46.6, CONC2, 'entonnoir')
-    s.plat(RETOUR_V[0], RETOUR_V[1], RETOUR_V[2], RETOUR_V[3], CONC2, 'retour'); s.plat(RETOUR_H[0], RETOUR_H[1], RETOUR_H[2], RETOUR_H[3], CONC2, 'retour')
-    s.plat(L_['u0'], L_['v0'], L_['u1'], L_['v1'], (214, 216, 216), 'sol_laiterie')
-    s.plat(LANE_EST[0], LANE_EST[1], LANE_EST[2], LANE_EST[3], CONC2, 'sortie_est')
-    for (a, b, c, d_) in SOINS: s.plat(a, b, c, d_, LIT, 'soins')
-    eg = S['egout']
-    s.obox((S['u0'] + S['u1']) / 2, S['v0'] + 0.15, 0, S['u1'] - S['u0'], 0.3, eg, 0, MUR, prof=-50)                # mur nord (fond)
-    s.obox(S['u0'] + 0.15, (S['v0'] + 44.0) / 2, 0, 0.3, 44.0 - S['v0'], eg, 0, MUR, prof=-50)                         # mur ouest, étable
-    s.obox(S['u0'] + 0.15, (44.0 + 53.5) / 2, 0, 0.3, 53.5 - 44.0, 1.25, 0, MUR, prof=-10)                             # cloison basse avec la salle du tank (vue sur les cuves)
-    s.obox(S['u0'] + 0.15, (53.5 + S['v1']) / 2, 0, 0.3, S['v1'] - 53.5, 1.25, 0, MUR, prof=-10)
-    for (a, b) in ((46.0, 52.0),): pass
-    s.obox(S['u1'] - 0.1, (S['v0'] + PORTE_EST[0]) / 2, 0, 0.2, PORTE_EST[0] - S['v0'], 0.5, 0, ombre(MUR, 0.85), prof=300)           # mur est bas, ouvert à la porte du couloir clôturé
-    s.obox(S['u1'] - 0.1, (PORTE_EST[1] + S['v1']) / 2, 0, 0.2, S['v1'] - PORTE_EST[1], 0.5, 0, ombre(MUR, 0.85), prof=300)
-    s.obox((S['u0'] + S['u1']) / 2, S['v1'] - 0.1, 0, S['u1'] - S['u0'], 0.2, 0.5, 0, ombre(MUR, 0.85), prof=300)               # mur sud bas
-    # aile du tank : murs ouest et nord hauts, sol blanc
-    s.obox(L_['u0'] + 0.15, (L_['v0'] + L_['v1']) / 2, 0, 0.3, L_['v1'] - L_['v0'], L_['egout'], 0, BLANC, prof=-50)
-    s.obox((L_['u0'] + L_['u1']) / 2, L_['v0'] + 0.15, 0, L_['u1'] - L_['u0'], 0.3, L_['egout'], 0, BLANC, prof=-50)
-    s.obox((L_['u0'] + L_['u1']) / 2, L_['v1'] - 0.1, 0, L_['u1'] - L_['u0'], 0.2, 0.5, 0, ombre(BLANC, 0.9), prof=300)
-    for k in range(6): s.quad([(S['u0'] + 1.0, S['v0'] + 3 + k * 5.4, 2.4), (S['u0'] + 1.0, S['v0'] + 5.6 + k * 5.4, 2.4), (S['u0'] + 1.0, S['v0'] + 5.6 + k * 5.4, 3.9), (S['u0'] + 1.0, S['v0'] + 3 + k * 5.4, 3.9)], (130, 160, 180), -40) if False else None
-    for k in range(6): s.quad([(S['u0'] + 4 + k * 3.6, S['v0'] + 0.31, 2.2), (S['u0'] + 6.4 + k * 3.6, S['v0'] + 0.31, 2.2), (S['u0'] + 6.4 + k * 3.6, S['v0'] + 0.31, 3.8), (S['u0'] + 4 + k * 3.6, S['v0'] + 0.31, 3.8)], (130, 160, 180), -40)
-    # logettes : cloisons tubulaires galvanisées ; cornadis verts côté tête
-    for r in RANGS:
-        a, b = BU[r]
-        for (v0, nb) in BLOCS:
-            for i in range(nb + 1):
-                v = v0 + i * LOG_W
-                s.tube((a + 0.35, v, 0.95), (b - 0.2, v, 0.95), 3, GALVA, prof=(a + b) / 2 + v + 0.2); s.tube((a + 0.35, v, 0.45), (b - 0.2, v, 0.45), 3, GALVA, prof=(a + b) / 2 + v + 0.2)
-                s.ecyl((b - 0.2, v, 0), (b - 0.2, v, 1.0), 0.035, GALVA, prof=(a + b) / 2 + v + 0.4)
-    for c in CORNADIS:
-        for (v0, nb) in BLOCS:
-            v1 = v0 + nb * LOG_W
-            for z in (1.3, 0.5): s.tube((c, v0, z), (c, v1, z), 4, (40, 120, 76), prof=c + (v0 + v1) / 2 + (1 if z > 1 else 0))
-            for k in range(int((v1 - v0) / 0.6) + 1): s.ecyl((c, v0 + 0.6 * k, 0.0), (c, v0 + 0.6 * k, 1.32), 0.04, (50, 140, 88), prof=c + v0 + 0.6 * k + 1)
-    foin = random.Random(seed + 3)
-    for c, dec in ((22.8, -0.5), (31.0, 0.5), (34.8, -0.5), (43.0, 0.5)):
-        for (v0, nb) in BLOCS:
-            v = v0
-            while v < v0 + nb * LOG_W - 0.3:
-                Lh = min(foin.uniform(1.8, 3.4), v0 + nb * LOG_W - v); col = foin.choice(((120, 104, 54), (206, 176, 72), (96, 112, 56), (196, 164, 62)))
-                s.obox(c + dec, v + Lh / 2, 0, 0.8, Lh, foin.uniform(0.3, 0.5), 0, col, toit=ombre(col, 1.1), prof=c + v); v += Lh + foin.uniform(0.2, 0.5)
-    for (ua, va) in ABREUVOIRS_INT: s.obox(ua, va, 0, 3.0, 0.7, 0.6, 0, (170, 176, 180), toit=(96, 150, 190), prof=ua + va + 2)       # abreuvoirs : au bord des passages, jamais sur la ligne de marche
-    # entonnoir : barrières tubulaires diagonales ; porte d'entrée du carrousel ; couloir de retour : barrière côté entonnoir + porte de tri bleue
-    h = 1.35
-    def bar(p, q): s.barriere([p, q], h=h, col=GALVA)
-    bar(ENTONNOIR[0], ENTONNOIR[3]); bar(ENTONNOIR[1], ENTONNOIR[2])
-    bar((24.2, 37.8), (24.2, RETOUR_V[3])); bar((24.2, 49.0), (RETOUR_H[2], 49.0))                                       # bord est du couloir de retour
-    for v in (RETOUR_V[1] + 0.2, ): pass
-    xg = (RETOUR_V[0] + RETOUR_V[2]) / 2
-    for u in (RETOUR_V[0], RETOUR_V[2]): s.ecyl((u, GATE_TRI, 0), (u, GATE_TRI, 1.5), 0.07, (120, 124, 128), prof=u + GATE_TRI + 1)
-    s.tube((RETOUR_V[0], GATE_TRI, 1.45), (RETOUR_V[2], GATE_TRI, 1.45), 5, (60, 130, 200), prof=xg + GATE_TRI + 2); s.tube((RETOUR_V[0], GATE_TRI, 0.8), (xg + 0.3, GATE_TRI, 0.8), 5, (60, 130, 200), prof=xg + GATE_TRI + 2)
-    for u in (ENTREE_LANE[0], ENTREE_LANE[2]): s.ecyl((u, 46.0, 0), (u, 46.0, 1.5), 0.07, (60, 130, 200), prof=u + 47)                  # portillon d'entrée du carrousel (bleu)
-    # porte est : deux montants
-    for v in PORTE_EST: s.ecyl((S['u1'], v, 0), (S['u1'], v, 3.0), 0.1, GALVA, prof=S['u1'] + v)
-    # boxes de soins / vêlage (zone calme à l'est du carrousel, hors circulation)
-    for (a, b, c, d_) in SOINS:
-        s.barriere([(a, b), (c, b), (c, d_), (a, d_), (a, b)], h=1.3, col=GALVA)
-    # carrousel
-    cu, cv, R, nb, hp = CARRE['cu'], CARRE['cv'], CARRE['R'], CARRE['nb'], CARRE['h']; RI = CARRE['r_in']
-    N = 48; rm = (R + RI) / 2; ln = 2 * math.pi * rm / N * 1.12
-    for k in range(N):
-        a = 2 * math.pi * k / N; s.obox(cu + rm * math.cos(a), cv + rm * math.sin(a), 0, ln, R - RI, hp, a + math.pi / 2, (150, 152, 152), toit=(196, 198, 196))
-    s.cyl_v(cu, cv, 0.55, 3.0, (176, 182, 188)); s.tube((cu, cv, 3.0), (cu, cv, hp + 1.7), 5, (176, 182, 188), prof=cu + cv + 30)
-    for k in range(48):
-        a = 2 * math.pi * k / 48; a2 = 2 * math.pi * (k + 1) / 48
-        s.tube((cu + 2.55 * math.cos(a), cv + 2.55 * math.sin(a), hp + 1.75), (cu + 2.55 * math.cos(a2), cv + 2.55 * math.sin(a2), hp + 1.75), 4, (204, 208, 212), prof=cu + cv + 40 + 3 * math.sin(a))
-    def dans_trou(a):
-        a = (a + math.pi) % (2 * math.pi) - math.pi
-        return min(abs((a - CARRE['entree'] + math.pi) % (2 * math.pi) - math.pi), abs((a - CARRE['sortie'] + math.pi) % (2 * math.pi) - math.pi)) < math.radians(18)
-    for k in range(48):
-        a = 2 * math.pi * k / 48; a2 = 2 * math.pi * (k + 1) / 48; r = R + 0.12
-        if dans_trou(a) or dans_trou(a2): continue
-        for z in (hp + 1.15, hp + 0.55): s.tube((cu + r * math.cos(a), cv + r * math.sin(a), z), (cu + r * math.cos(a2), cv + r * math.sin(a2), z), 3, (190, 194, 198), prof=cu + cv + 60 + 5 * math.sin(a))
-        if k % 3 == 0: s.ecyl((cu + r * math.cos(a), cv + r * math.sin(a), 0), (cu + r * math.cos(a), cv + r * math.sin(a), hp + 1.2), 0.035, (170, 174, 180), prof=cu + cv + 59 + 5 * math.sin(a))
-    # salle du tank : deux cuves inox (axe le long de v), local technique (compresseur, refroidisseur)
-    for ut in TANKS:
-        s.ecyl((ut, 45.3, 1.25), (ut, 50.7, 1.25), 1.0, (214, 218, 222), n=26, prof=ut + 48, capcol=(228, 232, 236))
-        for v in (46.0, 50.0): s.obox(ut, v, 0, 1.3, 0.25, 0.3, 0, (120, 124, 128), prof=ut + v + 1)
-        gx = ut + 0.55; s.quad([(gx - 0.07, 50.73, 0.55), (gx + 0.07, 50.73, 0.55), (gx + 0.07, 50.73, 1.95), (gx - 0.07, 50.73, 1.95)], (200, 214, 222), ut + 52)
-    s.obox(17.5, 46.0, 0, 2.6, 1.6, 1.6, 0, (120, 128, 134), toit=(150, 158, 164), prof=17.5 + 46 + 1); s.obox(17.5, 49.5, 0, 2.2, 1.4, 1.1, 0, (176, 182, 188), toit=INOX, prof=17.5 + 49.5 + 1)
-    s.tube((cu, cv, hp + 1.75), (21.0, 50.8, 3.0), 6, (204, 208, 212), prof=cu + cv + 5); s.tube((21.0, 50.8, 3.0), (TANKS[0], 51.2, 3.0), 6, (204, 208, 212), prof=TANKS[1] + 55)
-    s.cam_int = cam; meta.update(U0=U0, V0=V0, U1=U1, V1=V1)
-    return s, meta
-
-
-def schema_circulation(chemin_png):
-    ok, n, echecs, ch = verifier_circulation()
-    K = 14; W, H = 62 * K, 60 * K; im = Image.new('RGB', (W, H), (240, 240, 236)); d = ImageDraw.Draw(im)
+# ------------------------------------------------------------------ schéma annoté
+def schema_circulation(chemin_png, K=16):
+    ok, n, echecs, _ = verifier_circulation(); LG, _d = largeurs(); mp = mesures_plan()
+    W, H = int(62 * K), int(60 * K) + 190; im = Image.new('RGB', (W, H), (244, 243, 238)); d = ImageDraw.Draw(im)
     P = lambda u, v: (u * K, v * K)
-    def R(u0, v0, u1, v1, c, o=None): d.rectangle([P(u0, v0), P(u1, v1)], fill=c, outline=o)
-    R(STAB['u0'], STAB['v0'], STAB['u1'], STAB['v1'], (226, 226, 220), (60, 60, 60)); R(LAITERIE['u0'], LAITERIE['v0'], LAITERIE['u1'], LAITERIE['v1'], (244, 244, 244), (60, 60, 60))
-    R(*PADDOCK, (200, 188, 150), (120, 100, 80)); R(*LANE_EST, (190, 190, 186), (80, 80, 80))
-    for (a, b, c, d_) in SOINS: R(a, b, c, d_, (232, 214, 170), (150, 120, 60))
+    def R(r, c, o=None, w=1): d.rectangle([P(r[0], r[1]), P(r[2], r[3])], fill=c, outline=o, width=w)
+    def T(u, v, s, col=(30, 30, 30)): d.text(P(u, v), s, fill=col)
+    R((0, 0, 62, 60), (226, 232, 214))
+    R((0, 53.5, 32, 57), (206, 204, 196)); R((0, 57, 60, 60), (150, 150, 152)); R((D['hangar']['u0'], D['hangar']['v0'], D['hangar']['u1'], D['hangar']['v1']), (200, 196, 186), (90, 90, 90))
+    R((STAB['u0'], STAB['v0'], STAB['u1'], STAB['v1']), (236, 235, 228), (50, 50, 50), 3)
+    R((LAITERIE['u0'], LAITERIE['v0'], LAITERIE['u1'], LAITERIE['v1']), (246, 246, 248), (50, 50, 50), 3)
+    R(PADDOCK, (214, 202, 164), (120, 100, 80), 2)
+    for rg in (LANE_EST, LANE_P2): R(rg, (214, 214, 210), (110, 110, 110))
     for r in RANGS:
         for (v0, nb) in BLOCS:
-            R(BU[r][0], v0, BU[r][1], v0 + nb * LOG_W, (214, 190, 130), (150, 120, 60))
+            R((BU[r][0], v0, BU[r][1], v0 + nb * LOG_W), (222, 198, 140), (150, 120, 60))
             for i in range(nb + 1): d.line([P(BU[r][0], v0 + i * LOG_W), P(BU[r][1], v0 + i * LOG_W)], fill=(150, 120, 60), width=1)
-    for n_ in ('A1', 'A2'): R(BU[n_][0], 3.3, BU[n_][1], BARN_V1, (200, 205, 220))
-    for n_ in ('F1', 'F2', 'F3'): R(BU[n_][0], 3.3, BU[n_][1], BARN_V1, (205, 222, 190))
-    for (a, b) in CP: R(20.3, a, 45.5, b, (200, 205, 220))
-    R(20.3, ALLEE_BOUT[0], 45.5, ALLEE_BOUT[1], (200, 205, 220)); d.polygon([P(*p) for p in ENTONNOIR], fill=(205, 210, 228), outline=(60, 60, 120))
-    R(*RETOUR_H, (205, 228, 205), (60, 120, 60)); R(*RETOUR_V, (205, 228, 205), (60, 120, 60))
-    cu, cv, Rr = CARRE['cu'], CARRE['cv'], CARRE['R']; d.ellipse([P(cu - Rr, cv - Rr), P(cu + Rr, cv + Rr)], fill=(190, 190, 190), outline=(40, 40, 40)); d.ellipse([P(cu - 2.2, cv - 2.2), P(cu + 2.2, cv + 2.2)], fill=(120, 120, 120))
-    for ut in TANKS: d.ellipse([P(ut - 1.0, 45.3), P(ut + 1.0, 50.7)], fill=(214, 218, 222), outline=(90, 90, 90))
-    for c in CORNADIS: d.line([P(c, 3.5), P(c, BARN_V1 - 3.1)], fill=(30, 140, 70), width=3)
+    for n_ in ('F1', 'F2', 'F3'): R((BU[n_][0], IN['v0'], BU[n_][1], BARN_V1), (205, 224, 190)); T(BU[n_][0] + 0.2, 4.0, n_ + ' fourrage', (40, 100, 40))
+    for n_ in ('A1', 'A2'): R((BU[n_][0], IN['v0'], BU[n_][1], BARN_V1), (205, 210, 228))
+    for (a, b) in CP: R((IN['u0'], a, IN['u1'], b), (205, 210, 228))
+    R((IN['u0'], ALLEE_BOUT[0], IN['u1'], ALLEE_BOUT[1]), (205, 210, 228))
+    for pts in (A1S, A2S): d.polygon([P(*p) for p in ruban(pts)], fill=(205, 210, 228), outline=(60, 60, 130))
+    R(GOULOT, (190, 200, 232), (60, 60, 130)); R(EXIT_LANE, (205, 232, 205), (60, 120, 60)); R(COUL_OUEST, (205, 232, 205), (60, 120, 60)); R(COUL_SUD, (236, 222, 200), (140, 100, 50)); R(SOINS_LANE, (232, 222, 206), (150, 120, 60))
+    R(LOCAL_VETO, (200, 204, 210), (80, 80, 90)); T(LOCAL_VETO[0] + 0.3, LOCAL_VETO[1] + 0.3, 'local\nveterinaire')
+    for r in SOINS: R(r, (232, 214, 170), (150, 120, 60))
+    for r in ABREUVOIRS_INT: R(r, (96, 150, 190), (30, 60, 120))
+    cu, cv, Rr = CARRE['cu'], CARRE['cv'], CARRE['R']; d.ellipse([P(cu - Rr, cv - Rr), P(cu + Rr, cv + Rr)], fill=(190, 190, 190), outline=(40, 40, 40), width=2); d.ellipse([P(cu - 2.0, cv - 2.0), P(cu + 2.0, cv + 2.0)], fill=(120, 120, 120))
+    for ut in TANKS: d.ellipse([P(ut - TANK_R, TANK_V0), P(ut + TANK_R, TANK_V0 + TANK_L)], fill=(214, 218, 222), outline=(90, 90, 90))
+    for c in CORNADIS: d.line([P(c, 3.6), P(c, BARN_V1 - 3.2)], fill=(30, 140, 70), width=3)
     for l in logettes():
-        x, y = P(l['u'], l['v']); dx = math.cos(l['cap']) * 17; d.ellipse([x - 12, y - 4, x + 12, y + 4], fill=(40, 40, 40)); d.ellipse([x + dx - 4, y - 4, x + dx + 4, y + 4], fill=(200, 60, 60))
+        x, y = P(l['u'], l['v']); dx = math.cos(l['cap']) * 0.9 * K; d.ellipse([x - 0.65 * K, y - 0.22 * K, x + 0.65 * K, y + 0.22 * K], fill=(50, 50, 50)); d.ellipse([x + dx - 0.2 * K, y - 0.2 * K, x + dx + 0.2 * K, y + 0.2 * K], fill=(200, 60, 60))
+    # portes
+    BLEU = (30, 60, 200)
+    for (a, b) in OUV_PARTITION: pass
+    d.line([P(IN['u0'], BARN_V1), P(IN['u1'], BARN_V1)], fill=(90, 90, 90), width=2)
+    for (a, b) in OUV_PARTITION: d.line([P(a, BARN_V1), P(b, BARN_V1)], fill=(244, 243, 238), width=4)
+    d.line([P(GOULOT[0], PORTILLON_V), P(GOULOT[2], PORTILLON_V)], fill=BLEU, width=5); d.line([P(COUL_OUEST[0], GATE_TRI_V), P(COUL_OUEST[2], GATE_TRI_V)], fill=BLEU, width=5)
+    for (a, b, u) in ((PORTE_SE[0], PORTE_SE[1], STAB['u1']), (PORTE_PADDOCK2[0], PORTE_PADDOCK2[1], STAB['u1']), (CP[0][0], CP[0][1], STAB['u1'])): d.line([P(u, a), P(u, b)], fill=(40, 120, 70), width=5)
+    for (a, b) in [(f[0], f[1]) for f in PORTES_NORD]: d.line([P(a, STAB['v0']), P(b, STAB['v0'])], fill=(40, 120, 70), width=5)
     def fleche(p, q, col, w=4):
         d.line([P(*p), P(*q)], fill=col, width=w); a = math.atan2(q[1] - p[1], q[0] - p[0]); x, y = P(*q)
-        d.polygon([(x, y), (x - 12 * math.cos(a - 0.4), y - 12 * math.sin(a - 0.4)), (x - 12 * math.cos(a + 0.4), y - 12 * math.sin(a + 0.4))], fill=col)
-    ROUGE, BLEU, VERTF, ORANGE, MARRON = (200, 30, 30), (30, 60, 200), (20, 150, 40), (230, 130, 20), (140, 90, 30)
+        d.polygon([(x, y), (x - 13 * math.cos(a - 0.4), y - 13 * math.sin(a - 0.4)), (x - 13 * math.cos(a + 0.4), y - 13 * math.sin(a + 0.4))], fill=col)
+    ROUGE, VERTF, ORANGE, MARRON, VIOLET, VERTFONCE = (200, 30, 30), (20, 150, 40), (230, 130, 20), (140, 90, 30), (130, 50, 160), (10, 90, 30)
     for l in logettes(): fleche((l['u'], l['v']), point_arriere(l), ORANGE, 2)
     for n_ in ('A1', 'A2'):
         u = (BU[n_][0] + BU[n_][1]) / 2
-        for (a, b) in ((3.6, 11.0), (15.0, 22.7), (26.6, 34.3)): fleche((u, a), (u, b), ROUGE, 4)
-        fleche((u, 34.6), (u, 38.5), ROUGE, 4)
-    fleche((26.5, 39.5), (31.8, 45.0), ROUGE, 5); fleche((39.3, 39.5), (34.0, 45.0), ROUGE, 5); fleche((32.9, 45.0), (32.9, 47.6), ROUGE, 5)
-    a0 = CARRE['entree']; a1 = CARRE['sortie'] + (2 * math.pi if CARRE['sortie'] < a0 else 0)
-    pts = [P(cu + 3.55 * math.cos(a0 + (a1 - a0) * t / 40), cv + 3.55 * math.sin(a0 + (a1 - a0) * t / 40)) for t in range(41)]; d.line(pts, fill=BLEU, width=5)
-    x, y = pts[-1]; d.polygon([(x, y - 8), (x - 10, y + 8), (x + 10, y + 8)], fill=BLEU)
-    fleche((29.0, 50.8), (22.4, 50.8), VERTF, 5); fleche((22.4, 50.8), (22.4, 39.0), VERTF, 5); fleche((22.4, 38.5), (21.6, 31.0), VERTF, 4)
-    for u in (BU['F1'][0] + 1.2, BU['F2'][0] + 1.9, BU['F3'][0] + 1.2): fleche((u, 31.4), (u, 25.0), VERTF, 3)
-    fleche((24.0, 36.2), (44.6, 36.2), MARRON, 4); fleche((46.0, 36.2), (53.0, 36.2), MARRON, 4)
-    d.text((8, 6), "Plan de circulation : orange = la vache recule dans l'allee de raclage ; rouge = les allees A1/A2 se prolongent en corridor (entonnoir) jusqu'au carrousel ; bleu = tour du carrousel ;", fill=(0, 0, 0))
-    d.text((8, 20), f"vert = couloir de retour (porte de tri) vers l'etable et les cornadis ; marron = porte est -> couloir cloture -> paddock. {n} logettes. Ruptures : {len(echecs)} {'(AUCUNE)' if not echecs else echecs[:4]}", fill=(0, 0, 0))
+        for (a, b) in ((4.0, 10.8), (15.5, 22.6), (27.0, 34.3)): fleche((u, a), (u, b), ROUGE, 4)
+    for pts in (A1S, A2S): fleche(pts[0], pts[1], ROUGE, 4); fleche(pts[1], (pts[2][0] + (0.9 if pts is A1S else -0.9), pts[2][1] + 0.1), ROUGE, 4)
+    fleche((33.4, 41.4), (33.4, 44.2), ROUGE, 5)
+    a0 = CARRE['entree']; a1 = CARRE['sortie'] + (2 * math.pi if CARRE['sortie'] < a0 else 0); r_ = 3.2
+    pts = [P(cu + r_ * math.cos(a0 + (a1 - a0) * t / 40), cv + r_ * math.sin(a0 + (a1 - a0) * t / 40)) for t in range(41)]; d.line(pts, fill=BLEU, width=5)
+    x, y = pts[-1]; d.polygon([(x - 9, y - 4), (x + 9, y - 4), (x, y + 12)], fill=BLEU)
+    fleche((29.4, 47.2), (24.2, 47.2), VERTF, 5)
+    fleche((22.0, 46.0), (22.0, 39.5), VERTF, 5); fleche((22.0, 39.0), (22.0, 36.5), VERTF, 4); fleche((22.0, 36.5), (26.4, 36.5), VERTF, 4)     # retour étable : couloir ouest -> allée de bout -> A1/A2
+    fleche((22.0, 48.2), (22.0, 52.6), MARRON, 5); fleche((22.0, 53.7), (44.5, 53.7), MARRON, 5); fleche((46.2, 53.7), (48.4, 53.7), MARRON, 5); fleche((48.4, 53.5), (48.4, 46.4), MARRON, 5); fleche((48.8, 46.4), (53.5, 46.4), MARRON, 5)
+    fleche((45.2, 24.9), (53.0, 24.9), VIOLET, 3); fleche((53.0, 26.6), (45.2, 26.6), VIOLET, 3)
+    fleche((32.5, 1.6), (32.5, 6.0), VERTFONCE, 3); fleche((21.8, 1.6), (21.8, 6.0), VERTFONCE, 3); fleche((45.0, 1.6), (45.0, 6.0), VERTFONCE, 3); fleche((53.0, 13.3), (45.4, 13.3), VERTFONCE, 3)
+    T(35.0, 42.6, 'portillon d\'entree\n(1 ouvrier)', BLEU); T(20.6, 43.8, 'porte de tri (1 ouvrier)', BLEU); T(24.0, 49.2, 'sortie\ncarrousel', (10, 90, 30)); T(31.4, 46.3, 'carrousel\n16 postes', (40, 40, 40))
+    T(31.0, 38.3, 'reserve produits', (60, 60, 60))
+    y0 = 60 * K + 8
+    lignes = ["LEGENDE : orange = la vache recule dans A1/A2 ; rouge = DEUX couloirs de 3,2 m (prolongement de A1 et A2) -> goulot 1,4 m -> carrousel ; bleu = tour du carrousel (16 postes) ;",
+              "vert = sortie ouest -> couloir de retour -> allee de bout -> A1/A2 ; marron = post-traite vers le paddock par SON couloir (ouest-sud -> porte sud-est -> couloir cloture) ;",
+              "violet = porte libre passage 2 <-> paddock ; vert fonce = fourrage (portes nord F1/F2/F3 + porte est du passage 1) ; bleu fonce = abreuvoirs 2,4 x 0,7 m (remplacent une logette) ; traits bleus = portillon / porte de tri.",
+              f"Logettes {n}. Ruptures : {len(echecs)} {'(AUCUNE)' if not echecs else echecs[:3]}  [logettes fermees, F1/F2/F3 non marchables, 4-connexite, erosion 0,3 m, ALLER + RETOUR pour chaque logette]",
+              'Largeurs libres mesurees (m, exigee) : ' + ' | '.join(f'{k} {float(v[0])}/{v[1]}' for k, v in LG.items()),
+              f"Entonnoir : 2 couloirs, {mp['funnel_m2']} m2 au total, zone de fusion {mp['fusion_m2']} m2, plus grand disque {mp['funnel_plus_grand_disque_m']} m ; carrousel a {mp['carrousel_dist_mur_sud_m']} m du mur sud (couloir sud entre les deux, {mp['carrousel_dist_couloir_sud_m']} m de garde)",
+              f"Equipement dans un couloir : {mp['equipement_dans_couloir_m2']} m2 ; surface commune flux d'entree / flux paddock : {mp['croisement_entree_vs_paddock_m2']} m2 ; cuves 2 x {mp['cuves_m3'] / 2:.1f} = {mp['cuves_m3']} m3"]
+    out = []
+    for l_ in lignes:
+        while len(l_) > 168: k = l_.rfind(' ', 0, 168); out.append(l_[:k]); l_ = '  ' + l_[k + 1:]
+        out.append(l_)
+    for i, s_ in enumerate(out): d.text((8, y0 + i * 14), s_, fill=(0, 0, 0))
     im.save(chemin_png); return ok, n, echecs
+
+
+def contre_epreuve():
+    """Preuve que le vérificateur détecte le défaut de l'audit : 4 abreuvoirs 3,0 x 0,7 m posés comme avant sur l'embouchure de A1/A2 -> doit échouer."""
+    global OBSTACLES_EXTRA
+    OBSTACLES_EXTRA = [(25.9, 11.4, 28.9, 12.1), (37.9, 11.4, 40.9, 12.1), (25.9, 23.0, 28.9, 23.7), (37.9, 23.0, 40.9, 23.7)]
+    try: ok, n, ech, _ = verifier_circulation()
+    finally: OBSTACLES_EXTRA = []
+    return ok, len(ech)
 
 
 if __name__ == '__main__':
     o = os.path.join(ICI, 'travail', 'v8'); os.makedirs(o, exist_ok=True)
-    ok, n, echecs, _ = verifier_circulation(); print('circulation ok', ok, 'logettes', n, 'echecs', echecs[:6])
+    ok, n, echecs, det = verifier_circulation(); print('circulation ok', ok, 'logettes', n, 'echecs', echecs[:8])
+    print('contre-epreuve (abreuvoirs sur les embouchures) : ok =', contre_epreuve()[0], ' echecs =', contre_epreuve()[1])
+    LG, _ = largeurs()
+    for k, v in LG.items(): print('  largeur', k, v, 'OK' if v[0] >= v[1] - 0.05 else '<<< TROP ETROIT')
+    print(mesures_plan())
     schema_circulation(os.path.join(o, 'schema_circulation.png'))
-    s, m = exterieur_laiterie7(); s.rendu().convert('RGB').save(os.path.join(o, 'gab_axe_ext.png'))
-    s, m = interieur_laiterie7(); s.rendu().convert('RGB').save(os.path.join(o, 'gab_axe_int.png')); print('gabarits ok')
