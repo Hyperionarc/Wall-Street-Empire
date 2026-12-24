@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""Laiterie « dans l'axe » : rendu BLENDER direct (ext v8 1024x640 ; int v9 1440x720) à la projection EXACTE du jeu (Cam de gabarit_iso, vérifiée par world_to_camera_view),
+à partir du plan unique `scenes_laiterie_axe.py` (mêmes murs, mêmes portes, même emprise, une seule échelle).
+    nice -n 10 python3 blender_laiterie_axe.py ext|int [--samples 24] [--pct 100] [--zone x0,y0,x1,y1] [--out chemin.png] [--nohumains]
+Cycles CPU 2 threads + débruitage OIDN, un seul rendu à la fois.   Repère Blender (X, Y, Z) = (u, -v, z)."""
+import math, os, sys, random, argparse, json, time
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import blender_laiterie_lib as L
+from blender_laiterie_lib import *
+import scenes_laiterie_axe as SA
+import blender_humains as BH
+
+S = SA.STAB; IN = SA.IN
+EG, FA = S['egout'], S['faite']
+UM = (S['u0'] + S['u1']) / 2
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- briques
+def roof_z(u):
+    return EG + (FA - EG) * (1 - abs(u - UM) / (UM - S['u0']))
+
+
+def toit_deux_pans(B, mat, u0, u1, v0, v1, ze, zf, sur=0.5, ep=0.22, axe='v', cap=None):
+    """Toit à 2 pans (dalle d'épaisseur ep) ; axe = direction du faîtage ; débord `sur` ; mat_cap = faîtière."""
+    if axe == 'v':
+        um = (u0 + u1) / 2
+        for (ua, ub, sg) in ((u0, um, -1), (u1, um, 1)):
+            pente = (zf - ze) / (um - u0); uo = ua + sg * sur; zo = ze - sur * pente
+            B.extrude(mat, [(uo, zo), (um, zf), (um, zf + ep), (uo, zo + ep)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), v0 - sur, v1 + sur)
+        if cap: B.box(cap, um - 0.35, um + 0.35, -(v1 + sur), -(v0 - sur), zf + ep - 0.02, zf + ep + 0.14)
+    else:
+        vm = (v0 + v1) / 2
+        for (va, sg) in ((v0, -1), (v1, 1)):
+            pente = (zf - ze) / (vm - v0); vo = va + sg * sur; zo = ze - sur * pente
+            B.extrude(mat, [(-vo, zo), (-vm, zf), (-vm, zf + ep), (-vo, zo + ep)], (0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0), u0 - sur, u1 + sur)
+        if cap: B.box(cap, u0 - sur, u1 + sur, -(vm + 0.35), -(vm - 0.35), zf + ep - 0.02, zf + ep + 0.14)
+
+
+def pignon(B, mat, u0, u1, v, ze, zf, ep=0.3):
+    um = (u0 + u1) / 2
+    B.extrude(mat, [(u0, ze - 0.01), (u1, ze - 0.01), (um, zf)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), v, v + ep)      # triangle seul : le mur plein est fait de boîtes
+
+
+def mur_ouvert(B, mat, axe, c0, c1, p0, p1, h, ouvertures, lin=None):
+    """Mur plein d'épaisseur (p0..p1) le long de `axe` ('v' : mur à u constant ; 'u' : mur à v constant) entre c0 et c1, hauteur h, percé d'ouvertures [(a, b, h_porte)] ; linteaux au-dessus."""
+    ouv = sorted(ouvertures); cur = c0
+    def seg(a, b, z0, z1):
+        if b - a < 1e-4: return
+        if axe == 'v': box_uv(B, mat, p0, a, p1, b, z0, z1)
+        else: box_uv(B, mat, a, p0, b, p1, z0, z1)
+    for (a, b, hp) in ouv:
+        seg(cur, a, 0, h); seg(a, b, hp, h); cur = b
+    seg(cur, c1, 0, h)
+
+
+def cadre_porte(B, mat, axe, p, a, b, hp, ep=0.12, sail=0.06):
+    """Cadre (montants + traverse) d'une porte, en saillie de `sail` de chaque côté du mur à `p`."""
+    if axe == 'v':
+        box_uv(B, mat, p - sail, a - ep, p + sail, a, 0, hp + ep); box_uv(B, mat, p - sail, b, p + sail, b + ep, 0, hp + ep); box_uv(B, mat, p - sail, a - ep, p + sail, b + ep, hp, hp + ep)
+    else:
+        box_uv(B, mat, a - ep, p - sail, a, p + sail, 0, hp + ep); box_uv(B, mat, b, p - sail, b + ep, p + sail, 0, hp + ep); box_uv(B, mat, a - ep, p - sail, b + ep, p + sail, hp, hp + ep)
+
+
+def fenetre(B, M, axe, p, a, b, z0, z1, sail=0.05):
+    """Fenêtre : cadre vert + vitre sombre (rien ne traverse le mur, simple saillie)."""
+    if axe == 'v':
+        box_uv(B, M['vert'], p - 0.02, a - 0.06, p + sail, b + 0.06, z0 - 0.06, z1 + 0.06); box_uv(B, M['verre'], p + sail - 0.01, a, p + sail + 0.02, b, z0, z1)
+        for k in range(1, 3): box_uv(B, M['vert'], p + sail - 0.01, a + (b - a) * k / 3 - 0.02, p + sail + 0.03, a + (b - a) * k / 3 + 0.02, z0, z1)
+    else:
+        box_uv(B, M['vert'], a - 0.06, p - 0.02, b + 0.06, p + sail, z0 - 0.06, z1 + 0.06); box_uv(B, M['verre'], a, p + sail - 0.01, b, p + sail + 0.02, z0, z1)
+
+
+def cercle_pts(cu, cv, r, a0, a1, n):
+    return [(cu + r * math.cos(a0 + (a1 - a0) * i / n), cv + r * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+
+
+def rail_poly(B, M, pts, h=1.3, rails=2, hauts=None, post=0.04, pas=2.4, mat_p=None, mat_r=None, r_rail=0.028):
+    """Barrière tubulaire le long d'une ligne brisée (poteaux tous les `pas` m + lisses)."""
+    mp = mat_p or M['galva']; mr = mat_r or M['galva']; hs = hauts or [h * (0.30 + 0.70 * k / max(1, rails - 1)) for k in range(rails)]
+    for (a, b) in zip(pts[:-1], pts[1:]):
+        ln = math.hypot(b[0] - a[0], b[1] - a[1]); n = max(1, int(round(ln / pas)))
+        for k in range(n + 1):
+            u = a[0] + (b[0] - a[0]) * k / n; v = a[1] + (b[1] - a[1]) * k / n; cyl(B, mp, P(u, v, 0), P(u, v, h), post, 6)
+        for z in hs: cyl(B, mr, P(a[0], a[1], z), P(b[0], b[1], z), r_rail, 6)
+
+
+def tore_pts(cu, cv, r, n=48): return cercle_pts(cu, cv, r, 0, 2 * math.pi, n)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- humains
+HUMAINS = []
+
+
+def humain(perso, pose, u, v, cap_uv, frame=0, ctx=None, z0=0.0):
+    """Humain articulé (blender_humains.Actor) posé en (u, v), orienté vers la direction (du, dv) du plan."""
+    sp = dict(BH.PERSOS[perso]); a = BH.Actor(sp); BH.show_pose(a, pose, frame, ctx)
+    du, dv = cap_uv; phi = math.atan2(-dv, du)
+    a.root.location = (u, -v, z0); a.root.rotation_euler = (0, 0, phi - math.pi / 2)
+    HUMAINS.append((perso, pose, u, v)); return a
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- vaches : peuplement
+ROBES = None
+COWS = []
+
+
+def robe(rnd):
+    r = rnd.random()
+    return ROBES[0] if r < 0.30 else ROBES[1] if r < 0.55 else ROBES[2] if r < 0.63 else ROBES[3] if r < 0.88 else ROBES[4]
+
+
+def vache_obj(M, rnd, u, v, th, pose='debout', z0=0.0, claws=False, E=None, nom='vache'):
+    """Une vache = un objet par matériau (la robe varie par objet : Object Info Random)."""
+    Bc = Builder(nom); Eg = E or (0.80 * rnd.uniform(0.96, 1.04), rnd.uniform(0.96, 1.04), 0.90 * rnd.uniform(0.96, 1.04))
+    L.vache(Bc, robe(rnd), u, v, th, pose, Eg, rnd, M, z0, claws); Bc.finish(); COWS.append((u, v, th, pose, z0))
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- bâtiment : extérieur
+def batiment_ext(B, M):
+    u0, u1, v0, v1 = S['u0'], S['u1'], S['v0'], S['v1']; mur, t = M['mur'], 0.3
+    # mur EST (face visible) : portes fourrage (passage 1), passage 2, porte des vaches sud-est
+    op_est = [(SA.CP[0][0], SA.CP[0][1], 3.8), (SA.PORTE_PADDOCK2[0], SA.PORTE_PADDOCK2[1], 3.2), (SA.PORTE_SE[0], SA.PORTE_SE[1], 3.2)]
+    mur_ouvert(B, mur, 'v', v0, v1, u1 - t, u1, EG, op_est)
+    mur_ouvert(B, mur, 'v', v0, v1, u0, u0 + t, EG, [])                                               # mur ouest (caché)
+    mur_ouvert(B, mur, 'u', u0, u1, v0, v0 + t, EG, [(p[0], p[1], 3.6) for p in SA.PORTES_NORD])       # mur nord (portes fourrage)
+    mur_ouvert(B, mur, 'u', u0, u1, v1 - t, v1, EG, [(SA.PIGNON_PORTE[0], SA.PIGNON_PORTE[1], 2.9)])   # pignon sud (salle de traite)
+    pignon(B, mur, u0, u1, v0, EG, FA); pignon(B, mur, u0, u1, v1 - t, EG, FA)
+    # soubassement béton
+    box_uv(B, M['beton_sombre'], u1 - t - 0.02, v0, u1 + 0.03, v1, 0, 0.55); box_uv(B, M['beton_sombre'], u0, v1 - t - 0.02, u1, v1 + 0.03, 0, 0.55)
+    # toit : tôle, faîtière, lanterneaux, aérateurs
+    toit_deux_pans(B, M['toit'], u0, u1, v0, v1, EG, FA, 0.55, 0.20, 'v', M['galva'])
+    pente = (FA - EG) / (UM - u0); ang = math.atan(pente)
+    for k in range(9):
+        va = v0 + 2.2 + k * 5.7
+        for (ua, ub) in ((UM + 1.4, UM + 5.0), (UM - 5.0, UM - 1.4)):
+            za = roof_z(ua) + 0.2; zb = roof_z(ub) + 0.2
+            B.quad(M['verre'], P(ua, va, za + 0.01), P(ub, va, zb + 0.01), P(ub, va + 2.4, zb + 0.01), P(ua, va + 2.4, za + 0.01))
+            cyl(B, M['galva'], P(ua, va, za), P(ub, va, zb), 0.03, 4, caps=False); cyl(B, M['galva'], P(ua, va + 2.4, za), P(ub, va + 2.4, zb), 0.03, 4, caps=False)
+    for k in range(9):                                                                                 # aérateurs de faîtage
+        vv = v0 + 3.0 + k * 5.6; box_uv(B, M['galva'], UM - 0.5, vv, UM + 0.5, vv + 1.5, FA + 0.2, FA + 0.7); box_uv(B, M['toit_clair'], UM - 0.7, vv - 0.1, UM + 0.7, vv + 1.6, FA + 0.7, FA + 0.78)
+    # gouttières + descentes
+    cyl(B, M['galva'], P(u1 + 0.5, v0 - 0.5, EG - 0.18), P(u1 + 0.5, v1 + 0.5, EG - 0.18), 0.08, 6)
+    for vv in (v0 + 1.0, 15.0, 27.0, 38.5, 50.0): cyl(B, M['galva'], P(u1 + 0.5, vv, EG - 0.18), P(u1 + 0.45, vv, 0.0), 0.05, 6)
+    # fenêtres bande haute (mur est) hors portes
+    for k in range(10):
+        va = v0 + 1.6 + k * 5.2; vb = va + 3.2
+        if any(va - 0.4 < o[1] and vb + 0.4 > o[0] for o in op_est): continue
+        fenetre(B, M, 'v', u1, va, vb, 2.7, 4.3)
+    # portes : cadres + vantaux
+    for (a, b, h) in op_est: cadre_porte(B, M['galva'], 'v', u1 - 0.1, a, b, h)
+    box_uv(B, M['galva'], u1 + 0.02, SA.CP[0][0] - 0.5, u1 + 0.10, SA.CP[0][0] + 1.0, 0.1, 3.7)               # porte coulissante fourrage (ouverte)
+    box_uv(B, M['galva'], u1 + 0.02, SA.PORTE_PADDOCK2[1] - 0.8, u1 + 0.10, SA.PORTE_PADDOCK2[1] + 0.8, 0.1, 3.1)
+    box_uv(B, M['vert'], u1 + 0.02, SA.PORTE_SE[1] - 0.9, u1 + 0.10, SA.PORTE_SE[1] + 0.9, 0.1, 3.1)
+    # pignon sud : porte du personnel, baies vitrées sur le carrousel, panneaux
+    cadre_porte(B, M['galva'], 'u', v1 - 0.1, SA.PIGNON_PORTE[0], SA.PIGNON_PORTE[1], 2.9)
+    box_uv(B, M['vert'], SA.PIGNON_PORTE[0] + 0.1, v1 - 0.02, SA.PIGNON_PORTE[1] - 0.1, v1 + 0.06, 0.05, 2.8)
+    for (a, b) in ((33.0, 36.6), (37.0, 40.6), (41.0, 44.6)): fenetre(B, M, 'u', v1, a, b, 1.4, 3.4)
+    for (a, b) in ((22.0, 24.2), (24.6, 26.8)): fenetre(B, M, 'u', v1, a, b, 1.6, 3.0)
+    # pignon : ouverture haute (lanterneau triangulaire)
+    for (a, b) in ((UM - 2.0, UM + 2.0),): B.quad(M['verre'], P(a, v1 + 0.02, 6.6), P(b, v1 + 0.02, 6.6), P(b - 0.6, v1 + 0.02, 7.9), P(a + 0.6, v1 + 0.02, 7.9))
+
+
+def aile_ext(B, M):
+    Lw = SA.LAITERIE; u0, u1, v0, v1, e, f = Lw['u0'], Lw['u1'], Lw['v0'], Lw['v1'], Lw['egout'], Lw['faite']; t = 0.3; mur = M['mur_blanc']
+    mur_ouvert(B, mur, 'u', u0, u1, v1 - t, v1, e, [(15.5, 18.5, 2.6)])                                 # mur sud : porte de service
+    mur_ouvert(B, mur, 'v', v0, v1, u0, u0 + t, e, []); mur_ouvert(B, mur, 'u', u0, u1, v0, v0 + t, e, [])
+    # pignon ouest (u0) : visible ? non (arrière) ; pignon est (contre le grand bâtiment)
+    vm = (v0 + v1) / 2
+    for (u_, sg) in ((u0, 1), (u1 - t, 1)):
+        B.extrude(mur, [(-v0, e - 0.01), (-v1, e - 0.01), (-vm, f)], (0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0), u_, u_ + t)
+    toit_deux_pans(B, M['toit_clair'], u0, u1, v0, v1, e, f, 0.45, 0.18, 'u', M['galva'])
+    cadre_porte(B, M['galva'], 'u', v1 - 0.1, 15.5, 18.5, 2.6); box_uv(B, M['galva'], 15.5 + 0.1, v1 + 0.02, 17.2, v1 + 0.10, 2.0, 2.5)   # porte roulante à moitié levée
+    box_uv(B, M['sombre'], 15.6, v1 - 0.12, 18.4, v1 - 0.0, 0.0, 2.0)
+    fenetre(B, M, 'u', v1, 8.6, 11.0, 1.2, 2.6); fenetre(B, M, 'u', v1, 11.6, 14.0, 1.2, 2.6)
+    box_uv(B, M['beton_sombre'], u0, v1 - 0.05, u1, v1 + 0.04, 0, 0.5)
+    pu, pv, pz = SA.D['port_lait']; cyl(B, M['inox'], P(pu, pv + 0.0, pz), P(pu, pv + 0.5, pz), 0.07, 8); box_uv(B, M['inox_mat'], pu - 0.25, pv - 0.0, pu + 0.25, pv + 0.14, pz - 0.28, pz + 0.28)  # prise de lait
+    cyl(B, M['inox'], P(12.0, 48.0, f - 0.1), P(12.0, 48.0, f + 1.5), 0.15, 10)                          # cheminée / ventilation inox
+    cyl(B, M['inox'], P(12.0, 48.0, f + 1.5), P(12.0, 48.0, f + 1.7), 0.26, 10)
+    box_uv(B, M['galva'], 16.0, 52.0, 17.6, 53.0, e + 0.1, e + 0.5)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- extérieur : environnement
+def herbe_et_sols(B, M):
+    box_uv(B, M['herbe'], 0, 0, 60, 60, -0.30, 0.0); box_uv(B, M['terre'], 0, 0, 60, 60, -0.34, -0.30)
+    box_uv(B, M['asphalte'], 0, 57, 60, 60, 0, 0.03)
+    for k in range(10): box_uv(B, M['marquage'], 1.5 + 6 * k, 58.4, 4.5 + 6 * k, 58.7, 0.03, 0.035)
+    box_uv(B, M['beton_clair'], 0, 53.5, 32, 57, 0, 0.05)                                               # aire de collecte
+    box_uv(B, M['gravier'], 32, 53.5, 60, 57, 0, 0.04); box_uv(B, M['gravier'], 0.8, 14, 19, 21, 0, 0.04); box_uv(B, M['gravier'], 45, 0.5, 60, 21, 0, 0.04); box_uv(B, M['gravier'], 46.8, 48.0, 60, 53.5, 0, 0.04)
+    box_uv(B, M['gravier'], 0.8, 21, 20, 53.5, 0, 0.03) if False else None
+    for (a, b) in SA.D['aire_collecte'][:0]: pass
+    PD = SA.PADDOCK; box_uv(B, M['terre'], PD[0], PD[1], PD[2], PD[3], 0, 0.05)
+    rr = random.Random(11)
+    for k in range(26):                                                                                  # fientes / flaques dans le paddock
+        cu = rr.uniform(PD[0] + 1, PD[2] - 1); cv = rr.uniform(PD[1] + 1, PD[3] - 1); box_uv(B, M['fumier'], cu - rr.uniform(0.3, 0.9), cv - rr.uniform(0.3, 0.7), cu + rr.uniform(0.3, 0.9), cv + rr.uniform(0.3, 0.7), 0.05, 0.062)
+    for (a, rg) in ((SA.LANE_EST, 1), (SA.LANE_P2, 1)): box_uv(B, M['beton'], a[0], a[1], a[2], a[3], 0, 0.04)
+    for x in ((46.8, 44.8, 50.0, 55.3),):
+        pass
+    # herbe haute / talus : touffes sur les bords du terrain
+    for k in range(60):
+        u = rr.choice([rr.uniform(0, 4), rr.uniform(56, 60)]); v = rr.uniform(0, 56)
+        cyl(B, M['feuillage'] if 'feuillage' in M else M['herbe'], P(u, v, 0), P(u, v, rr.uniform(0.3, 0.7)), 0.25, 5, 0.02)
+
+
+def cloture_paddock(B, M):
+    PD = SA.PADDOCK; bois = M['galva']
+    pts = [(PD[0], PD[3]), (PD[2], PD[3]), (PD[2], PD[1]), (PD[0], PD[1])]
+    rail_poly(B, M, pts, 1.35, 3, mat_p=M['galva'], mat_r=M['galva'], pas=3.0)
+    # clôture ouest avec deux portails (couloir SE : v 44,8-48 ; passage 2 : v 23,3-26,5) : on la refait par tronçons
+    rail_poly(B, M, [(PD[0], PD[1]), (PD[0], SA.PORTAIL2[0])], 1.35, 3, pas=3.0); rail_poly(B, M, [(PD[0], SA.PORTAIL2[1]), (PD[0], SA.PORTAIL[0])], 1.35, 3, pas=3.0)
+    rail_poly(B, M, [(PD[0], SA.PORTAIL[1]), (PD[0], PD[3])], 1.35, 3, pas=3.0)
+    # couloir SE : clôture est (u 50) de v 48 à 55,3 + bout nord ; couloir passage 2
+    rail_poly(B, M, [(SA.LANE_EST[2], SA.PORTAIL[1]), (SA.LANE_EST[2], SA.LANE_EST[3])], 1.4, 3, pas=2.5); rail_poly(B, M, [(SA.LANE_EST[0] + 0.0, SA.LANE_EST[3]), (SA.LANE_EST[2], SA.LANE_EST[3])], 1.4, 3, pas=2.5)
+    rail_poly(B, M, [(SA.LANE_EST[0], SA.LANE_EST[1]), (SA.LANE_EST[2], SA.LANE_EST[1])], 1.4, 3, pas=2.5)
+    rail_poly(B, M, [(SA.LANE_P2[0], SA.LANE_P2[1]), (SA.LANE_P2[2], SA.LANE_P2[1])], 1.4, 3, pas=2.5); rail_poly(B, M, [(SA.LANE_P2[0], SA.LANE_P2[3]), (SA.LANE_P2[2], SA.LANE_P2[3])], 1.4, 3, pas=2.5)
+    # portails verts (battants ouverts vers l'intérieur du paddock)
+    for (a, b, u) in ((SA.PORTAIL[0], SA.PORTAIL[1], PD[0]), (SA.PORTAIL2[0], SA.PORTAIL2[1], PD[0])):
+        for v in (a, b): cyl(B, M['vert'], P(u, v, 0), P(u, v, 1.7), 0.07, 8)
+        for (v, dv) in ((a, -1), (b, 1)):
+            for z in (0.5, 1.0, 1.6): cyl(B, M['vert'], P(u, v, z), P(u + 1.4, v + dv * 0.15, z), 0.03, 6)
+            cyl(B, M['vert'], P(u + 1.4, v + dv * 0.15, 0.5), P(u + 1.4, v + dv * 0.15, 1.6), 0.03, 6)
+    # abreuvoirs + rateliers
+    for (au, av, th) in SA.D['abreuvoirs']:
+        box_uv(B, M['beton_clair'], au - 1.8, av - 0.5, au + 1.8, av + 0.5, 0, 0.7); box_uv(B, M['bleu_eau'], au - 1.65, av - 0.35, au + 1.65, av + 0.35, 0.6, 0.64)
+        for dv in (-0.6, 0.6): cyl(B, M['galva'], P(au - 1.7, av + dv, 0), P(au - 1.7, av + dv, 1.0), 0.03, 5); cyl(B, M['galva'], P(au + 1.7, av + dv, 0), P(au + 1.7, av + dv, 1.0), 0.03, 5)
+    for (fu, fv) in SA.D['rateliers']:
+        B.frustum(M['foin'], fu, -fv, 0.0, 1.15, 0.78, 0.74, 18); B.frustum(M['galva'], fu, -fv, 0.0, 0.08, 1.2, 1.2, 18)
+        for k in range(8):
+            a = k * math.pi / 4; cyl(B, M['galva'], (fu + 1.17 * math.cos(a), -fv + 1.17 * math.sin(a), 0), (fu + 1.17 * math.cos(a), -fv + 1.17 * math.sin(a), 1.35), 0.04, 5)
+        B.frustum(M['galva'], fu, -fv, 1.30, 1.36, 1.18, 1.18, 18)
+
+
+def silos_ext(B, M):
+    sc = SA.D['silos']; rr = random.Random(5)
+    for i in range(sc['n']):
+        u0 = sc['u0'] + i * (sc['larg'] + sc['mur']); u1 = u0 + sc['larg']; v0, v1 = sc['v0'], sc['v1']
+        box_uv(B, M['beton_clair'], u0 - 0.05, v0, u0 + 0.35, v1, 0, sc['h_mur']); box_uv(B, M['beton_clair'], u1 - 0.35, v0, u1 + 0.05, v1, 0, sc['h_mur']); box_uv(B, M['beton_clair'], u0, v0 - 0.35, u1, v0, 0, sc['h_mur'])
+        um = (u0 + u1) / 2                                                                                  # tas d'ensilage en dos d'âne + bâche + pneus
+        B.extrude(M['ensilage'], [(u0 + 0.35, 0), (u1 - 0.35, 0), (u1 - 0.35, 1.8), (um + 1.0, sc['h_ens'] + 0.3), (um - 1.0, sc['h_ens'] + 0.3), (u0 + 0.35, 1.8)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), v0, v1 - 3.5)
+        B.extrude(M['bache'], [(u0 + 0.30, 0.0), (u1 - 0.30, 0.0), (u1 - 0.30, 1.85), (um + 1.05, sc['h_ens'] + 0.38), (um - 1.05, sc['h_ens'] + 0.38), (u0 + 0.30, 1.85)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), v1 - 3.5, v1) if False else None
+        B.extrude(M['bache'], [(u0 + 0.4, 1.7), (u1 - 0.4, 1.7), (um + 1.05, sc['h_ens'] + 0.36), (um - 1.05, sc['h_ens'] + 0.36)], (0, 0, 0.03), (1, 0, 0), (0, 0, 1), (0, -1, 0), v0 + 3.5, v1 - 0.2)
+        for k in range(10):
+            vv = v0 + 4.2 + k * 0.85
+            for uu in (u0 + 1.2, um - 0.55, um + 0.55, u1 - 1.2):
+                zz = 1.7 + (sc['h_ens'] + 0.36 - 1.7) * (1 - abs(uu - um) / (um - u0 - 0.4)) if abs(uu - um) > 1.05 else sc['h_ens'] + 0.36
+                B.frustum(M['pneu'], uu, -vv, zz, zz + 0.22, 0.33, 0.33, 10, caps=True)
+
+
+def hangar_ext(B, M):
+    H = SA.D['hangar']; mur = M['mur']; t = 0.25
+    mur_ouvert(B, mur, 'u', H['u0'], H['u1'], H['v1'] - t, H['v1'], H['egout'], [(4.0, 10.0, 3.7)]); mur_ouvert(B, mur, 'u', H['u0'], H['u1'], H['v0'], H['v0'] + t, H['egout'], [])
+    mur_ouvert(B, mur, 'v', H['v0'], H['v1'], H['u0'], H['u0'] + t, H['egout'], []); mur_ouvert(B, mur, 'v', H['v0'], H['v1'], H['u1'] - t, H['u1'], H['egout'], [])
+    vm = (H['v0'] + H['v1']) / 2
+    for u_ in (H['u0'], H['u1'] - t):
+        B.extrude(mur, [(-H['v0'], H['egout'] - 0.01), (-H['v1'], H['egout'] - 0.01), (-vm, H['faite'])], (0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0), u_, u_ + t)
+    toit_deux_pans(B, M['toit'], H['u0'], H['u1'], H['v0'], H['v1'], H['egout'], H['faite'], 0.45, 0.18, 'u', M['galva'])
+    cadre_porte(B, M['galva'], 'u', H['v1'] - 0.1, 4.0, 10.0, 3.7); box_uv(B, M['sombre'], 4.1, H['v1'] - 0.15, 9.9, H['v1'], 0, 3.6)
+    box_uv(B, M['galva'], 4.1, H['v1'] + 0.03, 7.0, H['v1'] + 0.10, 0.1, 3.6)
+
+
+def fosse_ext(B, M):
+    F = SA.D['fosse']; box_uv(B, M['herbe'], F['u0'] - 1.4, F['v0'] - 1.4, F['u1'] + 1.4, F['v1'] + 1.4, 0, 0.35)
+    box_uv(B, M['lisier'], F['u0'], F['v0'], F['u1'], F['v1'], 0.30, 0.34)
+    pts = [(F['u0'] - 1.2, F['v0'] - 1.2), (F['u1'] + 1.2, F['v0'] - 1.2), (F['u1'] + 1.2, F['v1'] + 1.2), (F['u0'] - 1.2, F['v1'] + 1.2), (F['u0'] - 1.2, F['v0'] - 1.2)]
+    rail_poly(B, M, pts, 1.2, 3, mat_p=M['galva'], mat_r=M['galva'], pas=3.0)
+    cyl(B, M['galva'], P(F['u0'] + 4, F['v1'] + 1.2, 0.4), P(F['u0'] + 4, F['v1'] + 1.2, 1.9), 0.06, 8)     # pompe / mélangeur
+
+
+def niches_ext(M, rnd):
+    N = SA.D['niches']; Bn = Builder('niches')
+    for k in range(N['n']):
+        u = N['u0'] + k * N['pas'] + 0.8
+        poly = [(-0.65, 0), (0.65, 0), (0.65, 0.55), (0.45, 0.95), (0.0, 1.2), (-0.45, 0.95), (-0.65, 0.55)]
+        Bn.extrude(M['hutte'], poly, (u, -N['v'], 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), -0.95, 0.95)
+        Bn.extrude(M['sombre'], [(-0.30, 0), (0.30, 0), (0.30, 0.55), (0.0, 0.8), (-0.30, 0.55)], (u, -N['v'], 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.94, 0.97)
+        Bn.box(M['hutte'], u - 0.6, u + 0.6, -N['v'] + 0.95, -N['v'] + 1.5, 0.0, 0.05)      # dalle devant la niche
+    Bn.finish()
+    # courette clôturée devant les niches + veaux à l'attache
+    rail_poly(B_static, M, [(N['u0'] - 0.2, N['v'] + 0.9), (N['u0'] - 0.2, N['v'] + 3.6), (N['u0'] + N['n'] * N['pas'] + 0.4, N['v'] + 3.6), (N['u0'] + N['n'] * N['pas'] + 0.4, N['v'] + 0.9)], 1.1, 2, pas=2.4)
+    for k in (0, 2, 4):
+        u = N['u0'] + k * N['pas'] + 0.8 + rnd.uniform(-0.1, 0.1); L.veau(Builder('veau'), M['veau'], u, N['v'] + 1.9, math.pi / 2 + rnd.uniform(-0.4, 0.4), M, rnd)
+    for k in (1, 3):
+        u = N['u0'] + k * N['pas'] + 0.8; Bv = Builder('veau%d' % k); L.veau(Bv, M['veau'] if k == 1 else M['pie_rousse'], u + 0.1, N['v'] + 2.3, math.pi / 2 + 0.5 * (k - 2), M, rnd, 'basse'); Bv.finish()
+    for k in (0, 2, 4):
+        Bv = Builder('veauu%d' % k); u = N['u0'] + k * N['pas'] + 0.8
+        L.veau(Bv, M['veau'] if k % 4 == 0 else M['holstein'], u, N['v'] + 1.9, math.pi / 2 + (k - 2) * 0.15, M, rnd); Bv.finish()
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- véhicules
+def camion_citerne(M, u, v, sens=1.0):
+    """Camion citerne RIGIDE (une seule cabine), axe le long de u ; (u, v) = centre au sol ; sens +1 : cabine vers +u. Longueur 7,6 m."""
+    B = Builder('camion'); Lg = 7.6; s = sens; X = lambda d: u + s * d
+    def bx(d0, d1, w, z0, z1, mat, dv=0.0):
+        a, b = X(d0), X(d1); box_uv(B, mat, min(a, b), v + dv - w / 2, max(a, b), v + dv + w / 2, z0, z1)
+    bx(-3.8, 3.8, 0.9, 0.55, 0.85, M['sombre'])                                         # châssis
+    bx(2.0, 3.8, 2.45, 0.95, 3.0, M['cab'])                                              # cabine (1 seule)
+    bx(2.0, 3.8, 2.46, 1.0, 1.15, M['sombre']); bx(3.55, 3.8, 2.3, 1.15, 2.75, M['sombre'])     # pare-chocs / calandre
+    for (d0, d1) in ((2.05, 3.5),):                                                      # vitres cabine
+        bx(d0 + 1.0, d1, 2.47, 1.9, 2.8, M['verre'])
+    bx(2.8, 3.55, 2.5, 2.1, 2.7, M['verre'], 0.0)
+    bx(2.0, 2.2, 2.3, 1.2, 2.9, M['cab'])
+    # citerne inox elliptique (axe u) : 4,4 m
+    for k in range(2):
+        B.frustum(M['inox'], 0, 0, 0, 0, 1, 1, 4) if False else None
+    n = 28
+    for (d0, d1) in ((-3.4, 1.9),):
+        a, b = X(d0), X(d1)
+        v_ = []; f_ = []
+        for (x, rr) in ((a, 1.0), (b, 1.0)):
+            for i in range(n):
+                an = 2 * math.pi * i / n; v_.append((x, -v + 0.95 * rr * math.cos(an), 1.95 + 0.95 * rr * math.sin(an)))
+        for i in range(n):
+            j = (i + 1) % n; f_.append((i, j, n + j, n + i))
+        B.add(M['inox'], v_, f_, True); B.add(M['inox_mat'], v_[:n], [tuple(reversed(range(n)))], False); B.add(M["inox_mat"], v_[n:], [tuple(range(n))], False)
+    for d in (-2.6, -0.6, 1.3): bx(d - 0.05, d + 0.05, 1.96, 1.0, 2.9, M['galva'])      # cerclages
+    cyl(B, M['galva'], P(X(-0.5), v - 0.2, 2.9), P(X(-0.5), v + 0.2, 2.9), 0.30, 10)  # trou d'homme
+    bx(-3.8, -3.2, 1.9, 0.95, 2.3, M['galva'])                                           # coffre arrière (pompe, tuyaux)
+    for (d, w) in ((2.9, 1.0),):
+        for sy in (-1, 1): B.frustum(M['pneu'], X(d), -v + sy * 1.05, 0.5, 0.5, 0.5, 0.5, 20) if False else None
+    for (d, sy) in ((2.9, 1), (2.9, -1), (-1.9, 1), (-1.9, -1), (-3.0, 1), (-3.0, -1)):
+        a0 = (X(d), -v + sy * 0.85, 0.52); a1 = (X(d), -v + sy * 1.15, 0.52)
+        cyl(B, M['pneu'], a0, a1, 0.52, 18); cyl(B, M['jante'], (a0[0], a0[1] + (0.02 if sy > 0 else -0.02), 0.52), (a1[0], a1[1] + (0.04 if sy > 0 else -0.04), 0.52), 0.27, 12)
+    B.finish(); return B
+
+
+def tracteur_remorque(M, u, v):
+    B = Builder('tracteur')
+    box_uv(B, M['tracteur'], u - 1.6, v - 0.55, u + 1.0, v + 0.55, 0.7, 1.45); box_uv(B, M['tracteur'], u + 0.9, v - 0.5, u + 2.3, v + 0.5, 0.7, 1.15)        # capot (avant en +u)
+    box_uv(B, M['cab'], u - 1.7, v - 0.95, u - 0.1, v + 0.95, 1.4, 3.0); box_uv(B, M['verre'], u - 1.68, v - 0.97, u - 0.12, v + 0.97, 1.75, 2.85)
+    box_uv(B, M['tracteur'], u - 1.8, v - 0.97, u, v + 0.97, 2.95, 3.1); cyl(B, M['galva'], P(u + 0.6, v, 1.45), P(u + 0.6, v, 2.0), 0.05, 6)
+    for (du, r, sy) in ((-1.0, 0.82, 1), (-1.0, 0.82, -1), (1.6, 0.52, 1), (1.6, 0.52, -1)):
+        yv = -v + sy * (1.05 if du < 0 else 0.85); cyl(B, M['pneu'], (u + du, yv - 0.17, r), (u + du, yv + 0.17, r), r, 20); cyl(B, M['jante'], (u + du, yv - 0.18, r), (u + du, yv + 0.18, r), r * 0.5, 12)
+    B.finish()
+    Bt = Builder('remorque'); ur = u - 6.0
+    box_uv(Bt, M['galva'], ur - 2.6, v - 1.1, ur + 2.6, v + 1.1, 0.8, 0.95)
+    for dd in (-2.5, 2.5): cyl(Bt, M['galva'], P(ur + dd, v - 1.1, 0.95), P(ur + dd, v - 1.1, 1.35), 0.04, 5); cyl(Bt, M['galva'], P(ur + dd, v + 1.1, 0.95), P(ur + dd, v + 1.1, 1.35), 0.04, 5)
+    for (du, sy) in ((-1.4, 1), (-1.4, -1), (1.4, 1), (1.4, -1)): yv = -v + sy * 1.2; cyl(Bt, M['pneu'], (ur + du, yv - 0.15, 0.5), (ur + du, yv + 0.15, 0.5), 0.5, 16)
+    cyl(Bt, M['galva'], P(ur + 2.6, v, 0.85), P(u - 1.8, v, 0.85), 0.05, 6)            # timon
+    for (du, dv, lv) in ((-1.5, -0.55, 0), (-1.5, 0.55, 0), (0.0, -0.55, 0), (0.0, 0.55, 0), (1.5, -0.55, 0), (1.5, 0.55, 0), (-0.75, 0.0, 1), (0.75, 0.0, 1)):
+        z = 0.95 + 0.7 + lv * 1.2; cyl(Bt, M['foin'], P(ur + du, v + dv - 0.6, z), P(ur + du, v + dv + 0.6, z), 0.68, 14)
+    Bt.finish()
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- arbres
+def arbres(B, M, rnd):
+    pts = [(59.0, 1.0), (59.0, 15.5), (2.0, 19.5), (3.5, 17.0), (31.0, 1.2), (36.0, 1.5), (41, 1.0), (22.0, 1.0), (58.5, 52.5)]
+    for (u, v) in pts:
+        h = rnd.uniform(5.5, 8.0); cyl(B, M['sombre'], P(u, v, 0), P(u, v, h * 0.55), 0.22, 8, 0.12)
+        for k in range(5):
+            cu = u + rnd.uniform(-1.4, 1.4); cv = v + rnd.uniform(-1.4, 1.4); cz = h * rnd.uniform(0.6, 0.9); r = rnd.uniform(1.4, 2.2)
+            ellipsoid(B, M['bache'] if False else M['feuillage'], (cu, -cv, cz), r, r, r * 0.85, 7, 12)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- peuplement extérieur
+def peuplement_ext(M, rnd):
+    NA = SA.D['niches']
+    PD = SA.PADDOCK
+    cows = [(53.6, 28.0, 0.5, 'debout'), (55.5, 35.0, -2.6, 'basse'), (57.2, 30.0, 2.4, 'debout'), (52.5, 41.0, 1.0, 'marche'), (58.0, 44.5, 3.5, 'couchee'), (55.0, 23.8, 0.2, 'basse'), (52.4, 34.2, 3.0, 'debout')]
+    for (u, v, th, pose) in cows: vache_obj(M, rnd, u, v, th, pose)
+    # vaches dans le couloir clôturé sud-est
+    vache_obj(M, rnd, 48.4, 51.0, -math.pi / 2, 'marche'); vache_obj(M, rnd, 48.4, 47.6, -math.pi / 2 + 0.1, 'marche')
+    # vache à la porte du passage 2 (sort librement)
+    vache_obj(M, rnd, 48.4, 24.9, 0.0, 'marche')
+    # près de l'abreuvoir
+    vache_obj(M, rnd, 54.0, 29.0 + 1.5, -math.pi / 2, 'basse')
+    # humains
+    humain('conducteur_camion', 'tablette', 17.5, 56.0, (-1, 0), 0)
+    humain('technicienne', 'tuyau', 8.9, 55.6, (-0.4, -1), 1, dict(), 0.0)
+    humain('eleveur', 'marche', 47.6, 56.3, (0, -1), 1) if False else None
+    humain('ouvrier_agricole', 'brouette', 52.5, 49.2, (-1, 0), 1)
+    humain('eleveur', 'marche', 47.9, 44.6 + 1.0, (0, 1), 2)
+    humain('ouvrier_agricole', 'debout', 50.9, 15.0, (-1, 0), 0)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- scène EXT
+def construire_ext(M, rnd, avec_humains=True):
+    global B_static
+    B_static = Builder('ext')
+    B = B_static
+    herbe_et_sols(B, M); cloture_paddock(B, M); silos_ext(B, M); hangar_ext(B, M); fosse_ext(B, M); batiment_ext(B, M); aile_ext(B, M); arbres(B, M, rnd)
+    niches_ext(M, rnd)
+    # sol de l'étable visible par les portes + dalle de la salle de traite
+    box_uv(B, M['beton'], IN['u0'], IN['v0'], IN['u1'], IN['v1'], 0.0, 0.06)
+    for (a, b) in SA.CP: box_uv(B, M['beton_clair'], IN['u0'], a, IN['u1'], b, 0.06, 0.07)
+    # barrière / auvent de la porte nord-est : tas de fourrage devant la porte fourrage
+    for (a, b, c) in ((47.4, 14.8, 0.0), (47.9, 11.8, 0.0)):
+        pass
+    # tas de balles de paille contre le mur sud
+    for (du, dv, lv) in ((0, 0, 0), (1.4, 0, 0), (2.8, 0, 0), (0.7, 0, 1), (2.1, 0, 1)):
+        cyl(B, M['paille'], P(36.0 + du, 56.6 + dv, 0.7 + lv * 1.3), P(36.0 + du, 57.6 + dv, 0.7 + lv * 1.3), 0.68, 12) if False else None
+    B.finish()
+    tracteur_remorque(M, *SA.D['tracteur'][1:3])
+    camion_citerne(M, SA.D['camion'][1], SA.D['camion'][2], 1.0)
+    # flexible de lait : prise (7,6 ; 53,5) -> camion (arrière à u = 9,2)
+    Bf = Builder('flexible'); pu, pv, pz = SA.D['port_lait']; pts = [(pu, pv + 0.5, pz), (pu + 0.1, pv + 1.4, 0.7), (pu + 0.9, pv + 1.8, 0.25), (pu + 1.4, pv + 1.9, 0.18), (pu + 1.5, pv + 1.7, 0.8), (9.15, 55.0, 0.95)]
+    for (a, b) in zip(pts[:-1], pts[1:]): cyl(Bf, M['sombre'], P(*a), P(*b), 0.055, 7)
+    Bf.finish()
+    peuplement_ext(M, rnd)
+
+
+def grade(chemin):
+    """Étalonnage doux (lumière chaude type Anno) : courbe en S légère, balance chaude, saturation +12 %. L'alpha est conservé."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(chemin).convert('RGBA'); a = np.asarray(im).astype(np.float32) / 255.0; rgb = a[..., :3]
+    rgb = rgb * np.array([1.045, 1.0, 0.93], np.float32)
+    lum = (rgb * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(-1, keepdims=True); rgb = lum + (rgb - lum) * 1.14
+    rgb = np.clip(rgb, 0, 1); rgb = rgb + 0.30 * (rgb * rgb * (3 - 2 * rgb) - rgb)
+    a[..., :3] = np.clip(rgb, 0, 1); Image.fromarray((a * 255 + 0.5).astype(np.uint8), 'RGBA').save(chemin)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- principal
+def principal():
+    global ROBES
+    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['ext', 'int']); ap.add_argument('--samples', type=int, default=24); ap.add_argument('--pct', type=int, default=100)
+    ap.add_argument('--zone', default=None); ap.add_argument('--out', default=None); ap.add_argument('--seed', type=int, default=5); ap.add_argument('--nohumains', action='store_true')
+    ap.add_argument('--sun', type=float, default=None); ap.add_argument('--sky', type=float, default=None)
+    a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
+    t0 = time.time(); rnd = random.Random(a.seed)
+    if a.mode == 'ext': cam_game = SA._camera_ext(); res = (1024, 640); sun, sky = 1.25, 0.20
+    else: cam_game = SA.cam_int(); res = (1440, 720); sun, sky = 1.2, 0.30
+    sun = a.sun if a.sun is not None else sun; sky = a.sky if a.sky is not None else sky
+    cp = L.cam_depuis_gabarit(cam_game, res)
+    sc, co = BC.preparer_scene(cp, echantillons=a.samples, force_soleil=sun, force_ciel=sky)
+    sc.render.threads_mode = 'FIXED'; sc.render.threads = 2
+    err = L.caler(sc, co, cam_game, res); print('calage camera : ecart max %.3f px' % err); assert err < 0.5, err
+    BH._MATS.clear(); M = L.mats(); ROBES = [M['holstein'], M['holstein_noire'], M['holstein_blanche'], M['pie_rousse'], M['rousse_foncee']]
+    if a.mode == 'ext': construire_ext(M, rnd, not a.nohumains)
+    else:
+        import blender_laiterie_int as LI; LI.construire_int(sys.modules[__name__], M, rnd, not a.nohumains)
+    for o in bpy.data.objects:
+        if o.type == 'LIGHT': o.data.color = (1.0, 0.92, 0.78)
+    sc.cycles.samples = a.samples; sc.render.resolution_percentage = a.pct
+    out = a.out or os.path.join(HERE, 'travail', 'v8', 'blender', 'laiterie_%s.png' % a.mode)
+    print('scene construite en %.0f s : %d vaches, %d humains' % (time.time() - t0, len(COWS), len(HUMAINS)))
+    BC.rendre(sc, out, zone=tuple(float(x) for x in a.zone.split(',')) if a.zone else None)
+    grade(out)
+    json.dump(dict(mode=a.mode, vaches=COWS, humains=HUMAINS, camera=res), open(out.replace('.png', '_meta.json'), 'w'))
+    print('rendu en %.0f s -> %s' % (time.time() - t0, out))
+
+
+if __name__ == '__main__':
+    principal()

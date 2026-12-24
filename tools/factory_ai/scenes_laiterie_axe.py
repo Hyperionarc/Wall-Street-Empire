@@ -27,13 +27,13 @@ BLOCS = [(3.3, 7), (14.9, 7), (26.5, 7)]                                        
 CP = [(11.7, 14.9), (23.3, 26.5)]                                                                 # passages transversaux (3,2 m)
 ALLEE_BOUT = (34.9, 38.1)
 RANGS = {'R1': ((23.3 + 25.8) / 2, math.pi, 'A1'), 'R2': ((29.0 + 31.5) / 2, 0.0, 'A1'), 'R3': ((35.3 + 37.8) / 2, math.pi, 'A2'), 'R4': ((41.0 + 43.5) / 2, 0.0, 'A2')}
-# abreuvoirs : (rang, bloc, indice de la logette remplacée) ; 2,4 x 0,7 m, collés au bord du passage, jamais dans un couloir
-ABREUV_SLOTS = [('R2', 0, 6), ('R3', 1, 0), ('R3', 1, 6), ('R2', 2, 0)]
-ABREUVOIRS_INT = []                                                                               # rempli plus bas : (u0, v0, u1, v1)
-for (r_, b_, i_) in ABREUV_SLOTS:
-    a_, b2_ = BU[r_]; v0_ = BLOCS[b_][0] + LOG_W * i_
-    vv = (v0_ + LOG_W - 0.7, v0_ + LOG_W) if i_ == BLOCS[b_][1] - 1 else (v0_, v0_ + 0.7)
-    ABREUVOIRS_INT.append((a_ + 0.1, vv[0], b2_ - 0.1, vv[1]))
+# abreuvoirs : ALCOVES de 2 logettes (2,4 m de profondeur) retirées en bout de bloc, côté passage ; auge 2,4 x 0,5 m au FOND de l'alcôve : la vache boit dans l'alcôve (pas de slalom, passage libre 3,2 m)
+ABREUV_SLOTS = [('R2', 0, 5), ('R2', 0, 6), ('R3', 1, 0), ('R3', 1, 1), ('R3', 1, 5), ('R3', 1, 6), ('R2', 2, 0), ('R2', 2, 1)]
+ALCOVES = []; ABREUVOIRS_INT = []          # (u0, v0, u1, v1) ; auges (fond de l'alcôve)
+for (r_, b_, i_) in ABREUV_SLOTS[::2]:
+    a_, b2_ = BU[r_]; v0_ = BLOCS[b_][0] + LOG_W * i_; v1_ = v0_ + 2 * LOG_W
+    ALCOVES.append((a_, v0_, b2_, v1_)); fond_nord = (i_ > 0)          # bout de bloc (i=5) : passage au sud, fond au nord ; début de bloc (i=0) : passage au nord, fond au sud
+    ABREUVOIRS_INT.append((a_ + 0.05, v0_, b2_ - 0.05, v0_ + 0.5) if fond_nord else (a_ + 0.05, v1_ - 0.5, b2_ - 0.05, v1_))
 LOCAL_VETO = (23.9, 41.3, 28.0, 44.9)                                                             # triangle ouest affecté : local vétérinaire / consommables
 SOINS = [(41.9, 43.6, 46.1, 48.4), (41.9, 49.0, 46.1, 51.6)]                                       # boxes de soins / vêlage (est du carrousel)
 SOINS_LANE = (38.4, 43.6, 41.6, 52.1)                                                              # couloir (3,2 m) d'accès aux boxes, ouvert sur le couloir sud
@@ -57,7 +57,7 @@ PADDOCK = (50.0, 22.0, 59.5, 48.0)
 PORTAIL = (44.8, 48.0, 50.0)                                                                       # portail 3,2 m du couloir sud-est dans la clôture ouest du paddock : v0, v1, u
 PORTAIL2 = (23.3, 26.5, 50.0)
 PORTE_FOURRAGE_EST = CP[0]                                                                         # grande porte du mur est dans le passage 1 (tracteur / mélangeuse)
-PORTES_NORD = [BU['F1'], BU['F2'], BU['F3']]                                                       # portes de livraison du fourrage, mur nord (3,0 / 3,8 / 3,0 m)
+PORTES_NORD = [(21.8 - 1.5, 21.8 + 1.5), (33.4 - 1.5, 33.4 + 1.5), (45.0 - 1.5, 45.0 + 1.5)]            # portes de livraison du fourrage, mur nord : 3,0 m, centrées sur les bandes F1 / F2 / F3
 PIGNON_PORTE = (28.0, 31.0)
 TRAIT_PARTITION_V = BARN_V1                                                                        # cloison basse étable / salle de traite
 OUV_PARTITION = [(20.4, 23.6), BU['A1'], BU['A2']]                                                 # seules ouvertures : couloir ouest, A1, A2
@@ -252,8 +252,10 @@ def mesures_plan():
     m['equipement_dans_couloir_m2'] = round(float((eq & walk).sum()) * PAS * PAS, 3)
     # croisement : surface commune entre le flux d'entrée (A, passages, bout, rubans) et le flux post-traite vers le paddock (sortie, couloirs ouest-sud, lane, portail)
     aller = Z['A'] | Z['passages'] | Z['bout'] | Z['funnel']; pad = Z['exit'] | Z['sud'] | Z['lane']
-    ouest_sud = np.zeros((NV, NU), bool); _rect(ouest_sud, (COUL_OUEST[0], GATE_TRI_V + 0.2, COUL_OUEST[2], COUL_OUEST[3]))
-    m['croisement_entree_vs_paddock_m2'] = round(float((aller & (pad | ouest_sud)).sum()) * PAS * PAS, 3)
+    ouest_sud = np.zeros((NV, NU), bool); _rect(ouest_sud, COUL_OUEST)      # tout le couloir ouest (bras nord compris) : on mesure les jonctions
+    from scipy.ndimage import binary_dilation
+    st3 = np.ones((7, 7), bool)
+    m['croisement_entree_vs_paddock_m2'] = round(float((binary_dilation(aller, st3) & binary_dilation(pad | ouest_sud, st3)).sum()) * PAS * PAS, 2)      # avec 0,3 m de tolérance : jonctions seulement
     vol = 2 * math.pi * TANK_R ** 2 * TANK_L; m['cuves_m3'] = round(vol, 1)
     m['nb_logettes'] = len(logettes()); return m
 
@@ -303,6 +305,7 @@ def schema_circulation(chemin_png, K=16):
     R(GOULOT, (190, 200, 232), (60, 60, 130)); R(EXIT_LANE, (205, 232, 205), (60, 120, 60)); R(COUL_OUEST, (205, 232, 205), (60, 120, 60)); R(COUL_SUD, (236, 222, 200), (140, 100, 50)); R(SOINS_LANE, (232, 222, 206), (150, 120, 60))
     R(LOCAL_VETO, (200, 204, 210), (80, 80, 90)); T(LOCAL_VETO[0] + 0.3, LOCAL_VETO[1] + 0.3, 'local\nveterinaire')
     for r in SOINS: R(r, (232, 214, 170), (150, 120, 60))
+    for r in ALCOVES: R(r, (238, 238, 232), (120, 120, 120))
     for r in ABREUVOIRS_INT: R(r, (96, 150, 190), (30, 60, 120))
     cu, cv, Rr = CARRE['cu'], CARRE['cv'], CARRE['R']; d.ellipse([P(cu - Rr, cv - Rr), P(cu + Rr, cv + Rr)], fill=(190, 190, 190), outline=(40, 40, 40), width=2); d.ellipse([P(cu - 2.0, cv - 2.0), P(cu + 2.0, cv + 2.0)], fill=(120, 120, 120))
     for ut in TANKS: d.ellipse([P(ut - TANK_R, TANK_V0), P(ut + TANK_R, TANK_V0 + TANK_L)], fill=(214, 218, 222), outline=(90, 90, 90))
@@ -340,11 +343,11 @@ def schema_circulation(chemin_png, K=16):
     y0 = 60 * K + 8
     lignes = ["LEGENDE : orange = la vache recule dans A1/A2 ; rouge = DEUX couloirs de 3,2 m (prolongement de A1 et A2) -> goulot 1,4 m -> carrousel ; bleu = tour du carrousel (16 postes) ;",
               "vert = sortie ouest -> couloir de retour -> allee de bout -> A1/A2 ; marron = post-traite vers le paddock par SON couloir (ouest-sud -> porte sud-est -> couloir cloture) ;",
-              "violet = porte libre passage 2 <-> paddock ; vert fonce = fourrage (portes nord F1/F2/F3 + porte est du passage 1) ; bleu fonce = abreuvoirs 2,4 x 0,7 m (remplacent une logette) ; traits bleus = portillon / porte de tri.",
+              "violet = porte libre passage 2 <-> paddock ; vert fonce = fourrage (portes nord F1/F2/F3 + porte est du passage 1) ; bleu fonce = auges d'abreuvoir 2,4 x 0,5 m au fond d'une alcove de 2 logettes ; traits bleus = portillon / porte de tri.",
               f"Logettes {n}. Ruptures : {len(echecs)} {'(AUCUNE)' if not echecs else echecs[:3]}  [logettes fermees, F1/F2/F3 non marchables, 4-connexite, erosion 0,3 m, ALLER + RETOUR pour chaque logette]",
               'Largeurs libres mesurees (m, exigee) : ' + ' | '.join(f'{k} {float(v[0])}/{v[1]}' for k, v in LG.items()),
               f"Entonnoir : 2 couloirs, {mp['funnel_m2']} m2 au total, zone de fusion {mp['fusion_m2']} m2, plus grand disque {mp['funnel_plus_grand_disque_m']} m ; carrousel a {mp['carrousel_dist_mur_sud_m']} m du mur sud (couloir sud entre les deux, {mp['carrousel_dist_couloir_sud_m']} m de garde)",
-              f"Equipement dans un couloir : {mp['equipement_dans_couloir_m2']} m2 ; surface commune flux d'entree / flux paddock : {mp['croisement_entree_vs_paddock_m2']} m2 ; cuves 2 x {mp['cuves_m3'] / 2:.1f} = {mp['cuves_m3']} m3"]
+              f"Equipement dans un couloir : {mp['equipement_dans_couloir_m2']} m2 ; surface commune flux d'entree / flux paddock (tolerance 0,3 m) : {mp['croisement_entree_vs_paddock_m2']} m2 (jonctions) ; cuves 2 x {mp['cuves_m3'] / 2:.1f} = {mp['cuves_m3']} m3"]
     out = []
     for l_ in lignes:
         while len(l_) > 168: k = l_.rfind(' ', 0, 168); out.append(l_[:k]); l_ = '  ' + l_[k + 1:]

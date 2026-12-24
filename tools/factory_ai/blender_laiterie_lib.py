@@ -150,7 +150,7 @@ def mats():
     M['beton'] = mat_bruit('beton', (0.50, 0.49, 0.46), (0.60, 0.59, 0.55), 0.9, 0.85, 0.5, 60.0, 0.15)
     M['beton_clair'] = mat_bruit('beton_clair', (0.60, 0.59, 0.56), (0.68, 0.67, 0.63), 1.1, 0.8, 0.35, 70.0, 0.1)
     M['beton_sombre'] = mat_bruit('beton_sombre', (0.33, 0.32, 0.30), (0.42, 0.40, 0.37), 1.4, 0.85, 0.5, 50.0, 0.2)
-    M['fumier'] = mat_bruit('fumier', (0.10, 0.075, 0.045), (0.17, 0.12, 0.07), 2.5, 0.35, 0.6, 30.0, 0.25)
+    M['fumier'] = mat_bruit('fumier', (0.16, 0.115, 0.07), (0.26, 0.19, 0.11), 2.5, 0.40, 0.6, 30.0, 0.25)
     M['mur'] = mat_crepi('mur', (0.86, 0.82, 0.70))
     M['mur_blanc'] = mat_crepi('mur_blanc', (0.90, 0.90, 0.88))
     M['toit'] = mat_tole('toit', (0.34, 0.36, 0.38), 0.22, 0.6)
@@ -161,7 +161,7 @@ def mats():
     M['vert'] = mat_simple('vert', (0.05, 0.27, 0.16), 0.5, 0.2, bevel=0.01)
     M['bleu'] = mat_simple('bleu', (0.08, 0.28, 0.62), 0.45, 0.1, bevel=0.01)
     M['bleu_eau'] = mat_simple('bleu_eau', (0.14, 0.36, 0.52), 0.05, 0.0, bevel=0.0, extra={'Transmission Weight': 0.0})
-    M['paille'] = mat_bruit('paille', (0.62, 0.50, 0.24), (0.78, 0.66, 0.34), 14.0, 0.95, 0.8, 90.0, 0.35, detail=2.0)
+    M['paille'] = mat_bruit('paille', (0.80, 0.66, 0.34), (0.92, 0.79, 0.45), 14.0, 0.95, 0.8, 90.0, 0.30, detail=2.0)
     M['foin'] = mat_bruit('foin', (0.55, 0.45, 0.18), (0.74, 0.62, 0.26), 12.0, 0.95, 0.8, 80.0, 0.35, detail=2.0)
     M['foin_vert'] = mat_bruit('foin_vert', (0.28, 0.32, 0.10), (0.44, 0.48, 0.16), 10.0, 0.95, 0.8, 70.0, 0.3, detail=2.0)
     M['ensilage'] = mat_bruit('ensilage', (0.52, 0.50, 0.16), (0.66, 0.62, 0.22), 8.0, 0.9, 0.6, 50.0, 0.3)
@@ -181,7 +181,11 @@ def mats():
     M['cab'] = mat_simple('cab', (0.92, 0.92, 0.90), 0.35, 0.1, bevel=0.015)
     M['hutte'] = mat_simple('hutte', (0.93, 0.93, 0.90), 0.5, 0.0, bevel=0.03)
     M['rose'] = mat_simple('rose', (0.78, 0.50, 0.46), 0.55, 0.0, bevel=0.0)
-    M['holstein'] = mat_vache('holstein'); M['pie_rousse'] = mat_vache('pie_rousse', (0.30, 0.10, 0.04), (0.82, 0.78, 0.72), 0.5)
+    M['holstein'] = mat_vache('holstein', seuil=0.49); M['pie_rousse'] = mat_vache('pie_rousse', (0.30, 0.10, 0.04), (0.82, 0.78, 0.72), 0.5)
+    M['holstein_noire'] = mat_vache('holstein_noire', seuil=0.44); M['holstein_blanche'] = mat_vache('holstein_blanche', seuil=0.57); M['rousse_foncee'] = mat_vache('rousse_foncee', (0.20, 0.06, 0.03), (0.72, 0.66, 0.60), 0.45)
+    M['veau'] = mat_vache('veau', seuil=0.5, echelle=1.6)
+    M['pont'] = mat_bruit('pont', (0.22, 0.24, 0.23), (0.30, 0.32, 0.30), 2.0, 0.85, 0.4, 70.0, 0.2)
+    M['feuillage'] = BC.mat_feuillage('feuillage', (0.09, 0.20, 0.06), (0.17, 0.31, 0.09))
     M['ecran'] = mat_simple('ecran', (0.02, 0.03, 0.03), 0.3, 0.0, emission=((0.15, 0.9, 0.35), 1.6), bevel=0.0)
     return M
 
@@ -198,48 +202,44 @@ def _lofts(B, mat, pts, rings, seg=14, xf=None):
     B.loft(mat, secs, smooth=True, caps=True)
 
 
-def vache(B, mat_robe, u, v, th, pose='debout', E=1.0, rnd=None, M=None, tete_basse=False):
-    """Vache procédurale au cap th (rad ; 0 = +u, pi/2 = +v), pose : debout | basse (tête dans l'auge) | marche | couchee | veau. Longueur 2,4 m, garrot 1,45 m à E = 1."""
-    rnd = rnd or random.Random(1); c, s = math.cos(-th), math.sin(-th)     # monde : X = u, Y = -v -> cap en Y négatif
-    def xf(p):
-        x, y, z = p[0] * E, p[1] * E, p[2] * E
-        return (u + x * math.cos(th) - y * math.sin(th) * -1 * 1, -v - (x * math.sin(th) + y * math.cos(th)) * 1, z)
-    # repère : x avant, y gauche (vers la gauche de la vache), z haut ; passage monde : avant = (cos th, sin th) en (u, v) -> en (X, Y) : (cos th, -sin th)
-    def xf2(p):
-        x, y, z = p[0] * E, p[1] * E, p[2] * E; fx, fy = math.cos(th), -math.sin(th); lx, ly = -fy * -1, fx * -1
-        return (u + x * fx + y * (-fy), -v + x * fy + y * fx, z)
-    xf_ = xf2
-    lying = pose == 'couchee'; z0 = 0.0
-    bz = 0.52 if lying else 1.0           # hauteur du centre du tronc
+def vache(B, mat_robe, u, v, th, pose='debout', E=(0.80, 1.0, 0.90), rnd=None, M=None, z0=0.0, claws=False):
+    """Vache procédurale au cap th (rad ; 0 = +u, pi/2 = +v). Longueur totale (museau -> fesses) 2,45 m, garrot 1,45 m, largeur 0,74 m à E = (0,80 ; 1,0 ; 0,90).
+    (u, v) = milieu du corps (entre museau et queue) au sol. pose : debout | basse (tête dans l'auge / sous le cornadis) | marche | couchee. claws : faisceau de traite sous le pis."""
+    rnd = rnd or random.Random(1)
+    if not isinstance(E, tuple): E = (E * 0.8, E, E * 0.9)
+    fx, fy = math.cos(th), -math.sin(th)                        # avant en (X, Y) monde
+    def xf_(p):
+        x, y, z = (p[0] - 0.285) * E[0], p[1] * E[1], p[2] * E[2]
+        return (u + x * fx + y * (-fy), -v + x * fy + y * fx, z0 + z)
+    lying = pose == 'couchee'
+    bz = 0.52 if lying else 1.0
     r_torso = [(-1.08, 0, bz + 0.05, 0.20, 0.34), (-0.92, 0, bz + 0.10, 0.30, 0.46), (-0.55, 0, bz + 0.08, 0.35, 0.56), (0.0, 0, bz, 0.37, 0.60), (0.55, 0, bz + 0.02, 0.35, 0.58), (0.92, 0, bz + 0.06, 0.28, 0.50), (1.12, 0, bz + 0.10, 0.20, 0.38)]
-    if pose in ('basse',): head = [(1.12, 0, bz + 0.1, 0.17, 0.30), (1.30, 0, bz - 0.10, 0.145, 0.24), (1.50, 0, bz - 0.38, 0.13, 0.20), (1.68, 0, bz - 0.62, 0.12, 0.16), (1.86, 0, bz - 0.70, 0.105, 0.12)]
+    if pose == 'basse': head = [(1.12, 0, bz + 0.1, 0.17, 0.30), (1.30, 0, bz - 0.10, 0.145, 0.24), (1.50, 0, bz - 0.38, 0.13, 0.20), (1.68, 0, bz - 0.62, 0.12, 0.16), (1.86, 0, bz - 0.70, 0.105, 0.12)]
     elif lying: head = [(1.12, 0, bz + 0.1, 0.17, 0.30), (1.32, 0, bz + 0.22, 0.145, 0.22), (1.55, 0, bz + 0.30, 0.13, 0.17), (1.75, 0, bz + 0.30, 0.115, 0.15), (1.94, 0, bz + 0.26, 0.10, 0.11)]
     else: head = [(1.12, 0, bz + 0.1, 0.17, 0.30), (1.30, 0, bz + 0.18, 0.145, 0.24), (1.50, 0, bz + 0.12, 0.13, 0.19), (1.68, 0, bz + 0.0, 0.12, 0.17), (1.86, 0, bz - 0.14, 0.10, 0.12)]
     _lofts(B, mat_robe, None, r_torso + head[1:], 12, xf_)
-    # museau rose + yeux + oreilles + cornes
     hx = head[-1]; ellipsoid(B, M['rose'], (hx[0] + 0.02, 0, hx[2] - 0.01), 0.07, 0.085, 0.075, 6, 10, xf_)
     for sd in (1, -1):
         ellipsoid(B, mat_robe, (head[2][0] - 0.05, sd * 0.22, head[2][2] + 0.17), 0.11, 0.06, 0.04, 5, 8, xf_)
         ellipsoid(B, M['sombre'], (head[3][0] - 0.06, sd * 0.11, head[3][2] + 0.09), 0.025, 0.02, 0.02, 4, 6, xf_)
-    # queue
-    cyl(B, mat_robe, xf_((-1.08, 0, bz + 0.38)), xf_((-1.2, 0, bz - 0.15)), 0.028 * E, 6); cyl(B, M['sombre'], xf_((-1.2, 0, bz - 0.15)), xf_((-1.21, 0, bz - 0.55 if not lying else 0.05)), 0.04 * E, 6)
-    # pis
+    cyl(B, mat_robe, xf_((-1.08, 0, bz + 0.38)), xf_((-1.2, 0, bz - 0.15)), 0.028, 6); cyl(B, M['sombre'], xf_((-1.2, 0, bz - 0.15)), xf_((-1.21, 0, bz - 0.55 if not lying else 0.05)), 0.04, 6)
     if not lying: ellipsoid(B, M['rose'], (-0.62, 0, bz - 0.55), 0.2, 0.2, 0.17, 6, 10, xf_)
-    # pattes
     def patte(x, y, dx=0.0, dy=0.0, lift=0.0):
         top = (x, y * 0.85, bz - 0.30); kn = (x + dx * 0.5, y * 0.9, 0.55 + lift * 0.4); fo = (x + dx, y * 0.92 + dy, 0.08 + lift)
-        cyl(B, mat_robe, xf_(top), xf_(kn), 0.085 * E, 7, 0.06 * E, False); cyl(B, mat_robe, xf_(kn), xf_(fo), 0.055 * E, 7, 0.048 * E, False)
-        cyl(B, M['sombre'], xf_((fo[0], fo[1], fo[2] + 0.02)), xf_((fo[0] + 0.03, fo[1], 0.0)), 0.058 * E, 7, 0.062 * E, True)
+        cyl(B, mat_robe, xf_(top), xf_(kn), 0.085, 7, 0.06, False); cyl(B, mat_robe, xf_(kn), xf_(fo), 0.055, 7, 0.048, False)
+        cyl(B, M['sombre'], xf_((fo[0], fo[1], fo[2] + 0.02)), xf_((fo[0] + 0.03, fo[1], 0.0)), 0.058, 7, 0.062, True)
     if lying:
-        for (x, y) in ((0.62, 0.22), (0.62, -0.22)): cyl(B, mat_robe, xf_((x, y, 0.40)), xf_((x + 0.45, y * 1.3, 0.12)), 0.06 * E, 6, 0.05 * E)
-        for (x, y) in ((-0.62, 0.30), (-0.62, -0.30)): cyl(B, mat_robe, xf_((x, y, 0.35)), xf_((x - 0.1, y * 1.2, 0.10)), 0.08 * E, 6, 0.05 * E)
+        for (x, y) in ((0.62, 0.22), (0.62, -0.22)): cyl(B, mat_robe, xf_((x, y, 0.40)), xf_((x + 0.45, y * 1.3, 0.12)), 0.06, 6, 0.05)
+        for (x, y) in ((-0.62, 0.30), (-0.62, -0.30)): cyl(B, mat_robe, xf_((x, y, 0.35)), xf_((x - 0.1, y * 1.2, 0.10)), 0.08, 6, 0.05)
     else:
         w = 0.34 if pose == 'marche' else 0.0
         patte(0.70, 0.19, w, 0, 0.12 if w else 0); patte(0.70, -0.19, -w, 0, 0.0); patte(-0.72, 0.20, -w, 0, 0.0); patte(-0.72, -0.20, w, 0, 0.14 if w else 0)
-    return
+    if claws and not lying:     # faisceau de traite : manchons sous le pis + griffe inox + tuyau
+        for (x, y) in ((-0.78, 0.11), (-0.78, -0.11), (-0.50, 0.11), (-0.50, -0.11)): cyl(B, M['inox'], xf_((x, y, bz - 0.62)), xf_((x, y * 0.5, bz - 0.84)), 0.018, 6, 0.012)
+        ellipsoid(B, M['inox'], (-0.64, 0, bz - 0.88), 0.09, 0.06, 0.05, 5, 8, xf_); cyl(B, M['sombre'], xf_((-0.64, 0, bz - 0.88)), xf_((-1.05, 0.0, bz - 0.98)), 0.014, 5)
 
 
-def veau(B, mat_robe, u, v, th, M, rnd=None): vache(B, mat_robe, u, v, th, 'debout', E=0.46, rnd=rnd, M=M)
+def veau(B, mat_robe, u, v, th, M, rnd=None, pose='debout'): vache(B, mat_robe, u, v, th, pose, E=(0.40, 0.55, 0.50), rnd=rnd, M=M)
 
 
 # --------------------------------------------------------------------------------------------------------------------------- caméra
