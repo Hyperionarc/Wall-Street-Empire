@@ -6,13 +6,13 @@
 | Pose | Verdict | Mesure |
 |---|---|---|
 | marche (8 dir, 8 fr, 6 fps) | LIVRABLE (reserve) | appui sans patinage : <= 3 cm entre sabots poses ; plus de saut unique : le sabot avant avance en 0,23 + 0,56 + 0,45 m sur 3 frames (max 31 px@2x en E/O, 42 px en S ; v1 : 40 px en 1 frame puis tenu) ; vitesse du corps 0,87-0,98 m/s (v1 1,54) |
-| recule (4 fr) | LIVRABLE | pose identique a v1 (non change) |
+| recule (4 fr, 4 fps) | LIVRABLE | recontrole : 0,83 m/s, appui sans patinage (<= 3,7 cm), plus grand pas de sabot 0,46-0,61 m (26-34 px@2x) en 1-2 frames |
 | debout (2 fr) / traite | LIVRABLE | debout : 2-10 % de pixels changent (souffle) ; traite 5-10 % |
 | mange (4 fr) | LIVRABLE | 12-20 % de pixels changent (v1 6 %), machoire/tete 9-13 px@1x (v1 2) |
 | rumine (4 fr) / leche (3 fr) | LIVRABLE | 5-12 % et 4-19 % (v1 14 %/-), machoire 5-8 px@1x ; langue visible |
 | boit (4 fr) | A CORRIGER LEG. | seulement 3-5 % de pixels, machoire 1,3-2,0 px@1x : toujours quasi identique a v1 (2,3 px) et peu lisible |
 | couchee (4 fr, 2 fps) | LIVRABLE (reserve) | respiration lisible : dos monte et descend de 5,5-8,8 px@2x (11-18 cm), sinusoide lisse ; exagere (reel 2-4 cm) |
-| veau debout/couche/tete levee | LIVRABLE | non change |
+| veau debout/couche/tete levee | LIVRABLE (a l'oeil) | regardes sur planche, non mesures |
 | veau marche (8 fr) | A CORRIGER LEG. | 0,40 m/s (v1 0,78), appui sans patinage (<= 2,4 cm en S/NE) mais pattes en diagonale qui se posent par bonds de 0,38-0,45 m (35-40 % de la longueur du veau) en 1-2 frames |
 | veau tete_biberon (3 fr, 5 fps) | LIVRABLE (reserve) | machoire 3,3 px@1x (v1 2,1) ; en vue SE la tete du veau est masquee par le dos de l'eleveur |
 | paire veau + eleveur (4 dir) | LIVRABLE (reserve) | eleveur accroupi, biberon a hauteur de museau, tete visible dans NE/SO/NO ; SE : tete du veau + biberon caches ; frange blanche pointillee autour du cou du veau en NO (3x) |
