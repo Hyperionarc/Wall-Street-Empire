@@ -711,6 +711,40 @@ def d_objets_sur_toit(rgb, masque, aire_min=1200, aire_max=9000):
             "lecture": "[HYPOTHESE] %d gros objet(s) chaud(s) entoure(s) de gris (toit/gravier/beton) ; a confirmer a l'oeil" % len(out)}
 
 
+# Dimensions reelles de reference (metres) pour F+10 ; "ref" = nom -> (dimension_m, type) ; type h = hauteur verticale, l = longueur le long d'un axe iso
+REF_M = {"humain": (1.75, "h"), "vache_longueur": (2.4, "l"), "vache_hauteur": (1.45, "h"), "camion_longueur": (9.5, "l"),
+         "cabine_camion": (2.5, "h"), "voiture_longueur": (4.5, "l"), "porc_longueur": (1.5, "l"), "poule_longueur": (0.4, "l"),
+         "tracteur_longueur": (4.5, "l")}
+
+
+def d_proportions(mesures, batiment=None):
+    """F+10 : echelle commune. `mesures` = {nom_de_REF_M: pixels releves a l'oeil sur l'image} ; pour une longueur 'l' on donne le dx (ecart horizontal
+    des deux extremites, axe iso 2:1 : dx = 0.894 u L), pour une hauteur 'h' la hauteur verticale (= u H). On deduit u (px par metre le long d'un axe)
+    pour chaque reference, puis la taille 'en metres' de chaque objet avec u = mediane. `batiment` = {'long_dx':px, 'ecart_ridge_eave':px, 'hauteur_faitage_m':3.5}
+    donne largeur/longueur du batiment (largeur = (ecart - u*h)/(0.894 u) * 2). [MESURE approchee +-25 %, releves a l'oeil]"""
+    us = {}
+    for n, px in mesures.items():
+        if n not in REF_M:
+            continue
+        d, t = REF_M[n]
+        us[n] = px / d if t == "h" else px / (0.894 * d)
+    out = {"applicable": bool(us), "u_par_reference": {k: round(v, 1) for k, v in us.items()}}
+    if not us:
+        return out
+    u = float(np.median(list(us.values())))
+    out["u_median_px_par_m"] = round(u, 1)
+    out["taille_deduite_m"] = {n: round((px / u) if REF_M[n][1] == "h" else px / (0.894 * u), 2) for n, px in mesures.items() if n in REF_M}
+    out["ecarts_vs_reel"] = {n: round(out["taille_deduite_m"][n] / REF_M[n][0], 2) for n in out["taille_deduite_m"]}
+    out["alertes"] = ["%s = %.2f x la valeur reelle" % (n, r) for n, r in out["ecarts_vs_reel"].items() if r > 1.4 or r < 0.7]
+    if batiment:
+        L = batiment["long_dx"] / (0.894 * u)
+        h = batiment.get("hauteur_faitage_m", 3.5)
+        W = 2.0 * max((batiment["ecart_ridge_eave"] - u * h) / (0.894 * u), 0)
+        out["batiment_m"] = {"longueur": round(L, 1), "largeur": round(W, 1)}
+    out["lecture"] = "[MESURE approchee] u=%.1f px/m ; alertes %s ; comparer batiment_m exterieur vs interieur (F+10)" % (u, out["alertes"] or "aucune")
+    return out
+
+
 def d_monotonie(rgb, masque, cell=48):
     """F+5 / F+8 : variabilite des cellules de sol (pixels peu satures, non sombres). Ecart-type, d'une cellule a l'autre, de la
     luminance moyenne et du rapport 'salissure' (part de pixels brun fonce / gris fonce). Valeurs basses = sol uniformement propre.
@@ -770,6 +804,8 @@ def modele(nom, chemin_img, tuiles, det, chemin):
     if det.get("repartition", {}).get("n_animaux"):
         r = det["repartition"]
         L.append("- [HYPOTHESE] F+3 repartition zone %s : %s animaux, secteurs %s, grille %s, alertes %s" % (r.get("zone"), r.get("n_animaux"), r.get("secteurs_8"), r.get("grille_3x3"), r.get("alertes") or "aucune"))
+    if det.get("proportions", {}).get("applicable"):
+        L.append("- " + det["proportions"]["lecture"] + (" ; batiment %s" % det["proportions"]["batiment_m"] if "batiment_m" in det["proportions"] else ""))
     L.append("\n## 2. Lecture tuile par tuile (obligatoire : un Read par tuile)\n")
     L.append("| Tuile | box (x0,y0,x1,y1) | Lue ? | Defauts vus [OEIL] (coordonnees tuile + gravite C/M/m) | Origine (FLUX peinture / sprite compose / autre) |")
     L.append("|---|---|---|---|---|")
@@ -815,7 +851,7 @@ CHECKLIST = {
         "profondeur : ordre d'affichage correct (rien devant ce qui devrait etre derriere)",
         "rien d'irrealiste (animal dans un mur, objet traversant un autre)",
     ],
-    "Coherence fonctionnelle et vie (F+1 a F+8)": [
+    "Coherence fonctionnelle et vie (F+1 a F+10)": [
         "F+1 aucun objet pose sur un toit sans raison (balles, bois, vehicule) : regarder chaque toit",
         "F+2 chaque humain/animal a les pieds sur un sol plan plausible avec ombre ; pas a cheval sur cloture/barriere/rail",
         "F+3 animaux repartis de facon plausible sur la surface utile (pas de grappes haut/bas, cotes vides, confetti uniforme sans lien avec auges/abris)",
@@ -824,6 +860,8 @@ CHECKLIST = {
         "F+6 chaque vehicule correspond a sa fonction (camion-silo pneumatique pour l'aliment, citerne inox pour le lait, bétaillère au quai)",
         "F+7 densite d'animaux par enclos/zone realiste (pas 1-2 porcs dans un enclos de 12 m2)",
         "F+8 niveau AAA : traces, salissures, reflets, desordre controle ; scene ni sterile ni symetrique",
+        "F+9 circulation : tracer les fleches de flux ; chaque animal a un chemin credible vers ses zones ; aucun animal dos a un mur plein sans pouvoir sortir en reculant ; aucune impasse ; couloir de liaison etable -> aire d'attente -> carrousel -> retour ; porcs : portillons/couloirs/quai ; poulets : trappes vers le parcours",
+        "F+10 proportions interieur/exterieur : meme echelle dedans/dehors ; mesurer vache/camion/humain/largeur batiment en metres (--echelle) ; interieur plus petit que l'exterieur = defaut",
     ],
     "Geometrie": [
         "pente 2:1 respectee (aretes du sol a +-26.57 deg)",
@@ -844,6 +882,7 @@ def main():
     ap.add_argument("--zone", default=None, help="x0,y0,x1,y1 : zone (ex. carrousel) pour la repartition F+3")
     ap.add_argument("--points", default=None, help="centres des animaux releves a l'oeil 'x,y;x,y;...' (repartition F+3 sur points, recommande)")
     ap.add_argument("--cible-zone", default="noir", choices=["noir", "rose", "brun"], help="masque de la repartition F+3 (noir = vaches noires et blanches)")
+    ap.add_argument("--echelle", default=None, help="F+10 : mesures a l'oeil en px 'humain=19,camion_longueur=90,vache_longueur=22,porc_longueur=25,bat_long_dx=271,bat_ecart=95' (voir REF_M)")
     a = ap.parse_args()
 
     nom = os.path.splitext(os.path.basename(a.image))[0]
@@ -876,6 +915,10 @@ def main():
     if a.zone:
         det["repartition"] = d_repartition(rgb, masque, tuple(int(t) for t in a.zone.split(",")), a.cible_zone,
                                          [tuple(float(u) for u in q.split(",")) for q in a.points.split(";")] if a.points else None)
+    if a.echelle:
+        m = {k.strip(): float(v) for k, v in (t.split("=") for t in a.echelle.split(","))}
+        bat = {"long_dx": m.pop("bat_long_dx"), "ecart_ridge_eave": m.pop("bat_ecart")} if "bat_long_dx" in m and "bat_ecart" in m else None
+        det["proportions"] = d_proportions(m, bat)
     det["tuiles"] = tuiles
     json.dump(det, open(os.path.join(a.sortie, "detecteurs.json"), "w"), indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
     planche(full, tuiles, det, os.path.join(a.sortie, "planche_controle.png"))
