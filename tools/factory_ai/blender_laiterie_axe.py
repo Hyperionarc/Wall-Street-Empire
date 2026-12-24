@@ -118,10 +118,10 @@ BACKEND = None
 
 
 def backend_vaches():
-    """none : scène sans vaches ; proc : modèle procédural (tests seulement) ; lib : acteurs vaches_v1 (wall-street-empire/assets/vaches_v1/)."""
+    """none : scène sans vaches ; proc : modèle procédural (tests seulement) ; lib : acteurs vaches_v3 (wall-street-empire/assets/vaches_v3/, voir vaches_sprites.py)."""
     global BACKEND
     if BACKEND is None:
-        BACKEND = os.environ.get('WSE_VACHES') or ('lib' if os.path.isdir(os.path.join(HERE, '..', '..', 'wall-street-empire', 'assets', 'vaches_v1')) else 'none')
+        BACKEND = os.environ.get('WSE_VACHES') or ('lib' if os.path.isdir(os.path.join(HERE, '..', '..', 'wall-street-empire', 'assets', 'vaches_v3')) else 'none')
     return BACKEND
 
 
@@ -443,7 +443,7 @@ def rendu_profondeur(sc, chemin):
 
 
 def ajouter_vaches_lib(sc, co, cp, res, pct, zone, out):
-    """Composition des sprites vaches_v1 (profondeur pour les occlusions) sur le rendu `out` (RGBA)."""
+    """Composition des sprites vaches_v3 (profondeur pour les occlusions) sur le rendu `out` (RGBA)."""
     import numpy as np
     from PIL import Image
     from bpy_extras.object_utils import world_to_camera_view

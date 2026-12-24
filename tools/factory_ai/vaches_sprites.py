@@ -11,11 +11,12 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LIB = os.path.join(HERE, '..', '..', 'wall-street-empire', 'assets', 'vaches_v1')
+LIB = os.path.join(HERE, '..', '..', 'wall-street-empire', 'assets', os.environ.get('WSE_LIB_VACHES', 'vaches_v3'))      # v3 : 12 robes sur 4 gabarits, ombres par robe, poses 4 axes + profils E/O
 PHI = math.radians(30.0)
 SP, CP = math.sin(PHI), math.cos(PHI)
 DIR_VEC = {'S': (1, -1), 'E': (1, 1), 'N': (-1, 1), 'O': (-1, -1), 'NE': (0, 1), 'SE': (1, 0), 'SO': (0, -1), 'NO': (-1, 0)}
 ROBES = ['r%02d' % i for i in range(1, 13)]
+_N = [0]
 # pose du plan -> (espece, pose bibliothèque)
 POSES = dict(mange=('vache', 'mange'), rumine=('vache', 'rumine'), couchee=('vache', 'couchee'), marche=('vache', 'marche'), recule=('vache', 'recule'),
              traite=('vache', 'traite'), boit=('vache', 'boit'), debout=('vache', 'debout'), leche=('vache', 'leche'),
@@ -28,7 +29,10 @@ def index():
     global _IDX
     if _IDX is None:
         _IDX = json.load(open(os.path.join(LIB, 'index.json')))
-        _IDX['_e'] = {(e['espece'], e['pose']): e for e in _IDX['entrees']}
+        _IDX['_e'] = {}; _IDX['_er'] = {}
+        for e in _IDX['entrees']:
+            _IDX['_e'].setdefault((e['espece'], e['pose']), e)
+            for r in (e.get('robes') or []): _IDX['_er'][(e['espece'], e['pose'], r)] = e
     return _IDX
 
 
@@ -41,25 +45,34 @@ def direction(entry, th):
     return best[1], best[0]
 
 
-def choisir(pose, th, rnd):
-    """-> (espece, pose_lib, dir, ligne, robe) ; traite hors axes -> debout (8 directions)."""
+CYCLE_ROBES = ['r01', 'r05', 'r02', 'r09', 'r06', 'r03', 'r08', 'r12', 'r04', 'r07', 'r10', 'r02', 'r01', 'r06', 'r05', 'r03', 'r11', 'r08', 'r07', 'r04']      # 80 % Holstein, 20 % rouge-pie ; jamais deux fois la même d'affilée
+
+
+def robe_suivante(esp):
+    """Robes en rotation : deux vaches posées l'une après l'autre n'ont jamais la même robe (les 4 gabarits sont mélangés)."""
+    r = CYCLE_ROBES[_N[0] % len(CYCLE_ROBES)]; _N[0] += 1; return r
+
+
+def choisir(pose, th, rnd=None):
+    """-> (entrée, dir, ligne, robe) ; traite hors axes -> debout (8 directions)."""
     esp, pl = POSES[pose]; I = index(); e = I['_e'][(esp, pl)]
     d, s = direction(e, th)
     if pose == 'traite' and s < 0.93:
         esp, pl = POSES['debout']; e = I['_e'][(esp, pl)]; d, s = direction(e, th)
-    return esp, pl, d, e['directions'].index(d), rnd.choice(ROBES)
+    robe = robe_suivante(esp); e = I['_er'][(esp, pl, robe)]
+    return e, d, e['directions'].index(d), robe
 
 
-def atlas(esp, pl, robe, ombre=False):
-    k = (esp, pl, robe, ombre)
-    if k not in _CACHE:
-        nom = '%s_%s_ombre@2x.png' % (esp, pl) if ombre else '%s_%s_%s@2x.png' % (esp, pl, robe)
-        _CACHE[k] = Image.open(os.path.join(LIB, nom)).convert('RGBA')
-    return _CACHE[k]
+def atlas(nom):
+    if nom not in _CACHE:
+        if len(_CACHE) >= 14: _CACHE.pop(next(iter(_CACHE)))             # petit cache (mémoire : atlas de marche = 6 Mpx)
+        _CACHE[nom] = Image.open(os.path.join(LIB, nom)).convert('RGBA')
+    return _CACHE[nom]
 
 
-def cellule(esp, pl, robe, ligne, frame, ombre=False):
-    I = index(); W, H = I['cellule_2x']; a = atlas(esp, pl, robe, ombre)
+def cellule(e, robe, ligne, frame, ombre=False):
+    I = index(); W, H = I['cellule_2x']
+    a = atlas(e['ombre_2x'] if ombre else e['fichier_2x'].format(robe=robe))
     return a.crop((frame * W, ligne * H, (frame + 1) * W, (ligne + 1) * H))
 
 
@@ -75,19 +88,19 @@ def composer(rgba, depth, cows, proj, ppm, marge=0.45, hmin=0.45, force_ombre=0.
     H, W = depth.shape; items = []
     for (u, v, th, pose, z0) in cows:
         rnd = random.Random(int(u * 100) * 1000003 + int(v * 100) * 7919 + graine)
-        esp, pl, d, lig, robe = choisir(pose, th, rnd)
-        e = I['_e'][(esp, pl)]; fr = rnd.randrange(e['frames'])
-        px, py, da = proj(u, v, z0); items.append((da, px, py, esp, pl, robe, lig, fr))
+        e, d, lig, robe = choisir(pose, th)
+        fr = rnd.randrange(e['frames'])
+        px, py, da = proj(u, v, z0); items.append((da, px, py, e, robe, lig, fr))
     items.sort(key=lambda t: -t[0])          # loin -> près
     fin = np.isfinite(depth)
     # 1) ombres sur le sol
-    for (da, px, py, esp, pl, robe, lig, fr) in items:
-        try: sh = mise_echelle(cellule(esp, pl, robe, lig, fr, True), s)
+    for (da, px, py, e, robe, lig, fr) in items:
+        try: sh = mise_echelle(cellule(e, robe, lig, fr, True), s)
         except Exception: continue
         _poser(rgba, depth, fin, sh, px, py, ax, ay, s, ppm, da, marge, hmin, force_ombre, True)
     # 2) vaches
-    for (da, px, py, esp, pl, robe, lig, fr) in items:
-        sp = mise_echelle(cellule(esp, pl, robe, lig, fr), s)
+    for (da, px, py, e, robe, lig, fr) in items:
+        sp = mise_echelle(cellule(e, robe, lig, fr), s)
         _poser(rgba, depth, fin, sp, px, py, ax, ay, s, ppm, da, marge, hmin, 1.0, False)
     return rgba
 
