@@ -21,14 +21,15 @@ def cellule(nom, pose):
 
 
 def sans_console(cell):
-    """Retire la console grise de la pose « machine » (pixels gris peu saturés à droite et en bas de la main) : il reste un ouvrier qui travaille des deux mains vers l'avant."""
-    a = np.asarray(cell).copy(); r, g, b = [a[..., i].astype(int) for i in range(3)]; Y, X = np.mgrid[0:a.shape[0], 0:a.shape[1]]
-    gris = (np.abs(r - g) < 22) & (np.abs(g - b) < 26) & (r > 95) & (a[..., 3] > 0)
-    zone = (X >= 58) & (Y >= 80); a[gris & zone, 3] = 0
+    """Retire entièrement la console de la pose « machine » (socle gris, boutons, écran noir) : il reste un ouvrier qui travaille des deux mains vers l'avant (main droite ~ (64, 88), main gauche ~ (84, 78) en px de cellule)."""
+    a = np.asarray(cell).copy(); r, g, b = [a[..., i].astype(int) for i in range(3)]; Y, X = np.mgrid[0:a.shape[0], 0:a.shape[1]]; lum = 0.3 * r + 0.59 * g + 0.11 * b
+    gris = (np.abs(r - g) < 22) & (np.abs(g - b) < 26) & (r > 95)
+    sat = (np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)) > 70
+    rm = (a[..., 3] > 0) & (((X >= 66) & (Y >= 96)) | ((X >= 76) & (Y >= 82) & ((lum < 70) | (g > r + 40))) | ((X >= 58) & (Y >= 98) & (lum > 105) & (np.abs(r - b) < 45)) | ((X >= 61) & (Y >= 98) & (lum > 85) & (np.abs(r - b) < 45)) | ((Y >= 168) & (X >= 58)) | ((X >= 66) & (Y >= 82) & gris) | ((X >= 62) & (Y >= 94) & sat))
     from scipy import ndimage as ndi
-    al = a[..., 3] > 0; lab, n = ndi.label(al)
-    if n > 1:                                                                                                   # petits morceaux restants (reflets de la console) : on garde seulement les composantes grandes
-        sizes = ndi.sum(al, lab, range(1, n + 1)); keep = [i + 1 for i, s in enumerate(sizes) if s > 120]; a[~np.isin(lab, keep), 3] = 0
+    a[rm, 3] = 0; al = a[..., 3] > 0; lab, n = ndi.label(al)
+    if n > 1:
+        sizes = ndi.sum(al, lab, range(1, n + 1)); keep = [i + 1 for i, s_ in enumerate(sizes) if s_ > 200]; a[~np.isin(lab, keep), 3] = 0
     return Image.fromarray(a, 'RGBA')
 
 
