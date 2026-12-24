@@ -70,3 +70,14 @@ PROMPT_INT3B = TETE_INT + (
     "Left of the barn: the milking hall with exactly ONE rotary milking platform (a raised ring of grey steel with a lowered central pit, stainless guard rail, a stainless milk-line ring with BLUE milking arms, a central column) and an empty pale tiled floor around it; there is no second platform anywhere. "
     "Far left: the dairy room with TWO horizontal stainless-steel bulk milk tanks side by side, glass level gauge on each front, stainless pipes from the parlour. "
     "Everything is EMPTY: no cows, no calves, no workers, no vehicles, no text, no signs. ") + FIN_INT
+
+
+# ---------- v5/v6 : ouvriers en action avec outil (cf. scenes_objets_laiterie5.py)
+_OUV = "Subject: ONE dairy farm worker in a clean blue work coverall, white rubber boots and a white cap, realistic human proportions, five fingers, both boots standing directly on the ground, same pose as the template. "
+PROMPTS_OBJ.update({
+    'ouvrier_brouette': TETE_OBJ + _OUV + "He pushes a galvanized steel wheelbarrow heaped with golden hay, gripping both handles, one black rubber wheel at the front. " + FOND_OBJ,
+    'ouvrier_racloir': TETE_OBJ + _OUV + "He pushes a long wooden-handled floor scraper with a wide black rubber blade along the ground to scrape slurry, both hands on the handle. " + FOND_OBJ,
+    'ouvrier_berger': TETE_OBJ + _OUV + "He walks calmly while holding a thin wooden stick in the right hand pointing low to the ground, to guide cattle. " + FOND_OBJ,
+    'ouvrier_tuyau': TETE_OBJ + _OUV + "He holds the stainless steel coupling end of a thick black flexible milk hose with both hands, the hose hanging to the ground. " + FOND_OBJ,
+    'ouvrier_spray': TETE_OBJ + _OUV + "He is bending forward seen from behind, the right hand holding a small white teat-dip spray bottle forward. " + FOND_OBJ,
+})
