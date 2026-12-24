@@ -117,3 +117,45 @@ Procédure : après la lecture des tuiles, faire un **inventaire** (tableau : é
 Interdits de langage dans un rapport : « conforme à la v3 », « corrigé comme annoncé », « admis par le producteur » comme argument de livrabilité. Un défaut admis par le producteur reste un défaut ; seule la règle décide.
 
 Verdict : LIVRABLE seulement si F+1 à F+10 sont toutes passées ET le §3 est propre ET le registre ne contient ni critique ni majeur. Le rapport doit contenir l'inventaire (humains, véhicules, gros objets, animaux par zone) et, pour chaque défaut : crop, règle, gravité, et « pourquoi les audits précédents l'ont raté » tant qu'il s'agit d'une première détection (le registre sert à améliorer le contrôleur).
+
+
+## 8. NIVEAU AAA (ajouté le 24 déc. : les références de Rémy, Anno en tête, converties en critères)
+
+Origine : les §3 et §7 jugent la FORME et la FONCTION d'une image ; aucun n'a jamais mesuré l'écart avec les 4 références de Rémy (Anno 1800/2205 d'abord, puis SimCity 2013, Civilization, Capitalism Lab). Résultat : des images « propres » qui ne font pas « jeu AAA ». Grille complète, seuils et sources : `wall-street-empire/docs/GRILLE_VISUELLE_AAA.md` (34 critères, ★ = poids Anno, comptés double). État du jeu mesuré : `wall-street-empire/docs/ECART_REFERENCES_AAA.md` (note 1,71 / 3).
+
+**Quand l'appliquer** : toute livraison de sprite de bâtiment, de scène intérieure ou de décor, EN PLUS des §3 et §7, et toute capture « du jeu » montrée à Rémy. Un sprite isolé se juge d'abord sur les critères de son groupe (ci-dessous), puis dans une capture du jeu au zoom 1 à côté de ses voisins. Le verdict AAA est un second verdict : un sprite peut être LIVRABLE (§5, §7) et rester « acceptable » au sens AAA ; on dit les deux.
+
+**Procédure** : capture réelle 1280 x 800 (pas le PNG isolé seul) → `python3 -I tools/factory_ai/metriques_aaa.py capture.png --carte` (et `--anim a b c d` pour la vie) → noter chaque ligne A / B / C avec la valeur lue. Étiquettes comme au §2 : [MESURE], [OEIL], [CIBLE A CALIBRER] (tous les seuils le sont encore).
+
+**Checklist courte (cocher chaque ligne, avec la valeur ou le crop ; un C sur une ligne ★ compte comme un majeur)**
+
+Silhouette et échelle
+- [ ] A1 silhouette seule (aplat noir, 128 px) identifiable ; aucun autre type du jeu ne partage ce sprite
+- [ ] B1 ★ humains à 1,75 m = 14 px à zoom 1 (25 px à 1,4), présents sur le site ; B2 étage ≈ 1,9 x un adulte ; B4 bâtiment ≥ 60 % de son lot
+
+Matière, détail et patine
+- [ ] C1 ★ ≥ 5 types de détails par façade (fenêtres, portes, gouttières, équipements) ; C3 définition ≥ 0,6 px source par px écran au zoom 1,4
+- [ ] C2 ★ ≥ 3 traces d'usage (coulures, huile, rouille, mousse, traces de roues) ; deux exemplaires voisins diffèrent
+- [ ] G1 ★ objets de « micro-récit » autour du site (≥ 4 types sur 4 x 4 cases) ; G2 blocs plats ≤ 25 % ; G3 ★ ≥ 2 essences et 2 sols
+
+Lumière et ombres
+- [ ] D1 ombre portée présente pour chaque objet, même azimut (soleil haut-gauche) ; D2 ombre de contact au pied des murs
+- [ ] D5 ★ lumière chaude sur les faces éclairées, ombre froide (écart de teinte ≥ 10°) ; D4 ★ calque d'émission livré (fenêtres, lanternes) pour la nuit
+- [ ] D3 plage dynamique de la capture (p95 - p5) ≥ 0,60, vise 0,80
+
+Profondeur et couleur
+- [ ] E1 / E2 ★ la capture complète a un flou de bord ou un voile de distance (sinon c'est un défaut de rendu du jeu, pas du sprite : le noter dans le registre, origine « rendu »)
+- [ ] E3 ★ si de l'eau est visible : reflet, mouvement, écume ou sillage
+- [ ] J1 pixels gris neutres ≤ 60 % et pixels très saturés (S > 0,6) ≤ 25 % ; J2 ★ ≤ 6 familles de teinte, même palette que l'extérieur / l'intérieur du même bâtiment
+
+Vie et cohérence
+- [ ] F2 ★ ≥ 1 ouvrier actif par site (verbe en 3 mots, règle F+4) ; F3 ★ 3 maillons de chaîne visibles (entrée, coeur, sortie) ; F4 ★ ≥ 2 points d'animation avec phases décalées (fumée, grue, vapeur)
+- [ ] F5 un état « chantier » existe pour ce bâtiment (phase de construction visible)
+- [ ] H1 aucun repli vectoriel ni photo posée à côté d'un rendu ; H2 ★ intérieur et extérieur = même bâtiment (règle F+10)
+
+Interface (pour toute capture d'écran de fenêtre)
+- [ ] I1 texte ≥ 11 px, contraste ≥ 4,5:1 ; I3 la fenêtre couvre ≤ 55 % de l'écran (vise 30 %) ; I2 la décision tient sur un écran (prix marché, marge, tendance)
+
+**Verdict AAA** (à rendre en plus du §5) : note pondérée (A=3, B=2, C=1 ; ★ comptés double) ≥ 2,6 et aucun C sur les groupes A à F = **AAA** ; ≥ 2,0 et au plus 5 C = **acceptable** ; sinon **insuffisant**. Un défaut AAA n'empêche pas la livraison d'un sprite correct, mais il s'inscrit au registre avec la mention « écart AAA », sa voie de correction (Blender / code / réglage) et sa capture annotée (`annoter.py`, `tools/factory_ai/ecart_aaa/`).
+
+Limites à rappeler dans le rapport : seuils non calibrés sur les 4 jeux ; mesure d'animation fausse en headless (~4,5 images/s) ; D2, D5, F2 à F4, G1, G3 sont des [OEIL].
