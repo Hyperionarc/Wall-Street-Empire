@@ -330,6 +330,11 @@ P2_PXCASE_OVR = {'port_porte_conteneurs': 210, 'fchicken': 256, 'fcattle': 256, 
 ELEV_MODE = 'ancien' if os.environ.get('WSE_ELEVAGES', 'nouveau') == 'ancien' else 'nouveau'
 ELEV_NV_NAMES = ['ferme_bovins_ext', 'ferme_poulets_ext', 'ferme_cochons_ext', 'ferme_bovins_int', 'ferme_poulets_int', 'ferme_cochons_int']
 if ELEV_MODE == 'nouveau': P2_NAMES += ELEV_NV_NAMES
+# Versions validées par l'auditeur indépendant (tools/factory_ai/PROTOCOLE_AUDIT.md, assets/_apercus/audit/reaudit_*.md : LIVRABLE) : le jeu garde les noms ferme_<espèce>_ext / _int, le build lit le fichier versionné.
+# Les premiers rendus (fichiers sans suffixe de version) restent dans assets/phase2_hd_cloud/pilote/ : WSE_ELEVAGES_IMG=v1 les remet à l'embarquement (comparaisons). La laiterie (bovins) reste sur ses fichiers d'origine
+# jusqu'à un verdict LIVRABLE pour la paire : ext v7 est LIVRABLE mais int v8 est A CORRIGER (assets/_apercus/audit/reaudit_laiterie_v7_v8.md) ; cochons : ext v10 + int v9 (LIVRABLE, assets/_apercus/audit/reaudit_cochons_int_v9_ext_v10.md) ; poulets : ext v12 (LIVRABLE, reaudit_poulets_ext_v12.md ; v11 était A CORRIGER LEGER) + int v8 (LIVRABLE, reaudit_poulets_ext_v11_int_v8.md).
+ELEV_SRC = {} if os.environ.get('WSE_ELEVAGES_IMG', '') == 'v1' else {'ferme_poulets_ext': 'ferme_poulets_ext_v12', 'ferme_poulets_int': 'ferme_poulets_int_v8', 'ferme_cochons_ext': 'ferme_cochons_ext_v10', 'ferme_cochons_int': 'ferme_cochons_int_v9'}
+ELEV_MAXW = {'ferme_poulets_int': 1920}   # coupe intérieure source 2560 px : affichée à 500 px de haut au plus (1000 px à dpr 2) ; 1920 px de large suffit (337 Ko au lieu de 536) et sert aussi de taille au canvas de la scène
 P2_POSES = ['poses/ouvrier_%s_%s' % (w, p) for w in ('h1', 'h2', 'h3', 'f1', 'f2', 'f3') for p in ('marche', 'debout')]
 # Abords du Mall : les ouvriers en gilet de chantier (poses/ouvrier_*) ne servent plus au mall : remplacés par l'atlas de la foule (foule_atlas, ci-dessous) ; non embarqués.
 # Responsable Mouvements : vues de dos des véhicules (commande n° 17 bis / n° 19) : branchées automatiquement dès que le PNG est déposé dans assets/factory_hd
@@ -491,6 +496,7 @@ def _p2enc(name, im, dim):
     dw = max(1.0, float(dim[7]) - float(dim[6])) if len(dim) > 7 else im.width
     pc = dw / P2_FP.get(name, 1); k = 1.0 if pc <= 480 else P2_PXCASE / pc
     if name in P2_PXCASE_OVR and pc > P2_PXCASE_OVR[name]: k = P2_PXCASE_OVR[name] / pc
+    if name in ELEV_MAXW and im.width * k > ELEV_MAXW[name]: k = ELEV_MAXW[name] / im.width
     elif name in PROC_META and pc > P2_PXCASE_PROC: k = P2_PXCASE_PROC / pc   # rendus procéduraux : nets et sans bruit, 300 px par case suffisent (budget de la version publiable < 16 Mio)
     if name in P2_CN and name in PROC_META: pc = dw / (sum(PROC_META[name]['cases']) / 2)   # emprise rectangulaire : largeur du losange en cases = (largeur + profondeur) / 2
     if name in P2_CN and pc > P2_PXCASE_CN: k = P2_PXCASE_CN / pc
@@ -500,7 +506,7 @@ def _p2enc(name, im, dim):
 for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd'), os.path.join(ROOT, '..', 'assets', 'factory_hd'), os.path.join(ROOT, '..', 'assets', 'phase2_hd_cloud', 'pilote')):
     _aj = os.path.join(_d, 'ancres.json'); _anc = json.load(open(_aj)) if os.path.exists(_aj) else {}
     for _n in P2_NAMES:
-        _f = os.path.join(_d, _n + '.png')
+        _f = os.path.join(_d, ELEV_SRC.get(_n, _n) + '.png')
         if _n in p2hd or not os.path.exists(_f): continue
         try:
             import io; from PIL import Image as _I
@@ -521,6 +527,7 @@ for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', '
             if _n in GROUND_TILES:   # tuiles de sol et de route : JPEG 264x132 (2 px par px du jeu à zoom 1), le jeu les découpe sur le losange
                 _bf = io.BytesIO(); _ground_tile(_n, _im, _f).save(_bf, 'JPEG', quality=88, optimize=True, subsampling=0); p2hd[_n] = 'data:image/jpeg;base64,' + base64.b64encode(_bf.getvalue()).decode(); continue
             p2hd[_n] = _p2enc(_n, _im, p2dim[_n])
+            if _n in ELEV_MAXW and _im.width > ELEV_MAXW[_n]: p2dim[_n][1] = round(_im.height * ELEV_MAXW[_n] / _im.width); p2dim[_n][0] = ELEV_MAXW[_n]   # la scène intérieure (canvas = taille de l'image) reste à la taille embarquée : pas de canvas de 2560 px redessiné à chaque image
         except Exception as _e: print('phase2 ignoré', _n, _e)
 # Abords du Mall central : atlas unique des passants, commerçants, étals, terrasses et jardinières (rendu 3D procédural, tools/sprites_procedural/render_foule.js) ;
 # table des cellules [x, y, w, h, ancre x, ancre y] et px par mètre dans foule_meta.json. Pleine définition ; alpha un peu compressé dans la version publiable.

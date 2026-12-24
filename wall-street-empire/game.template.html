@@ -26401,7 +26401,7 @@ function herdList(a, now, Wn) {   // Wn : fenêtre visible (dessin) ; absente = 
   return L.sort((p, q) => p[0] - q[0]);
 }
 /* Nouvelles fermes d'élevage 6×6 : leur sprite porte déjà ses bêtes peintes (≈ 35 vaches au pré, ≈ 50 porcs au parc) : le code ne dessine PAS de vaches ni de porcs par-dessus le corps de ferme (elles se superposeraient
-   aux bêtes peintes). Les poulaillers du sprite n'ont aucune poule peinte dehors : les poules dessinées restent, sur la cour libre seulement, à l'effectif de jeu × 0,28 plafonné à 300. Sur les pâturages annexés
+   aux bêtes peintes). Poulets : le sprite validé (v10) porte lui aussi ses poules peintes au parcours (la v1, sans poule dehors, laissait au code la cour libre : zone FARM_ZONE6.fchicken, conservée pour les tests) : plus de poules en code sur le corps de ferme. Sur les pâturages annexés
    (cases ajoutées, sans bêtes peintes) le code garde ses bêtes, à une densité voisine de celle du sprite (≈ 0,9 vache et 1,2 porc par case). L'effectif de jeu (farmAreaK × têtes × troupeau) n'est pas modifié. */
 const ELEV_DENS = { fcattle: 0.9, fpig: 1.2 }, ELEV_HEN_K = 0.28, ELEV_HEN_MAX = 300;
 const elevHens = (a, area) => Math.min(ELEV_HEN_MAX, Math.round(ELEV_HEN_K * TYPES[a.t].live.head * (area == null ? farmAreaK(a) : area) * (a.hd == null ? 0.2 : a.hd)));
@@ -26411,7 +26411,7 @@ function elevAnnex(a, fe) {   // bêtes dessinées sur les cases de pâturage an
 }
 function fxHerd(a, now) {   // élevages visibles : bêtes dessinées en code (mêmes vaches, cochons, moutons et poules que la scène intérieure), à l'échelle de la carte (≈ 8,5 px par mètre de haut)
   const H = HERD[a.t]; if (!H) return;
-  if (ELEV_NV && !a.leg && ELEV_T.includes(a.t) && a._hn == null) { if (a.t !== 'fchicken') return; a = Object.assign({}, a, { _hn: elevHens(a) }); }   /* corps de ferme 6×6 : vaches et porcs masqués (déjà peints), poules limitées à la cour libre */ const T = now / 1000, M = FARM_M, shF = a.t === 'fsheep' ? lvShorn() : 0;
+  if (ELEV_NV && !a.leg && ELEV_T.includes(a.t) && a._hn == null) { return; }   /* corps de ferme 6×6 : vaches, porcs et poules masqués (déjà peints dans le sprite ; poulets ext v10 : parcours peuplé de poules peintes, la cour libre de la v1 est devenue le quai et le silo) */ const T = now / 1000, M = FARM_M, shF = a.t === 'fsheep' ? lvShorn() : 0;
   herdList(a, now, fxWin(a)).forEach(q => { const i = q[6], mv = q[7], h = hash(a.x + i, a.y + 3 * i, 96), o = { f: q[3] ? 1 : -1, fx: 0.85, ph: T * 6 + i, sd: i + 1 };
     if (a.t === 'fchicken') lvHen(ctx, q[1], q[2], M, Object.assign(o, { col: h < 0.7 ? 0 : 1, pose: mv ? 'walk' : 'peck', pk: Math.max(0, Math.sin(T * 7 + i * 1.7)) }));
     else if (a.t === 'fcattle') lvCow(ctx, q[1], q[2], M, Object.assign(o, { br: h < 0.7 ? 0 : 1, pose: mv ? 'walk' : 'graze', ph: T * 2 + i }));

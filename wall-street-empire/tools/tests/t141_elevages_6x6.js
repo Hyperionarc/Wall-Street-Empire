@@ -32,6 +32,7 @@ exports.run = async (t, L) => {
     return o; }, A);
   t.check('ferme neuve : marqueur 6×6, pas « ancienne », nouveau rendu (moutons non)', K.every(k => P[k].e6 && !P[k].leg && P[k].nv) && !P.fsheep.nv, JSON.stringify(P));
   t.check('poules dessinées en code : jamais plus de 300', P.herdHen <= 300, String(P.herdHen));
+  t.check('poulets : les poules du code sont masquées sur le corps de ferme (le sprite validé v10 porte ses poules peintes au parcours)', P.probeHen === 0, String(P.probeHen));
   t.check('vaches et cochons du code masqués sur le corps de ferme (déjà peints dans le sprite)', P.herdCow === 0 && P.herdPig === 0, `${P.herdCow}/${P.herdPig}`);
   const H = await pg.evaluate(() => { const E = window.WSE.elev; const f = n => E.hens({ t: 'fchicken', n, nb: n, heads: n, head: n, qty: n }, 36); return [E.HEN_K, E.HEN_MAX]; });
   t.check('règle des poules : ×0,28 plafonné à 300 (1000 → 280)', H[0] === 0.28 && H[1] === 300 && Math.min(300, Math.round(1000 * 0.28)) === 280, JSON.stringify(H));
