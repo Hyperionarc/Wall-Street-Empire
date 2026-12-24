@@ -1074,10 +1074,312 @@ def scene_marina4(B, inv, graine=3):
     return dict(LX=LX, LY=LY, haut_max=9.0, bas=-2.0)
 
 
+def scene_bornes5(B, inv, graine=11):
+    LX, LY = 32.0, 26.0
+    rnd = random.Random(graine)
+    blanc = paint('#eceae4', 0.4, bev=0.012); gris = paint('#8b9097', 0.45, bev=0.012); noir = paint('#25282d', 0.6, bev=0.01); vert = paint('#2fa35a', 0.5, bev=0.01)
+    asph = asphalt(); flanc = concrete('#aaa8a0'); gazon = pelouse()
+    dalle_sol(B, LX, LY, asph, 0.8, 0.0, asph, flanc)
+    route_front(B, LX, gaps=((1.5, 5.0), (25.5, 29.0)))
+    fleche(B, 13.5, 6.0, 0.0, Lg=2.6); fleche(B, 27.2, 5.2, -90.0)
+    B.box(gazon, 0.0, LX, LY - 2.2, LY, 0.0, 0.16); B.box(gazon, 0.0, 1.6, 3.6, LY - 2.2, 0.0, 0.16)
+    for (tx, ty, th, tr) in ((0.9, 10.0, 5.0, 1.4), (0.9, 19.0, 5.4, 1.5), (7.0, LY - 1.1, 5.2, 1.5), (17.0, LY - 1.1, 5.6, 1.6), (26.0, LY - 1.1, 5.0, 1.4)): L.arbre(B, tx, ty, th, tr, 0.16, graine=int(tx + ty) % 5 + 1)
+    # --- épi à 60 degrés strictement identique des deux côtés, cul à cul de part et d'autre de l'îlot de chargeurs ---
+    ym = 14.2; iy0, iy1 = ym - 0.8, ym + 0.8; P = 3.6; xr = [8.0 + P * i for i in range(4)]; GAP = 0.8; ANG = 60.0
+    ilot = concrete('#c9c6bc')
+    B.box(ilot, xr[0] - 2.2, xr[-1] + 2.2, iy0, iy1, 0.0, 0.16)
+    ca, sa = math.cos(math.radians(ANG)), math.sin(math.radians(ANG))
+    LM = 5.6
+    for i in range(5):               # lignes de places : 60 degrés, même longueur, des deux côtés
+        xl = xr[0] - P / 2 + P * i
+        L.trait(B, xl, iy0 - GAP + 0.35, xl + ca * LM, iy0 - GAP + 0.35 - sa * LM, 0.14, '#f0eee6')
+        L.trait(B, xl, iy1 + GAP - 0.35, xl + ca * LM, iy1 + GAP - 0.35 + sa * LM, 0.14, '#f0eee6')
+    for x in xr: tesla_post(B, x, ym, 0.0)
+    inv.obj('4 chargeurs fins blancs/rouges sur l\'îlot central, 8 places en épi à 60 degrés cul à cul', 4)
+    def voit(i, cote, col, kind, branche):
+        yawv = -ANG if cote < 0 else ANG; nx, ny = ca, (-sa if cote < 0 else sa)
+        ry_ = iy0 - GAP if cote < 0 else iy1 + GAP; hl = {'citadine': 1.98, 'berline': 2.3, 'suv': 2.27, 'break': 2.3, 'utilitaire': 2.5}[kind]
+        cx, cy = xr[i] + nx * hl, ry_ + ny * hl
+        L.voiture(B, cx, cy, yaw=yawv, couleur=col, kind=kind, ev=True); inv.veh(kind + ' ' + col, cx, cy, yawv, 'en charge' if branche else 'garée')
+        if branche:   # un câble noir visible par voiture branchée : du fût à la prise arrière gauche
+            lx_, ly_ = -ny, nx
+            px_, py_ = xr[i] + lx_ * 0.62, ry_ + ly_ * 0.62
+            cable(B, [(xr[i] + 0.02, ym + cote * 0.17, 1.1), (xr[i] + 0.05, ym + cote * 0.45, 0.45), (xr[i] + 0.3 * (px_ - xr[i]) + 0.05, (ym + cote * 0.45 + py_) / 2, 0.05), (px_, py_ + cote * 0.12, 0.35), (px_, py_ + cote * 0.02, 0.74)], 0.032)
+        return cx, cy
+    voit(1, -1, '#e8ecef', 'berline', True); voit(3, -1, '#2f4f6f', 'suv', True)
+    voit(0, 1, '#b33a32', 'citadine', True); voit(2, 1, '#d8cf9a', 'break', True)
+    voit(3, 1, '#4a4f55', 'citadine', False); voit(0, -1, '#7fa27a', 'citadine', False)
+    L.voiture(B, 9.0, 6.0, yaw=0.0, couleur='#e9833a', kind='citadine', ev=True); inv.veh('citadine orange', 9.0, 6.0, 0, 'arrive sur l\'allée, cherche une place')
+    # --- local technique discret, au fond à droite ---
+    tx0, tx1, ty0, ty1, th = 24.0, 30.2, 19.0, 22.8, 3.2
+    tmur = paint('#c9ccd0', 0.55, bev=0.01)
+    B.box(concrete('#a8abaf', joints=2.0), tx0, tx1, ty0, ty1, 0.0, 0.16)
+    B.box(tmur, tx0, tx1, ty1, ty1 + 0.25, 0.0, th); B.box(tmur, tx1, tx1 + 0.25, ty0, ty1 + 0.25, 0.0, th); B.box(vert, tx0, tx1, ty1 - 0.01, ty1 + 0.27, th - 0.5, th - 0.28)
+    B.box(paint('#6e7379', 0.5, bev=0.02), tx0 - 0.3, tx1 + 0.4, ty1 - 1.4, ty1 + 0.4, th, th + 0.3); B.box(paint('#c9cdd1', 0.5, bev=0.01), tx0 - 0.3, tx1 + 0.4, ty1 - 1.4, ty1 + 0.4, th + 0.3, th + 0.45)
+    B.box(paint('#9aa1a8', 0.4, metal=0.6, bev=0.015), tx0 + 0.6, tx0 + 2.4, ty1 - 1.5, ty1 - 0.4, 0.16, 1.8)
+    for i in range(3): B.box(paint('#d8dde2', 0.4, metal=0.4, bev=0.01), tx0 + 3.0 + i * 1.0, tx0 + 3.9 + i * 1.0, ty1 - 0.9, ty1 - 0.3, 0.16, 2.1); B.box(glow('#6dffb0' if i != 1 else '#ffb23a', 1.5), tx0 + 3.2 + i * 1.0, tx0 + 3.3 + i * 1.0, ty1 - 0.93, ty1 - 0.9, 1.9, 2.0)
+    inv.hum(B, tx0 + 4.5, ty1 - 2.0, -90, 'travail', 'technicien : contrôle une armoire électrique', haut='#2b6cb0', bas='#2a2f3a', gilet='#e8641a', casque='#f2f2ee')
+    inv.obj('local technique en coupe (transformateur, armoires)', 1)
+    # --- humains : 6 ---
+    inv.hum(B, xr[1] + 0.5, ym - 0.1, -90, 'tient', 'branche le câble sur la berline blanche', haut='#4a6a8a', bas='#2d3646', cheveux='#241a10')
+    inv.hum(B, xr[2] + 0.55, ym + 0.1, 90, 'tel', 'attend, regarde son téléphone (break crème en charge)', haut='#d65a2a', bas='#33384a', f=True, coiffure='long', cheveux='#2a1d12')
+    inv.hum(B, xr[3] + 1.6, ym - 0.1, 0, 'marche', 'rejoint son SUV bleu en charge', haut='#e0b84a', bas='#33384a', cheveux='#2a2d31')
+    inv.hum(B, 14.0, 8.0, 0, 'marche', 'rejoint sa voiture le long de l\'allée', haut='#3b6f55', bas='#33384a', f=True, coiffure='queue', cheveux='#5a3a22')
+    inv.hum(B, xr[0] - 0.7, ym + 0.1, 90, 'tient', 'débranche la citadine rouge', haut='#7a6f9a', bas='#3a3f4a', cheveux='#241a10')
+    L.lampadaire(B, xr[0] - 1.9, ym, 6.5, yaw=0); L.lampadaire(B, xr[-1] + 1.9, ym, 6.5, yaw=0)
+    inv.obj('route d\'accès + entrée/sortie fléchées', 1)
+    return dict(LX=LX, LY=LY, haut_max=6.0)
+
+
+def scene_station5(B, inv, graine=7):
+    LX, LY = 36.0, 24.0
+    rnd = random.Random(graine)
+    bleu = paint('#1f5fbf', 0.35, coat=0.6, bev=0.015); jaune = paint('#f2b21a', 0.35, coat=0.5, bev=0.012); blanc = paint('#eceae4', 0.4, bev=0.012); gris = paint('#8b9097', 0.45, bev=0.012)
+    vit = verre('#14212c'); noir = paint('#25282d', 0.6, bev=0.01)
+    asph = asphalt(); flanc = concrete('#aaa8a0'); gazon = pelouse()
+    dalle_sol(B, LX, LY, asph, 0.8, 0.0, asph, flanc)
+    route_front(B, LX, ry=3.0, gaps=((14.0, 18.0), (27.0, 31.0)))
+    fleche(B, 16.0, 8.8, 90.0); fleche(B, 29.0, 5.0, -90.0)
+    B.box(gazon, 0.0, LX, LY - 2.0, LY, 0.0, 0.16); B.box(gazon, 0.0, 1.8, 3.6, LY - 2.0, 0.0, 0.16)
+    for (tx, ty, th, tr) in ((0.9, 8.5, 5.0, 1.4), (0.9, 19.0, 5.4, 1.5), (9.0, LY - 1.0, 5.4, 1.5), (21.0, LY - 1.0, 5.0, 1.4)): L.arbre(B, tx, ty, th, tr, 0.16, graine=int(tx + ty) % 5 + 1)
+    # --- îlots (2 x 3 pompes) sous un auvent à cadre jaune (sans toit : on voit tout) ---
+    ilot = concrete('#c9c6bc'); bord = paint('#f2b21a', 0.6, bev=0.01)
+    px = (5.2, 8.9, 12.6); iys = (8.0, 13.0)
+    for iy in iys:
+        B.box(ilot, 3.4, 14.4, iy - 0.6, iy + 0.6, 0.0, 0.16); B.box(bord, 3.4, 14.4, iy - 0.6, iy - 0.58, 0.0, 0.16)
+        for ix in px: pompe(B, ix, iy, 0.0)
+        for ix in (3.7, 14.1): L.bollard(B, ix, iy, 0.16)
+    zc, cxa, cxb, cya, cyb = 5.2, 2.2, 15.4, 4.0, 17.0
+    for (cx, cy) in ((2.6, 4.15), (8.8, 4.15), (15.0, 4.15), (2.6, 16.85), (8.8, 16.85), (15.0, 16.85)):
+        if True: B.box(blanc, cx - 0.22, cx + 0.22, cy - 0.22, cy + 0.22, 0.0, zc)
+    for cy in (cya, cyb): B.box(jaune, cxa, cxb, cy - 0.17, cy + 0.17, zc, zc + 0.5); B.box(blanc, cxa, cxb, cy - 0.18, cy + 0.18, zc + 0.5, zc + 0.58)
+    B.box(paint('#eef0f2', 0.5, bev=0.01), cxa, cxb, 11.6, cyb + 0.17, zc + 0.58, zc + 0.7)      # toit plat de l'auvent, coupé côté route (coupe) : le plein reste visible
+    for cx in (cxa, cxb): B.box(jaune, cx - 0.17, cx + 0.17, cya + 0.17, cyb - 0.17, zc, zc + 0.5); B.box(blanc, cx - 0.18, cx + 0.18, cya + 0.17, cyb - 0.17, zc + 0.5, zc + 0.58)
+    # --- voiture à la pompe (voie avant) et voiture qui arrive ---
+    L.voiture(B, 7.6, 10.6, yaw=0.0, couleur='#b33a32', kind='citadine'); inv.veh('citadine rouge', 7.6, 10.6, 0, 'fait le plein (entre les deux îlots)')
+    h = inv.hum(B, 7.2, 9.15, 90, 'tient', 'automobiliste : fait le plein (pistolet dans le réservoir)', haut='#4a6a8a', bas='#2d3646', cheveux='#241a10')
+    pistolet(B, h['main_d'] + L.Vector((0, 0.12, 0)), (0, 1, -0.3))
+    tuyau(B, [(8.9, 8.45, 0.55), (8.6, 8.8, 0.1), (7.9, 9.0, 0.1), tuple(h['main_d'] + L.Vector((0, 0.03, 0)))], 0.028, '#2a2d31')
+    L.voiture(B, 16.0, 5.0, yaw=90.0, couleur='#e9833a', kind='citadine'); inv.veh('citadine orange', 16.0, 5.0, 90, 'entre dans la station (entrée)')
+    # --- boutique en coupe, grande, aérée (fond droit) ---
+    bx0, bx1, by0, by1, bh = 21.0, 34.0, 9.5, 21.0, 3.6
+    sol_b = carrelage('#e4e1d8', '#cfcbbf', '#9a968b', 0.6); murb = paint('#eeece6', 0.55, bev=0.01); murb_in = paint('#d9d6cc', 0.6, bev=0.01)
+    B.box(sol_b, bx0, bx1, by0, by1, 0.0, 0.16)
+    B.box(murb, bx0 - 0.25, bx0, by0, by1, 0.0, bh); B.box(murb, bx0 - 0.25, bx1, by1, by1 + 0.25, 0.0, bh)
+    B.box(bleu, bx0 - 0.27, bx0 + 0.01, by0, by1, bh - 0.55, bh - 0.3); B.box(bleu, bx0 - 0.27, bx1, by1 - 0.01, by1 + 0.27, bh - 0.55, bh - 0.3)
+    B.box(murb_in, bx0, bx0 + 0.04, by0, by1, 0.16, bh); B.box(murb_in, bx0, bx1, by1 - 0.04, by1, 0.16, bh)
+    fenetre_h(B, by1 + 0.12, bx0 + 1.2, bx0 + 4.5, 1.0, 2.6, 'x', vit, gris, 0.2)
+    rg = paint('#6e7379', 0.5, bev=0.02); rt = paint('#c9cdd1', 0.5, bev=0.01)
+    B.box(rg, bx0 - 0.4, bx0 + 2.6, by0, by1 + 0.4, bh, bh + 0.35); B.box(rg, bx0 + 2.6, bx1, by1 - 2.6, by1 + 0.4, bh, bh + 0.35)
+    B.box(rt, bx0 - 0.4, bx0 + 2.6, by0, by1 + 0.4, bh + 0.35, bh + 0.5); B.box(rt, bx0 + 2.6, bx1, by1 - 2.6, by1 + 0.4, bh + 0.35, bh + 0.5)
+    B.box(jaune, bx0 - 0.4, bx0 + 2.6, by0 - 0.04, by0 + 0.03, bh - 0.02, bh + 0.5)
+    for i in range(4):     # réfrigérateurs le long du mur gauche (chambre froide ouverte : produits visibles)
+        yy = by0 + 1.2 + i * 2.1
+        B.box(paint('#c9d0d6', 0.4, metal=0.5, bev=0.01), bx0 + 0.04, bx0 + 0.4, yy, yy + 1.7, 0.16, 2.2)
+        for j in range(5): B.box(paint('#aeb4ba', 0.4, metal=0.6, bev=0), bx0 + 0.4, bx0 + 0.95, yy + 0.03, yy + 1.67, 0.34 + j * 0.34 - 0.03, 0.34 + j * 0.34)
+        for yb_ in (yy, yy + 1.65): B.box(paint('#9aa1a8', 0.4, metal=0.6, bev=0), bx0 + 0.04, bx0 + 0.95, yb_, yb_ + 0.05, 0.16, 2.2)
+        B.box(glow('#dff4ff', 2.2), bx0 + 0.04, bx0 + 0.95, yy + 0.05, yy + 1.65, 2.2, 2.28)
+        for j in range(5):
+            for q in range(5):
+                c = rnd.choice(['#8fa3b5', '#b9c6d0', '#7e9488', '#d4cdbf', '#c9b79c', '#a8574a'])
+                B.box(paint(c, 0.4, bev=0), bx0 + 0.45, bx0 + 0.85, yy + 0.08 + q * 0.31, yy + 0.08 + q * 0.31 + 0.17, 0.4 + j * 0.34, 0.4 + j * 0.34 + 0.24)
+    etagere(B, bx0 + 4.2, 13.2, bx0 + 9.4, 13.7, 0.16, 4, 1.7, prod=['#8fa3b5', '#6f8aa0', '#b9c6d0', '#d4cdbf', '#7e9488'], graine=3); etagere(B, bx0 + 4.2, 16.2, bx0 + 9.4, 16.7, 0.16, 4, 1.7, prod=['#c9b79c', '#b8a58a', '#d9cfae', '#a8574a', '#8a7a5e'], graine=4)
+    cx0, cx1, cy0, cy1 = bx0 + 9.4, bx0 + 12.6, by1 - 2.3, by1 - 1.2       # comptoir de caisse au fond droit
+    B.box(paint('#e9e5da', 0.4, bev=0.02), cx0, cx1, cy0, cy1, 0.16, 1.05); B.box(paint('#3a3f48', 0.5, bev=0.01), cx0 - 0.03, cx1 + 0.03, cy0 - 0.03, cy1 + 0.03, 1.05, 1.1)
+    B.box(noir, cx0 + 0.6, cx0 + 1.1, cy0 + 0.3, cy0 + 0.7, 1.1, 1.45); B.box(glow('#7fd0ff', 1.4), cx0 + 0.62, cx0 + 1.08, cy0 + 0.26, cy0 + 0.3, 1.18, 1.4)
+    B.box(paint('#c9a46a', 0.7, bev=0), cx1 - 1.6, cx1 - 0.6, by1 - 0.9, by1 - 0.2, 0.16, 0.95) if False else None
+    inv.hum(B, cx0 + 1.6, by1 - 0.65, -90, 'tient', 'caissier : encaisse un client', haut='#2b6cb0', bas='#2a2f3a', casquette='#2b6cb0')
+    inv.hum(B, cx0 + 1.6, cy0 - 0.9, 90, 'tient', 'client : paie à la caisse', haut='#8b3d3d', bas='#33384a', cheveux='#2a1d12', f=True, coiffure='queue')
+    inv.hum(B, bx0 + 1.9, 15.2, 180, 'tient', 'client : choisit une boisson au frigo', haut='#3b6f55', bas='#33384a', cheveux='#2a2d31')
+    # --- compresseur d'air unique, au bord de la voie, devant la boutique ---
+    B.box(bleu, 22.7, 23.2, 4.9, 5.4, 0.0, 1.4); B.box(vit, 22.75, 23.15, 4.88, 4.9, 0.9, 1.3); tuyau(B, [(22.95, 5.4, 0.7), (23.5, 5.9, 0.12), (24.2, 5.6, 0.1)], 0.025)
+    inv.obj('compresseur d\'air (1)', 1)
+    L.lampadaire(B, 26.0, 3.9, 6.5, yaw=90); L.poubelle(B, 20.0, 8.6, 0.0)
+    # pylône de prix sans texte
+    B.cyl(paint('#4a4f55', 0.5, metal=0.5, bev=0), (0.9, 5.2, 0.0), (0.9, 5.2, 7.0), 0.12, 0.12, 8); B.box(bleu, 0.3, 1.5, 4.9, 5.5, 5.4, 8.4)
+    for k_, cc in enumerate(('#3da35d', '#f2c230', '#2a2d31')):   # tableau des prix : 3 carburants (pastille de couleur + afficheur lumineux), sans chiffres
+        zz = 7.7 - k_ * 0.95
+        B.box(paint(cc, 0.5, bev=0), 0.4, 0.8, 4.86, 4.9, zz, zz + 0.6); B.box(glow('#ffd36a', 2.2), 0.9, 1.4, 4.86, 4.9, zz + 0.1, zz + 0.5)
+    inv.obj('auvent jaune, 6 pompes sur 2 îlots', 1); inv.obj('boutique en coupe : 4 frigos, 2 gondoles, caisse', 1)
+    return dict(LX=LX, LY=LY, haut_max=8.4)
+
+
+
+
+def scene_marina5(B, inv, graine=3):
+    LX, LY = 38.0, 26.0
+    xq = 12.5; zq = -0.75; zp = -0.4; ry = 3.0
+    beton = concrete('#bdbab1', joints=3.0); beton_f = concrete('#aaa8a0'); gazon = pelouse(); trottoir = concrete('#cfccc3', joints=1.5)
+    blanc = paint('#eceae4', 0.5, bev=0.012); bleu = paint('#2b6cb0', 0.4, bev=0.012); gris = paint('#8b9097', 0.45, bev=0.012)
+    vit = verre('#14212c'); inox = metal('#b7bcc1', 0.3); noir = paint('#25282d', 0.6, bev=0.01)
+    # --- terre-plein (route, parking, aire de levage) et bassin ---
+    B.box(asphalt(), 0.0, xq, 0.0, ry, -0.15, 0.0); B.box(beton, 0.0, xq, ry, LY, -0.15, 0.0); B.box(beton_f, 0.0, xq, 0.0, LY, -2.0, -0.15)
+    B.box(eau(), xq, LX, 0.0, LY, -2.0, zq)
+    route_front(B, xq, ry=ry, gaps=((10.0, 12.0),))
+    B.box(trottoir, 10.0, 12.0, ry + 0.3, 14.0, 0.0, 0.03); B.box(trottoir, 10.0, xq, 14.0, 15.6, 0.0, 0.03)       # cheminement piéton jusqu'à la passerelle
+    barriere(B, 9.3, 3.7, 0.0)
+    for yy in (6.0, 9.5, 18.0, 22.5): L.bollard(B, xq - 0.55, yy, 0.0, 0.45, '#2a2d31')
+    B.box(gazon, 0.0, 1.5, ry + 0.4, LY, 0.0, 0.1); haie(B, 0.4, ry + 0.6, 0.4, 10.0, 0.9, 0.7, 0.1)
+    L.arbre(B, 0.9, 7.5, 5.0, 1.5, 0.1, graine=2); L.arbre(B, 0.9, 18.2, 5.0, 1.5, 0.1, graine=3)
+    # --- parking : 4 places perpendiculaires, 2 voitures ---
+    for xx in (1.9, 4.5, 7.1, 9.7): L.trait(B, xx, ry + 0.9, xx, ry + 5.3, 0.12, '#e6e4dc')
+    L.voiture(B, 3.2, ry + 3.1, yaw=90.0, couleur='#3a6f8a', kind='citadine'); inv.veh('citadine bleue', 3.2, ry + 3.1, 90, 'garée au parking du port')
+    L.voiture(B, 8.4, ry + 3.1, yaw=90.0, couleur='#ecedee', kind='break'); inv.veh('break blanc', 8.4, ry + 3.1, 90, 'garé au parking du port')
+    # --- aire de levage : travelift + voilier en sangles ---
+    L.voilier(B, 5.0, 13.6, yaw=90.0, L=7.8, couleur='#d9dde2', filet='#8a2b2b', bache='#8a2b2b', cale=True, z0=1.35)
+    travelift(B, 5.0, 9.8, 17.4, h=5.2, larg=5.2)
+    for yy in (12.4, 14.8):
+        B.tube(paint('#e8851f', 0.8, bev=0), [(5.0 - 0.3, yy, 4.6), (5.0 - 1.55, yy, 2.5), (5.0 - 1.4, yy, 1.55)], 0.05, seg=4); B.tube(paint('#e8851f', 0.8, bev=0), [(5.0 + 0.3, yy, 4.6), (5.0 + 1.55, yy, 2.5), (5.0 + 1.4, yy, 1.55)], 0.05, seg=4)
+    inv.hum(B, 9.6, 12.6, 180, 'tient', 'conducteur de travelift : debout, télécommande en main, surveille les sangles', haut='#e8641a', bas='#2a2f3a', gilet='#e8641a', casque='#f2f2ee')
+    # --- capitainerie (coupe) au fond ---
+    with B.at(0.0, 0.0, 0.0):
+        cx0, cx1, cy0, cy1, ch = 0.8, 11.4, 18.6, 25.4, 3.6
+        B.box(carrelage('#e4e1d8', '#cfcbbf', '#9a968b', 0.6), cx0, cx1, cy0, cy1, 0.0, 0.14)
+        B.box(blanc, cx0 - 0.25, cx0, cy0, cy1 + 0.25, 0.0, ch); B.box(blanc, cx0 - 0.25, cx1, cy1, cy1 + 0.25, 0.0, ch)
+        B.box(bleu, cx0 - 0.27, cx0 + 0.01, cy0, cy1 + 0.27, ch - 0.55, ch - 0.25); B.box(bleu, cx0 - 0.27, cx1, cy1 - 0.01, cy1 + 0.27, ch - 0.55, ch - 0.25)
+        B.box(paint('#dcd8cc', 0.6, bev=0.01), cx0, cx0 + 0.04, cy0, cy1, 0.14, ch - 0.55); B.box(paint('#dcd8cc', 0.6, bev=0.01), cx0, cx1, cy1 - 0.04, cy1, 0.14, ch - 0.55)
+        fenetre_h(B, cy1 + 0.12, cx0 + 4.0, cx0 + 7.0, 1.0, 2.6, 'x', vit, gris, 0.2)
+        B.box(paint('#6e7379', 0.5, bev=0.02), cx0 - 0.4, cx0 + 3.0, cy0, cy1 + 0.4, ch, ch + 0.3); B.box(blanc, cx0 - 0.4, cx0 + 3.0, cy0, cy1 + 0.4, ch + 0.3, ch + 0.45)
+        B.box(paint('#d9d6cc', 0.5, bev=0.02), 3.8, 8.6, 23.2, 24.2, 0.14, 1.05); B.box(paint('#3a3f48', 0.5, bev=0.01), 3.77, 8.63, 23.17, 24.23, 1.05, 1.1)
+        B.box(noir, 4.6, 5.3, 23.4, 24.0, 1.1, 1.45); B.box(glow('#7fd0ff', 1.4), 4.62, 5.28, 23.38, 23.42, 1.18, 1.4)
+        etagere(B, 1.0, 20.4, 1.5, 24.0, 0.14, 4, 2.0, prod=['#e8561c', '#f2f2ee', '#2b6cb0', '#f2c230'], graine=3)
+        L.banc(B, 6.4, 19.8, yaw=0.0, z0=0.14, L=1.5); L.poubelle(B, 10.4, 19.6, 0.14)
+        inv.hum(B, 6.2, 22.2, 90, 'travail', 'capitaine de port : renseigne un plaisancier au comptoir', haut='#2b3a5a', bas='#2a2f3a', casquette='#2b3a5a', manches='long')
+        inv.hum(B, 6.0, 25.0, -90, 'tient', 'maître de port : derrière le comptoir, registre en main', haut='#f2f2ee', bas='#2a2f3a', casquette='#2b3a5a') if False else None
+    # --- pontons : passerelle, ponton principal, 4 doigts largement espacés ---
+    py0, py1 = 14.0, 15.6
+    ponton(B, xq, LX - 1.4, py0, py1, zp)
+    B.prism_xz(paint('#9aa0a6', 0.5, metal=0.7, bev=0.01), [(xq - 0.2, 0.05), (xq + 3.3, zp), (xq + 3.3, zp - 0.07), (xq - 0.2, -0.02)], py0 + 0.1, py1 - 0.1)
+    fx = [17.0 + 5.8 * i for i in range(4)]
+    for xx in fx:
+        ponton(B, xx - 0.28, xx + 0.28, py1, py1 + 8.2, zp, 0.34); taquet(B, xx, py1 + 3.0, zp, 90)
+        ponton(B, xx - 0.28, xx + 0.28, py0 - 8.2, py0, zp, 0.34); taquet(B, xx, py0 - 3.0, zp, 90)
+    for xx in (20.0, 32.0): borne_quai(B, xx, py1 - 0.1, zp)
+    # --- 5 bateaux, larges espaces ---
+    cfg_front = [('v', 8.8, '#1f3c6e', '#e9e6dc'), None, ('y', 9.0, '#3a3f48', '#e9e6dc'), None]
+    cfg_back = [None, ('y', 8.6, '#e9e6dc', '#8a2b2b'), None, ('v', 8.2, '#2d6a4f', '#e9e6dc')]
+    for i, cfg in enumerate(cfg_front):
+        if not cfg: continue
+        k, Lb, c1, c2 = cfg; xc = fx[i] + 2.8
+        (L.voilier if k == 'v' else L.yacht)(B, xc, py0 - 0.5 - Lb / 2 + 0.2, yaw=-90.0, L=Lb, couleur=c1, filet=c2, z0=zq)
+        inv.veh(('voilier ' if k == 'v' else 'yacht ') + '%.1f m' % Lb, xc, py0 - 0.5 - Lb / 2, -90, 'amarré au ponton')
+    for i, cfg in enumerate(cfg_back):
+        if not cfg: continue
+        k, Lb, c1, c2 = cfg; xc = fx[i] + 2.8
+        (L.voilier if k == 'v' else L.yacht)(B, xc, py1 + 0.5 + Lb / 2 - 0.2, yaw=90.0, L=Lb, couleur=c1, filet=c2, z0=zq)
+        inv.veh(('voilier ' if k == 'v' else 'yacht ') + '%.1f m' % Lb, xc, py1 + 0.5 + Lb / 2, 90, 'amarré au ponton')
+    # --- humains : 5 ---
+    inv.hum(B, 11.2, 8.0, 90, 'porte', 'plaisancier : remonte du parking vers le ponton avec son sac', haut='#e0b84a', bas='#33384a', cheveux='#2a1d12')
+    inv.hum(B, 19.0, 14.8, 0, 'marche', 'plaisancier : rejoint son bateau', haut='#4a6a8a', bas='#2d3646', cheveux='#241a10', z0=zp)
+    inv.hum(B, 29.4, 14.8, 180, 'marche', 'couple : promenade sur le ponton', haut='#8b3d3d', bas='#3a4a63', f=True, coiffure='long', cheveux='#5a3a22', z0=zp)
+    inv.hum(B, fx[0] + 2.8, py0 - 5.6, 0, 'penche', 'skipper : rince le pont au jet', haut='#f2f2ee', bas='#2d3646', cheveux='#2a2d31', z0=zq + 0.9)
+    inv.obj('capitainerie (comptoir, rayon gilets)', 1); inv.obj('travelift + voilier en sangles', 1); inv.obj('ponton principal + 4 doigts + passerelle', 1); inv.obj('5 bateaux (voiliers et yachts)', 5); inv.obj('route d\'accès, barrière, parking 4 places (2 voitures), cheminement piéton', 1)
+    return dict(LX=LX, LY=LY, haut_max=9.0, bas=-2.0)
+
+
+
+
+def scene_chantier5(B, inv, graine=5):
+    LX, LY = 40.0, 26.0
+    rnd = random.Random(graine)
+    beton = concrete('#b8b6ae', joints=4.0); beton_f = concrete('#aaa8a0'); jaune = paint('#f2b21a', 0.4, coat=0.4, bev=0.015); gris_h = bardage('#8f969c', 0.25); blanc = paint('#eceae4', 0.4, bev=0.012)
+    toit = toit_bac('#7e858c'); acier = paint('#8c949c', 0.5, metal=0.8, bev=0.01); noir = paint('#25282d', 0.6, bev=0.01); vit = verre('#14212c'); gazon = pelouse()
+    xq = 34.0; zq = -0.55; ry = 3.4
+    B.box(asphalt(), 0.0, xq, 0.0, ry, -0.15, 0.0); B.box(beton, 0.0, xq, ry, LY, -0.15, 0.0); B.box(beton_f, 0.0, xq, 0.0, LY, -1.9, -0.15)
+    B.box(eau(), xq, LX, 0.0, LY, -2.6, zq)
+    route_front(B, xq, ry=ry, gaps=((8.6, 13.0), (21.0, 33.9)))
+    fleche(B, 9.8, 5.2, 90.0); fleche(B, 11.8, 5.2, -90.0)
+    for xx in (8.4, 13.2): B.box(paint('#f2b21a', 0.5, bev=0), xx - 0.12, xx + 0.12, 3.8, 4.05, 0.0, 1.3)
+    barriere(B, 7.9, 3.9, 0.0)
+    for yy in (14.0, 20.0, 24.0): L.bollard(B, xq - 0.5, yy, 0.0, 0.5, '#2a2d31')
+    for i in range(4): B.box(paint('#2a2d31', 0.7, bev=0.01), xq - 0.08, xq - 0.0, 2.0 + i * 5.2, 2.5 + i * 5.2, -1.1, -0.2) if False else None
+    B.box(gazon, 0.0, 1.2, ry + 0.4, 12.0, 0.0, 0.12); L.arbre(B, 0.8, 6.2, 5.0, 1.4, 0.12, graine=2)
+    # --- grand hall en coupe : pignon gauche x=0.5, long pan arrière y=hy1 ---
+    hx0, hx1, hy0, hy1, he, hr = 0.5, 21.5, 12.6, 24.0, 7.0, 9.4
+    pv = paint('#8a9097', 0.5, metal=0.6, bev=0.015); ym = (hy0 + hy1) / 2
+    B.box(concrete('#a8abaf', joints=2.5), hx0, hx1, hy0, hy1, 0.0, 0.14)
+    B.box(gris_h, hx0 - 0.25, hx0, hy0, hy1 + 0.25, 0.0, he); B.box(gris_h, hx0 - 0.25, hx1, hy1, hy1 + 0.25, 0.0, he)
+    B.prism_yz(gris_h, [(hy0, he), (hy1 + 0.25, he), (ym, hr)], hx0 - 0.25, hx0)
+    for yy in (hy0 + 2.2, hy0 + 5.2): fenetre_h(B, hx0 - 0.12, yy, yy + 2.0, 3.6, 5.0, 'y', vit, pv, 0.2)
+    B.box(paint('#d9dde2', 0.5, bev=0.01), hx0 - 0.28, hx0 + 0.02, hy0 + 0.8, hy0 + 4.2, 0.0, 4.2)
+    for z in (0.8, 1.6, 2.4, 3.2): B.box(paint('#b0b5ba', 0.4, bev=0), hx0 - 0.29, hx0 + 0.03, hy0 + 0.8, hy0 + 4.2, z, z + 0.03)
+    for xx in (0.8, 5.8, 10.8, 15.8, 20.2):    # portiques : poteaux arrière ; à l'avant seulement aux deux pignons (le hull reste dégagé)
+        B.box(pv, xx - 0.14, xx + 0.14, hy1 - 0.14, hy1 + 0.14, 0.0, he)
+        if xx in (0.8, 20.2): B.box(pv, xx - 0.14, xx + 0.14, hy0 - 0.14, hy0 + 0.14, 0.0, he)
+        B.tube(pv, [(xx, hy0, he), (xx, ym, hr)], 0.12, seg=4); B.tube(pv, [(xx, hy1, he), (xx, ym, hr)], 0.12, seg=4)
+        if xx not in (0.8, 20.2): B.tube(pv, [(xx, hy0, he), (xx, hy0 + 1.4, he - 1.4)], 0.07, seg=4)
+    for xx in (0.8, 20.2): B.tube(pv, [(xx, hy0, 3.2), (xx, hy0 + 1.4, he)], 0.06, seg=4)
+    B.tube(pv, [(hx0, ym, hr), (hx1, ym, hr)], 0.1, seg=4)
+    for yy in (hy0, hy1): B.tube(pv, [(hx0, yy, he), (hx1, yy, he)], 0.1, seg=4)
+    B.quad(toit, (hx0 - 0.3, ym, hr + 0.06), (hx1 + 0.4, ym, hr + 0.06), (hx1 + 0.4, hy1 + 0.35, he + 0.06), (hx0 - 0.3, hy1 + 0.35, he + 0.06))
+    # pont roulant : chemins de roulement sous la couverture, pont jaune, chariot, tôle suspendue
+    zr = 5.5
+    for yy in (hy0 + 0.35, hy1 - 0.55): B.box(paint('#6e7379', 0.5, metal=0.7, bev=0.01), hx0 + 0.3, hx1 - 0.3, yy - 0.12, yy + 0.12, zr - 0.25, zr)
+    xb_ = 1.9
+    B.box(jaune, xb_ - 0.25, xb_ + 0.25, hy0 + 0.1, hy1 - 0.3, zr, zr + 0.6)
+    for yy in (hy0 + 0.35, hy1 - 0.55): B.box(jaune, xb_ - 0.5, xb_ + 0.5, yy - 0.3, yy + 0.3, zr - 0.2, zr + 0.7)
+    B.box(paint('#3a3f48', 0.6, bev=0.01), xb_ - 0.45, xb_ + 0.45, 13.9, 14.8, zr - 0.5, zr)
+    B.box(paint('#8c949c', 0.5, metal=0.9, bev=0.01), xb_ - 0.9, xb_ + 0.9, 13.6, 15.1, 3.5, 3.62)
+    for (a, b) in ((xb_ - 0.8, 13.7), (xb_ + 0.8, 13.7), (xb_ - 0.8, 15.0), (xb_ + 0.8, 15.0)): B.tube(noir, [(xb_, 14.35, zr - 0.5), (a, b, 3.62)], 0.012, seg=3)
+    # coque en construction (au milieu du hall) et échafaudage devant son flanc
+    hx, hy = 3.2, 18.3
+    with B.at(hx, hy, 0.14):
+        coque_chantier(B, L=15.0, Bm=5.0, H=2.9, z0=0.6, plaque_u=0.55)
+    echafaudage(B, 9.2, 13.4, 13.9, 2.4, (1.1,), 0.95, 2.1)
+    # poste à souder identifiable : machine jaune sur roues, dévidoir de câble, deux bouteilles de gaz (bleue et rouge)
+    B.box(paint('#f2b21a', 0.45, bev=0.02), 18.0, 19.2, 12.9, 13.7, 0.34, 1.15); B.box(paint('#2a2d31', 0.6, bev=0.01), 18.0, 19.2, 12.88, 12.9, 0.7, 1.0); B.box(glow('#7fe0a0', 1.4), 18.1, 18.3, 12.86, 12.88, 0.9, 1.0)
+    for wx in (18.2, 19.0): B.cyl(paint('#25282d', 0.7, bev=0), (wx, 12.8, 0.3), (wx, 13.8, 0.3), 0.18, 0.18, 10)
+    B.cyl(paint('#25282d', 0.7, bev=0), (19.2, 13.3, 1.15), (19.2, 13.3, 1.15), 0.0, 0.0, 3) if False else None
+    for k_, cc in enumerate(('#2f78c4', '#c9262a')): B.cyl(paint(cc, 0.4, metal=0.5, bev=0), (17.5, 12.9 + k_ * 0.4, 0.14), (17.5, 12.9 + k_ * 0.4, 1.5), 0.11, 0.11, 10)
+    tuyau(B, [(18.6, 13.7, 1.0), (18.9, 14.3, 0.2), (19.6, 14.6, 0.05), (20.2, 14.2, 0.05)], 0.03, '#d6452f')
+    for z in range(4): B.box(paint('#8c949c', 0.5, metal=0.8, bev=0.01), 18.0, 20.4, 22.0, 23.4, 0.14 + z * 0.12, 0.26 + z * 0.12)      # une pile de tôles
+    # --- cale de lancement ; voilier sur chariot ; portique A ---
+    cy0, cy1 = 5.0, 11.6
+    B.prism_xz(concrete('#a7aaac', joints=2.0, name='cale'), [(26.0, 0.012), (xq + 0.5, 0.012), (xq + 5.5, -2.3), (26.0, -0.3)], cy0, cy1)
+    rail = paint('#6e7379', 0.4, metal=0.8, bev=0.01)
+    for yy in (cy0 + 0.6, cy1 - 0.6): B.tube(rail, [(26.0, yy, 0.05), (xq - 0.4, yy, 0.05), (xq + 4.2, yy, -1.62)], 0.07, seg=4)
+    for i in range(10):
+        xx = 26.4 + i * 0.95; zz = 0.0 if xx < xq else -(xx - xq) * 0.45
+        if xx < xq + 4.6: B.box(paint('#4a4f55', 0.7, bev=0), xx, xx + 0.22, cy0 + 0.35, cy1 - 0.35, zz - 0.01, zz + 0.06)
+    L.voilier(B, 30.0, (cy0 + cy1) / 2, yaw=0.0, L=9.0, couleur='#e9ecef', filet='#8a2b2b', bache='#8a2b2b', cale=True, z0=0.12)
+    for xx in (27.4, 32.0): B.box(jaune, xx - 0.3, xx + 0.3, cy0 + 0.1, cy1 - 0.1, 0.16, 0.5); B.box(paint('#3a3f48', 0.6, bev=0.01), xx - 0.7, xx + 0.7, cy0 + 0.25, cy0 + 0.75, 0.05, 0.2); B.box(paint('#3a3f48', 0.6, bev=0.01), xx - 0.7, xx + 0.7, cy1 - 0.75, cy1 - 0.25, 0.05, 0.2)
+    for xx in (27.4, 29.7, 32.0):
+        for sd in (cy0 + 0.35, cy1 - 0.35): B.tube(paint('#c88a1a', 0.5, bev=0), [(xx, sd, 0.14), (xx, sd + (0.5 if sd < 7 else -0.5), 1.7)], 0.045, seg=4)
+    portique_A(B, 29.7, cy0 - 0.8, cy1 + 0.8, h=6.4)
+    # --- bungalow, conteneurs, chariot élévateur avec cariste, bateaux à l'eau ---
+    portacabin(B, 26.0, 16.0, 31.5, 18.8, 0.0)
+    def tins(Bb):
+        for k in (0, 1): Bb.box(decking('#8a6a45', 'X', 0.2), 1.35 + 0.0, 1.95, -0.5 + k * 0.0 - 0.0, 0.5, 0.2 + k * 0.38, 0.54 + k * 0.38) if False else None
+    chariot_elevateur(B, 14.5, 9.4, yaw=90.0)
+    for k in (0, 1): B.box(decking('#8a6a45', 'X', 0.2), 14.5 - 0.7, 14.5 + 0.7, 9.4 + 1.1, 9.4 + 1.7, 0.2 + k * 0.4, 0.55 + k * 0.4)
+    inv.veh('chariot élévateur', 14.5, 9.4, 90, 'amène des tins vers le hall')
+    inv.hum(B, 14.1, 8.4, 90, 'assis', 'cariste : conduit le chariot élévateur (tins)', z0=0.42, haut='#e0b84a', bas='#2a2f3a', casque='#f2f2ee', gilet='#e8641a')
+    L.yacht(B, 37.2, 16.0, yaw=90.0, L=9.5, couleur='#f0f2f4', filet='#2b6cb0', z0=zq)
+    inv.veh('yacht 9,5 m', 37.2, 16.0, 90, 'amarré au quai (carénage terminé)')
+    # --- humains : 6 ---
+    h1 = inv.hum(B, 11.4, 14.9, 90, 'soude', 'soudeur : soude une virure du bordé (échafaudage)', z0=1.14, haut='#c9c3b4', bas='#3a4256', casque='#2b6cb0', gants='#8a5a2a', manches='long', masque='#2a2d31')
+    etincelles(B, (h1['main_d'].x + 0.1, h1['main_d'].y + 0.2, h1['main_d'].z), 16, 1)
+    h2 = inv.hum(B, 16.2, 13.9, 90, 'travail', 'meuleur : ponce un cordon de soudure', haut='#d65a2a', bas='#2a2f3a', casque='#f2f2ee', gants='#8a5a2a', manches='long', masque='#2a2d31')
+    etincelles(B, (h2['main_d'].x + 0.1, h2['main_d'].y + 0.25, h2['main_d'].z), 12, 2, 0.35)
+    inv.hum(B, 2.9, 13.2, 90, 'pointe', 'chef d\'équipe : guide le pont roulant (tôle suspendue)', haut='#e8641a', bas='#2a2f3a', gilet='#e8641a', casque='#f2f2ee')
+    inv.hum(B, 5.4, 9.6, 0, 'marche_porte', 'manutentionnaire : porte une planche vers le hall', haut='#3b6f55', bas='#33384a', casque='#f2f2ee', gilet='#e8641a')
+    inv.hum(B, 31.0, 13.2, -90, 'pointe', 'cale : manœuvre le treuil de lancement', haut='#e8641a', bas='#2a2f3a', gilet='#e8641a', casque='#f2f2ee')
+    inv.hum(B, 11.0, 4.6, 90, 'tient', 'gardien : surveille l\'entrée (barrière)', haut='#2a2f3a', bas='#2a2f3a', casquette='#2a2f3a', gilet='#e8641a')
+    inv.obj('hall en coupe, portiques acier, pont roulant jaune sur chemins de roulement', 1); inv.obj('coque acier en construction sur tins (virures, joints, membrures, cloisons)', 1, 'bordé du fond complet, hauts à l\'avant seulement'); inv.obj('cale + voilier sur chariot', 1); inv.obj('portique A jaune sur rails', 1)
+    inv.obj('portacabin blanc/bleu', 1); inv.obj('quai + 1 bateau à l\'eau', 1); inv.obj('entrée : route, flèches, barrière levante', 1)
+    return dict(LX=LX, LY=LY, haut_max=10.3, bas=-2.7)
+
+
+
+
 # ================================================================================================================================================================
 #  Registre des scènes, cadrage, rendu
 # ================================================================================================================================================================
 SCENES = {
+    'station5': dict(fn='scene_station5', nom='station_service_int_v5', titre='Station-service'),
+    'bornes5': dict(fn='scene_bornes5', nom='station_recharge_int_v5', titre='Bornes de recharge'),
+    'marina5': dict(fn='scene_marina5', nom='port_plaisance_int_v5', titre='Port de plaisance'),
+    'chantier5': dict(fn='scene_chantier5', nom='chantier_naval_int_v5', titre='Chantier naval'),
     'chantier4': dict(fn='scene_chantier4', nom='chantier_naval_int_v4', titre='Chantier naval'),
     'marina4': dict(fn='scene_marina4', nom='port_plaisance_int_v4', titre='Port de plaisance'),
     'station4': dict(fn='scene_station4', nom='station_service_int_v4', titre='Station-service'),
