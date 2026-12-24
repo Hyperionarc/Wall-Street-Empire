@@ -1,3 +1,31 @@
+# MISE A JOUR : re-audit INT v10 (commit 78931ea) -- verdict **INT v10 : LIVRABLE** (0 critique, 0 majeur, 4 mineurs) ; EXT v8 inchangee (dernier commit 6fc6b5a), LIVRABLE.
+
+[MESURE] diff v9/v10 : 4,9 % des pixels (flaques, portes est, tuyau, aile, zone SE, equipements) ; pixels tres sombres (lum<40) dans l'etable 6495 -> 4589.
+
+Mes 2 majeurs de v9
+- M1 flaques noires opaques : LEVE. Les taches sont maintenant brun fonce translucides a bord irregulier, le sol se voit a travers ; plus aucun aplat noir qui lit comme un trou (`v10_cluster_est.jpg`). [OEIL]
+- M2 portes est : LEVE. Les 3 portes de la facade est (grande porte a v 13, porte paddock a v 25, porte SE a v 54) ont maintenant cadre (montants + linteau) et vantail ouvert/ seuil, aux memes positions qu'a l'ext (positions projetees par la camera : (1222,380), (1057,463), (648,667) = ou on voit les cadres), vantail vert a la porte SE comme dehors. [OEIL] (`v10_portes_est.jpg`, `v10_porte_se_cubes.jpg`). Reserve : les cadres se tiennent sur le muret coupe, vantaux gris plats generiques (pas de bois/tole detaille) -> mineur.
+
+Mes mineurs de v9
+- Lisses/vaches : LEVE a l'oeil (rails au niveau des jambes derriere les vaches du goulot, plus de barre dans le ventre) ; controle producteur C9 : 29 troncons, 0 vache traversee (non verifie independamment au-dela de l'oeil).
+- Tuyau de lait : AMELIORE (monte sur potences, au-dessus des couloirs), mais reste une longue tige diagonale qui traverse la salle et passe devant des vaches : mineur.
+- Aile laiterie : LEVE (armoire, paillasse avec bacs bleus, evier, refroidisseur, 2 cuves, un employe) ; toujours pas de porte lisible vers la salle de traite : mineur.
+- Cubes blancs / zones mortes : LEVE (balles de paille, bidons bleus, caisse a outils rouge, zone de soins meublee) ; une partie de la zone NE reste vide mais lisible comme un espace de passage.
+- Trayeur de sortie en tenue de chauffeur : LEVE (combinaison bleue de trayeur).
+- Matiere : NON AMELIOREE. [MESURE] relief passe-haut (ecart-type) sol couloir sud 18,96 -> 19,01 ; mur 13,06 -> 13,09 ; sol est 40,8 -> 40,2 ; vaches toujours en aplats lisses (style propre mais loin d'Anno) : mineur persistant.
+
+Mineurs restants v10 : (1) matiere/vaches lisses ; (2) vantaux de portes generiques ; (3) tuyau de lait diagonal long ; (4) aile sans porte lisible vers la salle.
+
+## 4 lignes
+1. INT v10 : LIVRABLE (0 critique, 0 majeur, 4 mineurs) ; EXT v8 inchangee, LIVRABLE.
+2. Majeur 1 (flaques noires) leve : taches brunes translucides. Majeur 2 (portes est) leve : les 3 portes ont cadre, vantail et seuil, aux positions de l'ext (vantail vert SE identique).
+3. Mineurs de v9 leves : lisses, aile equipee, cubes -> balles/bidons/caisse, trayeur en bleu ; tuyau de lait mieux (potences) mais encore long.
+4. Matiere : pas plus riche (relief mesure inchange a +/-0,5), donc toujours "propre mais lisse" ; a traiter si Rémy vise Anno.
+
+---
+
+# (Audit precedent v9 / v8, conserve)
+
 # Re-audit independant laiterie dans l'axe : int v9 + ext v8 (rendu Blender, commit 6fc6b5a)
 
 Etiquettes : [MESURE] chiffre de mon script, [OEIL] lecture visuelle. Images jugees sur gris 226. Je n'ai rien corrige ni genere. Le plan (PLAN_CIRCULATION_LAITERIE_AXE.md) est celui que j'ai deja valide (80/80 logettes aller+retour).
