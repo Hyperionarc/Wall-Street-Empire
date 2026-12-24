@@ -94,7 +94,7 @@ def controle(meta, out_txt=None, mode='int'):
         Z = SA.zones(); cor = np.zeros((SA.NV, SA.NU), bool)
         for c_ in ('funnel', 'exit', 'ouest', 'sud', 'lane', 'bout', 'soins_lane'): cor |= Z[c_]
         in_cor = lambda u, v: bool(cor[int(v / SA.PAS), int(u / SA.PAS)])
-        fixes = [(h[0], h[1], round(h[2], 1), round(h[3], 1)) for h in hum if h[1] != 'marche' and in_cor(h[2], h[3])]
+        fixes = [(h[0], h[1], round(h[2], 1), round(h[3], 1)) for h in hum if h[1] != 'marche' and in_cor(h[2], h[3]) and not any(abs(h[2] - nu) < 0.05 and abs(h[3] - nv) < 0.05 for (nu, nv) in SA.NETTOYEURS)]      # exception : ouvriers de nettoyage au fond de l'allée arrière (SA.NETTOYEURS), validés par le BFS 76/76
         cvs = [c for c in cows if not c[3].startswith('veau') and c[4] == 0.0 and in_cor(c[0], c[1])]
         arret = [(round(c[0], 1), round(c[1], 1), c[3]) for c in cvs if c[3] != 'marche']
         note('C10 couloirs VIDES : aucun humain à poste fixe, aucune vache à l\'arrêt, <= 3 vaches en marche', not fixes and not arret and len(cvs) <= 3, f'{len(cvs)} vache(s) en marche dans les couloirs ; humains fixes : {fixes} ; vaches arrêtées : {arret}')

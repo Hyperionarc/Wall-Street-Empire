@@ -148,6 +148,9 @@ def zones():
 OBSTACLES_EXTRA = []      # pour les contre-épreuves (ex. un abreuvoir posé sur l'embouchure d'une allée)
 
 
+NETTOYEURS = [(28.4, 36.4), (40.4, 36.4)]      # ouvriers de nettoyage (jet A1, raclette A2) : obstacles FIXES de 0,6 m pour le test de circulation ; >= 1,8 m des points de recul (v 34,3)
+
+
 def grille(mode):
     """aller : logette -> entrée du carrousel (sans le couloir de retour) ; retour : sortie du carrousel -> logette ou paddock (sans les couloirs d'entrée) ; paddock_seul : couloirs post-traite -> paddock."""
     Z = zones(); G = np.zeros((NV, NU), bool)
@@ -155,7 +158,7 @@ def grille(mode):
             'retour': ('A', 'passages', 'bout', 'exit', 'ouest', 'sud', 'lane', 'paddock', 'p2', 'soins_lane'),
             'paddock_seul': ('exit', 'ouest', 'sud', 'lane', 'paddock')}[mode]
     for c in comp: G |= Z[c]
-    for r in ABREUVOIRS_INT + [LOCAL_VETO] + SOINS + OBSTACLES_EXTRA: _rect(G, r, False)      # équipements : jamais marchables
+    for r in ABREUVOIRS_INT + [LOCAL_VETO] + SOINS + OBSTACLES_EXTRA + [(u - 0.3, v - 0.3, u + 0.3, v + 0.3) for (u, v) in NETTOYEURS]: _rect(G, r, False)      # équipements et ouvriers fixes : jamais marchables
     return G
 
 
