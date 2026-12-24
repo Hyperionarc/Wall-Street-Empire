@@ -15,7 +15,7 @@ LV, LA = 2.45, 0.75           # longueur / largeur d'une vache (m)
 
 def rect_vache(u, v, th, pose):
     fx, fy = math.cos(th), math.sin(th); mid = 0.0
-    cx, cy = u, v; hl, hw = (LV / 2 - 0.1) if not pose.startswith('veau') else 0.5, LA / 2 if not pose.startswith('veau') else 0.3
+    cx, cy = u, v; vo = pose.startswith('veau') or pose == 'paire'; hl, hw = (LV / 2 - 0.1) if not vo else 0.5, LA / 2 if not vo else 0.3
     return [(cx + a * fx * hl - b * fy * hw, cy + a * fy * hl + b * fx * hw) for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
 
@@ -98,7 +98,7 @@ def controle(meta, out_txt=None, mode='int'):
         cvs = [c for c in cows if not c[3].startswith('veau') and c[4] == 0.0 and in_cor(c[0], c[1])]
         arret = [(round(c[0], 1), round(c[1], 1), c[3]) for c in cvs if c[3] != 'marche']
         note('C10 couloirs VIDES : aucun humain à poste fixe, aucune vache à l\'arrêt, <= 3 vaches en marche', not fixes and not arret and len(cvs) <= 3, f'{len(cvs)} vache(s) en marche dans les couloirs ; humains fixes : {fixes} ; vaches arrêtées : {arret}')
-        nv = [c for c in cows if c[3].startswith('veau')]; hn = [h for h in hum if SA.NURSERIE['u0'] <= h[2] <= SA.NURSERIE['u1'] and SA.NURSERIE['v0'] <= h[3] <= SA.NURSERIE['v1']]
+        nv = [c for c in cows if c[3].startswith('veau') or c[3] == 'paire']; hn = [h for h in hum if SA.NURSERIE['u0'] <= h[2] <= SA.NURSERIE['u1'] and SA.NURSERIE['v0'] <= h[3] <= SA.NURSERIE['v1']] + [c for c in cows if c[3] == 'paire' and SA.NURSERIE['u0'] <= c[0] <= SA.NURSERIE['u1']]
         note('C11 nurserie : >= 4 veaux dans leurs cases, 2 humains en tâche, table hors couloir de service (>= 2,0 m libres)', len(nv) >= 4 and len(hn) >= 2 and (SA.PREP_VEAUX[0] - SA.VEAUX_PENS[0][2]) >= 2.0, f'{len(nv)} veaux, {len(hn)} humains, couloir de service {SA.PREP_VEAUX[0] - SA.VEAUX_PENS[0][2]:.1f} m')
         ecart = min(SA.TANKS[i + 1] - SA.TANKS[i] - 2 * SA.TANK_R for i in range(len(SA.TANKS) - 1))
         note('C12 tanks : 3 verticaux, >= 1,0 m entre tanks, conduite de lait >= 3 m', len(SA.TANKS) >= 3 and ecart >= 1.0 - 1e-6 and SA.TUYAU_LAIT_Z >= 3.0, f'{len(SA.TANKS)} tanks, écart {ecart:.2f} m, conduite à {SA.TUYAU_LAIT_Z} m, volume {mesures_vol():.0f} m3 (choix visuel)')

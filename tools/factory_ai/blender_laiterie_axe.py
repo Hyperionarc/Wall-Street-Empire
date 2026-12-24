@@ -129,7 +129,7 @@ def placer_vache(M, rnd, u, v, th, pose='rumine', z0=0.0, claws=False):
     """Point d'entrée UNIQUE du peuplement des vaches / veaux : poses mange | rumine | couchee | marche | recule | traite | boit | veau | veau_couche."""
     COWS.append((u, v, th, pose, z0)); be = backend_vaches()
     if be == 'none': return
-    if be == 'lib': raise NotImplementedError('bibliothèque vaches_v1 : adaptateur à écrire quand elle sera livrée')
+    if be == 'lib': return                      # composition de sprites après le rendu de la scène (vaches_sprites.py)
     mp = dict(mange='basse', rumine='debout', couchee='couchee', marche='marche', recule='marche', traite='debout', boit='basse')
     if pose.startswith('veau'):
         Bc = Builder('veau'); L.veau(Bc, robe(rnd), u, v, th, M, rnd, 'couchee' if pose == 'veau_couche' else 'debout'); Bc.finish(); return
@@ -220,7 +220,7 @@ def herbe_et_sols(B, M):
     rr = random.Random(11)
     for k in range(26):                                                                                  # fientes / flaques dans le paddock
         cu = rr.uniform(PD[0] + 1, PD[2] - 1); cv = rr.uniform(PD[1] + 1, PD[3] - 1); box_uv(B, M['fumier'], cu - rr.uniform(0.3, 0.9), cv - rr.uniform(0.3, 0.7), cu + rr.uniform(0.3, 0.9), cv + rr.uniform(0.3, 0.7), 0.05, 0.062)
-    for (a, rg) in ((SA.LANE_EST, 1), (SA.LANE_P2, 1)): box_uv(B, M['beton'], a[0], a[1], a[2], a[3], 0, 0.04)
+    for (a, rg) in ((SA.LANE_EST, 1), (SA.LANE_P2, 1)): box_uv(B, M['beton'], a[0], a[1], a[2], a[3], 0, 0.043)   # 0.043 : au-dessus du gravier (0.04), sinon surfaces coplanaires = taches noires
     for x in ((46.8, 44.8, 50.0, 55.3),):
         pass
     # herbe haute / talus : touffes sur les bords du terrain
@@ -305,7 +305,10 @@ def niches_ext(M, rnd):
     # courette clôturée devant les niches + veaux à l'attache
     rail_poly(B_static, M, [(N['u0'] - 0.2, N['v'] + 0.9), (N['u0'] - 0.2, N['v'] + 3.6), (N['u0'] + N['n'] * N['pas'] + 0.4, N['v'] + 3.6), (N['u0'] + N['n'] * N['pas'] + 0.4, N['v'] + 0.9)], 1.1, 2, pas=2.4)
     for k in range(5):
-        u = N['u0'] + k * N['pas'] + 0.8; placer_vache(M, rnd, u + (0.1 if k in (1, 3) else 0.0), N['v'] + (2.3 if k in (1, 3) else 1.9), math.pi / 2 + (k - 2) * 0.2, 'veau_couche' if k == 3 else 'veau')
+        u = N['u0'] + k * N['pas'] + 0.8
+        if k == 2 and backend_vaches() == 'lib': placer_vache(M, rnd, u, N['v'] + 2.5, -math.pi / 2, 'paire'); continue       # veau + éleveur au biberon (bibliothèque)
+        placer_vache(M, rnd, u + (0.1 if k in (1, 3) else 0.0), N['v'] + (2.3 if k in (1, 3) else 1.9), math.pi / 2 + (k - 2) * 0.2, 'veau_couche' if k == 3 else 'veau')
+    if backend_vaches() == 'lib': return
     uk = N['u0'] + 2 * N['pas'] + 0.8                                                                                                     # un éleveur donne le biberon au veau de la 3e niche
     cyl(B_static, M['etiquette'], P(uk, N['v'] + 1.2, 0.80), P(uk, N['v'] + 1.55, 0.62), 0.045, 8); cyl(B_static, M['jaune'], P(uk, N['v'] + 1.55, 0.62), P(uk, N['v'] + 1.62, 0.58), 0.02, 6)
 
@@ -388,7 +391,7 @@ def peuplement_ext(M, rnd):
     # près de l'abreuvoir
     vache_obj(M, rnd, 54.0, 29.0 + 1.5, -math.pi / 2, 'basse')
     # humains
-    humain('eleveur', 'travail_penche', NA['u0'] + 2 * NA['pas'] + 0.8, NA['v'] + 0.78, (0, 1), 1)                                      # biberon au veau de la 3e niche
+    if backend_vaches() != 'lib': humain('eleveur', 'travail_penche', NA['u0'] + 2 * NA['pas'] + 0.8, NA['v'] + 0.78, (0, 1), 1)                                      # biberon au veau de la 3e niche
     humain('conducteur_camion', 'tablette', 17.5, 56.0, (-1, 0), 0)
     humain('technicienne', 'tuyau', 8.9, 55.6, (-0.4, -1), 1, dict(), 0.0)
     humain('eleveur', 'marche', 47.6, 56.3, (0, -1), 1) if False else None
@@ -421,6 +424,44 @@ def construire_ext(M, rnd, avec_humains=True):
     for (a, b) in zip(pts[:-1], pts[1:]): cyl(Bf, M['sombre'], P(*a), P(*b), 0.055, 7)
     Bf.finish()
     peuplement_ext(M, rnd)
+
+
+def rendu_profondeur(sc, chemin):
+    """Profondeur caméra (m) de chaque pixel, par un rendu 1 échantillon avec un matériau d'émission « View Z Depth » (inf si vide)."""
+    import numpy as np
+    mat = bpy.data.materials.new('zdepth'); mat.use_nodes = True; nt = mat.node_tree; nt.nodes.clear()
+    cd = nt.nodes.new('ShaderNodeCameraData'); em = nt.nodes.new('ShaderNodeEmission'); so = nt.nodes.new('ShaderNodeOutputMaterial')
+    nt.links.new(cd.outputs['View Z Depth'], em.inputs['Color']); nt.links.new(em.outputs[0], so.inputs['Surface'])
+    vl = bpy.context.view_layer; vl.material_override = mat
+    sc.cycles.samples = 1; sc.cycles.use_denoising = False; sc.cycles.use_adaptive_sampling = False; sc.cycles.filter_width = 0.01
+    sc.view_settings.view_transform = 'Raw'; sc.view_settings.look = 'None'
+    ims = sc.render.image_settings; ims.file_format = 'OPEN_EXR'; ims.color_depth = '32'; ims.color_mode = 'RGBA'
+    sc.render.filepath = chemin; bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(chemin); w, h = im.size; px = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)[::-1]; d = np.where(px[..., 3] > 0.5, px[..., 0], np.inf).astype(np.float32)
+    vl.material_override = None; return d
+
+
+def ajouter_vaches_lib(sc, co, cp, res, pct, zone, out):
+    """Composition des sprites vaches_v1 (profondeur pour les occlusions) sur le rendu `out` (RGBA)."""
+    import numpy as np
+    from PIL import Image
+    from bpy_extras.object_utils import world_to_camera_view
+    import vaches_sprites as VS
+    t0 = time.time(); tmp = out.replace('.png', '_prof.exr')
+    depth = rendu_profondeur(sc, tmp); os.remove(tmp)
+    img = np.asarray(Image.open(out).convert('RGBA')).astype(np.float32) / 255.0
+    H, W = depth.shape; assert img.shape[:2] == depth.shape, (img.shape, depth.shape)
+    Wr, Hr = res[0] * pct / 100.0, res[1] * pct / 100.0; ox = oy = 0
+    if zone: ox, oy = round(zone[0] * Wr), round(zone[1] * Hr)
+    inv = co.matrix_world.inverted()
+    def proj(u, v, z):
+        pt = Vector((u, -v, z)); r = world_to_camera_view(sc, co, pt); lc = inv @ pt
+        return r.x * Wr - ox, (1 - r.y) * Hr - oy, -lc.z
+    ppm = Wr / cp['ortho_scale']
+    VS.composer(img, depth, COWS, proj, ppm)
+    Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(out)
+    print('vaches (sprites) composees en %.0f s' % (time.time() - t0))
 
 
 def grade(chemin):
@@ -458,7 +499,9 @@ def principal():
     sc.cycles.samples = a.samples; sc.render.resolution_percentage = a.pct
     out = a.out or os.path.join(HERE, 'travail', 'v8', 'blender', 'laiterie_%s.png' % a.mode)
     print('scene construite en %.0f s : %d vaches, %d humains' % (time.time() - t0, len(COWS), len(HUMAINS)))
-    BC.rendre(sc, out, zone=tuple(float(x) for x in a.zone.split(',')) if a.zone else None)
+    zone = tuple(float(x) for x in a.zone.split(',')) if a.zone else None
+    BC.rendre(sc, out, zone=zone)
+    if backend_vaches() == 'lib' and COWS: ajouter_vaches_lib(sc, co, cp, res, a.pct, zone, out)
     grade(out)
     json.dump(dict(mode=a.mode, vaches=COWS, humains=HUMAINS, camera=res, backend=backend_vaches(), lisses=[[list(p), list(q)] for (p, q) in getattr(sys.modules.get(a.intmod), 'RAILS', [])]), open(out.replace('.png', '_meta.json'), 'w'))
     print('rendu en %.0f s -> %s' % (time.time() - t0, out))

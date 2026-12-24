@@ -347,7 +347,7 @@ def construire_int(X, M, rnd, avec_humains=True):
         cyl(B, M['galva'], P(r[2], r[1], 0), P(r[2], r[1], 0.95), 0.03, 6)
         cyl(B, M['seau'], P(r[2] + 0.12, r[3] - 0.25, 0.0), P(r[2] + 0.12, r[3] - 0.25, 0.26), 0.14, 12) if k % 2 == 0 else cyl(B, M['bac'], P(r[2] + 0.12, r[3] - 0.25, 0.0), P(r[2] + 0.12, r[3] - 0.25, 0.22), 0.14, 12)
         box_uv(B, M['foin'], r[0] + 0.1, r[1] + 0.1, r[0] + 0.45, r[1] + 0.5, 0.1, 0.26)
-        VEAUX_HOOK.append(((r[0] + r[2]) / 2 + 0.05, (r[1] + r[3]) / 2, 0.0 if k != 3 else math.pi, 'veau_couche' if k in (2, 4) else 'veau', 0.0))
+        VEAUX_HOOK.append(((r[0] + r[2]) / 2 + 0.05, (r[1] + r[3]) / 2, 0.0 if k != 3 else math.pi, 'veau_couche' if k in (2, 4) else 'paire' if (k == 1 and X.backend_vaches() == 'lib') else 'veau', 0.0))
     pr = SA.PREP_VEAUX; box_uv(B, M['inox'], pr[0], pr[1], pr[2], pr[3], 0.84, 0.88)
     for (a_, b_) in ((pr[0] + 0.05, pr[1] + 0.05), (pr[2] - 0.05, pr[1] + 0.05), (pr[0] + 0.05, pr[3] - 0.05), (pr[2] - 0.05, pr[3] - 0.05)): cyl(B, M['inox'], P(a_, b_, 0), P(a_, b_, 0.84), 0.025, 6)
     box_uv(B, M['inox_mat'], pr[0] + 0.05, pr[1] + 0.05, pr[2] - 0.05, pr[3] - 0.05, 0.25, 0.28)
@@ -412,7 +412,7 @@ def construire_int(X, M, rnd, avec_humains=True):
     chevrons([(27.4, 8.0), (27.4, 35.5)], 4.5); chevrons([(39.4, 8.0), (39.4, 35.5)], 4.5)
     chevrons([(27.4, 38.2), (27.4, 38.9), (33.4, 41.3)], 2.4); chevrons([(39.4, 38.2), (39.4, 38.9), (33.4, 41.3)], 2.4); chevrons([(33.4, 41.6), (33.4, 43.0)], 1.0)
     chevrons([(29.0, 47.2), (24.2, 47.2)], 2.2); chevrons([(22.0, 46.2), (22.0, 38.8)], 3.0); chevrons([(22.0, 49.0), (22.0, 52.0)], 2.0); chevrons([(24.0, 53.7), (44.0, 53.7)], 4.0)
-    cyl(B, M['etiquette'], P(3.0, 46.75, 0.78), P(2.66, 46.75, 0.58), 0.045, 8); cyl(B, M['jaune'], P(2.66, 46.75, 0.58), P(2.58, 46.75, 0.54), 0.02, 6)        # biberon tenu au veau de la case 2
+    if X.backend_vaches() != 'lib': cyl(B, M['etiquette'], P(3.0, 46.75, 0.78), P(2.66, 46.75, 0.58), 0.045, 8); cyl(B, M['jaune'], P(2.66, 46.75, 0.58), P(2.58, 46.75, 0.54), 0.02, 6)        # biberon tenu au veau de la case 2
     B.finish()
     # ------------------------------------------------------------------ vaches + humains
     peupler(X, M, rnd, avec_humains)
@@ -456,4 +456,4 @@ def peupler(X, M, rnd, avec_humains):
     h('technicienne', 'tablette', 25.9, 43.2, (0, -1), 0)                                                            # local vétérinaire
     h('technicienne', 'machine', 17.6, 47.0, (0, -1), 1)                                                             # local des tanks : contrôle au coffret
     h('technicienne', 'machine', 4.5, 51.1, (1, 0), 2)                                                               # NURSERIE : prépare le lait à la table (contre le mur est)
-    h('eleveur', 'travail_penche', 3.35, 46.75, (-1, 0), 1)                                                          # NURSERIE : tient le biberon au veau
+    if X.backend_vaches() != 'lib': h('eleveur', 'travail_penche', 3.35, 46.75, (-1, 0), 1)                                                          # NURSERIE : tient le biberon au veau
