@@ -1,4 +1,12 @@
-# Re-audit indépendant — CHANTIERS animés `?chantiers=1` (commit c2fda43)
+# Re-audit indépendant — CHANTIERS animés, MISE À JOUR après correction (commit a389e1f)
+
+## Verdict : LIVRABLE (0 critique, 0 majeur ; mes 2 majeurs sont levés)
+- **Durées [MESURE code + test t160]** : 20 / 30 / 45 / 60 jours (ville 20 / 40 / 60), enregistrées dans la sauvegarde (`sv`, rechargement testé) : 1 case = 15 s en round, 40 s en Libre, lisible ; étapes d'environ 3 à 8 s. Chantiers d'ambiance sur les lots d'extension et les blocs annoncés (environ la moitié, décor) : la carte de 60 chantiers et les vues d'extension sont denses sans étouffer la ville ; au jour 41 le centre reste beau et jouable. Blocs annoncés désormais lisibles (terre décapée brun-orange, cônes, piquets, panneaux) : levé.
+- **Sprites [MESURE]** : pente 0,500 / -0,500 et emprise = losange à 1 px près pour n2, n3, n4 ; n1 identique à la v1 (panneau 11 px sous le losange, mineur). Engins refaits : pelleteuse articulée sur chenilles (flèche, balancier, godet à dents), toupie à tambour spiralé sur 3 essieux, benne à 3 essieux, tous à UNE cabine [OEIL, planche x2 `reaudit_chantiers/engins_v2_x2.jpg`] ; nette montée de gamme, cohérents avec la grue. Étalonnage plus chaud, proche SimCity, sans artefact vu.
+- **Réserves (mineures)** : ouvriers ×1,4 (≈ 20 px, soit ≈ 2,5 m sur l'échelle de 8,09 px/m des bâtiments) : lisibles et vivants, un peu gros face aux immeubles (cohérents avec les piétons 22 px), jusqu'à 5-6 par site 1 case donc dense ; étape 5 toujours un bloc générique ; palette encore plus sobre qu'Anno ; gisements rose « viande » préexistants en bord de lot (hors chantier). Non testé : charge réelle d'une partie avancée avec beaucoup de lots NPC en chantier (durées triplées).
+
+---
+# (Audit initial, commit c2fda43)
 
 Étiquettes : [MESURE] script, [OEIL] lecture visuelle, [HYPOTHESE]. Je n'ai rien corrigé. Lu : 51 PNG (sur gris 226), planches séquences et carte, 7 captures de jeu, journal, code du bloc `CH` de `game.template.html`.
 
