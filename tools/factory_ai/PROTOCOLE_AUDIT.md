@@ -110,7 +110,7 @@ Procédure : après la lecture des tuiles, faire un **inventaire** (tableau : é
 | F+6 | Véhicules à leur fonction : aliment = camion-silo pneumatique (cuve blanche/grise à trappes, tuyau souple) ; lait = citerne inox ; animaux = bétaillère au quai ; tracteur attelé à un outil | Lister chaque véhicule : fonction réelle de sa carrosserie ; vers quoi pointe son tuyau ; est-il au point de chargement ? | Aucune |
 | F+7 | Densité réaliste : ~0,6 à 1 m² par porc charcutier, 6 à 9 poules/m² en intérieur, 1 vache par stalle | Comparer le nombre d'animaux à la surface de l'enclos (largeur d'un porc ≈ 0,6 m) | `d_blobs` donne le nombre de blobs ; le calcul de surface est à faire à l'œil |
 | F+8 | Niveau AAA : détails de vie (traces de roues, boue, reflets, salissures, désordre contrôlé, usure), pas de scène stérile, symétrique ou à motifs répétés | Se demander « qu'est-ce qui prouve que quelqu'un vit ici ? » ; compter les détails de vie par tuile ; repérer les poses ou sprites répétés | `d_palette` : fenêtre glissante 256 px, alerte ARC-EN-CIEL si ≥ 5 familles de teinte saturées dans la même fenêtre [HYPOTHESE] (testé : poulets int v4 = 6 familles, alerte ; v5 = 3 ; les 6 images actuelles ne sortent pas) ; doublons exacts (`d_doublons`) pour les sprites clonés |
-| F+9 | **Circulation** : chaque animal a un chemin crédible jusqu'aux zones où il doit aller. Laiterie : étable → couloir de liaison → aire d'attente → carrousel → couloir de retour. Aucun couloir de liaison visible = **majeur**. Aucune vache dos à un mur plein sans pouvoir sortir (elle sort en reculant dans une allée : arrière côté allée, tête côté cornadis/mur) ; aucune impasse ; sens de marche cohérent (têtes dans le sens du flux dans les couloirs). Porcs : couloirs entre enclos, portillons, quai de chargement. Poulets : portes/trappes (pop-holes) d'accès au parcours, rampe devant la trappe | Tracer des **flèches de flux** sur l'image (vert = chemin lisible, rouge = rupture, croix numérotées) et les garder dans les preuves (`flux_F9.jpg`). Pour chaque rangée d'animaux : « où est son arrière ? par où sort-elle ? ». Pour chaque zone fermée (parc, pré, enclos) : « où est la porte, la trappe, le portail ? ». Vérifier l'orientation des têtes des animaux en déplacement (dans le sens du flux). Un mur de façade caché par un toit n'est pas une excuse : si le chemin n'est pas démontrable sur l'image, c'est un défaut | Non automatisable fiablement (le détecteur ne sait pas ce qu'est un couloir) : checklist obligatoire + flèches à l'œil. [MESURE] possible : largeur d'un couloir en mètres via `--echelle` (couloir de circulation ≥ 2,5 m pour des vaches) |
+| F+9 | **Circulation** : chaque animal a un chemin crédible jusqu'aux zones où il doit aller. Laiterie (correction de Rémy, tour 5) : **PAS d'aire d'attente dessinée** (elle n'existe pas dans une vraie ferme) ; les allées arrière des rangées se PROLONGENT en corridor(s) qui débouchent directement sur l'entrée du carrousel (file naturelle de quelques vaches, UN ouvrier au portillon d'entrée, un second à la porte de tri de sortie) ; après la traite : couloir de retour → étable (auge, logettes) OU porte vers le paddock / pâturage ; salle de traite DANS LA CONTINUITÉ de la stabulation, pas à la perpendiculaire ; aucun équipement (auge, abreuvoir, barrière, balle) dans l'axe de marche d'un couloir. Exigence : chaque vache a un chemin crédible étable → carrousel → retour/pâturage. Aucun couloir visible = **majeur**. Aucune vache dos à un mur plein sans pouvoir sortir (elle sort en reculant dans une allée : arrière côté allée, tête côté cornadis/mur) ; aucune impasse ; sens de marche cohérent (têtes dans le sens du flux dans les couloirs). Porcs : couloirs entre enclos, portillons, quai de chargement. Poulets : portes/trappes (pop-holes) d'accès au parcours, rampe devant la trappe | Tracer des **flèches de flux** sur l'image (vert = chemin lisible, rouge = rupture, croix numérotées) et les garder dans les preuves (`flux_F9.jpg`). Pour chaque rangée d'animaux : « où est son arrière ? par où sort-elle ? ». Pour chaque zone fermée (parc, pré, enclos) : « où est la porte, la trappe, le portail ? ». Vérifier l'orientation des têtes des animaux en déplacement (dans le sens du flux). Un mur de façade caché par un toit n'est pas une excuse : si le chemin n'est pas démontrable sur l'image, c'est un défaut | Non automatisable fiablement (le détecteur ne sait pas ce qu'est un couloir) : checklist obligatoire + flèches à l'œil. [MESURE] possible : largeur d'un couloir en mètres via `--echelle` (couloir de circulation ≥ 2,5 m pour des vaches) |
 | F+10 | **Proportions intérieur/extérieur** : le même bâtiment a la même échelle dedans et dehors. Mesurer en mètres (vache ≈ 2,4 × 1,45 m, humain 1,75 m, cabine camion ≈ 2,5 m, camion ≈ 9,5 m, voiture 4,5 m, porc ≈ 1,5 m, poule ≈ 0,4 m ; bâtiment de grande ferme laitière 30-40 m de large, porcherie/poulailler 12-16 m) : longueur et largeur du bâtiment sur l'image extérieure ET sur l'image intérieure, nombre de rangées/travées/équipements dedans vs dehors. Tout intérieur qui paraît plus petit que l'extérieur (moins de rangées, moins de travées, plus étroit), ou toute proportion animal/humain/véhicule hors de 0,7 à 1,4 × la valeur réelle, est un **majeur** | Relever à l'œil, en pixels, 3 références par image (humain, véhicule, animal) et les dimensions du bâtiment ; calculer l'échelle commune `u` (px par mètre le long d'un axe iso ; dx = 0,894·u·L pour une longueur, hauteur = u·H) et la taille « en mètres » de chaque objet ; largeur de bâtiment = 2 × (écart faîtage-égout − u·hauteur de toit) / (0,894·u), ou écart pied de mur/bord du sol / (0,894·u) à l'intérieur. Comparer ext et int | `--echelle "humain=19,camion_longueur=90,vache_longueur=22,bat_long_dx=271,bat_ecart=95"` : `d_proportions` calcule u, la taille déduite en mètres, les alertes (> 1,4× ou < 0,7×) et le batiment (longueur/largeur) [MESURE approchée ± 25 %, relevés à l'œil] |
 
 
@@ -159,3 +159,124 @@ Interface (pour toute capture d'écran de fenêtre)
 **Verdict AAA** (à rendre en plus du §5) : note pondérée (A=3, B=2, C=1 ; ★ comptés double) ≥ 2,6 et aucun C sur les groupes A à F = **AAA** ; ≥ 2,0 et au plus 5 C = **acceptable** ; sinon **insuffisant**. Un défaut AAA n'empêche pas la livraison d'un sprite correct, mais il s'inscrit au registre avec la mention « écart AAA », sa voie de correction (Blender / code / réglage) et sa capture annotée (`annoter.py`, `tools/factory_ai/ecart_aaa/`).
 
 Limites à rappeler dans le rapport : seuils non calibrés sur les 4 jeux ; mesure d'animation fausse en headless (~4,5 images/s) ; D2, D5, F2 à F4, G1, G3 sont des [OEIL].
+
+
+## 9. BÂTIMENTS NON AGRICOLES (ajouté le 24 déc. : « la même intelligence de détail » que la laiterie, pour industrie, énergie, extraction, commerce, bureaux, habitat, médias, BTP, logistique, port)
+
+Origine : Rémy a validé la méthode de la laiterie (circulation des vaches, échelle identique dedans/dehors, humains qui ont chacun une tâche, aucune lévitation, portes visibles, densités réalistes, propre/sale, équipements corrects, recherche préalable) et demande la même exigence pour TOUS les bâtiments. Les règles F+1 à F+10 du § 7 sont écrites pour des animaux ; ce § 9 les reformule pour une usine, un magasin, une tour, une centrale, une mine, un port, et ajoute 4 règles (F+11 à F+14) propres au monde industriel et tertiaire. Méthode de production correspondante : `tools/factory_ai/METHODE_BATIMENT_INTELLIGENT.md`. Un brief par famille avec les critères de recette chiffrés : `tools/factory_ai/briefs_familles/`.
+
+**Quand l'appliquer** : toute image de bâtiment non agricole (extérieur, coupe intérieure, état chantier, sprite d'équipement posé dans une scène), EN PLUS des § 3 (forme), § 7 (F+1 à F+10 lues avec le tableau 9.3) et § 8 (AAA). Verdict : **LIVRABLE seulement si F+1 à F+14 sont passées, le § 3 propre, le registre sans critique ni majeur**. L'audit de PLAN (9.9) est une porte distincte, avant toute image.
+
+### 9.1 Inventaire (étendu à l'industrie et au tertiaire)
+Après lecture de toutes les tuiles, dresser le tableau suivant, une ligne par type d'objet ou groupe homogène :
+
+| Élément (type) | Nb | Position (px et m) | Soutien (sur quoi il repose) | Fonction (à quoi il sert) | Action en cours (verbe en 3 mots) | D'où il vient -> où il va | Vu dehors / dedans |
+|---|---|---|---|---|---|---|---|
+
+Groupes à recenser dans tous les cas : **humains** (métier, tenue, EPI, poste, outil), **véhicules et engins** (type, nb de cabines, point de chargement), **équipements fixes** (machines, convoyeurs, cuves, silos, grues, caisses, gondoles, postes de travail), **stocks et matières** (palettes, tas, bacs, rayons, conteneurs ; niveau de remplissage), **voies et accès** (portes, portails, quais, rampes, couloirs, parkings). Un élément sans réponse aux quatre colonnes soutien/fonction/action/trajet est un défaut F+4 ou F+9.
+
+### 9.2 Checklist généralisée (cocher chaque ligne avec la valeur ou le crop)
+Les cinq flux (une ligne par flux ; non applicable = écrire pourquoi) :
+- [ ] **Flux de matière** : entrée(s) identifiée(s) sur l'image extérieure ET intérieure ; chaque étape a un moyen visible (convoyeur, chariot, tuyau, camion, grue, à pied) ; sortie(s) identifiée(s) ; aucun produit fini qui ne sort nulle part, aucune matière qui apparaît sans origine ; ordre entrée -> transformation -> stockage -> expédition respecté. Flèches tracées sur l'image (`flux_F9.jpg`).
+- [ ] **Entrée / sortie** : chaque porte, portail, quai, rampe, barrière du plan est visible sur une face non cachée (face +u ou +v, jamais le mur arrière ni sous un toit) ; chaque porte a un chemin qui y mène et un gabarit compatible avec ce qui y passe.
+- [ ] **Circulation des personnes** : parking ou arrivée -> accueil / sas / vestiaire -> poste -> pause -> sortie ; couloirs ≥ largeur utile (1,2 m piéton, 3 m chariot, [À VÉRIFIER] à E1 de la famille) ; passages piétons marqués là où piétons et engins se croisent ; aucune impasse ; clients : file -> caisse -> sortie.
+- [ ] **Circulation des véhicules** : route -> portail -> aire de manœuvre -> point de chargement -> sortie ; aucun véhicule dans un lieu où il ne peut pas aller ; rayon de braquage plausible ; une cabine par camion ; sens de circulation cohérent (têtes de véhicules dans le sens du flux).
+- [ ] **Utilités** : énergie (transformateur, armoire, ligne), eau, carburant, air comprimé, évacuation (cheminée, caniveau, déchets) : reliées à ce qu'elles servent ; rien ne branche sur rien.
+Et :
+- [ ] **Échelle** : 3 références par image (humain 1,75 m, véhicule, élément du bâtiment : porte 2,1 m, étage 3,3 m, palette 1,2 m, conteneur 6,06 / 12,19 m) -> `--echelle` ; chaque objet 0,7 à 1,4 x sa taille réelle ; extérieur et intérieur à la même échelle et aux mêmes dimensions (+/- 25 %).
+- [ ] **Tâches** : chaque humain a un verbe, un poste, un outil, une tenue conforme (EPI selon la zone) et se tient sur un sol praticable ; ≥ 1 humain actif par site (AAA F2) ; au moins deux métiers différents sur un site de production.
+- [ ] **États** : ≥ 1 contraste propre/sale ET plein/vide par zone ; deux postes ou deux rayons identiques ne sont pas dans le même état ; ≥ 3 traces d'usage ; deux exemplaires voisins du même bâtiment diffèrent.
+- [ ] **Accès** : chaque zone fermée a une porte (voir 9.4 F+14).
+- [ ] **Densité** : comparer à la recherche de la famille (nb ouvriers par m², caisses par m², places de parking par m², conteneurs empilés...).
+- [ ] **Cohérence avec le jeu** : ce qui est montré correspond à la recette (`rec.in` / `rec.out`), à la capacité (`cap`, `slots`, `berths`, `cales`) et à l'emprise du type.
+
+### 9.3 F+1 à F+10 relues pour un bâtiment non agricole
+Mêmes méthodes à l'œil et mêmes aides automatiques que le § 7 ; seule la formulation change.
+
+| Règle | Énoncé non agricole | Exemples de défauts (gravité par défaut) |
+|---|---|---|
+| F+1 | aucun stock, véhicule, bac, conteneur ou tas sur un toit (seuls : cheminée, lanterneau, groupe froid, antenne, panneau photovoltaïque, paratonnerre, escalier d'accès) | palettes sur un entrepôt, conteneur sur un hangar, voiture sur un parking-toit sans rampe (majeur) |
+| F+2 | aucun humain, véhicule, engin, produit en lévitation ; pieds ou roues sur un sol plan avec ombre de contact ; jamais sur une barrière, un linteau, un portique, un convoyeur, un câble | ouvrier debout sur une rambarde, camion à cheval sur un trottoir, caisse flottant au-dessus d'une palette, grue sans charge portée par le vide (**critique**) |
+| F+3 | répartition plausible des personnes, véhicules et stocks par poste, voie et rayon ; pas de grappes sur les bords | tous les clients à une caisse, 8 camions sans quai, personnel aligné sur une ligne (majeur) |
+| F+4 | fonction / pose : machine branchée, poste tenu, caisse servie, convoyeur relié ; humains en action avec un verbe en 3 mots | machine sans matière en entrée, caissier sans client, convoyeur qui ne relie rien, employé bras ballants (majeur) |
+| F+5 | états : matière à l'entrée, produit en cours, produit fini, déchets ; nettoyage visible ; contraste propre/sale ; un site uniformément propre, vide et symétrique est refusé | usine sans aucune matière, magasin aux rayons tous pleins au même niveau (majeur) |
+| F+6 | véhicules à leur fonction : citerne = fluide, benne = vrac, porte-conteneur = conteneur, toupie = béton, chariot = palette ; **UNE cabine**, pas de logo ; au point de chargement ; équipement pointé vers sa cible | camion à deux cabines, benne à un quai de supermarché, citerne devant un silo à grains (majeur) |
+| F+7 | densité conforme à la recherche | 40 ouvriers pour 100 m², parking de 3 places devant un hypermarché (majeur) |
+| F+8 | détails de vie (≥ 3 traces d'usage, ≥ 4 types d'objets de micro-récit par 4 x 4 cases) ; pas de clones côte à côte ; pas de motif répété | rangées de caisses identiques, 3 ouvriers au même modèle et même pose (majeur / mineur) |
+| F+9 | circulation : flux de matière, de personnes et de véhicules démontrables sur l'image, sans impasse ni rupture ; portes visibles ; flèches vertes/rouges tracées | produit fini qui ne sort nulle part, quai sans voie, parc fermé sans portail (majeur) |
+| F+10 | mêmes emprise, mêmes équipements, même échelle dedans et dehors ; chaque objet 0,7 à 1,4 x sa taille réelle ; nombre de halles, quais, silos, cheminées, tours, étages, rayons, travées identique ; mesuré avec `--echelle` | extérieur de 3 halles / intérieur d'une seule, cheminées 2 dehors / 0 dedans, 25 étages dehors / 2 dedans (majeur) |
+
+### 9.4 Règles nouvelles F+11 à F+14
+Gravité par défaut : **majeur** ; un défaut F+13 qui met en danger (humain sans EPI dans une zone EPI obligatoire, engin qui roule sur un piéton) reste **majeur**, il n'y a pas de critique propre à ces règles sauf lévitation (F+2).
+
+| Règle | Énoncé | Méthode à l'œil (obligatoire) | Aide automatique |
+|---|---|---|---|
+| **F+11** | **Chaîne de production lisible en 3 maillons** : une entrée (réception, quai, silo, bac, camion qui livre), un cœur (machines, cuves, rayons, bureaux, salle de contrôle) et une sortie (palettes, camion chargé, caisse, conteneur, ligne HT, produit fini) ; reliés par un tracé au sol ou un moyen de transport visible ; au moins 1 maillon animé (fumée, tapis, grue, chariot) avec phase décalée (AAA F3 F4) | suivre un produit de l'entrée à la sortie avec le doigt sur les tuiles ; compter les maillons ; chercher les « rails dans le vide » | `meta.json` + `plan.json` : `d_chaine` = chaque équipement du plan est relié à un amont et un aval ; ceux qui ne le sont pas = orphelins [MESURE sur le plan] |
+| **F+12** | **Cohérence avec l'économie du jeu** : l'image montre ce que le jeu simule : la recette (`rec.in`, `rec.out`), l'extrait (`ext`), les rayons (`slots`, `ret.sells`), les places (`berths`), les cales (`cales`), la capacité (`cap`), un effectif cohérent avec `jobs` (un échantillon visible, jamais la totalité) ; un bâtiment de niveau 3 n'a pas moins d'équipements qu'un niveau 1 | lire la fiche du type (`TYPES[...]` dans `game.template.html`) ; compter sur l'image : machines, rayons, caisses, quais, places, étages | `d_economie` : compare les compteurs de `plan.json` (nb de machines, rayons, quais...) aux champs du type [MESURE sur le plan, écart toléré 25 %] |
+| **F+13** | **Sécurité, hygiène, EPI** : tenue conforme à la zone (casque + gilet HV + chaussures dans une usine, un chantier, un port, une mine ; blouse + charlotte dans une zone alimentaire ; sans EPI dans les bureaux) ; zones balisées (marquage au sol jaune, barrières, pédiluve, sas) ; extincteurs, issues de secours, panneaux pictogrammes (sans texte lisible) ; séparation propre/sale, piétons/engins ; aucun humain à l'intérieur d'un périmètre de manœuvre | pour chaque humain : EPI attendu pour sa zone (colonne « tenue » de l'inventaire) vs EPI vu en crop x6 ; pour chaque croisement piéton/engin : passage marqué ? | `d_epi` : à partir de `acteurs.json` la zone et le perso ; refuse un perso « bureau » dans une zone EPI [MESURE sur le plan] |
+| **F+14** | **Accès et signalétique** : toute zone fermée (bâtiment, hall, cour, parc, sas, local technique, silo, quai) a ≥ 1 porte, portail, barrière, trappe ou rampe nommée, visible sur une face non cachée, avec un chemin qui y mène et un gabarit compatible (porte de 0,9 m = piéton ; 2,4 à 3 m = quai ; 4 à 6 m = portail de véhicules) ; l'intérieur reprend les mêmes portes et ajoute les passages entre zones ; panneaux fonctionnels (sens, interdit, sécurité) sous forme de pictogrammes, **aucun texte lisible ni marque** (règle F2 OCR) | repérer chaque porte du plan sur l'image extérieure ET intérieure en crop x4 ; vérifier que la porte n'est pas dans l'ombre d'un toit ni sur le mur arrière | `d_portes` : pour chaque `porte` du plan, la face (+u, +v) doit être visible (non masquée par l'orientation iso) et sa position projetée doit être sur la silhouette du bâtiment [MESURE sur le plan] ; OCR (`rapidocr`) = 0 texte |
+
+### 9.5 Détecteurs automatisables (existants, à écrire) et ce qu'ils savent faire
+Principe : **la meilleure aide automatique est celle qui lit le plan et le `meta.json` des sprites posés**, pas l'image : elle est exacte. Les détecteurs d'image restent [HYPOTHESE]. Aucun ne remplace la lecture de chaque tuile (un détecteur muet ne prouve rien).
+
+| Détecteur | Règle | Entrée | Sortie / seuil | Statut |
+|---|---|---|---|---|
+| `d_objets_sur_toit` | F+1 | image | gros objets chauds entourés de gris sur un toit | existant [HYPOTHESE] |
+| `d_doublons` | F+8 | image | sprites identiques côte à côte (copie, miroir) | existant [MESURE] |
+| `d_palette` | F+8 | image | alerte arc-en-ciel (≥ 5 familles de teinte saturées dans 256 px) | existant [HYPOTHESE] |
+| `d_monotonie` | F+5 | image | uniformité du sol (cellules 48 px) | existant, muet sur les défauts connus |
+| `--zone / --points` | F+3 | relevé des centres | répartition (CONCENTRES / GRAPPES / VIDES) | existant [MESURE] |
+| `d_proportions --echelle` | F+10 | 3 relevés à l'œil | taille en mètres, alerte hors 0,7 à 1,4 x, bâtiment L x l | existant [MESURE approchée +/- 25 %] |
+| `verifier_flux` (généralisation de `scenes_laiterie7.verifier_circulation`) | F+9, F+11 | `plan.json` | grille de marche à 25 cm : chaque (entrée, sortie) de chaque flux a un chemin libre ; sortie « n/n chemins, 0 rupture » ; largeur minimale par flux | **à écrire** (lot 0) [MESURE exacte] |
+| `tracer_flux` | F+9 | `plan.json` + image | flèches projetées sur l'image (vert = lisible, rouge = rupture, croix numérotées) -> `flux_F9.jpg` | **à écrire** (existe pour la laiterie : `preuve_flux`) |
+| `d_echelle_meta` | F+10 | `meta.json` | u (px/m) de chaque sprite posé = hauteur px / taille réelle ; alerte si écart à la médiane > 1,4 x ou < 0,7 x ; compare extérieur et intérieur | **à écrire** [MESURE exacte] |
+| `d_levitation_meta` | F+2 | `meta.json` + `plan.json` | pied de chaque sprite posé dans un polygone de sol praticable et hors d'un obstacle (rail, portique, clôture, linteau) ; sinon alerte critique | **à écrire** [MESURE exacte] |
+| `d_chevauchement_meta` | F+3, F+7 | `meta.json` | recouvrement des empreintes de sprites posés ; alerte si > 35 % de la plus petite ; nombre de sprites par m² vs densité de la recherche | **à écrire** [MESURE exacte] |
+| `d_vehicule_meta` | F+6 | `meta.json` + catalogue | `cabines` = 1, type du véhicule compatible avec la fonction de son point de chargement, distance au point de chargement <= 2 m | **à écrire** |
+| `d_poste` | F+4, F+13 | `acteurs.json` | chaque humain a verbe, poste, outil, tenue ; distance au poste <= 1 m ; EPI attendu pour la zone | **à écrire** |
+| `d_portes` | F+14 | `plan.json` | chaque zone fermée a une porte ; face visible (+u/+v) ; position sur la silhouette | **à écrire** |
+| `d_chaine` | F+11 | `plan.json` | chaque équipement a un amont et un aval ; pas de composante isolée dans le graphe de flux | **à écrire** |
+| `d_economie` | F+12 | `plan.json` + `TYPES` du jeu (lu par `contrat.py`) | compteurs plan vs champs du type (machines/`rec`, rayons/`slots`, quais, places/`berths`, `jobs`) ; écart > 25 % = alerte | **à écrire** |
+| `d_inventaire_orphelins` | F+4, « rien sans raison » | `meta.json` + `inventaire.md` | tout sprite posé doit avoir une ligne d'inventaire avec `raison` non vide ; ≤ 10 % d'éléments décoratifs | **à écrire** |
+| OCR | F+14, F2 | image | 0 texte ni logo (`rapidocr`, confiance >= 0,45) | existant dans les contrôleurs de fermes |
+
+Ces détecteurs « meta » ne trichent pas : ils lisent ce que le producteur a déclaré. **L'auditeur vérifie donc aussi que `meta.json` correspond à l'image** (au moins 5 sprites au hasard : le sprite déclaré est bien à l'endroit déclaré) ; un `meta.json` qui ment est un défaut critique du producteur.
+
+### 9.6 Procédure d'audit d'un bâtiment non agricole (ordre)
+1. **Audit de plan (9.9)** déjà passé ? Sinon refuser d'auditer l'image.
+2. § 1 : lancer `auditer_tuiles.py` (`--cible aucune`), lire CHAQUE tuile ; crops x4 à x6 des défauts.
+3. Inventaire 9.1 sur l'image extérieure ET sur l'intérieure.
+4. Tracer les flèches de flux (`flux_F9.jpg`) sur chaque image : vert (chemin lisible), rouge (rupture), croix numérotées.
+5. Mesurer l'échelle (`--echelle`) ; comparer ext et int.
+6. Passer 9.2, 9.3 (F+1 à F+10), 9.4 (F+11 à F+14), 9.5 (détecteurs + vérification de `meta.json`).
+7. § 8 (AAA) en deuxième verdict.
+8. Registre § 4 (avec colonnes ajoutées : règle F+, numéro de tour, **étape d'origine E1 à E11 de la méthode**) et verdict § 5 ; « pourquoi les audits précédents l'ont raté » tant qu'il s'agit d'une première détection.
+
+### 9.7 Points de vigilance par famille (liste courte ; la liste complète est dans chaque brief)
+- **Usines** : entrée matière visible (ce que dit `rec.in`), chaîne convoyeur -> machine -> convoyeur, contrôle qualité, quai avec camion à une cabine collé à une porte de quai surélevée, EPI, palettes, carburant/énergie, cheminée qui a un four derrière.
+- **Commerce / grande distribution** : rayons remplis à des niveaux différents, nombre de caisses, files, circulation des clients (entrée -> rayons -> caisses -> sortie), réserve et quai de livraison arrière, parking à la bonne densité, chariots.
+- **Bureaux / banque** : postes de travail devant écran, salles de réunion, accueil, circulation verticale, étages dedans = étages dehors.
+- **Énergie** : combustible -> chaudière/réacteur -> turbine -> transformateur -> réseau ; même nombre de tours et de cheminées dehors et dedans ; salle de contrôle.
+- **Extraction** : front de taille, chargement, piste de roulage à sens défini, concasseur, convoyeur, tas par catégorie, pont-bascule, camions à une cabine ; fosse avec une vraie profondeur.
+- **Port / logistique** : navire à quai, portique qui soulève réellement, piles de conteneurs de 3 à 4 hauts, portail et douane, chariots cavaliers, quais d'entrepôt (une porte tous les 3,5 à 4 m), voie d'accès au quai.
+- **Habitat / équipements publics** : habitants visibles, accès, véhicule de service à son garage (ambulance, pompiers).
+- **BTP** : grue qui porte une charge, toupie à une cabine, base-vie, stocks, phases 1/3, 2/3, 3/3.
+- **Marina / chantier naval** : bateau dans l'eau ou sur cale, portique de levage qui porte, pontons accessibles, carburant.
+
+### 9.8 Limites à rappeler dans le rapport
+Seuils de densité et de largeur [À VÉRIFIER] tant que la recherche (E1) de la famille ne les a pas confirmés avec sources ; détecteurs « meta » exacts mais déclaratifs ; mesure d'échelle à l'œil +/- 25 % ; animation non mesurable en headless ; D2, D5, F2 à F4, G1, G3 restent [OEIL].
+
+### 9.9 Audit de PLAN (avant toute image, par un autre agent que le producteur)
+Porte P1 de la méthode. Pièces lues : `RECHERCHE.md`, `plan.json`, `flux.md` et `schema_flux.png`, `acteurs.json`, `etats.json`, `inventaire.md`. Questions et verdict :
+1. La recherche contient-elle ≥ 6 sources dont ≥ 3 lues en entier, un tableau « ce qui était faux », des dimensions en mètres, des effectifs, de la sécurité ? (sinon : REPRENDRE)
+2. `verifier_flux` relancé par le relecteur : n/n chemins, 0 impasse, 0 rupture ? Chaque flux a une entrée et une sortie visibles ?
+3. Chaque zone fermée a-t-elle une porte visible (9.4 F+14) ? Chaque porte a-t-elle un chemin et un gabarit ?
+4. Chaque humain a-t-il un verbe, un poste, un outil, une tenue, un sol praticable ?
+5. La table dehors/dedans est-elle complète, le même nombre de halles/travées/quais/silos/cheminées/tours des deux côtés ?
+6. Les tailles de référence (E5) et densités (E8) viennent-elles de la recherche ? L'échelle u est-elle unique ?
+7. L'inventaire contient-il un orphelin ? Plus de 10 % de décoratif ?
+8. Le plan est-il cohérent avec `TYPES[...]` (F+12) ?
+Verdict : **PLAN ACCEPTÉ** (rendre l'image) ou **PLAN À REPRENDRE** (liste de défauts de plan). Écrit dans `conception/<type>/revue_plan.md`.
+
+### 9.10 Boucle de correction
+3 tours d'audit d'image au plus par bâtiment. Chaque défaut est corrigé **dans le plan puis dans l'image** (sinon il revient) ; nouveau nom de fichier (`_v2`, `_v3`) ; audit complet à chaque tour (pas seulement la zone corrigée). Après le 3e rejet : pause et question dans `docs/QUESTIONS_POUR_REMY.md` (LECONS 19). Le registre note le numéro de tour de chaque défaut et son étape d'origine, pour mesurer si la méthode marche (objectif : plus de défauts de flux ni d'accès après la porte P1).
