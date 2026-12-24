@@ -110,9 +110,31 @@ def robe(rnd):
 
 
 def vache_obj(M, rnd, u, v, th, pose='debout', z0=0.0, claws=False, E=None, nom='vache'):
-    """Une vache = un objet par matériau (la robe varie par objet : Object Info Random)."""
-    Bc = Builder(nom); Eg = E or (0.80 * rnd.uniform(0.96, 1.04), rnd.uniform(0.96, 1.04), 0.90 * rnd.uniform(0.96, 1.04))
-    L.vache(Bc, robe(rnd), u, v, th, pose, Eg, rnd, M, z0, claws); Bc.finish(); COWS.append((u, v, th, pose, z0))
+    """Ancien nom (extérieur) : renvoie vers placer_vache (poses anciennes -> poses P1)."""
+    placer_vache(M, rnd, u, v, th, dict(debout='rumine', basse='mange').get(pose, pose), z0, claws)
+
+
+BACKEND = None
+
+
+def backend_vaches():
+    """none : scène sans vaches ; proc : modèle procédural (tests seulement) ; lib : acteurs vaches_v1 (wall-street-empire/assets/vaches_v1/)."""
+    global BACKEND
+    if BACKEND is None:
+        BACKEND = os.environ.get('WSE_VACHES') or ('lib' if os.path.isdir(os.path.join(HERE, '..', '..', 'wall-street-empire', 'assets', 'vaches_v1')) else 'none')
+    return BACKEND
+
+
+def placer_vache(M, rnd, u, v, th, pose='rumine', z0=0.0, claws=False):
+    """Point d'entrée UNIQUE du peuplement des vaches / veaux : poses mange | rumine | couchee | marche | recule | traite | boit | veau | veau_couche."""
+    COWS.append((u, v, th, pose, z0)); be = backend_vaches()
+    if be == 'none': return
+    if be == 'lib': raise NotImplementedError('bibliothèque vaches_v1 : adaptateur à écrire quand elle sera livrée')
+    mp = dict(mange='basse', rumine='debout', couchee='couchee', marche='marche', recule='marche', traite='debout', boit='basse')
+    if pose.startswith('veau'):
+        Bc = Builder('veau'); L.veau(Bc, robe(rnd), u, v, th, M, rnd, 'couchee' if pose == 'veau_couche' else 'debout'); Bc.finish(); return
+    Bc = Builder('vache'); Eg = (0.80 * rnd.uniform(0.96, 1.04), rnd.uniform(0.96, 1.04), 0.90 * rnd.uniform(0.96, 1.04))
+    L.vache(Bc, robe(rnd), u, v, th, mp[pose], Eg, rnd, M, z0, claws); Bc.finish()
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- bâtiment : extérieur
@@ -162,21 +184,27 @@ def batiment_ext(B, M):
 
 def aile_ext(B, M):
     Lw = SA.LAITERIE; u0, u1, v0, v1, e, f = Lw['u0'], Lw['u1'], Lw['v0'], Lw['v1'], Lw['egout'], Lw['faite']; t = 0.3; mur = M['mur_blanc']
-    mur_ouvert(B, mur, 'u', u0, u1, v1 - t, v1, e, [(15.5, 18.5, 2.6)])                                 # mur sud : porte de service
+    mur_ouvert(B, mur, 'u', u0, u1, v1 - t, v1, e, [(15.5, 18.5, 3.2)])                                 # mur sud : porte de service
     mur_ouvert(B, mur, 'v', v0, v1, u0, u0 + t, e, []); mur_ouvert(B, mur, 'u', u0, u1, v0, v0 + t, e, [])
-    # pignon ouest (u0) : visible ? non (arrière) ; pignon est (contre le grand bâtiment)
     vm = (v0 + v1) / 2
     for (u_, sg) in ((u0, 1), (u1 - t, 1)):
         B.extrude(mur, [(-v0, e - 0.01), (-v1, e - 0.01), (-vm, f)], (0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0), u_, u_ + t)
     toit_deux_pans(B, M['toit_clair'], u0, u1, v0, v1, e, f, 0.45, 0.18, 'u', M['galva'])
-    cadre_porte(B, M['galva'], 'u', v1 - 0.1, 15.5, 18.5, 2.6); box_uv(B, M['galva'], 15.5 + 0.1, v1 + 0.02, 17.2, v1 + 0.10, 2.0, 2.5)   # porte roulante à moitié levée
-    box_uv(B, M['sombre'], 15.6, v1 - 0.12, 18.4, v1 - 0.0, 0.0, 2.0)
-    fenetre(B, M, 'u', v1, 8.6, 11.0, 1.2, 2.6); fenetre(B, M, 'u', v1, 11.6, 14.0, 1.2, 2.6)
+    cadre_porte(B, M['galva'], 'u', v1 - 0.1, 15.5, 18.5, 3.2); box_uv(B, M['galva'], 15.5 + 0.1, v1 + 0.02, 17.2, v1 + 0.10, 2.4, 3.1)   # porte roulante à moitié levée
+    box_uv(B, M['sombre'], 15.6, v1 - 0.12, 18.4, v1 - 0.0, 0.0, 2.4)
+    fenetre(B, M, 'u', v1, 8.0, 10.4, 1.4, 3.0); fenetre(B, M, 'u', v1, 11.4, 13.8, 1.4, 3.0)
+    for (a_, b_) in ((8.0, 10.4), (12.0, 14.4), (16.0, 18.4)): fenetre(B, M, 'u', v1, a_, b_, 4.6, 6.4)
     box_uv(B, M['beton_sombre'], u0, v1 - 0.05, u1, v1 + 0.04, 0, 0.5)
     pu, pv, pz = SA.D['port_lait']; cyl(B, M['inox'], P(pu, pv + 0.0, pz), P(pu, pv + 0.5, pz), 0.07, 8); box_uv(B, M['inox_mat'], pu - 0.25, pv - 0.0, pu + 0.25, pv + 0.14, pz - 0.28, pz + 0.28)  # prise de lait
-    cyl(B, M['inox'], P(12.0, 48.0, f - 0.1), P(12.0, 48.0, f + 1.5), 0.15, 10)                          # cheminée / ventilation inox
-    cyl(B, M['inox'], P(12.0, 48.0, f + 1.5), P(12.0, 48.0, f + 1.7), 0.26, 10)
-    box_uv(B, M['galva'], 16.0, 52.0, 17.6, 53.0, e + 0.1, e + 0.5)
+    for (cx_, cy_) in ((9.5, 46.0), (14.5, 46.0)): cyl(B, M['inox'], P(cx_, cy_, f - 0.1), P(cx_, cy_, f + 1.1), 0.15, 10); cyl(B, M['inox'], P(cx_, cy_, f + 1.1), P(cx_, cy_, f + 1.3), 0.26, 10)   # évents des tanks
+    # nurserie : petit bâtiment attenant à l'ouest (même mur ouest de l'aile), toit à 2 pans, porte de service sud, fenêtres
+    NU = SA.NURSERIE; nu0, nu1, nv0, nv1, ne, nf = NU['u0'], NU['u1'], NU['v0'], NU['v1'], NU['egout'], NU['faite']
+    mur_ouvert(B, mur, 'u', nu0, nu1, nv1 - t, nv1, ne, [(3.2, 4.6, 2.2)]); mur_ouvert(B, mur, 'u', nu0, nu1, nv0, nv0 + t, ne, []); mur_ouvert(B, mur, 'v', nv0, nv1, nu0, nu0 + t, ne, [])
+    pignon(B, mur, nu0, nu1, nv0, ne, nf); pignon(B, mur, nu0, nu1, nv1 - t, ne, nf)
+    toit_deux_pans(B, M['toit_clair'], nu0, nu1, nv0, nv1, ne, nf, 0.4, 0.18, 'v', M['galva'])
+    cadre_porte(B, M['galva'], 'u', nv1 - 0.1, 3.2, 4.6, 2.2); box_uv(B, M['vert'], 3.3, nv1 - 0.02, 4.5, nv1 + 0.06, 0.05, 2.1)
+    fenetre(B, M, 'u', nv1, 1.4, 2.8, 1.2, 2.3)
+    box_uv(B, M['beton_sombre'], nu0, nv1 - 0.05, nu1, nv1 + 0.04, 0, 0.5)
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- extérieur : environnement
@@ -276,13 +304,10 @@ def niches_ext(M, rnd):
     Bn.finish()
     # courette clôturée devant les niches + veaux à l'attache
     rail_poly(B_static, M, [(N['u0'] - 0.2, N['v'] + 0.9), (N['u0'] - 0.2, N['v'] + 3.6), (N['u0'] + N['n'] * N['pas'] + 0.4, N['v'] + 3.6), (N['u0'] + N['n'] * N['pas'] + 0.4, N['v'] + 0.9)], 1.1, 2, pas=2.4)
-    for k in (0, 2, 4):
-        u = N['u0'] + k * N['pas'] + 0.8 + rnd.uniform(-0.1, 0.1); L.veau(Builder('veau'), M['veau'], u, N['v'] + 1.9, math.pi / 2 + rnd.uniform(-0.4, 0.4), M, rnd)
-    for k in (1, 3):
-        u = N['u0'] + k * N['pas'] + 0.8; Bv = Builder('veau%d' % k); L.veau(Bv, M['veau'] if k == 1 else M['pie_rousse'], u + 0.1, N['v'] + 2.3, math.pi / 2 + 0.5 * (k - 2), M, rnd, 'basse'); Bv.finish()
-    for k in (0, 2, 4):
-        Bv = Builder('veauu%d' % k); u = N['u0'] + k * N['pas'] + 0.8
-        L.veau(Bv, M['veau'] if k % 4 == 0 else M['holstein'], u, N['v'] + 1.9, math.pi / 2 + (k - 2) * 0.15, M, rnd); Bv.finish()
+    for k in range(5):
+        u = N['u0'] + k * N['pas'] + 0.8; placer_vache(M, rnd, u + (0.1 if k in (1, 3) else 0.0), N['v'] + (2.3 if k in (1, 3) else 1.9), math.pi / 2 + (k - 2) * 0.2, 'veau_couche' if k == 3 else 'veau')
+    uk = N['u0'] + 2 * N['pas'] + 0.8                                                                                                     # un éleveur donne le biberon au veau de la 3e niche
+    cyl(B_static, M['etiquette'], P(uk, N['v'] + 1.2, 0.80), P(uk, N['v'] + 1.55, 0.62), 0.045, 8); cyl(B_static, M['jaune'], P(uk, N['v'] + 1.55, 0.62), P(uk, N['v'] + 1.62, 0.58), 0.02, 6)
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- véhicules
@@ -363,6 +388,7 @@ def peuplement_ext(M, rnd):
     # près de l'abreuvoir
     vache_obj(M, rnd, 54.0, 29.0 + 1.5, -math.pi / 2, 'basse')
     # humains
+    humain('eleveur', 'travail_penche', NA['u0'] + 2 * NA['pas'] + 0.8, NA['v'] + 0.78, (0, 1), 1)                                      # biberon au veau de la 3e niche
     humain('conducteur_camion', 'tablette', 17.5, 56.0, (-1, 0), 0)
     humain('technicienne', 'tuyau', 8.9, 55.6, (-0.4, -1), 1, dict(), 0.0)
     humain('eleveur', 'marche', 47.6, 56.3, (0, -1), 1) if False else None
@@ -413,7 +439,7 @@ def principal():
     global ROBES
     ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['ext', 'int']); ap.add_argument('--samples', type=int, default=24); ap.add_argument('--pct', type=int, default=100)
     ap.add_argument('--zone', default=None); ap.add_argument('--out', default=None); ap.add_argument('--seed', type=int, default=5); ap.add_argument('--nohumains', action='store_true')
-    ap.add_argument('--intmod', default='blender_laiterie_int'); ap.add_argument('--sun', type=float, default=None); ap.add_argument('--sky', type=float, default=None)
+    ap.add_argument('--intmod', default='blender_laiterie_int_v11'); ap.add_argument('--sun', type=float, default=None); ap.add_argument('--sky', type=float, default=None)
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
     t0 = time.time(); rnd = random.Random(a.seed)
     if a.mode == 'ext': cam_game = SA._camera_ext(); res = (1024, 640); sun, sky = 1.25, 0.20
@@ -434,7 +460,7 @@ def principal():
     print('scene construite en %.0f s : %d vaches, %d humains' % (time.time() - t0, len(COWS), len(HUMAINS)))
     BC.rendre(sc, out, zone=tuple(float(x) for x in a.zone.split(',')) if a.zone else None)
     grade(out)
-    json.dump(dict(mode=a.mode, vaches=COWS, humains=HUMAINS, camera=res, lisses=[[list(p), list(q)] for (p, q) in getattr(sys.modules.get(a.intmod), 'RAILS', [])]), open(out.replace('.png', '_meta.json'), 'w'))
+    json.dump(dict(mode=a.mode, vaches=COWS, humains=HUMAINS, camera=res, backend=backend_vaches(), lisses=[[list(p), list(q)] for (p, q) in getattr(sys.modules.get(a.intmod), 'RAILS', [])]), open(out.replace('.png', '_meta.json'), 'w'))
     print('rendu en %.0f s -> %s' % (time.time() - t0, out))
 
 

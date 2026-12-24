@@ -159,6 +159,8 @@ def mats():
     M['inox'] = mat_metal('inox', (0.78, 0.80, 0.82), 0.2, bevel=0.01, bruit=0.1)
     M['inox_mat'] = mat_metal('inox_mat', (0.70, 0.72, 0.74), 0.32, bevel=0.01, bruit=0.12)
     M['vert'] = mat_simple('vert', (0.05, 0.27, 0.16), 0.5, 0.2, bevel=0.01)
+    M['etiquette'] = mat_simple('etiquette', (0.95, 0.95, 0.92), 0.6, 0.0, bevel=0.0)
+    M['jaune'] = mat_simple('jaune', (0.90, 0.72, 0.05), 0.5, 0.0, bevel=0.01)
     M['bleu'] = mat_simple('bleu', (0.08, 0.28, 0.62), 0.45, 0.1, bevel=0.01)
     M['bleu_eau'] = mat_simple('bleu_eau', (0.14, 0.36, 0.52), 0.05, 0.0, bevel=0.0, extra={'Transmission Weight': 0.0})
     M['paille'] = mat_bruit('paille', (0.80, 0.66, 0.34), (0.92, 0.79, 0.45), 14.0, 0.95, 0.8, 90.0, 0.30, detail=2.0)

@@ -15,7 +15,7 @@ LV, LA = 2.45, 0.75           # longueur / largeur d'une vache (m)
 
 def rect_vache(u, v, th, pose):
     fx, fy = math.cos(th), math.sin(th); mid = 0.0
-    cx, cy = u, v; hl, hw = LV / 2 - 0.1 if pose != 'veau' else 0.5, LA / 2
+    cx, cy = u, v; hl, hw = (LV / 2 - 0.1) if not pose.startswith('veau') else 0.5, LA / 2 if not pose.startswith('veau') else 0.3
     return [(cx + a * fx * hl - b * fy * hw, cy + a * fy * hl + b * fx * hw) for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
 
@@ -35,11 +35,17 @@ def sol_autorise():
         a, b = SA.BU[r]
         for (v0, nb) in SA.BLOCS: SA._rect(G, (a, v0, b, v0 + nb * SA.LOG_W))
     for r in SA.SOINS + SA.ALCOVES: SA._rect(G, r)
-    SA._rect(G, SA.PADDOCK); SA._rect(G, SA.LANE_EST); SA._rect(G, SA.LANE_P2); SA._rect(G, (SA.PADDOCK[0] - 0.4, SA.PORTAIL[0], SA.PADDOCK[0] + 0.4, SA.PORTAIL[1]))
+    SA._rect(G, SA.PADDOCK); SA._rect(G, SA.LANE_EST)
+    for r in SA.VEAUX_PENS: SA._rect(G, r)
+    SA._rect(G, (SA.NURSERIE['u0'], SA.NURSERIE['v0'], SA.NURSERIE['u1'], SA.NURSERIE['v1'])); SA._rect(G, (SA.LAITERIE['u0'], SA.LAITERIE['v0'], SA.LAITERIE['u1'], SA.LAITERIE['v1'])); SA._rect(G, SA.LANE_P2); SA._rect(G, (SA.PADDOCK[0] - 0.4, SA.PORTAIL[0], SA.PADDOCK[0] + 0.4, SA.PORTAIL[1]))
     SA._rect(G, (SA.IN['u0'], SA.IN['v0'], SA.IN['u1'], SA.IN['v1']), False) if False else None
     yy, xx = np.mgrid[0:SA.NV, 0:SA.NU]; rr = np.hypot((xx + 0.5) * SA.PAS - SA.CARRE['cu'], (yy + 0.5) * SA.PAS - SA.CARRE['cv']); G[rr < SA.CARRE['R'] + 0.2] = True       # plateforme + fosse des trayeurs
     for r in SA.ABREUVOIRS_INT + [SA.LOCAL_VETO]: SA._rect(G, r, False)
     return G
+
+
+def mesures_vol():
+    return len(SA.TANKS) * math.pi * SA.TANK_R ** 2 * SA.TANK_L
 
 
 def controle(meta, out_txt=None, mode='int'):
@@ -63,10 +69,13 @@ def controle(meta, out_txt=None, mode='int'):
         ang = sorted(((math.atan2(c[1] - SA.CARRE['cv'], c[0] - SA.CARRE['cu']) - SA.CARRE['entree']) % (2 * math.pi)) / (2 * math.pi / 16) for c in car)
         postes = [int(a) for a in ang]
         note('C6 vaches du carrousel : 1 par poste (16 postes), tête vers l\'extérieur', len(set(postes)) == len(postes) and len(car) >= 10, f'{len(car)} vaches dans les postes {postes}')
+    Gh = G.copy()
+    for n_ in ('F1', 'F2', 'F3'): SA._rect(Gh, (SA.BU[n_][0], SA.IN['v0'], SA.BU[n_][1], SA.BARN_V1))
+    SA._rect(Gh, (32.5, 38.0, 34.3, 39.55))
     mal = []
     for h in hum:
         perso, pose, u, v = h
-        if not G[int(v / SA.PAS), int(u / SA.PAS)] and not (SA.LOCAL_VETO[0] <= u <= SA.LOCAL_VETO[2] and SA.LOCAL_VETO[1] <= v <= SA.LOCAL_VETO[3]) and not (6 <= u <= 20 and 44 <= v <= 53.5):
+        if not Gh[int(v / SA.PAS), int(u / SA.PAS)] and not (SA.LOCAL_VETO[0] <= u <= SA.LOCAL_VETO[2] and SA.LOCAL_VETO[1] <= v <= SA.LOCAL_VETO[3]) and not (6 <= u <= 20 and 44 <= v <= 53.5):
             if not (mode == 'ext'): mal.append((perso, round(u, 1), round(v, 1), 'hors sol'))
         for i, c in enumerate(cows):
             if math.hypot(u - c[0], v - c[1]) < 1.0 and sat([(u - .3, v - .3), (u + .3, v - .3), (u + .3, v + .3), (u - .3, v + .3)], polys[i]): mal.append((perso, round(u, 1), round(v, 1), 'dans une vache'))
@@ -81,6 +90,18 @@ def controle(meta, out_txt=None, mode='int'):
             return sat(sg, poly)
         cr = [(i, [round(x, 1) for x in cows[i][:2]]) for i in range(len(cows)) if cows[i][4] == 0.0 and any(seg_poly(a, b, polys[i]) for (a, b) in meta['lisses'])]
         note('C9 aucune vache traversée par une lisse / barrière', not cr, f'{len(meta["lisses"])} tronçons de lisse, {len(cr)} vaches traversées {cr[:6]}')
+    if mode == 'int':
+        Z = SA.zones(); cor = np.zeros((SA.NV, SA.NU), bool)
+        for c_ in ('funnel', 'exit', 'ouest', 'sud', 'lane', 'bout', 'soins_lane'): cor |= Z[c_]
+        in_cor = lambda u, v: bool(cor[int(v / SA.PAS), int(u / SA.PAS)])
+        fixes = [(h[0], h[1], round(h[2], 1), round(h[3], 1)) for h in hum if h[1] != 'marche' and in_cor(h[2], h[3])]
+        cvs = [c for c in cows if not c[3].startswith('veau') and c[4] == 0.0 and in_cor(c[0], c[1])]
+        arret = [(round(c[0], 1), round(c[1], 1), c[3]) for c in cvs if c[3] != 'marche']
+        note('C10 couloirs VIDES : aucun humain à poste fixe, aucune vache à l\'arrêt, <= 3 vaches en marche', not fixes and not arret and len(cvs) <= 3, f'{len(cvs)} vache(s) en marche dans les couloirs ; humains fixes : {fixes} ; vaches arrêtées : {arret}')
+        nv = [c for c in cows if c[3].startswith('veau')]; hn = [h for h in hum if SA.NURSERIE['u0'] <= h[2] <= SA.NURSERIE['u1'] and SA.NURSERIE['v0'] <= h[3] <= SA.NURSERIE['v1']]
+        note('C11 nurserie : >= 4 veaux dans leurs cases, 2 humains en tâche, table hors couloir de service (>= 2,0 m libres)', len(nv) >= 4 and len(hn) >= 2 and (SA.PREP_VEAUX[0] - SA.VEAUX_PENS[0][2]) >= 2.0, f'{len(nv)} veaux, {len(hn)} humains, couloir de service {SA.PREP_VEAUX[0] - SA.VEAUX_PENS[0][2]:.1f} m')
+        ecart = min(SA.TANKS[i + 1] - SA.TANKS[i] - 2 * SA.TANK_R for i in range(len(SA.TANKS) - 1))
+        note('C12 tanks : 3 verticaux, >= 1,0 m entre tanks, conduite de lait >= 3 m', len(SA.TANKS) >= 3 and ecart >= 1.0 - 1e-6 and SA.TUYAU_LAIT_Z >= 3.0, f'{len(SA.TANKS)} tanks, écart {ecart:.2f} m, conduite à {SA.TUYAU_LAIT_Z} m, volume {mesures_vol():.0f} m3 (choix visuel)')
     mp = SA.mesures_plan(); ok, n, ech, _ = SA.verifier_circulation()
     note('C7 circulation du plan : toutes les logettes ont un chemin aller ET retour', ok, f'{n} logettes, {len(ech)} ruptures')
     note('C8 aucun équipement dans un couloir', mp['equipement_dans_couloir_m2'] == 0.0, f"{mp['equipement_dans_couloir_m2']} m2")
