@@ -8,7 +8,12 @@ import numpy as np, warnings
 warnings.filterwarnings('ignore')
 
 def analyse(path):
-    im = Image.open(path).convert('RGBA'); a = np.array(im.getchannel('A')) > 40; h, w = a.shape
+    im = Image.open(path).convert('RGBA'); a = np.array(im.getchannel('A')) > 40
+    return analyse_array(a)
+
+def analyse_array(a):
+    """Mesures sur un masque booléen (alpha > 40) : même résultat que analyse(), utilisable sur une image déjà en mémoire (iso_geom.py, build.py)."""
+    h, w = a.shape
     if a.sum() < 50: return None
     ys, xs = np.where(a); y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
     ext = np.full((h, 2), -1)

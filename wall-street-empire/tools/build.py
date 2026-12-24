@@ -474,6 +474,13 @@ def _defringe(im):
 P2_FP.update({'ferme_bovins_ext': 6, 'ferme_poulets_ext': 6, 'ferme_cochons_ext': 6, 'ferme_bovins_int': 8, 'ferme_poulets_int': 8, 'ferme_cochons_int': 8})   # fermes 6×6 : 160 px par case (pleine définition, pas de réduction) ; coupes intérieures : pleine définition aussi
 P2_FP['port_porte_conteneurs'] = 4.45   # emprise 1,7 × 7,2 cases : (1,7 + 7,2) / 2 cases de losange
 P2_DEFRINGE = {}
+# Isométrie v2 : sprites de bâtiments concernés = ceux que l'audit (tools/factory_ai/iso_audit.py) liste ; ISO2 est vide si iso_geom/iso_audit manquent (le jeu reste alors inchangé)
+ISO2 = {}; ISO2_NAMES = set()
+try:
+    import iso_geom as _iso_geom, iso_audit as _iso_audit
+    ISO2_NAMES = {_s for _, _s, _ in _iso_audit.lister()[0]}   # bâtiments seulement : les gisements (rochers posés au sol) gardent leur rendu, un rocher non écrasé masquerait la mine voisine
+except Exception as _e:
+    _iso_geom = None; print('iso v2 : modules absents', _e)
 _pm = os.path.join(ROOT, 'tools', 'sprites_procedural', 'meta.json')
 PROC_META = json.load(open(_pm)) if os.path.exists(_pm) else {}   # sprites rendus par tools/sprites_procedural (taille, losange, bandeaux d'enseigne)
 def _p2enc(name, im, dim):
@@ -502,6 +509,11 @@ for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', '
             if _n in P2_UNLABEL: _im = _unlabel(_im, P2_UNLABEL[_n])
             if _n not in GROUND_TILES and os.environ.get('WSE_DEFRINGE', '1') != '0': _im, P2_DEFRINGE[_n] = _defringe(_im)
             p2dim[_n] = [_im.width, _im.height] + list(_im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox() or (0, 0, _im.width, _im.height)) + _diamond(_im) + [_sy(_f)]
+            if _iso_geom is not None and _n in ISO2_NAMES and _n not in PROC_META and _n not in GROUND_TILES:   # isométrie v2 (interrupteur ?iso=v2) : paramètres calculés ici, appliqués par le jeu seulement si l'interrupteur est actif
+                try:
+                    _pr = _iso_geom.parametres_v2(_im, _n)
+                    if _pr: _pr['dim'] = _iso_geom.dim_v2(_im, _pr); ISO2[_n] = _pr
+                except Exception as _e: print('iso v2 ignoré', _n, _e)
             if _n in PROC_META:   # rendu procédural : losange exact de la dalle connu (meta.json) -> [xg, xd, y du centre], sans écrasement ; la détection par la rangée la plus large se trompe sur une emprise rectangulaire (3 × 2)
                 _dd = PROC_META[_n]['dia']; p2dim[_n][6:10] = [_dd[3][0], _dd[1][0], round((_dd[0][1] + _dd[2][1]) / 2, 1), 1.0]
             _a = _anc.get(_n + '.png')   # indices 10 et 11 : ancre (pieds, contact au sol) d'ancres.json, -1 si absente ; sert aux objets posés (véhicules, animaux, personnages, grue, navire)
@@ -527,6 +539,7 @@ for _n in CITY_DEFRINGE:
         if _k: _bf = io.BytesIO(); _im.save(_bf, 'WEBP', quality=92, alpha_quality=100, method=4); cityhd[_n] = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); P2_DEFRINGE['city:' + _n] = _k
     except Exception as _e: print('liseré', _n, _e)
 print('liseré sombre corrigé :', sum(1 for v in P2_DEFRINGE.values() if v), 'sprites,', sum(P2_DEFRINGE.values()), 'px')
+print('iso v2 :', len(ISO2), 'sprites corrigés (interrupteur ?iso=v2)')
 print('sprites phase 2 :', len(p2hd), ' poids', sum(len(v) for v in p2hd.values()) // 1024, 'Ko')
 print('sprites usine :', len(fac), 'sur', len(FAC_NAMES) + len(facextra), '(dont HD :', len(_hd['png']), ')', '(repli vectoriel pour les autres)')
 # Responsable Véhicules : atlas des véhicules rendu en 3D (tools/sprites_procedural/render_vehicules.js) : 12 modèles × teintes × 4 sens, un seul WebP ; cadres et ancres dans vehicules.json.
@@ -548,7 +561,7 @@ if os.path.exists(_ma) and os.path.exists(_mm):
     mach_uri = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); mach_meta = open(_mm, encoding='utf-8').read().strip()
     print('machines agricoles :', len(json.loads(mach_meta)['frames']), 'vues', len(mach_uri) // 1024, 'Ko')
 tpl = tpl.replace('__MACHMETA_JSON__', mach_meta).replace('__MACHATLAS_DATA__', mach_uri)
-out = tpl.replace('__ELEV_NV__', ELEV_MODE).replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__GUIDEALIAS_JSON__', json.dumps(guidealias)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
+out = tpl.replace('__ELEV_NV__', ELEV_MODE).replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__GUIDEALIAS_JSON__', json.dumps(guidealias)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__ISO2_JSON__', json.dumps(ISO2, separators=(',', ':'))).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
 # Multijoueur (phase 1) : module client inséré dans la portée du jeu à la place du marqueur (fichier facultatif : sans lui, le jeu reste solo)
 _mpf = os.path.join(ROOT, 'multiplayer.js')
 if os.path.exists(_mpf) and '/*__MP_JS__*/' in out:
