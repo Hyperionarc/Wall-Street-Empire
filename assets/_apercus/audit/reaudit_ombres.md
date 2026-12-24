@@ -1,0 +1,13 @@
+# Re-audit visuel indépendant — `?ombres=1` (commit f515b48)
+
+Étiquettes : [MESURE] script, [OEIL] visuel. Lu : 15 planches (avant/après), `docs/OMBRES.md`. Mesures faites par moi sur les planches (haut = avant, bas = après), hors interface. Je n'ai rien corrigé.
+
+## Verdict : LIVRABLE (0 critique, 0 majeur), 5 mineurs ; je recommande le niveau 2 par défaut
+
+1. **Ombres [OEIL]** : douces, bleutées, une seule direction (vers la droite et un peu vers le bas, cohérente avec l'éclairage par la gauche des sprites et avec les ombres déjà cuites des fermes), ombre de contact et assombrissement au pied des parcelles, aucun chevauchement visible ni double ombre (ferme : bâtiments déjà ombrés non retraités), calque au sol donc jamais d'ombre sur un voisin. Les arbres isolés donnent un vrai gain d'ancrage (planche arbres). Pas de bandes, de grain ni d'artefact de bord relevé.
+2. **Dégradation des sprites [MESURE]** : lissage très léger de la patine : gradient laplacien moyen 27,2 -> 26,2 (ville), 26,0 -> 24,2 (ferme normal), 13,0 -> 12,1 (ferme zoom max), 21,4 -> 21,0 (usines), soit -2 % à -7 % ; luminance moyenne -1 à -4 niveaux (14 à 22 % de pixels assombris par ombres, 2 à 9 % éclaircis par la variation de teinte). Aucune dominante de couleur sur les zones hors ombre (écart ≤ 2,5 niveaux par canal). La patine (salissure, mousse) reste discrète et non artificielle à zoom normal ; à zoom max quelques taches grises floues sur les toits plats clairs (siège social) : mineur.
+3. **Forêt et ferme à zoom max [OEIL]** : forêt dense : planche quasi identique avant/après (-1 niveau de luminance, gradient 33,1 -> 32,5), donc lisibilité intacte ; seuls les arbres isolés et les lisières gagnent une ombre. Ferme : ombres de la grange et de la citerne déjà cuites, pas de double ombre, vaches lisibles, ombres de contact des clôtures correctes.
+4. **Incohérences mineures** : (a) à zoom max, l'entrepôt bas porte une longue ombre en bande sur la route alors que les usines briques voisines n'ont presque rien (détection « ombre intégrée » ou hauteur sous-estimée [HYPOTHESE]) ; (b) l'ombre d'un bâtiment haut ne tombe jamais sur la toiture d'un voisin plus bas (calque au sol) : ne choque pas à zoom normal ; (c) les dessins procéduraux (mall, port, intérieurs) n'ont pas d'ombre (documenté).
+5. **Perf. (avis)** : ×1,09 (niveau 2) et ×1,19 (niveau 3) de temps par image mesurés par le producteur dans la même page : crédible ; le coût du niveau 3 vient d'une copie plein format par bâtiment. Sur une machine à GPU, le niveau 2 devrait passer sans problème ; le repli automatique 3 -> 2 -> 1 est une bonne garde. Non vérifiable ici.
+
+Preuves : `reaudit_ombres/` (cartes de différence `diff_*.jpg` ×4 amplifié, crop quartier, planche arbres).
