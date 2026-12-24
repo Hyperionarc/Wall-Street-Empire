@@ -30,6 +30,24 @@ Test : `tools/tests/t147_chantier_naval_v2.js`. Mesure : `tools/fps_chantier_v2.
 3. **Texture « mouillée » du pied de quai** : le mur de quai immergé utilisait une texture à barres qui donnait des traits en pointillé / blocs (artefact visible sous la tête de quai).
 4. **Recul / lag** : voir plus bas (mesures, ce qui est vérifié et ce qui ne l'est pas).
 
+
+## Révision v3 (retour de l'audit indépendant, commit 0eb251e : A CORRIGER, 0 critique, 3 majeurs)
+`?cn=v2` reste l'interrupteur ; il charge maintenant les sprites **v3** (les v2 restent sur disque, rien n'est réécrit ; `chantier_naval_v2` est conservé tel quel).
+| Retour de l'audit | Cause | Correction v3 |
+|---|---|---|
+| Majeur 1 : pas d'eau visible entre l'arête de la tête de quai et l'étrave (recouvrement 5-15 px) | 4 m ne se lisent pas à l'écran : la dalle (jupe de quai) et le pont du navire se recouvrent en projection | proue à **X = 46 m** (16 m = 1,6 case d'eau libre, mesuré sur capture). Le ponton passe de 28 à **50 m** (`chantier_ponton_v3`, 5 × 1 cases : grue en x = 17 m, passerelle en x = 29 m) pour porter encore une coque de 28 m. Plus de poupe de yacht sous la passerelle |
+| Majeur 2 : aussière = bâton rigide vers la superstructure | point d'arrivée à `X - 1,4 m` du tableau, donc dans le château ; segment quadratique à flèche 3,5 px | arrivée à une **bitte de poupe dessinée** (coin du tableau côté remorqueur, hauteur de pont), **courbe parabolique** à flèche proportionnelle à la longueur (`cnRope`), contour sombre + cordage clair ; départ au rouleau de l'arche du remorqueur |
+| Majeur 3 : remorqueur aussi long et massif que le cargo de 27 m | tug 28 m x 8,4 m | `chantier_remorqueur_v3` : **19 m x 5,7 m** (même modèle, échelle 0,68, `TS` dans `chantier.js`) ; propulseurs azimutaux lisibles : deux tuyères sous la poupe (vues par transparence), deux nuages d'écume d'hélices |
+| Majeur AAA : barge grise du yacht | stade 3 = coque d'apprêt grise + bloc blanc | `coque_yacht_3_v3` (à flot, armement) et `coque_yacht_4_v3` (livré) : coque peinte à liston bleu, hublots, rouf à vitrage continu et pare-brise incliné, pont de teck, plateforme de bain, flybridge à hard-top, arche radar, filières (stade 4). Le yacht sur cale (stade 3 d'apprêt) reste en apprêt |
+| Mineur : sangles du travelift hors de la coque | portique trop large (5,8 m) pour un yacht de 1,9 m | `chantier_travelift_v3` : portique resserré (3,6 m), yacht 7,6 m, **élingues verticales le long du bordé et sous la quille**, étriers jaunes |
+| Mineur : pas de remous autour des coques à quai | | ombre sur l'eau, liseré d'écume (dessiné sous la coque : le bord opposé n'apparaît plus sur le pont), deux rides qui s'écartent, moustache d'étrave (`cnHullWater`) |
+| Mineur : pas d'amarres | | 4 amarres par coque contre le ponton (traversiers + gardes) vers les bittes du ponton, 2 traversiers vers la coque voisine pour la seconde (`cnMoor`) |
+Fichiers : `chantier.js` (`chantier_remorqueur_v3`, `chantier_ponton_v3`, `chantier_travelift_v3`, `coque_yacht_{3,4}_v3`), `game.template.html` (`CN2_DIM`, `cnWater2`, `cnHullAfloat`, `cnHullWater`, `cnMoor`, `cnRope`), `pack_chantier_v2.py` (accepte `_v3`).
+Planches : `planche_avant_apres_1.png` (normal + zoom ville), `planche_avant_apres_2.png` (zoom joueur + bassin), `planche_repos_et_ancrage.png`, `planche_sprites_v3.png` (v2 / v3 à 100 %).
+Limites assumées : le remorqueur de 19 m reste plus large que la coque stylisée du cargo (4,6 m) ; le yacht à flot n'a pas de vitrage avant visible depuis la caméra ; les sangles du travelift sont en partie masquées par la poutre proche.
+
+(Sections suivantes : état de la v2, conservé pour l'historique.)
+
 ## Corrections livrées
 | Sprite (assets/phase2_hd/) | Taille | Contenu |
 |---|---|---|

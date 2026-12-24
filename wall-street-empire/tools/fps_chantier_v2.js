@@ -5,13 +5,13 @@
 const { chromium } = require('playwright');
 const args = process.argv.slice(2), opt = (k, d) => (args.find(a => a.startsWith('--' + k + '=')) || '').slice(k.length + 3) || d;
 const PORT = opt('port', '8765'), PAGE = opt('page', 'city.html'), SECS = +opt('secs', 6), N = +opt('n', 3);
-const VIEWS = [['normal', 0.85, 86.2, 31.0], ['proche', 2.0, 87.2, 34.6]];
+const VIEWS = [['normal', 0.85, 87.4, 31.0], ['proche', 1.7, 90.6, 33.6]];
 async function run(b, qs, view) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }), pg = await ctx.newPage(); pg.on('dialog', d => d.dismiss());
   await pg.goto(`http://127.0.0.1:${PORT}/wall-street-empire/${PAGE}${qs}`); await pg.waitForTimeout(2500);
   await pg.evaluate(() => { const W = window.WSE; W.setSpeed(0); W.setCaste('industriel'); W.S.noEv = true; W.S.cash = 5e10; W.S.unlockAll = true; ['caste', 'hint', 'endscr'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); });
   await pg.waitForFunction(() => Object.values(window.WSE.gfx ? window.WSE.gfx.P2_IMG : {}).every(e => e.ok), null, { timeout: 30000 }).catch(() => {});
-  await pg.evaluate(() => { const W = window.WSE; W.place(86, 27, 'shipyd'); for (let d = 0; d < 40; d++) W.step(); W.setSpeed(0); });
+  await pg.evaluate(() => { const W = window.WSE; W.place(86, 27, 'shipyd'); W.S.noEv = true; for (let d = 0; d < 40; d++) W.step(); W.setSpeed(0); const A = W.S.nav, yi = 27 * W.N + 86; A.ord = A.ord.filter(q => q.y !== yi); [['cargo', 0.9], ['yacht', 0.75]].forEach(([k, pr], i) => A.ord.push({ id: 9000 + i, k, y: yi, pr, due: W.S.day + 30, b: 'test' })); });   // deux navires à flot : le cas le plus chargé (coques, amarres, remorqueur, aussière)
   await pg.evaluate(({ zz, cx, cy }) => { window.WSE.zoomTo(zz, 640, 400, { x: cx, y: cy }); window.WSE.centerOn(cx - 0.5, cy - 0.5); }, { zz: view[1], cx: view[2], cy: view[3] }); await pg.waitForTimeout(1500);
   const r = await pg.evaluate(secs => new Promise(res => {
     // Crochet sur drawImage : appels et pixels (largeur x hauteur sources) des sprites du chantier et du remorqueur, par image affichée ; le temps du jeu est dans CPU (performance.now autour de rAF).

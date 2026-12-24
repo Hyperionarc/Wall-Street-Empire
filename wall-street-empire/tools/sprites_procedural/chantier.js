@@ -21,7 +21,7 @@ const Mx = {
   wet: () => WET2.on ? mat('beton_immerge_v2', { color: '#506a74', roughness: 0.92 }) : mat('beton_mouille', { map: tex('beton_mouille', 256, 256, (g, w, h) => { g.fillStyle = '#6f6c63'; g.fillRect(0, 0, w, h); grain(g, w, h, 18, 9); g.fillStyle = 'rgba(70,90,60,.35)'; for (let i = 0; i < 40; i++) g.fillRect((i * 53) % w, (i * 97) % h, 30, 6); }, 4), roughness: 0.5 }),
   wood: c => M.wood(c || '#8a6a4a'),
 };
-const WET2 = { on: false, tl: false };   // chantier_naval_v2 : pied du quai immergé sans les barres de la texture mouillée d'origine
+const WET2 = { on: false, tl: false, t3: false };   // chantier_naval_v2 : pied du quai immergé sans les barres de la texture mouillée d'origine
 const P = (c, r = 0.8, m = 0) => M.plain(c, r, m);
 // pavé orienté entre deux points du plan YZ (membrure, montant incliné) : largeur w le long de X, épaisseur t
 function segYZ(B, m, x, y1, z1, y2, z2, w, t) { const L = Math.hypot(y2 - y1, z2 - z1); if (L < 1e-3) return; const g = new THREE.BoxGeometry(w, L, t); g.rotateX(Math.atan2(z2 - z1, y2 - y1)); g.translate(x, (y1 + y2) / 2, (z1 + z2) / 2); B.add(m, g); }
@@ -329,22 +329,23 @@ SPR.chantier_portique = { cases: [3, 3], seed: 503, opts: { aoR: 0.6, yCut: -0.4
 // coques : 4 types × 4 étapes ; cadre : L + 2 m × Bm + 4 m ; quille à Y = 0 (le jeu la pose sur les tins à 2 m, ou à flot, la flottaison à Tw)
 Object.keys(HULLS).forEach((k, i) => [1, 2, 3, 4].forEach(st => { const F = hullFrame(k); SPR['coque_' + k + '_' + st] = { cases: [F.W / 10, F.D / 10], seed: 520 + i * 4 + st, opts: { aoR: 0.45, yCut: st === 2 ? -3.2 : -0.4 }, build(B) { hullStage(B, k, st); } }; }));
 // ponton d'armement : estacade sur pieux, bittes, grue d'armement à flèche, passerelle, remorqueur à couple (dessiné à flot devant le chantier)
+const PT = { v3: false };   // ponton d'armement v3 (?cn=v2) : 50 m au lieu de 28, grue et passerelle repoussées pour laisser 16 m d'eau libre entre la tête du quai et l'étrave
 SPR.chantier_ponton = { cases: [3, 1], seed: 540, opts: { aoR: 0.6, yCut: -1.2 }, build(B) {
-  const deck = Mx.conc(), z0 = 1.6, z1 = 4.0, L = 28;
+  const deck = Mx.conc(), z0 = 1.6, z1 = 4.0, L = PT.v3 ? 50 : 28;
   for (let x = 0.8; x < L; x += 3.2) [z0 + 0.3, z1 - 0.3].forEach(z => B.cyl(P('#4d4f50', 0.7, 0.3), x, -1.2, z, 0.28, 2.2, 10));   // pieux
   B.box(deck, 0, 0.6, z0, L, 1.0, z1); B.box(P('#9e998e', 0.9), 0, 0.3, z0 - 0.05, L, 0.6, z0 + 0.25); B.box(P('#9e998e', 0.9), 0, 0.3, z1 - 0.25, L, 0.6, z1 + 0.05);
   B.box(P('#d6a832', 0.6), 0, 1.0, z1 - 0.12, L, 1.02, z1 - 0.02);
   for (let x = 2; x < L; x += 4.5) { [z0 + 0.3, z1 - 0.3].forEach(z => { B.cyl(P('#2f3336', 0.5, 0.5), x, 1.0, z, 0.16, 0.35, 8); }); }
   for (let x = 1.2; x < L; x += 2.3) B.box(P('#1d1f21', 0.9), x - 0.4, 0.25, z1 + 0.05, x + 0.4, 0.75, z1 + 0.3);   // défenses en caoutchouc
   // grue d'armement à flèche relevable (colonne, cabine, flèche en treillis)
-  const cx = 13, cz = (z0 + z1) / 2, y = P(OCRE, 0.55, 0.25); B.box(P('#4b5055', 0.6, 0.4), cx - 1.0, 1.0, cz - 1.0, cx + 1.0, 1.6, cz + 1.0); B.cyl(y, cx, 1.6, cz, 0.55, 9.5, 12);
+  const cx = PT.v3 ? 17 : 13, cz = (z0 + z1) / 2, y = P(OCRE, 0.55, 0.25); B.box(P('#4b5055', 0.6, 0.4), cx - 1.0, 1.0, cz - 1.0, cx + 1.0, 1.6, cz + 1.0); B.cyl(y, cx, 1.6, cz, 0.55, 9.5, 12);
   B.box(y, cx - 1.4, 11.1, cz - 1.1, cx + 1.2, 12.6, cz + 1.1); B.box(P('#2a3440', 0.2, 0.3), cx + 1.2, 11.4, cz - 0.9, cx + 1.22, 12.3, cz + 0.2); B.box(P('#5b6167', 0.6, 0.4), cx - 3.0, 11.2, cz - 0.9, cx - 1.4, 12.2, cz + 0.9);   // cabine, contrepoids
   const jb = (a, b) => seg3(B, y, a, b, 0.09), j0 = [cx + 0.6, 12.4, cz], j1 = [cx + 7.5, 22.5, cz + 6.2];
   [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].forEach(([a, b]) => jb([j0[0] + a * 0.3, j0[1] + b * 0.3, j0[2] + a], [j1[0] + a * 0.1, j1[1] + b * 0.1, j1[2] + a * 0.2]));
   for (let t = 0.1; t < 0.95; t += 0.12) { const p = k => j0[k] + (j1[k] - j0[k]) * t, q = k => j0[k] + (j1[k] - j0[k]) * (t + 0.06); jb([p(0) - 0.15, p(1), p(2) - 0.5], [q(0) + 0.15, q(1), q(2) + 0.5]); }
   seg3(B, P('#2b2f34', 0.4, 0.6), j1, [j1[0], 9.0, j1[2]], 0.035); B.box(P('#e0b232', 0.5), j1[0] - 0.3, 8.4, j1[2] - 0.3, j1[0] + 0.3, 9.0, j1[2] + 0.3);
-  B.box(P('#8a9096', 0.5, 0.4), 22, 1.0, z1 - 0.1, 25.4, 1.1, z1 + 1.4);   // passerelle
-  lampMast(B, 26.8, z0 + 0.3, 9); worker(B, 4.2, 2.8, 1, 1.0); worker(B, 21.0, 2.4, 2, 1.0);
+  const gx = PT.v3 ? 29 : 22; B.box(P('#8a9096', 0.5, 0.4), gx, 1.0, z1 - 0.1, gx + 3.4, 1.1, z1 + 1.4);   // passerelle
+  lampMast(B, PT.v3 ? 48.2 : 26.8, z0 + 0.3, 9); worker(B, 4.2, 2.8, 1, 1.0); worker(B, PT.v3 ? 35.0 : 21.0, 2.4, 2, 1.0); if (PT.v3) { lampMast(B, 7.5, z0 + 0.3, 9); worker(B, 12.0, 3.0, 3, 1.0); }
 } };
 // décor de la zone du chantier (cases libres hors emplacement 3 × 3) : dalle de stockage inscrite dans la case, matériaux, élévateur à bateaux
 function yardSlab(B) { B.box(P('#a9a59b', 0.9), 0.5, -0.3, 0.5, 9.5, 0, 9.5); B.box(Mx.conc(), 0.55, 0, 0.55, 9.45, 0.02, 9.45); }
@@ -368,14 +369,20 @@ SPR.chantier_bloc = { cases: [1, 1], seed: 551, opts: { aoR: 0.5 }, build(B) {
 SPR.chantier_travelift = { cases: [1, 1], seed: 552, opts: { aoR: 0.5 }, build(B) {
   yardSlab(B); const bl = P('#3f6f9a', 0.5, 0.3), tyre = P('#1d1f21', 0.85);
   // élévateur à bateaux : deux poutres latérales sur quatre pieds à roues, sangles sous un yacht
-  const TL = WET2.tl, x0 = TL ? 0.7 : 1.3, x1 = TL ? 9.3 : 8.6, za = 1.6, zb = 7.4, h = 7.0;
+  const TL = WET2.tl, x0 = TL ? 0.7 : 1.3, x1 = TL ? 9.3 : 8.6, za = WET2.t3 ? 2.7 : 1.6, zb = WET2.t3 ? 6.3 : 7.4, h = 7.0;
   [za, zb].forEach(z => { B.box(bl, x0, h - 0.9, z - 0.35, x1, h, z + 0.35); [x0, x1 - 0.6].forEach(x => { B.box(bl, x, 0.9, z - 0.3, x + 0.6, h - 0.9, z + 0.3); const w = new THREE.CylinderGeometry(0.55, 0.55, 0.45, 14); w.rotateX(Math.PI / 2); w.translate(x + 0.3, 0.55, z); B.add(tyre, w); }); });
   B.box(bl, x0, h - 0.6, za, x0 + 0.6, h, zb); B.box(P('#e9e6dd', 0.5), x0 - 0.1, h - 2.4, zb + 0.35, x0 + 1.1, h - 0.95, zb + 1.3); B.box(P('#2a3440', 0.2), x0, h - 2.0, zb + 1.3, x0 + 1.0, h - 1.2, zb + 1.31);   // traverse, cabine
-  const H = HULLS.yacht, F = hullFrame('yacht'), sc = TL ? 0.44 : 0.42, g = new THREE.Group();   // yacht de 8,4 m (coque du yacht du jeu à l'échelle 0,42)
-  const sub = { parts: new Map(), add(m, geo) { geo.scale(sc, sc, sc); geo.translate(TL ? 0.16 : 1.3, TL ? 2.4 : 2.0, (za + zb) / 2 - F.zc * sc); B.add(m, geo); return this; }, box(m, a, b, c, d, e, f) { const gg = new THREE.BoxGeometry(Math.abs(d - a), Math.abs(e - b), Math.abs(f - c)); gg.translate((a + d) / 2, (b + e) / 2, (c + f) / 2); return this.add(m, gg); }, quad(m, ...q) { B.quad.call({ add: (mm, gg) => this.add(mm, gg) }, m, ...q.slice(0, 4)); return this; }, cyl(m, x, y0, z, r, hh, seg = 10, o = {}) { const gg = new THREE.CylinderGeometry(o.r2 != null ? o.r2 : r, r, hh, seg); gg.translate(x, y0 + hh / 2, z); return this.add(m, gg); }, tri(m, a, b, c) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute([a, b, c].flat(), 3)); gg.computeVertexNormals(); return this.add(m, gg); } };
+  const H = HULLS.yacht, F = hullFrame('yacht'), sc = WET2.t3 ? 0.38 : TL ? 0.44 : 0.42, YK = WET2.t3 ? 2.1 : 2.4, g = new THREE.Group();   // yacht de 8,4 m (coque du yacht du jeu à l'échelle 0,42)
+  const sub = { parts: new Map(), add(m, geo) { geo.scale(sc, sc, sc); geo.translate(WET2.t3 ? 5.0 - 11 * sc : TL ? 0.16 : 1.3, TL ? YK : 2.0, (za + zb) / 2 - F.zc * sc); B.add(m, geo); return this; }, box(m, a, b, c, d, e, f) { const gg = new THREE.BoxGeometry(Math.abs(d - a), Math.abs(e - b), Math.abs(f - c)); gg.translate((a + d) / 2, (b + e) / 2, (c + f) / 2); return this.add(m, gg); }, quad(m, ...q) { B.quad.call({ add: (mm, gg) => this.add(mm, gg) }, m, ...q.slice(0, 4)); return this; }, cyl(m, x, y0, z, r, hh, seg = 10, o = {}) { const gg = new THREE.CylinderGeometry(o.r2 != null ? o.r2 : r, r, hh, seg); gg.translate(x, y0 + hh / 2, z); return this.add(m, gg); }, tri(m, a, b, c) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute([a, b, c].flat(), 3)); gg.computeVertexNormals(); return this.add(m, gg); } };
   hullStage(sub, 'yacht', 4);
   const strap = P('#2c3e5a', 0.9);
-  if (TL) { const zc = (za + zb) / 2, yk = 2.4; [3.0, 7.0].forEach(x => { const pts = [[h - 0.9, za + 0.35], [yk + 1.0, zc - 1.05], [yk + 0.02, zc], [yk + 1.0, zc + 1.05], [h - 0.9, zb - 0.35]]; for (let i = 0; i < 4; i++) segYZ(B, strap, x, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 0.32, 0.07); });   // sangles : de la poutre sous la coque, de part et d'autre de la quille
+  if (WET2.t3) { const zc = (za + zb) / 2, yk = YK, gold = P('#d6a832', 0.5);   // portique resserré sur la coque ; élingues verticales le long du bordé, passées sous la quille, suspendues aux poutres par des étriers jaunes
+    [3.0, 7.0].forEach(x => [-1, 1].forEach(sg => { const zs = zc + sg * 1.25;
+      B.box(gold, x - 0.2, h - 1.15, Math.min(zs, sg > 0 ? zb - 0.35 : za + 0.35), x + 0.2, h - 0.9, Math.max(zs, sg > 0 ? zb - 0.35 : za + 0.35));   // étrier : de la poutre à l'élingue
+      B.box(strap, x - 0.17, yk + 0.5, zs - 0.035, x + 0.17, h - 1.15, zs + 0.035);   // élingue verticale
+      segYZ(B, strap, x, yk + 0.5, zs, yk + 0.01, zc + sg * 0.1, 0.34, 0.07); }));   // sous la quille
+  }
+  else if (TL) { const zc = (za + zb) / 2, yk = 2.4; [3.0, 7.0].forEach(x => { const pts = [[h - 0.9, za + 0.35], [yk + 1.0, zc - 1.05], [yk + 0.02, zc], [yk + 1.0, zc + 1.05], [h - 0.9, zb - 0.35]]; for (let i = 0; i < 4; i++) segYZ(B, strap, x, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 0.32, 0.07); });   // sangles : de la poutre sous la coque, de part et d'autre de la quille
     [3.0, 7.0].forEach(x => { B.box(P('#d6a832', 0.5), x - 0.2, h - 1.0, za - 0.1, x + 0.2, h - 0.9, za + 0.4); B.box(P('#d6a832', 0.5), x - 0.2, h - 1.0, zb - 0.4, x + 0.2, h - 0.9, zb + 0.1); }); }   // palonniers jaunes
   else [2.8, 6.2].forEach(x => { [za, zb].forEach(z => B.box(strap, x - 0.12, 1.9, z - 0.05, x + 0.12, h - 0.9, z + 0.05)); });
   worker(B, 9.0, 8.8, 1);
@@ -470,4 +477,57 @@ function tugBuild(B) {
 }
 SPR.chantier_remorqueur_v2 = { cases: [(TUG.L + 2 * TUG.FR) / 10, (TUG.B + 2 * TUG.FR) / 10], seed: 560, opts: { aoR: 0.7, yCut: -0.06, exposure: 1.02 }, build: tugBuild };
 SPR.chantier_travelift_v2 = { cases: SPR.chantier_travelift.cases, seed: SPR.chantier_travelift.seed, opts: SPR.chantier_travelift.opts, build(B, o) { WET2.tl = true; try { SPR.chantier_travelift.build(B, o); } finally { WET2.tl = false; } } };   // élévateur à bateaux : yacht centré dans le portique, sangles sous la coque (v1 : sangles dans le vide, yacht plus long que le portique)
+
+// ---------- v3 (audit du chantier naval v2) : vrai yacht à moteur, remorqueur plus petit, ponton allongé, élévateur resserré ----------
+// Yacht de 20 m : coque peinte (liston bleu), pont de teck, rouf de salon à vitrage continu et pare-brise incliné, flybridge à hard-top, arche radar, plateforme de bain, filières.
+// Niveau 3 : à flot, aménagement en cours (rouf et vitrage posés, pas de flybridge, d'arche radar ni de filières) ; niveau 4 : livré.
+function yachtV3(B, lvl) {
+  const H = HULLS.yacht, F = hullFns(H, 0), zc = FR.zm + H.Bm / 2, Dk = s => F.deck(s), x = s => FR.x0 + s * H.L, hf = (s, y) => F.half(s, y), hd = s => hf(s, Dk(s) - 0.05);
+  const wht = P('#f4f5f6', 0.32), whtD = P('#e3e6e8', 0.4), glass = mat('verre_yacht', { color: '#243346', roughness: 0.1, metalness: 0.45 }), teak = Mx.wood('#b08f63'), grey = P('#8f979d', 0.5, 0.5), navy = P('#24324e', 0.5), cush = P('#e9e4d6', 0.8), steel = P('#c9ced3', 0.3, 0.7);
+  const y0 = Dk(0.6), wS = hd(0.55) * 0.82;   // pont principal du rouf, demi-largeur du rouf
+  // hublots de coque (bandes sombres sur le bordé, de chaque bord)
+  for (let s = 0.34; s < 0.8; s += 0.075) [1, -1].forEach(sg => { const y = Dk(s) - 0.78; B.box(glass, x(s), y, zc + sg * (hf(s, y) + 0.035) - 0.02, x(s) + 0.5, y + 0.26, zc + sg * (hf(s, y) + 0.035) + 0.02); });
+  // pont de teck arrière, cockpit
+  B.box(teak, x(0.62), Dk(0.8) - 0.02, zc - hd(0.8) * 0.94, x(0.985), Dk(0.8) + 0.03, zc + hd(0.8) * 0.94);
+  B.box(teak, x(0.5), Dk(0.5) - 0.02, zc - hd(0.5) * 0.94, x(0.62), Dk(0.5) + 0.03, zc + hd(0.5) * 0.94);
+  B.box(teak, x(0.995), Dk(1) - 0.85, zc - hd(1) * 0.92, x(1) + 1.15, Dk(1) - 0.72, zc + hd(1) * 0.92);   // plateforme de bain
+  B.box(P('#2c3138', 0.7), x(0.9), Dk(0.9) + 0.03, zc - 0.9, x(0.97), Dk(0.9) + 0.5, zc + 0.9);   // banquette de cockpit
+  B.box(cush, x(0.9) + 0.01, Dk(0.9) + 0.5, zc - 0.88, x(0.965), Dk(0.9) + 0.58, zc + 0.88);
+  // salon : volume blanc, ceinture de vitrage, montants, pare-brise incliné, toit débordant
+  const sa = 0.36, sb = 0.76, hS = 1.3;
+  B.box(wht, x(sa), y0, zc - wS, x(sb), y0 + 0.4, zc + wS);   // soubassement plein
+  B.box(wht, x(sa), y0 + 1.0, zc - wS, x(sb), y0 + hS, zc + wS);   // bandeau haut
+  B.box(glass, x(sa) + 0.1, y0 + 0.4, zc - wS - 0.025, x(sb) - 0.05, y0 + 1.0, zc + wS + 0.025);   // vitrage continu (les deux bords en un seul volume sombre)
+  for (let s = sa + 0.06; s < sb; s += 0.07) [1, -1].forEach(sg => B.box(wht, x(s), y0 + 0.4, zc + sg * (wS + 0.03) - 0.025, x(s) + 0.1, y0 + 1.0, zc + sg * (wS + 0.03) + 0.025));   // montants
+  B.box(glass, x(sb), y0 + 0.4, zc - wS * 0.8, x(sb) + 0.03, y0 + 1.0, zc + wS * 0.8);   // baie arrière
+  B.quad(glass, [x(sa) - 0.95, y0 + 0.4, zc + wS * 0.94], [x(sa) - 0.95, y0 + 0.4, zc - wS * 0.94], [x(sa) + 0.05, y0 + hS - 0.05, zc - wS * 0.9], [x(sa) + 0.05, y0 + hS - 0.05, zc + wS * 0.9]);   // pare-brise incliné
+  B.box(wht, x(sa) - 0.95, y0, zc - wS * 0.94, x(sa), y0 + 0.4, zc + wS * 0.94);   // étrave du rouf
+  [1, -1].forEach(sg => B.tri(wht, [x(sa) - 0.95, y0 + 0.4, zc + sg * wS * 0.94], [x(sa) + 0.05, y0 + hS - 0.05, zc + sg * wS * 0.9], [x(sa) + 0.05, y0 + 0.4, zc + sg * wS]));
+  B.box(whtD, x(sa) - 0.1, y0 + hS, zc - wS - 0.1, x(sb) + 0.35, y0 + hS + 0.12, zc + wS + 0.1);   // toit
+  // proue : plage avant, bain de soleil, guindeau, balcon
+  B.box(cush, x(0.12), Dk(0.12) + 0.02, zc - hd(0.12) * 0.55, x(0.28), Dk(0.12) + 0.16, zc + hd(0.12) * 0.55);
+  B.box(grey, x(0.05), Dk(0.05), zc - 0.28, x(0.08), Dk(0.05) + 0.2, zc + 0.28);
+  if (lvl >= 4) {
+    // flybridge : pont, console, pare-brise, hard-top sur montants, arche radar, mât
+    const y1 = y0 + hS + 0.12, fa = 0.5, fb = 0.76, wF = hd(0.6) * 0.62;
+    B.box(whtD, x(fa), y1, zc - wF, x(fb), y1 + 0.12, zc + wF);
+    B.box(P('#d9dde0', 0.4, 0.4), x(fa) + 0.1, y1 + 0.12, zc - 0.55, x(fa) + 0.9, y1 + 0.85, zc + 0.55);   // console de barre
+    B.quad(glass, [x(fa) + 0.9, y1 + 0.85, zc + 0.55], [x(fa) + 0.9, y1 + 0.85, zc - 0.55], [x(fa) + 0.35, y1 + 1.25, zc - 0.5], [x(fa) + 0.35, y1 + 1.25, zc + 0.5]);   // glace de barre
+    B.box(navy, x(fb) - 0.9, y1 + 0.12, zc - wF * 0.9, x(fb) - 0.1, y1 + 0.55, zc + wF * 0.9); B.box(cush, x(fb) - 0.88, y1 + 0.55, zc - wF * 0.88, x(fb) - 0.12, y1 + 0.63, zc + wF * 0.88);   // banquette
+    [[fa + 0.01, 1], [fa + 0.01, -1], [fb - 0.02, 1], [fb - 0.02, -1]].forEach(([s, sg]) => B.box(steel, x(s) - 0.045, y1 + 0.12, zc + sg * (wF - 0.08) - 0.045, x(s) + 0.045, y1 + 2.0, zc + sg * (wF - 0.08) + 0.045));
+    B.box(whtD, x(fa) - 0.25, y1 + 2.0, zc - wF - 0.15, x(fb) + 0.3, y1 + 2.12, zc + wF + 0.15);   // hard-top
+    [1, -1].forEach(sg => B.box(steel, x(fb) + 0.55, y0 + hS + 0.12, zc + sg * (wF * 0.75) - 0.05, x(fb) + 0.65, y1 + 2.7, zc + sg * (wF * 0.75) + 0.05)); B.box(steel, x(fb) + 0.55, y1 + 2.6, zc - wF * 0.75, x(fb) + 0.65, y1 + 2.7, zc + wF * 0.75);   // arche radar
+    B.box(P('#2a2f35', 0.4), x(fb) + 0.42, y1 + 2.7, zc - 0.55, x(fb) + 0.78, y1 + 2.82, zc + 0.55); B.box(steel, x(fb) + 0.6, y1 + 2.82, zc - 0.04, x(fb) + 0.64, y1 + 3.5, zc + 0.04); B.box(P('#f4f1de', 0.2), x(fb) + 0.56, y1 + 3.5, zc - 0.08, x(fb) + 0.68, y1 + 3.62, zc + 0.08);
+    // filières : chandeliers et lisse haute le long des deux bords, de l'étrave au tableau
+    for (let s = 0.1; s < 0.97; s += 0.055) [1, -1].forEach(sg => B.box(steel, x(s) - 0.02, Dk(s), zc + sg * (hd(s) - 0.08) - 0.02, x(s) + 0.02, Dk(s) + 0.6, zc + sg * (hd(s) - 0.08) + 0.02));
+    [1, -1].forEach(sg => { for (let s = 0.1; s < 0.96; s += 0.055) seg3(B, steel, [x(s), Dk(s) + 0.58, zc + sg * (hd(s) - 0.08)], [x(s + 0.055), Dk(s + 0.055) + 0.58, zc + sg * (hd(s + 0.055) - 0.08)], 0.016); });
+    B.box(grey, x(0.82), Dk(0.82) + 0.03, zc - 0.7, x(0.93), Dk(0.82) + 0.42, zc + 0.7);   // annexe sur bers
+  }
+}
+function hullStageYachtV3(B, st) { const H = HULLS.yacht; hullShell(B, H, 0, 0, { af: H.af, boot: H.boot, top: H.top, deck: H.deck, lis: '#26324e' }); yachtV3(B, st); }
+[3, 4].forEach(st => { const F = hullFrame('yacht'); SPR['coque_yacht_' + st + '_v3'] = { cases: [F.W / 10, F.D / 10], seed: 600 + st, opts: { aoR: 0.45, yCut: -0.4 }, build(B) { hullStageYachtV3(B, st); } }; });
+SPR.chantier_ponton_v3 = { cases: [5, 1], seed: SPR.chantier_ponton.seed, opts: SPR.chantier_ponton.opts, build(B, o) { PT.v3 = true; try { SPR.chantier_ponton.build(B, o); } finally { PT.v3 = false; } } };
+export const TS = 0.68;   // échelle v3 du remorqueur : 28 m x 8,4 m -> 19 m x 5,7 m (remorqueur de port, plus petit que le cargo de 27 m qu'il tire)
+SPR.chantier_remorqueur_v3 = { cases: [(TUG.L + 2 * TUG.FR) * TS / 10, (TUG.B + 2 * TUG.FR) * TS / 10], seed: 561, opts: { aoR: 0.5, yCut: -0.05, exposure: 1.02 }, build(B) { tugBuild(B); B.parts.forEach(p => p.g.forEach(g => g.scale(TS, TS, TS))); } };
+SPR.chantier_travelift_v3 = { cases: SPR.chantier_travelift.cases, seed: SPR.chantier_travelift.seed, opts: SPR.chantier_travelift.opts, build(B, o) { WET2.tl = true; WET2.t3 = true; try { SPR.chantier_travelift.build(B, o); } finally { WET2.tl = false; WET2.t3 = false; } } };
 export const CHANTIER = SPR;
