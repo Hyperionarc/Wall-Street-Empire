@@ -80,6 +80,28 @@ class Vue:
         t = Vector(self.cible) + right * (dx / ppm) - up * (dy / ppm)
         self.placer(t); return self.boite_ecran(pts)
 
+    def pts_scene(self, pas=1):
+        """Tous les sommets des maillages de la scène (monde) : le cadrage se fait sur la géométrie réelle, pas sur une boîte englobante pessimiste."""
+        import numpy as np
+        out = []
+        for o in bpy.data.objects:
+            if o.type != 'MESH': continue
+            n = len(o.data.vertices); a = np.empty(n * 3, dtype=np.float64); o.data.vertices.foreach_get('co', a); a = a.reshape(-1, 3)
+            M = np.array(o.matrix_world); a = a @ M[:3, :3].T + M[:3, 3]; out.append(a[::pas])
+        return np.concatenate(out)
+
+    def boite_sommets(self, A):
+        import numpy as np
+        o = np.array(self.pix((0, 0, 0))); ex = np.array(self.pix((1, 0, 0))) - o; ey = np.array(self.pix((0, 1, 0))) - o; ez = np.array(self.pix((0, 0, 1))) - o
+        P = o[None, :] + A[:, 0:1] * ex[None, :] + A[:, 1:2] * ey[None, :] + A[:, 2:3] * ez[None, :]
+        return float(P[:, 0].min()), float(P[:, 1].min()), float(P[:, 0].max()), float(P[:, 1].max())
+
+    def centrer_sur_sommets(self, A):
+        x0, y0, x1, y1 = self.boite_sommets(A); W, H = self.res
+        dx = (x0 + x1) / 2 - W / 2; dy = (y0 + y1) / 2 - H / 2
+        ppm = px_par_m_sol(self.ppc); R = _R(); right = R @ Vector((1, 0, 0)); up = R @ Vector((0, 1, 0))
+        self.placer(Vector(self.cible) + right * (dx / ppm) - up * (dy / ppm)); return self.boite_sommets(A)
+
     def lumiere(self, soleil=3.4, ciel=0.9, couleur_ciel=(0.60, 0.68, 0.82), angle=4.0, teinte_soleil=(1.0, 0.96, 0.88)):
         sc = self.sc
         sd = bpy.data.lights.new('soleil', 'SUN'); sd.energy = soleil; sd.angle = math.radians(angle); sd.color = teinte_soleil
@@ -661,7 +683,7 @@ def voilier(B, x, y, yaw=0.0, L=10.5, couleur='#f2f2ee', filet='#1f3c6e', pont='
         # barre à roue
         wx = xc0 + 1.2; B.cyl(inox, (wx, 0, zd(wx)), (wx, 0, zd(wx) + 0.9), 0.03, 0.03, 6); B.tube(inox, [(wx - 0.02 + 0.32 * math.cos(2 * math.pi * i / 14), 0.0 + 0.05 * math.sin(0), zd(wx) + 1.0 + 0.32 * math.sin(2 * math.pi * i / 14)) for i in range(15)], 0.012, seg=4) if False else None
         # mât, bôme, enrouleur
-        mx = 0.06 * L + 0.5; mh = 1.12 * L; zm = zd(mx) + hz
+        mx = 0.06 * L + 0.5; mh = 1.0 * L; zm = zd(mx) + hz
         B.cyl(alu, (mx, 0, zm - hz), (mx, 0, zm + mh), 0.075, 0.045, 8)
         for hh in (0.35, 0.62):   # barres de flèche
             zz = zm + mh * hh; B.box(alu, mx - 0.03, mx + 0.03, -0.55, 0.55, zz, zz + 0.035)

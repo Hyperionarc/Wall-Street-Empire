@@ -21,7 +21,7 @@ im = im.crop((0, 0, im.width, y)); os.makedirs(os.path.dirname(os.path.abspath(o
 # Inventaire F+ (PROTOCOLE_AUDIT §7) : qui fait quoi, quels véhicules, quels gros objets, d'après les .json écrits par blender_guichets.py
 if len(sys.argv) > 3:
     import json
-    NOMS = {'marina': 'port_plaisance_int_v2', 'shipyd': 'chantier_naval_int_v2', 'sfuel': 'station_service_int_v2', 'scharge': 'station_recharge_int_v2'}
+    NOMS = {'marina': 'port_plaisance_int_v3', 'shipyd': 'chantier_naval_int_v3', 'sfuel': 'station_service_int_v3', 'scharge': 'station_recharge_int_v3'}
     L = ["# Inventaire des intérieurs « guichets » v2 (généré par planche_guichets.py)", "",
          "Échelle commune : humains 1,75 m (hauteur `h` de blender_guichets_lib.human), mesurée à l'écran = (ppc / 385) × 41 px. Chaque humain a une tâche ; aucun n'est posé sur un établi ou en lévitation (pieds à z du sol / pont / ponton).", ""]
     for k, nom in T:
