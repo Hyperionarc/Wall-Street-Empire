@@ -80,7 +80,7 @@ D = dict(
     nom='fcattle_axe', emprise=(6, 6), stab=STAB, laiterie=LAITERIE, port_lait=(7.6, 53.5, 1.1),
     aire_collecte=[(0.0, 53.5), (32.0, 53.5), (32.0, 57.0), (0.0, 57.0)], route=[(0.0, 57.0), (60.0, 57.0), (60.0, 60.0), (0.0, 60.0)],
     silos=dict(n=3, u0=0.6, larg=5.4, mur=0.3, v0=1.0, v1=13.5, h_mur=2.4, h_ens=3.0),
-    tracteur=('tracteur', 54.5, 14.0, 'u', 1.0), remorque=('remorque_balles', 49.4, 14.0, 'u', 1.0), camion=('camion_citerne', 13.0, 55.0, 'u', 0.85),
+    tracteur=('tracteur', 55.8, 13.3, 'u', 1.0), remorque=('remorque_balles', 51.4, 13.3, 'u', 1.0), camion=('camion_citerne', 13.0, 55.0, 'u', 0.85),
     hangar=dict(u0=1.0, u1=13.0, v0=22.0, v1=27.5, egout=4.0, faite=5.4, mur=MUR, toit=(120, 126, 128)),
     niches=dict(u0=51.5, v=52.2, n=5, pas=1.6), fosse=dict(u0=48.0, u1=58.0, v0=3.0, v1=9.0),
     paddock=PADDOCK, abreuvoirs=[(56.0, 29.0, 0.0), (56.0, 41.0, 0.0)], rateliers=[(53.5, 25.5), (53.8, 44.0)],
@@ -146,6 +146,39 @@ def zones():
 
 
 OBSTACLES_EXTRA = []      # pour les contre-épreuves (ex. un abreuvoir posé sur l'embouchure d'une allée)
+
+
+# ------------------------------------------------------------------ OUVERTURES : source UNIQUE (extérieur ET intérieur lisent cette liste) ; (id, libellé, a, b, hauteur) ; a..b = intervalle le long du mur
+OUV_EST = [('E1', 'porte fourrage coulissante (tracteur / mélangeuse)', CP[0][0], CP[0][1], 3.8), ('E2', 'porte du passage 2 (sortie libre vers le paddock)', PORTE_PADDOCK2[0], PORTE_PADDOCK2[1], 3.2),
+           ('E3', 'porte des vaches SE (couloir clôturé)', PORTE_SE[0], PORTE_SE[1], 3.2)]
+OUV_SUD = [('S1', 'porte du personnel (salle de traite)', PIGNON_PORTE[0], PIGNON_PORTE[1], 2.9)]
+OUV_NORD = [('N%d' % (k + 1), 'porte de livraison du fourrage', a, b, 3.6) for k, (a, b) in enumerate(PORTES_NORD)]
+OUV_AILE_SUD = [('A1', 'porte roulante du local des tanks', 15.5, 18.5, 3.2)]
+OUV_NURS_SUD = [('R1', 'porte de la nurserie', 3.2, 4.6, 2.2)]
+FEN_SUD = [(33.0, 36.6, 1.4, 3.4), (37.0, 40.6, 1.4, 3.4), (41.0, 44.6, 1.4, 3.4), (22.0, 24.2, 1.6, 3.0), (24.6, 26.8, 1.6, 3.0)]          # baies de la salle de traite (mur sud)
+FEN_AILE_SUD = [(8.0, 10.4, 1.4, 3.0), (11.4, 13.8, 1.4, 3.0), (8.0, 10.4, 4.6, 6.4), (12.0, 14.4, 4.6, 6.4), (16.0, 18.4, 4.6, 6.4)]
+FEN_AILE_NORD = [(8.0, 10.4, 4.6, 6.4), (12.0, 14.4, 4.6, 6.4), (16.0, 18.4, 4.6, 6.4)]
+FEN_NURS_SUD = [(1.4, 2.8, 1.2, 2.3)]
+FEN_OUEST = [(6.1 + 7.0 * k, 8.9 + 7.0 * k, 4.0, 5.1) for k in range(5)]                                                   # mur ouest de l'étable (face intérieure)
+
+
+def fen_nord():
+    out = []
+    for k in range(9):
+        a = STAB['u0'] + 1.2 + k * 3.0
+        if any(a - 0.3 < o[3] and a + 2.0 + 0.3 > o[2] for o in OUV_NORD): continue
+        out.append((a, a + 2.0, 4.0, 5.1))
+    return out
+
+
+def fen_est():
+    """Fenêtres de la bande haute du mur est (hors portes) : (a, b, z0, z1)."""
+    out = []
+    for k in range(10):
+        va = STAB['v0'] + 1.6 + k * 5.2; vb = va + 3.2
+        if any(va - 0.4 < o[3] and vb + 0.4 > o[2] for o in OUV_EST): continue
+        out.append((va, vb, 2.7, 4.3))
+    return out
 
 
 NETTOYEURS = [(28.4, 36.4), (40.4, 36.4)]      # ouvriers de nettoyage (jet A1, raclette A2) : obstacles FIXES de 0,6 m pour le test de circulation ; >= 1,8 m des points de recul (v 34,3)
@@ -281,13 +314,19 @@ def _camera_ext():
 U0, V0, U1, V1 = 6.0, 3.0, 46.8, 55.8
 
 
-def cam_int(Wc=1440, Hc=720, kx=14.2):
+def cam_int(Wc=1440, Hc=720, kx=None, marge=14):
+    """Caméra de l'intérieur : kx (px par m de u) ajusté pour que TOUT (nurserie, aile, étable, couloirs clôturés et parvis visibles en coupe) tienne dans l'image avec `marge` px."""
     from gabarit_iso import Cam
     import contrat as K
-    wc = 2 * K.CASE_M * kx; c = Cam(1, 1, wc, Wc, Hc); ky = kx / 2; kz = c.kz
-    xmin, xmax = (NURSERIE['u0'] - 53.8), (46.8 - 3.0)
-    ymin = min((20.0 + 3.0) * ky - kz * 5.4, (6.0 + 44.0) * ky - kz * LAITERIE['egout'], (NURSERIE['u0'] + 44.0) * ky - kz * NURSERIE['egout'])
-    c.ox = Wc / 2 - (xmin + xmax) / 2 * kx; c.oy = 44 - ymin
+    pts = [(NURSERIE['u0'], 53.8, 0), (NURSERIE['u0'], NURSERIE['v0'], NURSERIE['egout']), (6.0, 44.0, LAITERIE['egout']), (20.0, 3.0, 5.4), (46.8, 3.0, 5.4), (50.0, 8.4, 0), (50.0, 18.2, 0), (50.0, 23.3, 0), (50.0, 55.3, 0), (49.4, 3.0, 0), (49.4, 58.2, 0), (46.8, 58.2, 0), (26.0, 58.2, 0), (33.0, 58.0, 0), (6.0, 53.5, 0)]
+    def mk(k_):
+        wc = 2 * K.CASE_M * k_; c = Cam(1, 1, wc, Wc, Hc); c.ox = 0.0; c.oy = 0.0; return c
+    k_ = kx or 14.2
+    while True:
+        c = mk(k_); xy = [c.p(u, v, z) for (u, v, z) in pts]; x0, x1 = min(q[0] for q in xy), max(q[0] for q in xy); y0, y1 = min(q[1] for q in xy), max(q[1] for q in xy)
+        if kx or ((x1 - x0) <= Wc - 2 * marge and (y1 - y0) <= Hc - 2 * marge): break
+        k_ -= 0.05
+    c.ox = (Wc - (x1 - x0)) / 2 - x0; c.oy = (Hc - (y1 - y0)) / 2 - y0
     return c
 
 

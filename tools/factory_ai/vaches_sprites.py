@@ -90,6 +90,10 @@ def composer(rgba, depth, cows, proj, ppm, marge=0.45, hmin=0.45, force_ombre=0.
         rnd = random.Random(int(u * 100) * 1000003 + int(v * 100) * 7919 + graine)
         e, d, lig, robe = choisir(pose, th)
         fr = rnd.randrange(e['frames'])
+        if pose in ('marche', 'recule') and e.get('pieds_px_2x'):          # image « posée » : on garde les 4 images dont les pattes sont le plus près du sol (jamais une foulée figée en l'air)
+            pz = e['pieds_px_2x']
+            sc_ = sorted(range(e['frames']), key=lambda k: (sum(f[2] for f in pz.get('%d_%s' % (k, d), [])) if pz.get('%d_%s' % (k, d)) else 9.0))
+            fr = sc_[rnd.randrange(4)]
         px, py, da = proj(u, v, z0); items.append((da, px, py, e, robe, lig, fr))
     items.sort(key=lambda t: -t[0])          # loin -> près
     fin = np.isfinite(depth)

@@ -1,0 +1,120 @@
+"""vaches_3d.py : les vaches et les veaux sont des OBJETS 3D dans la scène Blender du jeu (même caméra, même soleil, mêmes ombres, même occlusion que les bâtiments).
+Plus aucun sprite agrandi : la résolution est celle du rendu de la scène (pct 200 -> 40 px/m).
+
+Utilise le modèle d'un module producteur (blender_vaches_v3 aujourd'hui ; blender_vaches_v4 quand il sera livré : variable d'environnement WSE_VACHES_MODULE).
+Le module doit exposer : Cow, profil_robe, albedo_robe, ROBES, COW_POSES, VEAU_POSES, mat_kind (comme v3). Si une fonction manque, une erreur claire est levée.
+
+Principe
+  1. une bête « source » (Cow) par robe (et une pour le veau), construite une fois (maillage remaillé, poids de peau) ;
+  2. pour chaque (robe, pose, image) réellement utilisée : on pose la source, on COPIE ses maillages (sol de la pose figé), on y écrit la couleur de robe aux sommets (albedo_robe sur les coordonnées de repos) ;
+  3. chaque vache placée = un empty (position, cap) + des objets qui PARTAGENT ces maillages (instances : peu de mémoire).
+Cap : le modèle regarde +Y local ; la direction de marche (u, v) du plan est (cos th, sin th) en (u, v) donc (cos th, -sin th) en (X, Y) Blender : rotation z = -th - 90 degres.
+"""
+import math, os, random, importlib
+import numpy as np
+import bpy
+
+MODULE = os.environ.get('WSE_VACHES_MODULE', 'blender_vaches_v3')
+VOXEL = float(os.environ.get('WSE_VACHES_VOXEL', '0.012'))
+
+# poses du plan -> (table, nom dans la table du producteur)
+POSES = {'mange': ('vache', 'mange'), 'rumine': ('vache', 'rumine'), 'couchee': ('vache', 'couchee'), 'marche': ('vache', 'marche'), 'recule': ('vache', 'recule'),
+         'traite': ('vache', 'traite'), 'boit': ('vache', 'boit'), 'debout': ('vache', 'debout'), 'leche': ('vache', 'leche'),
+         'veau': ('veau', 'debout'), 'veau_leve': ('veau', 'tete_levee'), 'veau_couche': ('veau', 'couche'), 'veau_marche': ('veau', 'marche'), 'paire': ('veau', 'tete_biberon')}
+CYCLE_ROBES = ['r01', 'r06', 'r02', 'r07', 'r03', 'r08', 'r11', 'r04', 'r09', 'r12', 'r05', 'r10', 'r01', 'r06', 'r08', 'r02', 'r07', 'r09', 'r03', 'r11']
+NB_IMAGES = {'marche': 3, 'recule': 2, 'mange': 3, 'rumine': 3, 'couchee': 2, 'traite': 2, 'boit': 2, 'debout': 2, 'leche': 2}      # images différentes par (robe, pose) : variété sans exploser la mémoire
+
+
+class Vaches3D:
+    def __init__(s, module=None, voxel=None, collection_nom='vaches3d'):
+        s.m = importlib.import_module(module or MODULE); s.voxel = voxel or VOXEL
+        for nom in ('Cow', 'profil_robe', 'albedo_robe', 'ROBES', 'COW_POSES', 'VEAU_POSES', 'mat_kind'):
+            if not hasattr(s.m, nom): raise RuntimeError('module %s : %s absent' % (s.m.__name__, nom))
+        s.robes = {R['id']: R for R in s.m.ROBES}; s.rang = {}
+        for R in s.m.ROBES: s.rang[R['id']] = [q['id'] for q in s.m.ROBES if q['gab'] == R['gab']].index(R['id'])
+        s.src = {}; s.mail = {}; s.alb = {}; s.mat_robe = None; s.n_inst = 0; s.rnd_robe = 0
+        s.col = bpy.data.collections.new(collection_nom); bpy.context.scene.collection.children.link(s.col)
+        s.stock = bpy.data.collections.new(collection_nom + '_sources'); bpy.context.scene.collection.children.link(s.stock)
+        bpy.context.view_layer.layer_collection.children[s.stock.name].exclude = True      # les sources ne sont ni rendues ni calculées
+
+    # ------------------------------------------------------------------ sources
+    def _source(s, cle):
+        if cle in s.src: return s.src[cle]
+        if cle == 'veau': c = s.m.Cow('veau', voxel=s.voxel)
+        else:
+            prof = s.m.profil_robe(s.robes[cle], s.rang[cle])
+            try: c = s.m.Cow(prof, voxel=s.voxel, robe=s.robes[cle])           # v4 et suivants : la robe est portée par les sommets de la bête
+            except TypeError: c = s.m.Cow(prof, voxel=s.voxel)                   # v3 : robe calculée ici
+        for ob in c.objects() + [c.root]:
+            for col in list(ob.users_collection): col.objects.unlink(ob)
+            s.stock.objects.link(ob)
+        c._look = 'W'; s.src[cle] = c; return c
+
+    def _materiau_robe(s):
+        if s.mat_robe: return s.mat_robe
+        m = bpy.data.materials.new('robe3d'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']
+        b.inputs['Roughness'].default_value = 0.60
+        if 'Specular IOR Level' in b.inputs: b.inputs['Specular IOR Level'].default_value = 0.28
+        if 'Sheen Weight' in b.inputs: b.inputs['Sheen Weight'].default_value = 0.35; b.inputs['Sheen Roughness'].default_value = 0.45
+        at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'alb'; at.attribute_type = 'GEOMETRY'; nt.links.new(at.outputs['Color'], b.inputs['Base Color'])
+        ar = nt.nodes.new('ShaderNodeAttribute'); ar.attribute_name = 'rest'; ar.attribute_type = 'GEOMETRY'
+        mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (90, 90, 90); nt.links.new(ar.outputs['Vector'], mp.inputs['Vector'])
+        nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Detail'].default_value = 4.0; nz.inputs['Roughness'].default_value = 0.6; nt.links.new(mp.outputs['Vector'], nz.inputs['Vector'])
+        bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.18; bp.inputs['Distance'].default_value = 0.004; nt.links.new(nz.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], b.inputs['Normal'])
+        s.mat_robe = m; return m
+
+    # ------------------------------------------------------------------ images posées (maillages figés)
+    def _fn(s, pose):
+        tab, nom = POSES[pose]; T = s.m.COW_POSES if tab == 'vache' else s.m.VEAU_POSES; return T[nom]
+
+    def images(s, pose):
+        """Indices d'images à utiliser pour la pose : pour les allures, les images dont les pattes sont le plus près du sol (jamais une foulée figée en l'air)."""
+        nfr, fn = s._fn(pose)[:2]; k = min(NB_IMAGES.get(pose, 2), nfr)
+        if pose in ('marche', 'recule', 'veau_marche'):
+            sc = []
+            for i in range(nfr):
+                P = fn(i, nfr, {}); sc.append((sum(abs(f[2]) for f in P['feet'].values()), i))
+            sc.sort(); return [i for (_, i) in sc[:max(k, 3)]]
+        return [int(round(j * nfr / k)) % nfr for j in range(k)]
+
+    def maillages(s, robe, pose, i):
+        cle = (robe, pose, i)
+        if cle in s.mail: return s.mail[cle]
+        c = s._source('veau' if pose.startswith('veau') or pose == 'paire' else robe); nfr, fn = s._fn(pose)[:2]
+        c.pose(fn(i, nfr, {})); out = []
+        for ob in c.objects():
+            me = ob.data.copy(); kind = ob['kind']
+            if kind == 'robe' and 'alb' in me.attributes:                        # le producteur a déjà écrit la couleur de robe (v4) : on garde SON matériau
+                mat = s.m.mat_kind(kind, None)
+            elif kind == 'robe':
+                a = np.empty(len(me.vertices) * 3, np.float32); me.attributes['rest'].data.foreach_get('vector', a); a = a.reshape(-1, 3)
+                k2 = (robe, ob.name, len(a))
+                if k2 not in s.alb:
+                    R = s.robes[robe] if robe in s.robes else s.robes['r01']; s.alb[k2] = s.m.albedo_robe(R, a[:, 0], a[:, 1], a[:, 2]).astype(np.float32)
+                al = s.alb[k2]; at = me.attributes.new('alb', 'FLOAT_COLOR', 'POINT'); rgba = np.concatenate([al, np.ones((len(al), 1), np.float32)], 1); at.data.foreach_set('color', rgba.reshape(-1))
+                mat = s._materiau_robe()
+            else: mat = s.m.mat_kind(kind, None)
+            me.materials.clear(); me.materials.append(mat); out.append(me)
+        s.mail[cle] = out; return out
+
+    # ------------------------------------------------------------------ placement
+    def robe_suivante(s):
+        r = CYCLE_ROBES[s.rnd_robe % len(CYCLE_ROBES)]; s.rnd_robe += 1; return r
+
+    def placer(s, u, v, th, pose, z0=0.0, rnd=None):
+        rnd = rnd or random.Random(int(u * 100) * 1000003 + int(v * 100) * 7919)
+        robe = s.robe_suivante() if not pose.startswith('veau') and pose != 'paire' else 'r01'
+        imgs = s.images(pose); i = imgs[rnd.randrange(len(imgs))]
+        root = bpy.data.objects.new('v3d_%s' % pose, None); s.col.objects.link(root)
+        root.location = (u, -v, z0); root.rotation_euler = (0, 0, -th - math.pi / 2)
+        for k, me in enumerate(s.maillages(robe, pose, i)):
+            ob = bpy.data.objects.new('v3d_%s_%d' % (pose, k), me); s.col.objects.link(ob); ob.parent = root
+        s.n_inst += 1; return root
+
+    def peupler(s, cows):
+        for (u, v, th, pose, z0) in cows: s.placer(u, v, th, pose, z0)
+        return s.stats()
+
+    def stats(s):
+        nv = sum(len(me.vertices) for L in s.mail.values() for me in L)
+        return dict(instances=s.n_inst, maillages_uniques=len(s.mail), sommets_uniques=nv, module=s.m.__name__, voxel=s.voxel)
