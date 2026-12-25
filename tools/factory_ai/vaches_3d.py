@@ -22,6 +22,7 @@ POSES = {'mange': ('vache', 'mange'), 'rumine': ('vache', 'rumine'), 'couchee': 
          'traite': ('vache', 'traite'), 'boit': ('vache', 'boit'), 'debout': ('vache', 'debout'), 'leche': ('vache', 'leche'),
          'veau': ('veau', 'debout'), 'veau_leve': ('veau', 'tete_levee'), 'veau_couche': ('veau', 'couche'), 'veau_marche': ('veau', 'marche'), 'paire': ('veau', 'tete_biberon')}
 CYCLE_ROBES = ['r01', 'r06', 'r02', 'r07', 'r03', 'r08', 'r11', 'r04', 'r09', 'r12', 'r05', 'r10', 'r01', 'r06', 'r08', 'r02', 'r07', 'r09', 'r03', 'r11']
+PAIRE_COTE = {'ext': 'pres', 'int': 'loin'}
 NB_IMAGES = {'marche': 3, 'recule': 2, 'mange': 3, 'rumine': 3, 'couchee': 2, 'traite': 2, 'boit': 2, 'debout': 2, 'leche': 2}      # images différentes par (robe, pose) : variété sans exploser la mémoire
 
 
@@ -111,8 +112,49 @@ class Vaches3D:
             ob = bpy.data.objects.new('v3d_%s_%d' % (pose, k), me); s.col.objects.link(ob); ob.parent = root
         s.n_inst += 1; return root
 
+    def placer_paire(s, u, v, th, z0=0.0, cote='loin', image=1, robe='r01'):
+        """Paire veau + éleveur au biberon (modèle du producteur : install_humains / pose_paire / placer_eleveur). Objets vivants dans la scène (une seule paire par image).
+        cote : 'loin' = éleveur du côté le plus éloigné de l'écran (règle de la bibliothèque) ; 'pres' = côté le plus proche (visible, hors d'un obstacle situé derrière)."""
+        from mathutils import Vector
+        from bpy_extras.object_utils import world_to_camera_view
+        m = s.m
+        for nom in ('install_humains', 'pose_paire', 'placer_eleveur', 'VEAU_POSES'):
+            if not hasattr(m, nom): raise RuntimeError('module %s : %s absent (paire impossible)' % (m.__name__, nom))
+        BH = m.install_humains(); sc = bpy.context.scene
+        c = m.Cow('veau', voxel=s.voxel); c.root.location = (u, -v, z0); c.root.rotation_euler = (0, 0, -th - math.pi / 2)
+        hum = BH.Actor(BH.PERSOS['eleveur_biberon']); hum.root.parent = c.root
+        m.pose_paire('tete_biberon')(image, 3, c, hum, None); c._look = 'W'
+        res = (sc.render.resolution_x, sc.render.resolution_y)
+        class _St:
+            @staticmethod
+            def project(pt):
+                q = world_to_camera_view(sc, sc.camera, Vector(pt)); return q.x * res[0], (1 - q.y) * res[1]
+        bpy.context.view_layer.update()
+        if cote == 'loin': m.placer_eleveur(c, hum, _St, None)
+        else:                                                                           # côté proche : on garde le candidat dont l'éleveur est le plus BAS à l'écran
+            best = None
+            for side in (1, -1):
+                f = np.array([-m.HUM_COTE * side, -m.HUM_AVANT]); f /= np.linalg.norm(f); r = np.array([f[1], -f[0]]); mb = c._paire['mb']
+                root = mb[:2] - f * 0.50 - r * 0.08; hum.root.location = (float(root[0]), float(root[1]), 0.0); hum.root.rotation_euler = (0, 0, math.atan2(-f[0], f[1])); bpy.context.view_layer.update()
+                y = _St.project(hum.root.matrix_world.translation)[1]
+                if best is None or y > best[0]: best = (y, root, f)
+            y, root, f = best; hum.root.location = (float(root[0]), float(root[1]), 0.0); hum.root.rotation_euler = (0, 0, math.atan2(-f[0], f[1]))
+        bpy.context.view_layer.update()
+        # couleur de robe du veau : albédo de sommets + matériau commun
+        for ob in c.objects():
+            if ob['kind'] == 'robe':
+                me = ob.data
+                if 'alb' not in me.attributes:
+                    a = np.empty(len(me.vertices) * 3, np.float32); me.attributes['rest'].data.foreach_get('vector', a); a = a.reshape(-1, 3)
+                    al = m.albedo_robe(s.robes[robe], a[:, 0], a[:, 1], a[:, 2]).astype(np.float32); at = me.attributes.new('alb', 'FLOAT_COLOR', 'POINT')
+                    at.data.foreach_set('color', np.concatenate([al, np.ones((len(al), 1), np.float32)], 1).reshape(-1))
+                    me.materials.clear(); me.materials.append(s._materiau_robe())
+        s.n_inst += 1; return c, hum
+
     def peupler(s, cows):
-        for (u, v, th, pose, z0) in cows: s.placer(u, v, th, pose, z0)
+        for (u, v, th, pose, z0) in cows:
+            if pose == 'paire': s.placer_paire(u, v, th, z0, cote=PAIRE_COTE.get(os.environ.get('WSE_MODE', ''), 'loin')); continue
+            s.placer(u, v, th, pose, z0)
         return s.stats()
 
     def stats(s):

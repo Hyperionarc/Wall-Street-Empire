@@ -54,6 +54,7 @@ def mur_ouvert(B, mat, axe, c0, c1, p0, p1, h, ouvertures, lin=None):
 
 
 OUV_LOG = []
+PORTES_NORD_FERMEES = os.environ.get('WSE_PORTES_NORD', 'ferme') == 'ferme'
 COUPE = False        # True pour la vue intérieure (murs est / sud en coupe : vitres translucides)
 
 
@@ -142,7 +143,12 @@ def portes_nord_ouest(B, M):
     """Mur nord (portes de livraison du fourrage + fenêtres hautes) et mur ouest de l'étable : face intérieure ; dessinés aussi à l'extérieur (côtés cachés) pour que les deux vues aient les MÊMES ouvertures."""
     v0 = S['v0']; t = 0.3
     for (i_, nom, a, b, h) in SA.OUV_NORD:
-        cadre_porte(B, M['galva'], 'u', v0 + t / 2, a, b, h, 0.12, 0.17); box_uv(B, M['galva'], a - 0.05, v0 + 0.02, a + 1.0, v0 + 0.1, 0.1, 3.5)      # vantail replié
+        cadre_porte(B, M['galva'], 'u', v0 + t / 2, a, b, h, 0.12, 0.17)
+        if PORTES_NORD_FERMEES:                                                                                  # portes de livraison FERMÉES (vantaux pleins) : plus de vide visible à travers
+            box_uv(B, M['vert'], a + 0.02, v0 + 0.03, b - 0.02, v0 + 0.11, 0.05, h - 0.05)
+            for k in range(1, 4): box_uv(B, M['galva'], a + (b - a) * k / 4 - 0.02, v0 + 0.11, a + (b - a) * k / 4 + 0.02, v0 + 0.13, 0.05, h - 0.05)
+            box_uv(B, M['beton_clair'], a - 0.1, v0 - 0.9, b + 0.1, v0, 0.0, 0.05)                                  # seuil / parvis béton à l'extérieur de la porte
+        else: box_uv(B, M['galva'], a - 0.05, v0 + 0.02, a + 1.0, v0 + 0.1, 0.1, 3.5)      # vantail replié
     for (a_, b_, z0, z1) in SA.fen_nord(): fenetre(B, M, 'u', v0 + t, a_, b_, z0, z1, 0.07)
     for (a_, b_, z0, z1) in SA.FEN_OUEST: fenetre(B, M, 'v', S['u0'] + t, a_, b_, z0, z1, 0.07)
 
@@ -383,9 +389,9 @@ def niches_ext(M, rnd):
     rail_poly(B_static, M, [(N['u0'] - 0.2, N['v'] + 0.9), (N['u0'] - 0.2, N['v'] + 3.6), (N['u0'] + N['n'] * N['pas'] + 0.4, N['v'] + 3.6), (N['u0'] + N['n'] * N['pas'] + 0.4, N['v'] + 0.9)], 1.1, 2, pas=2.4)
     for k in range(5):
         u = N['u0'] + k * N['pas'] + 0.8
-        if k == 2 and backend_vaches() == 'lib': placer_vache(M, rnd, u, N['v'] + 2.5, -math.pi / 2, 'paire'); continue       # veau + éleveur au biberon (bibliothèque)
+        if k == 2 and backend_vaches() in ('lib', '3d'): placer_vache(M, rnd, u, N['v'] + 2.5, -math.pi / 2, 'paire'); continue       # veau + éleveur au biberon (bibliothèque)
         placer_vache(M, rnd, u + (0.1 if k in (1, 3) else 0.0), N['v'] + (2.3 if k in (1, 3) else 1.9), math.pi / 2 + (k - 2) * 0.2, 'veau_couche' if k == 3 else 'veau')
-    if backend_vaches() == 'lib': return
+    if backend_vaches() in ('lib', '3d'): return
     uk = N['u0'] + 2 * N['pas'] + 0.8                                                                                                     # un éleveur donne le biberon au veau de la 3e niche
     cyl(B_static, M['etiquette'], P(uk, N['v'] + 1.2, 0.80), P(uk, N['v'] + 1.55, 0.62), 0.045, 8); cyl(B_static, M['jaune'], P(uk, N['v'] + 1.55, 0.62), P(uk, N['v'] + 1.62, 0.58), 0.02, 6)
 
@@ -447,7 +453,7 @@ def tracteur_remorque(M, u, v):
 
 # ----------------------------------------------------------------------------------------------------------------------------------- arbres
 def arbres(B, M, rnd):
-    pts = [(59.0, 1.0), (59.0, 8.0), (2.0, 19.5), (3.5, 17.0), (31.0, 1.2), (36.0, 1.5), (41, 1.0), (22.0, 1.0), (58.5, 52.5)]
+    pts = [(59.0, 1.0), (59.0, 8.0), (2.0, 19.5), (3.5, 17.0), (31.0, 1.2), (36.0, 1.5), (41, 1.0), (22.0, 1.0)]
     for (u, v) in pts:
         h = rnd.uniform(5.5, 8.0); cyl(B, M['sombre'], P(u, v, 0), P(u, v, h * 0.55), 0.22, 8, 0.12)
         for k in range(5):
@@ -468,7 +474,7 @@ def peuplement_ext(M, rnd):
     # près de l'abreuvoir
     vache_obj(M, rnd, 54.0, 29.0 + 1.5, -math.pi / 2, 'basse')
     # humains
-    if backend_vaches() != 'lib': humain('eleveur', 'travail_penche', NA['u0'] + 2 * NA['pas'] + 0.8, NA['v'] + 0.78, (0, 1), 1)                                      # biberon au veau de la 3e niche
+    if backend_vaches() not in ('lib', '3d'): humain('eleveur', 'travail_penche', NA['u0'] + 2 * NA['pas'] + 0.8, NA['v'] + 0.78, (0, 1), 1)                                      # biberon au veau de la 3e niche
     humain('conducteur_camion', 'tablette', 17.5, 56.0, (-1, 0), 0)
     humain('technicienne', 'tuyau', 8.9, 55.6, (-0.4, -1), 1, dict(), 0.0)
     humain('eleveur', 'marche', 47.6, 56.3, (0, -1), 1) if False else None
@@ -582,7 +588,7 @@ def principal():
     print('scene construite en %.0f s : %d vaches, %d humains' % (time.time() - t0, len(COWS), len(HUMAINS)))
     zone = tuple(float(x) for x in a.zone.split(',')) if a.zone else None
     if backend_vaches() == '3d' and COWS:
-        import vaches_3d; t3 = time.time(); V3 = vaches_3d.Vaches3D(); st3 = V3.peupler(COWS); print('vaches 3D en scene (%.0f s) : %s' % (time.time() - t3, st3)); STATS3D.update(st3)
+        import vaches_3d; os.environ['WSE_MODE'] = a.mode; t3 = time.time(); V3 = vaches_3d.Vaches3D(); st3 = V3.peupler(COWS); print('vaches 3D en scene (%.0f s) : %s' % (time.time() - t3, st3)); STATS3D.update(st3)
     BC.rendre(sc, out, zone=zone)
     if backend_vaches() == 'lib' and COWS: ajouter_vaches_lib(sc, co, cp, res, a.pct, zone, out)
     grade(out)
