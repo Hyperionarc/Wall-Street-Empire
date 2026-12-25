@@ -41,7 +41,10 @@ class Vaches3D:
     # ------------------------------------------------------------------ sources
     def _source(s, cle):
         if cle in s.src: return s.src[cle]
-        if cle == 'veau': c = s.m.Cow('veau', voxel=s.voxel)
+        if cle.startswith('veau'):
+            rv = cle.split(':')[1] if ':' in cle else 'r01'
+            try: c = s.m.Cow('veau', voxel=s.voxel, robe=s.robes[rv])
+            except TypeError: c = s.m.Cow('veau', voxel=s.voxel)
         else:
             prof = s.m.profil_robe(s.robes[cle], s.rang[cle])
             try: c = s.m.Cow(prof, voxel=s.voxel, robe=s.robes[cle])           # v4 et suivants : la robe est portée par les sommets de la bête
@@ -81,7 +84,7 @@ class Vaches3D:
     def maillages(s, robe, pose, i):
         cle = (robe, pose, i)
         if cle in s.mail: return s.mail[cle]
-        c = s._source('veau' if pose.startswith('veau') or pose == 'paire' else robe); nfr, fn = s._fn(pose)[:2]
+        c = s._source(('veau:' + robe) if (pose.startswith('veau') or pose == 'paire') else robe); nfr, fn = s._fn(pose)[:2]
         c.pose(fn(i, nfr, {})); out = []
         for ob in c.objects():
             me = ob.data.copy(); kind = ob['kind']
@@ -102,9 +105,9 @@ class Vaches3D:
     def robe_suivante(s):
         r = CYCLE_ROBES[s.rnd_robe % len(CYCLE_ROBES)]; s.rnd_robe += 1; return r
 
-    def placer(s, u, v, th, pose, z0=0.0, rnd=None):
+    def placer(s, u, v, th, pose, z0=0.0, rnd=None, robe=None):
         rnd = rnd or random.Random(int(u * 100) * 1000003 + int(v * 100) * 7919)
-        robe = s.robe_suivante() if not pose.startswith('veau') and pose != 'paire' else 'r01'
+        robe = robe or (s.robe_suivante() if not pose.startswith('veau') and pose != 'paire' else 'r06')
         imgs = s.images(pose); i = imgs[rnd.randrange(len(imgs))]
         root = bpy.data.objects.new('v3d_%s' % pose, None); s.col.objects.link(root)
         root.location = (u, -v, z0); root.rotation_euler = (0, 0, -th - math.pi / 2)
@@ -112,7 +115,11 @@ class Vaches3D:
             ob = bpy.data.objects.new('v3d_%s_%d' % (pose, k), me); s.col.objects.link(ob); ob.parent = root
         s.n_inst += 1; return root
 
-    def placer_paire(s, u, v, th, z0=0.0, cote='loin', image=1, robe='r01'):
+    def _source_neuf_veau(s, robe):
+        try: return s.m.Cow('veau', voxel=s.voxel, robe=s.robes[robe])
+        except TypeError: return s.m.Cow('veau', voxel=s.voxel)
+
+    def placer_paire(s, u, v, th, z0=0.0, cote='loin', image=1, robe='r06'):
         """Paire veau + éleveur au biberon (modèle du producteur : install_humains / pose_paire / placer_eleveur). Objets vivants dans la scène (une seule paire par image).
         cote : 'loin' = éleveur du côté le plus éloigné de l'écran (règle de la bibliothèque) ; 'pres' = côté le plus proche (visible, hors d'un obstacle situé derrière)."""
         from mathutils import Vector
@@ -121,7 +128,7 @@ class Vaches3D:
         for nom in ('install_humains', 'pose_paire', 'placer_eleveur', 'VEAU_POSES'):
             if not hasattr(m, nom): raise RuntimeError('module %s : %s absent (paire impossible)' % (m.__name__, nom))
         BH = m.install_humains(); sc = bpy.context.scene
-        c = m.Cow('veau', voxel=s.voxel); c.root.location = (u, -v, z0); c.root.rotation_euler = (0, 0, -th - math.pi / 2)
+        c = s._source_neuf_veau(robe); c.root.location = (u, -v, z0); c.root.rotation_euler = (0, 0, -th - math.pi / 2)
         hum = BH.Actor(BH.PERSOS['eleveur_biberon']); hum.root.parent = c.root
         m.pose_paire('tete_biberon')(image, 3, c, hum, None); c._look = 'W'
         res = (sc.render.resolution_x, sc.render.resolution_y)
@@ -151,8 +158,36 @@ class Vaches3D:
                     me.materials.clear(); me.materials.append(s._materiau_robe())
         s.n_inst += 1; return c, hum
 
+    # ------------------------------------------------------------------ choix des robes du troupeau (consignes d'audit v42)
+    PALETTE = {'r04': 3.8, 'r06': 3.8, 'r01': 2.8, 'r09': 1.0, 'r11': 1.0, 'r12': 0.8, 'r02': 0.6, 'r03': 0.4, 'r07': 0.3, 'r10': 0.2}      # r05 (uni saumon) et r08 (oeil ténu) : jamais
+    GROUPES_PROCHES = [{'r01', 'r04', 'r02'}, {'r10', 'r11'}, {'r09', 'r12', 'r07'}]                                                       # robes qu'on ne met pas côte à côte (auditeur : distances couleur < 25)
+
+    def choisir_robes(s, cows, rayon=4.2):
+        """Une robe par vache : jamais la même (ni une robe proche) qu'une voisine à moins de `rayon` m ; r01 évitée au premier plan face à la caméra ; répartition proche de PALETTE."""
+        rnd = random.Random(2026); sel = {}; compte = {k: 0 for k in s.PALETTE}
+        adultes = [(i, c) for i, c in enumerate(cows) if not (c[3].startswith('veau') or c[3] == 'paire')]
+        prof = sorted((c[0] + c[1]) for _, c in adultes) or [0.0]
+        for (i, (u, v, th, pose, z0)) in adultes:
+            rang = prof.index(u + v) / max(1, len(prof) - 1); face = math.cos(th) + math.sin(th)
+            d2 = lambda j: (cows[j][0] - u) ** 2 + (cows[j][1] - v) ** 2
+            voisines = [sel[j] for j in sel if d2(j) < rayon ** 2]; proches = [sel[j] for j in sel if d2(j) < 2.0 ** 2]
+            interdit = set(voisines)
+            for g in s.GROUPES_PROCHES:
+                if any(r in g for r in proches): interdit |= g
+            cand = [r for r in s.PALETTE if r not in interdit] or [r for r in s.PALETTE if r not in set(proches)] or list(s.PALETTE)
+            def poids(r):
+                w = s.PALETTE[r] / (1.0 + 0.35 * compte[r])
+                if r == 'r01' and rang > 0.55 and face > 0.5: w *= 0.05                      # r01 : oeil ténu, pas au premier plan face caméra
+                return w
+            ws = [poids(r) for r in cand]; r = rnd.choices(cand, ws)[0]; sel[i] = r; compte[r] += 1
+        return sel
+
     def peupler(s, cows):
-        for (u, v, th, pose, z0) in cows:
+        s.sel = s.choisir_robes(cows); self_veau = ['r06', 'r09', 'r12']; kv = 0
+        for ii, (u, v, th, pose, z0) in enumerate(cows):
+            if pose.startswith('veau') and pose != 'paire':
+                s.placer(u, v, th, pose, z0, robe=self_veau[kv % 3]); kv += 1; continue
+            if pose != 'paire' and ii in s.sel: s.placer(u, v, th, pose, z0, robe=s.sel[ii]); continue
             if pose == 'paire': s.placer_paire(u, v, th, z0, cote=PAIRE_COTE.get(os.environ.get('WSE_MODE', ''), 'loin')); continue
             s.placer(u, v, th, pose, z0)
         return s.stats()
