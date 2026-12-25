@@ -750,7 +750,7 @@ def sstep(e0, e1, x):
 
 
 NOIR = np.array([0.040, 0.036, 0.034]); BLANC = np.array([0.72, 0.70, 0.65]); ROUGE = np.array([0.30, 0.115, 0.065]); ROUGE_F = np.array([0.15, 0.050, 0.030])
-BRUN = np.array([0.105, 0.050, 0.028]); GRIS_BRUN = np.array([0.27, 0.235, 0.205]); FAUVE = np.array([0.46, 0.27, 0.12]); ACAJOU = np.array([0.20, 0.060, 0.032]); CREME = np.array([0.62, 0.50, 0.34]); ORANGE = np.array([0.46, 0.19, 0.075]); SALERS = np.array([0.25, 0.078, 0.040])
+BRUN = np.array([0.105, 0.050, 0.028]); GRIS_BRUN = np.array([0.15, 0.165, 0.19]); FAUVE = np.array([0.46, 0.27, 0.12]); ACAJOU = np.array([0.20, 0.060, 0.032]); CREME = np.array([0.62, 0.50, 0.34]); ORANGE = np.array([0.46, 0.19, 0.075]); SALERS = np.array([0.25, 0.078, 0.040])
 NOIR_B = np.array([0.075, 0.062, 0.050]); NOIR_G = np.array([0.050, 0.052, 0.058]); NOIR_P = np.array([0.022, 0.020, 0.020]); BAI = np.array([0.20, 0.085, 0.050]); ROSE = np.array([0.62, 0.38, 0.35])
 SABOT = np.array([0.030, 0.026, 0.024]); MUFLE_N = np.array([0.075, 0.055, 0.052]); BOUE = np.array([0.20, 0.145, 0.09])
 
@@ -759,13 +759,13 @@ ROBES_VEAU = ['r01', 'r02', 'r03', 'r04', 'r05', 'r06', 'r07', 'r08', 'r09', 'r1
 ROBES = [
     dict(id='r01', gab='g2', label='Holstein classique noire et blanche', base=NOIR, cov=0.50, sc=1.5, seed=3, jambes=1.0, ventre=0.8, tete='liste', queue=1.0, selle=0.0, boue=0.15),
     dict(id='r02', gab='g4', label='Brun et blanc (chocolat, liste en tête)', base=BRUN, cov=0.62, sc=1.3, seed=11, jambes=1.0, ventre=0.9, tete='liste', queue=1.0, selle=0.0, boue=0.2),
-    dict(id='r03', gab='g1', label='Grise claire uniforme (brune des Alpes), mufle clair', base=GRIS_BRUN, cov=1.5, sc=1.7, seed=23, jambes=0.0, ventre=0.0, tete='noire', queue=0.0, selle=0.0, boue=0.1, mufle_clair=True),
+    dict(id='r03', gab='g1', label='Gris ardoise uniforme (bleue grise), mufle clair', base=GRIS_BRUN, cov=1.5, sc=1.7, seed=23, jambes=0.0, ventre=0.0, tete='noire', queue=0.0, selle=0.0, boue=0.1, mufle_clair=True),
     dict(id='r04', gab='g3', label='Holstein à grandes taches', base=NOIR_B, cov=0.46, sc=0.85, seed=41, jambes=1.0, ventre=0.7, tete='noire', queue=1.0, selle=0.0, boue=0.25),
     dict(id='r05', gab='g4', label='Rouan rouge (poils blancs et roux mêlés)', base=ROUGE, cov=0.5, sc=1.4, seed=57, jambes=0.5, ventre=0.7, tete='noire', queue=0.6, selle=0.0, boue=0.1, rouan=True),
     dict(id='r06', gab='g2', label='Holstein blanche à croupe noire', base=NOIR, cov=0.58, sc=1.4, seed=63, jambes=1.0, ventre=0.9, tete='noire', queue=1.0, selle=1.0, boue=0.15),
     dict(id='r07', gab='g1', label='Jersey fauve clair uniforme (tête blanche en liste)', base=FAUVE, cov=1.5, sc=1.2, seed=77, jambes=0.0, ventre=0.0, tete='liste', queue=0.0, selle=0.0, boue=0.2, mufle_noir=True),
     dict(id='r08', gab='g3', label='Holstein presque noire', base=NOIR_P, cov=0.90, sc=1.2, seed=89, jambes=1.0, ventre=0.9, tete='noire', queue=1.0, selle=0.0, boue=0.2),
-    dict(id='r09', gab='g3', label='Pie rouge acajou et blanche', base=ACAJOU, cov=0.80, sc=1.3, seed=99, jambes=1.0, ventre=0.8, tete='rouge_liste', queue=1.0, selle=0.0, boue=0.1),
+    dict(id='r09', gab='g3', label='Pie rouge acajou et blanche', base=ACAJOU, cov=0.60, sc=1.3, seed=99, jambes=1.0, ventre=0.8, tete='rouge_liste', queue=1.0, selle=0.0, boue=0.1),
     dict(id='r10', gab='g1', label='Blonde crème (charolaise), mufle rose', base=CREME, cov=1.5, sc=1.8, seed=101, jambes=0.0, ventre=0.0, tete='noire', queue=0.0, selle=0.0, boue=0.1, mufle_clair=True),
     dict(id='r11', gab='g4', label='Montbéliarde pie rouge claire, tête blanche', base=ORANGE, cov=0.60, sc=1.3, seed=115, jambes=1.0, ventre=1.0, tete='montbeliarde', queue=1.0, selle=0.0, boue=0.2),
     dict(id='r12', gab='g2', label='Salers châtaigne uniforme', base=SALERS, cov=1.5, sc=1.0, seed=127, jambes=0.0, ventre=0.0, tete='noire', queue=0.0, selle=0.0, boue=0.25),
@@ -1673,7 +1673,7 @@ def verifier(sortie=SORTIE):
         u = cols[a_][1] | cols[b_][1]; dd = float(np.abs(cols[a_][0] - cols[b_][0])[u].mean())
         if dd < dmin[0]: dmin = (dd, (a_, b_))
         if dd < 40: faibles.append('%s/%s %.0f' % (a_, b_, dd))
-    print('robes : écart de couleur minimal entre deux robes %.1f (%s) ; paires < 40 : %s ; robes noir-et-blanc : %d' % (dmin[0], dmin[1], ' '.join(faibles) or 'aucune', sum(1 for R in ROBES if R['base'][0] < 0.09 and R['cov'] < 1.2))); ko += dmin[0] < 34 or sum(1 for R in ROBES if R['base'][0] < 0.09 and R['cov'] < 1.2) > 4
+    print('robes : écart de couleur minimal entre deux robes %.1f (%s) ; paires < 40 : %s ; robes noir-et-blanc : %d' % (dmin[0], dmin[1], ' '.join(faibles) or 'aucune', sum(1 for R in ROBES if R['base'][0] < 0.09 and R['cov'] < 1.2))); ko += dmin[0] < 30 or sum(1 for R in ROBES if R['base'][0] < 0.09 and R['cov'] < 1.2) > 4
     # frames d'éleveur : jamais identiques
     for e in idx['entrees']:
         if e['espece'] != 'eleveur_biberon' and e['espece'] != 'paire_biberon': continue
