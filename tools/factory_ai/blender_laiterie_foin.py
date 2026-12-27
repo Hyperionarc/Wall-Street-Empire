@@ -93,22 +93,22 @@ def mat_trace(nom, rgb, alpha):
 def creer_matieres(M):
     """Ajoute à M toutes les matières foin/paille/ensilage v18."""
     # sous-couche des tas (plus sombre que les brins : de la profondeur entre les brins)
-    M['f_foin'] = mat_fourrage('f_foin', (0.50, 0.38, 0.14), (0.66, 0.50, 0.20), (0.40, 0.33, 0.13))
+    M['f_foin'] = mat_fourrage('f_foin', (0.66, 0.50, 0.18), (0.84, 0.66, 0.26), (0.52, 0.40, 0.15))
     M['f_foin_vert'] = mat_fourrage('f_foin_vert', (0.38, 0.38, 0.13), (0.52, 0.48, 0.18), (0.34, 0.30, 0.12))
-    M['f_ensilage'] = mat_fourrage('f_ensilage', (0.40, 0.36, 0.11), (0.58, 0.50, 0.18), (0.30, 0.30, 0.10), rug=0.78, patch=2.2, grain=40.0, bump=1.6, fin=90.0, brin=0.35, spec=0.4)
+    M['f_ensilage'] = mat_fourrage('f_ensilage', (0.30, 0.34, 0.09), (0.46, 0.48, 0.14), (0.22, 0.27, 0.08), rug=0.62, patch=2.0, grain=30.0, bump=0.7, fin=60.0, brin=0.25, spec=0.55)
     M['f_ration'] = mat_fourrage('f_ration', (0.34, 0.27, 0.12), (0.52, 0.42, 0.17), (0.26, 0.26, 0.10), rug=0.82, patch=2.6, grain=55.0, bump=1.4, fin=100.0, brin=0.45)
     M['f_paille'] = mat_fourrage('f_paille', (0.70, 0.53, 0.20), (0.88, 0.70, 0.32), (0.56, 0.42, 0.16), rug=0.9, patch=1.6, grain=80.0, bump=0.9, fin=130.0, brin=0.5, spec=0.2)
     M['f_litiere'] = mat_fourrage('f_litiere', (0.70, 0.57, 0.30), (0.84, 0.72, 0.42), (0.55, 0.44, 0.22), rug=0.92, patch=1.8, grain=90.0, bump=0.8, fin=160.0, brin=0.55, spec=0.15)
     M['f_fumier'] = mat_fourrage('f_fumier', (0.24, 0.17, 0.09), (0.38, 0.27, 0.13), (0.18, 0.13, 0.07), rug=0.55, patch=3.0, grain=45.0, bump=1.3, fin=75.0, brin=0.4, spec=0.5)
     # brins : teintes
-    M['b_or'] = mat_brin('b_or', (0.82, 0.64, 0.24), (0.93, 0.78, 0.36))
-    M['b_pale'] = mat_brin('b_pale', (0.90, 0.78, 0.44), (0.97, 0.88, 0.58))
+    M['b_or'] = mat_brin('b_or', (0.92, 0.72, 0.26), (1.0, 0.86, 0.40))
+    M['b_pale'] = mat_brin('b_pale', (0.97, 0.85, 0.48), (1.0, 0.94, 0.64))
     M['b_vert'] = mat_brin('b_vert', (0.52, 0.55, 0.20), (0.66, 0.66, 0.26))
     M['b_sec'] = mat_brin('b_sec', (0.50, 0.38, 0.18), (0.64, 0.50, 0.24))
     M['b_paille'] = mat_brin('b_paille', (0.78, 0.63, 0.32), (0.90, 0.78, 0.46))
     M['b_paille_s'] = mat_brin('b_paille_s', (0.58, 0.46, 0.24), (0.70, 0.57, 0.31))
-    M['b_ensil'] = mat_brin('b_ensil', (0.62, 0.55, 0.20), (0.76, 0.68, 0.30), rug=0.6, spec=0.5)
-    M['b_ensil_s'] = mat_brin('b_ensil_s', (0.40, 0.38, 0.12), (0.52, 0.46, 0.18), rug=0.6, spec=0.5)
+    M['b_ensil'] = mat_brin('b_ensil', (0.44, 0.48, 0.14), (0.58, 0.60, 0.20), rug=0.6, spec=0.5)
+    M['b_ensil_s'] = mat_brin('b_ensil_s', (0.28, 0.32, 0.09), (0.38, 0.42, 0.13), rug=0.6, spec=0.5)
     M['filet'] = mat_simple('filet_balle', (0.80, 0.78, 0.68), 0.55, 0.0, bevel=0.0)
     M['ficelle'] = mat_simple('ficelle', (0.62, 0.48, 0.24), 0.75, 0.0, bevel=0.0)
     M['ficelle_b'] = mat_simple('ficelle_bleue', (0.14, 0.28, 0.58), 0.6, 0.0, bevel=0.0)
@@ -122,9 +122,10 @@ PALETTE_BRINS = {
     'foin': (('b_or', 4), ('b_pale', 3), ('b_sec', 1.2), ('b_vert', 1.0)),
     'foin_vert': (('b_vert', 4), ('b_or', 2), ('b_pale', 1), ('b_sec', 0.8)),
     'ration': (('b_sec', 3), ('b_ensil_s', 2), ('b_or', 2), ('b_vert', 1.5), ('b_ensil', 1)),
-    'ensilage': (('b_ensil', 4), ('b_ensil_s', 3), ('b_pale', 0.6)),
+    'ensilage': (('b_ensil', 4), ('b_ensil_s', 3.5), ('b_vert', 1.0)),
     'paille': (('b_paille', 4), ('b_pale', 2), ('b_paille_s', 2)),
     'litiere': (('b_paille', 4), ('b_pale', 1.5), ('b_paille_s', 2.5)),
+    'litiere_s': (('b_paille_s', 4), ('b_sec', 2.5), ('b_paille', 1.0)),
 }
 
 
@@ -211,18 +212,20 @@ def tas_table(BH, M, rng, c, sg, w, va, vb, type_='foin', hauteur=0.5, seed=1):
     sil = type_ in ('ensilage', 'ration')
     def hf(U, V):
         t = (U - c) * sg; s = np.clip(t / w, -0.2, 1.4)
-        eaten = 0.38 + 0.62 * sstep(0.25, 0.62, nz.fbm(V, 0.5, 0.55, 3))                       # zones plus ou moins mangées le long du tas
+        eaten = 0.16 + 0.84 * sstep(0.28, 0.66, nz.fbm(V, 0.5, 0.55, 3))                       # zones plus ou moins mangées le long du tas
         crete = 0.52 + 0.12 * (nz(V, 2.0, 0.8) - 0.5)
         prof = sstep(0.0, crete, s) ** (1.4 if not sil else 1.1) * (1 - sstep(crete + 0.14, 1.0 + 0.05 * nz(V, 3.0, 1.3), s))
         # front mangé : bord irrégulier côté cornadis (dents)
-        dent = 0.04 + 0.09 * nz.fbm(V, 7.0, 6.0, 2)
-        mang = sstep(dent, dent + 0.18, s)
+        bande = 0.03 + 0.34 * sstep(0.38, 0.62, nz.fbm(V, 2.2, 0.45, 2))                          # bande nue devant le cornadis : le tas est mangé jusqu'à 35 % de la largeur par endroits
+        dent = bande + 0.08 * nz.fbm(V, 7.0, 6.0, 2)
+        mang = sstep(dent, dent + 0.16, s)
         ends = sstep(va, va + 0.45 + 0.2 * nz(V, 1.0, 2.0), V) * (1 - sstep(vb - 0.45 - 0.2 * nz(V, 5.0, 2.0), vb, V))
         grosses = nz.fbm(U, V, 2.6 if not sil else 4.5, 3)
         petites = nz.fbm(U, V, 9.0 if not sil else 16.0, 3)
         lumps = 0.65 + 0.7 * grosses
-        if sil: lumps = 0.55 + 0.9 * np.abs(2 * grosses - 1) ** 0.8                                 # ensilage : amas grumeleux
-        h = hauteur * prof * eaten * mang * ends * lumps + (0.012 if not sil else 0.02) * (petites - 0.5) * (prof > 0.05)
+        if type_ == 'ration': lumps = 0.55 + 0.9 * np.abs(2 * grosses - 1) ** 0.8                  # ration : amas grumeleux
+        if type_ == 'ensilage': lumps = 0.88 + 0.22 * grosses                                      # ensilage : masse tassée, surface presque lisse
+        h = hauteur * prof * eaten * mang * ends * lumps + ((0.012 if not sil else 0.02) if type_ != 'ensilage' else 0.007) * (petites - 0.5) * (prof > 0.05)
         return np.where((prof * mang * ends * eaten) > 0.02, np.maximum(h, 0.0), 0.0)
     umin = c - sg * 0.05; umax = c + sg * w * 1.12
     u0, u1 = min(umin, umax), max(umin, umax)
@@ -232,8 +235,8 @@ def tas_table(BH, M, rng, c, sg, w, va, vb, type_='foin', hauteur=0.5, seed=1):
     area = (u1 - u0) * (vb - va)
     pal = 'foin' if type_ == 'foin' else type_
     if sil:
-        brins(BH, M, None, int(area * 420), rng, hf, u0, va, u1, vb, L=(0.04, 0.12), W=(0.025, 0.05), pal=pal, lever=(0.0, 0.03), masque=lambda U, V: hf(U, V) > 0.04, pose=0.006)
-        brins(BH, M, None, int(area * 260), rng, hf, u0, va, u1, vb, L=(0.12, 0.30), W=(0.012, 0.025), pal=pal, lever=(0.0, 0.05), masque=lambda U, V: hf(U, V) > 0.04)
+        brins(BH, M, None, int(area * (420 if type_ == 'ration' else 300)), rng, hf, u0, va, u1, vb, L=(0.04, 0.12), W=(0.025, 0.05), pal=pal, lever=(0.0, 0.03), masque=lambda U, V: hf(U, V) > 0.04, pose=0.006)
+        brins(BH, M, None, int(area * (260 if type_ == 'ration' else 60)), rng, hf, u0, va, u1, vb, L=(0.12, 0.30), W=(0.012, 0.025), pal=pal, lever=(0.0, 0.05), masque=lambda U, V: hf(U, V) > 0.04)
     else:
         brins(BH, M, None, int(area * 900), rng, hf, u0, va, u1, vb, L=(0.14, 0.42), W=(0.012, 0.028), pal=pal, lever=(0.0, 0.07), axe=math.pi / 2, poids_axe=0.15, masque=lambda U, V: hf(U, V) > 0.035)
     # restes repoussés / tombés : brins couchés au pied du tas et sur le bord de la table, côté cornadis (dessous du râtelier) et allée
@@ -244,14 +247,15 @@ def tas_table(BH, M, rng, c, sg, w, va, vb, type_='foin', hauteur=0.5, seed=1):
 
 
 # ---------------------------------------------------------------------------------------------------------------- litière de logette
-def litiere(BH, M, rng, a, b, v0, v1, sens, seed=1, souillure=0.0):
+def litiere(BH, M, rng, a, b, v0, v1, sens, seed=1, souillure=None):
     """Litière d'une logette [a,b]x[v0,v1] : épaisse à l'arrière (seuil), mince côté allée, creux de couchage, empreintes, bords remontés ; brins de paille en surface.
     sens = +1 si l'arrière est vers +u. souillure : part de surface couverte de fumier mêlé."""
     nz = Bruit(seed * 11 + 5)
+    if souillure is None: souillure = 1 if rng.random() < 0.4 else 0                                   # ~40 % des logettes souillées, le reste propre
     def hf(U, V):
         s = np.clip(((U - a) / (b - a)) if sens > 0 else ((b - U) / (b - a)), 0.0, 1.0)             # 0 = côté allée, 1 = arrière
-        e = 0.05 + 0.07 * sstep(0.0, 1.0, s)                                                          # 5 à 12 cm
-        creux = 0.04 * np.exp(-(((s - 0.45) / 0.22) ** 2 + ((V - (v0 + v1) / 2) / 0.30) ** 2))
+        e = (0.05 if souillure else 0.07) + (0.07 if souillure else 0.08) * sstep(0.0, 1.0, s)          # propre : 7 à 15 cm ; souillée : 5 à 12 cm
+        creux = 0.065 * np.exp(-(((s - 0.45) / 0.26) ** 2 + ((V - (v0 + v1) / 2) / 0.34) ** 2))
         reli = 0.04 * (nz.fbm(U, V, 4.0, 3) - 0.5) + 0.012 * (nz(U, V, 18.0) - 0.5)
         bord = 0.03 * (np.exp(-((V - v0) / 0.12) ** 2) + np.exp(-((V - v1) / 0.12) ** 2))
         pas = 0.0
@@ -262,7 +266,12 @@ def litiere(BH, M, rng, a, b, v0, v1, sens, seed=1, souillure=0.0):
         return np.where(marge > 0.02, np.maximum(h * marge, 0.012), 0.0)
     champ(BH, M['f_litiere'], a + 0.03, v0 + 0.04, b - 0.03, v1 - 0.04, hf, step=0.07)
     n = int((b - a) * (v1 - v0) * 240)
-    brins(BH, M, None, n, rng, hf, a + 0.05, v0 + 0.06, b - 0.05, v1 - 0.06, L=(0.10, 0.32), W=(0.010, 0.022), pal='litiere', lever=(0.0, 0.04), pose=0.008)
+    brins(BH, M, None, n, rng, hf, a + 0.05, v0 + 0.06, b - 0.05, v1 - 0.06, L=(0.10, 0.32), W=(0.010, 0.022), pal='litiere_s' if souillure else 'litiere', lever=(0.0, 0.04), pose=0.008)
+    if souillure:                                                                                     # souillure : 1 à 2 petites bouses mêlées à la paille, côté arrière, jamais plus de 0,5 m
+        for k in range(rng.choice((1, 2))):
+            ss = rng.uniform(0.55, 0.9); cu_ = (a + (b - a) * ss) if sens > 0 else (b - (b - a) * ss); cv_ = rng.uniform(v0 + 0.3, v1 - 0.3)
+            galette_fumier(BH, M, rng, cu_, cv_, rng.uniform(0.18, 0.28), rng.uniform(0.16, 0.26), h=0.03, seed=seed * 3 + k, zb=float(hf(np.array(cu_), np.array(cv_))) - 0.01)
+            brins(BH, M, None, 8, rng, hf, cu_ - 0.3, cv_ - 0.3, cu_ + 0.3, cv_ + 0.3, L=(0.10, 0.25), W=(0.010, 0.02), pal='litiere_s', lever=(0.0, 0.03), pose=0.012, sol=0.03)
     return hf
 
 

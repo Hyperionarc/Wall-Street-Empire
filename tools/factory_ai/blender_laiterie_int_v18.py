@@ -99,7 +99,17 @@ def construire_int(X, M, rnd, avec_humains=True):
     def tache(cu, cv, rx, ry, mat=None, z=0.02, n=9):
         pts = [(cu + rx * math.cos(2 * math.pi * k / n) * rnd.uniform(0.7, 1.15), cv + ry * math.sin(2 * math.pi * k / n) * rnd.uniform(0.7, 1.15)) for k in range(n)]
         if mat is None or mat is M['fumier']:                                                                  # v18 : galette modelée (relief, bord irrégulier) au lieu d'une plaque plate
-            FO.galette_fumier(BH, M, frng, cu, cv, rx, ry, h=(0.03 if z < 0.1 else 0.06), seed=int(cu * 13 + cv * 7), zb=(0.04 if z < 0.1 else 0.0)); return
+            # v18 : jamais de nappe de 3 m : on sème 1 à 4 galettes de 0,5 à 1 m, bien séparées (pas de fusion), avec relief et brins de paille
+            nb_ = max(1, min(4, int(round(rx * ry * 2.2)))); pl_ = []
+            for q_ in range(nb_ * 6):
+                if len(pl_) >= nb_: break
+                gx = cu + frng.uniform(-1, 1) * max(rx - 0.3, 0.0); gy = cv + frng.uniform(-1, 1) * max(ry - 0.3, 0.0)
+                gr = frng.uniform(0.26, 0.5); gq = gr * frng.uniform(0.8, 1.25)
+                if all(math.hypot(gx - o[0], gy - o[1]) > (gr + o[2]) * 1.35 + 0.15 for o in pl_): pl_.append((gx, gy, max(gr, gq)))
+                else: continue
+                FO.galette_fumier(BH, M, frng, gx, gy, gr, gq, h=(0.03 if z < 0.1 else 0.05), seed=int(gx * 13 + gy * 7), zb=(0.04 if z < 0.1 else 0.0))
+                FO.brins(BH, M, None, 5, frng, lambda U, V: 0 * U, gx - gr, gy - gq, gx + gr, gy + gq, L=(0.08, 0.22), W=(0.010, 0.02), pal='litiere_s', lever=(0.0, 0.02), pose=0.012, sol=0.05)
+            return
         plaque(B, mat or M['fumier'], pts, z, 0.012)
     for k in range(34):
         v = rnd.uniform(IN['v0'] + 1.0, SA.BARN_V1 - 1.0); u = rnd.uniform(BU['A2'][0] + 0.5, BU['A2'][1] - 0.5); tache(u, v, rnd.uniform(0.35, 1.0), rnd.uniform(0.5, 1.6))
@@ -405,8 +415,8 @@ def construire_int(X, M, rnd, avec_humains=True):
             nl = 3 if (c0 < 45 and j != 1) else 2 if j != 2 else 1
             for l in range(nl):
                 for q_ in (0, 1):
-                    FO.balle_carree(BH, M, frng, c0 + 0.4 * q_, vv + 0.02 * l, 0.45 * l, 0.4, 1.15, 0.43, 'v', seed=j * 7 + q_ + l, ficelle='ficelle' if (j + l) % 2 else 'ficelle_b')
-                    FO.brins_surface_balle(BH, M, frng, c0 + 0.4 * q_, vv + 0.02 * l, 0.45 * l, 0.4, 1.15, 0.43, 'v', n=230)
+                    FO.balle_carree(BH, M, frng, c0 + 0.4 * q_, vv + 0.02 * l, 0.45 * l, 0.4, 0.9, 0.43, 'v', seed=j * 7 + q_ + l, ficelle='ficelle' if (j + l) % 2 else 'ficelle_b')
+                    FO.brins_surface_balle(BH, M, frng, c0 + 0.4 * q_, vv + 0.02 * l, 0.45 * l, 0.4, 0.9, 0.43, 'v', n=180)
     for k in range(10): box_uv(B, M['paille'], rnd2.uniform(43.6, 44.3), rnd2.uniform(38.4, 42.4), 44.0 + rnd2.uniform(0.0, 0.5), 38.45 + rnd2.uniform(0, 4.0) , 0.0, 0.02) if False else None
     cg = (42.0, 39.0, 43.4, 41.8)                                                                                            # cage de parage des onglons (cadre galva + licol + sangle)
     for (uu, vv) in ((cg[0], cg[1]), (cg[2], cg[1]), (cg[0], cg[3]), (cg[2], cg[3])): cyl(B, M['galva'], P(uu, vv, 0), P(uu, vv, 1.7), 0.05, 6)
