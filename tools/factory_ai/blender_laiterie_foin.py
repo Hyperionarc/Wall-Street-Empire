@@ -19,7 +19,7 @@ class BuilderSansRecalc(Builder):
 class Bruit:
     """Bruit de valeur lisse 2D, vectorisé (numpy), reproductible."""
     def __init__(self, seed):
-        self.t = np.random.RandomState(seed).rand(97, 97)
+        self.t = np.random.RandomState(int(seed) % (2 ** 32)).rand(97, 97)
 
     def __call__(self, x, y, f=1.0):
         x = np.asarray(x, float) * f; y = np.asarray(y, float) * f
@@ -210,6 +210,17 @@ def tas_table(BH, M, rng, c, sg, w, va, vb, type_='foin', hauteur=0.5, seed=1):
     Profil : bas et déchiqueté côté cornadis (mangé), crête à ~55 % de la largeur (repoussé), bord extérieur qui s'étale ; manques le long du tas (zones broutées)."""
     nz = Bruit(seed * 7 + 3)
     sil = type_ in ('ensilage', 'ration')
+    rr = random.Random(seed * 31 + 7); L_ = vb - va
+    coupures = [(rr.uniform(va + 0.6, vb - 0.6), rr.uniform(0.18, 0.4)) for _ in range(int(L_ / 2.2))]                 # trous (tas mangé jusqu'au sol)
+    bosses = [(rr.uniform(va + 0.3, vb - 0.3), rr.uniform(0.35, 0.7), rr.uniform(0.38, 0.62), rr.uniform(0.18, 0.4) * hauteur) for _ in range(int(L_ / 0.9) + 1)]   # paquets repoussés
+    def gaps(V):
+        g = 1.0
+        for (vg, wg) in coupures: g = g * (1 - 0.92 * np.exp(-((V - vg) / wg) ** 2))
+        return g
+    def pousse(U, V):
+        t_ = (U - c) * sg / w; z_ = 0.0
+        for (vb_, rb_, sb_, hb_) in bosses: z_ = z_ + hb_ * np.exp(-(((V - vb_) / rb_) ** 2 + ((t_ - sb_) / (rb_ / w * 0.9 + 0.12)) ** 2))
+        return z_ * (0.5 if sil else 1.0)
     def hf(U, V):
         t = (U - c) * sg; s = np.clip(t / w, -0.2, 1.4)
         eaten = 0.16 + 0.84 * sstep(0.28, 0.66, nz.fbm(V, 0.5, 0.55, 3))                       # zones plus ou moins mangées le long du tas
@@ -225,7 +236,7 @@ def tas_table(BH, M, rng, c, sg, w, va, vb, type_='foin', hauteur=0.5, seed=1):
         lumps = 0.65 + 0.7 * grosses
         if type_ == 'ration': lumps = 0.55 + 0.9 * np.abs(2 * grosses - 1) ** 0.8                  # ration : amas grumeleux
         if type_ == 'ensilage': lumps = 0.88 + 0.22 * grosses                                      # ensilage : masse tassée, surface presque lisse
-        h = hauteur * prof * eaten * mang * ends * lumps + ((0.012 if not sil else 0.02) if type_ != 'ensilage' else 0.007) * (petites - 0.5) * (prof > 0.05)
+        h = hauteur * prof * eaten * mang * ends * lumps * gaps(V) + pousse(U, V) * prof * mang * ends + ((0.012 if not sil else 0.02) if type_ != 'ensilage' else 0.007) * (petites - 0.5) * (prof > 0.05)
         return np.where((prof * mang * ends * eaten) > 0.02, np.maximum(h, 0.0), 0.0)
     umin = c - sg * 0.05; umax = c + sg * w * 1.12
     u0, u1 = min(umin, umax), max(umin, umax)
@@ -280,12 +291,12 @@ def galette_fumier(BH, M, rng, cu, cv, rx, ry, h=0.05, seed=1, zb=0.0):
     nz = Bruit(seed * 5 + 1)
     def hf(U, V):
         d = np.sqrt(((U - cu) / rx) ** 2 + ((V - cv) / ry) ** 2) + 0.34 * (nz.fbm(U, V, 4.0, 4) - 0.5)
-        return np.where(d < 1.0, h * (1 - d ** 2) ** 0.8 * (0.7 + 0.6 * nz.fbm(U, V, 12.0, 2)), 0.0)
+        return np.where(d < 1.0, h * np.maximum(1 - d ** 2, 0.0) ** 0.8 * (0.7 + 0.6 * nz.fbm(U, V, 12.0, 2)), 0.0)
     champ(BH, M['f_fumier'], cu - rx * 1.2, cv - ry * 1.2, cu + rx * 1.2, cv + ry * 1.2, hf, step=0.045, z_base=zb)
 
 
 # ---------------------------------------------------------------------------------------------------------------- balles
-def balle_ronde(BH, M, rng, uc, vc, zc=0.0, R=0.62, L=1.2, axe='u', seed=1, filet=True):
+def balle_ronde(BH, M, rng, uc, vc, zc=0.0, R=0.62, L=1.2, axe='u', seed=1, filet=True):   # axe 'z' : balle debout (râtelier)
     """Balle ronde : rayon R, longueur L (1,2 x 1,25 m). Flancs ondulés, faces spirales de brins serrés, filet / ficelle en spirale, brins qui dépassent. axe : 'u' ou 'v'."""
     nz = Bruit(seed * 3 + 9)
     nth = 56; nx = 22
@@ -324,9 +335,11 @@ def balle_ronde(BH, M, rng, uc, vc, zc=0.0, R=0.62, L=1.2, axe='u', seed=1, file
                 k = (j + 1) % nth; a = base + ir * nth + j; b = base + ir * nth + k; c = base + (ir + 1) * nth + k; d = base + (ir + 1) * nth + j
                 faces.append((a, b, c, d) if sgn > 0 else (d, c, b, a))
     # orientation : on construit dans (x=axe, y, z) puis on place
+    CZ = zc + (L / 2 if axe == 'z' else R)
     def place(p):
         x, y, z = p
         if axe == 'u': return (uc + x, -(vc + y), zc + R + z)
+        if axe == 'z': return (uc + y, -(vc + z), CZ + x)
         return (uc + y, -(vc + x), zc + R + z)
     vv = [place(p) for p in verts]
     # sens des faces : flanc = normale vers l'extérieur ; on teste via produit scalaire sur le premier quad
@@ -334,7 +347,7 @@ def balle_ronde(BH, M, rng, uc, vc, zc=0.0, R=0.62, L=1.2, axe='u', seed=1, file
         out = []
         for f in fs:
             p0 = Vector(vv[f[0]]); p1 = Vector(vv[f[1]]); p2 = Vector(vv[f[2]]); n = (p1 - p0).cross(p2 - p1)
-            cen = sum((Vector(vv[i]) for i in f), Vector((0, 0, 0))) / len(f) - Vector((uc, -vc, zc + R))
+            cen = sum((Vector(vv[i]) for i in f), Vector((0, 0, 0))) / len(f) - Vector((uc, -vc, CZ))
             out.append(f if n.dot(cen) >= 0 else tuple(reversed(f)))
         return out
     BH.add(M['f_paille'], vv, fixe(faces), True)
@@ -347,7 +360,7 @@ def balle_ronde(BH, M, rng, uc, vc, zc=0.0, R=0.62, L=1.2, axe='u', seed=1, file
             for dx in (-0.007, 0.007): vts.append(place(pt(x0 + dx + 0.07 * math.sin(t) * 0, r, t)))
         for j in range(nth):
             a = 2 * j; fs.append((a, a + 1, a + 3, a + 2))
-        BH.add(M['filet'] if filet else M['ficelle'], vts, fixe_f(vts, fs, uc, vc, zc + R), False)
+        BH.add(M['filet'] if filet else M['ficelle'], vts, fixe_f(vts, fs, uc, vc, CZ), False)
     # spirale diagonale croisée (maille)
     for sgn in (1, -1):
         for off in range(3):
@@ -358,7 +371,7 @@ def balle_ronde(BH, M, rng, uc, vc, zc=0.0, R=0.62, L=1.2, axe='u', seed=1, file
                 for dx in (-0.006, 0.006): vts.append(place(pt(x0 + dx, r, t)))
             for j in range(nseg):
                 a = 2 * j; fs.append((a, a + 1, a + 3, a + 2))
-            BH.add(M['filet'], vts, fixe_f(vts, fs, uc, vc, zc + R), False)
+            BH.add(M['filet'], vts, fixe_f(vts, fs, uc, vc, CZ), False)
     # brins qui dépassent (flanc et faces)
     r_ = np.random.RandomState(rng.randrange(1 << 30)); n = 520
     mats = [m for m, w in PALETTE_BRINS['paille']]; ws = np.array([w for m, w in PALETTE_BRINS['paille']]); ws = ws / ws.sum()
@@ -384,8 +397,8 @@ def balle_ronde(BH, M, rng, uc, vc, zc=0.0, R=0.62, L=1.2, axe='u', seed=1, file
         if FL: BH.add(M[m], VL, FL, True)
     # ombre au sol
     for k, (nom, dil) in enumerate((('ombre1', 0.22), ('ombre2', 0.12), ('ombre3', 0.05))):
-        hx = (L / 2 + dil, R * 0.55 + dil) if axe == 'u' else (R * 0.55 + dil, L / 2 + dil)
-        _ellipse_plat(BH, M[nom], uc, vc, hx[0], hx[1], 0.004 + 0.0008 * k + zc)
+        hx = (L / 2 + dil, R * 0.55 + dil) if axe == 'u' else ((R + dil, R + dil) if axe == 'z' else (R * 0.55 + dil, L / 2 + dil))
+        _ellipse_plat(BH, M[nom], uc, vc, hx[0], hx[1], 0.004 + 0.0008 * k + (zc if axe != 'z' else 0.0))
 
 
 def fixe_f(vts, fs, uc, vc, zc_c):

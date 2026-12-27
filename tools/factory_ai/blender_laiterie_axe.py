@@ -9,6 +9,8 @@ import blender_laiterie_lib as L
 from blender_laiterie_lib import *
 import scenes_laiterie_axe as SA
 import blender_humains as BH
+import numpy as np
+import blender_laiterie_foin as FO
 
 S = SA.STAB; IN = SA.IN
 EG, FA = S['egout'], S['faite']
@@ -334,10 +336,18 @@ def cloture_paddock(B, M):
         box_uv(B, M['beton_clair'], au - 1.8, av - 0.5, au + 1.8, av + 0.5, 0, 0.7); box_uv(B, M['bleu_eau'], au - 1.65, av - 0.35, au + 1.65, av + 0.35, 0.6, 0.64)
         for dv in (-0.6, 0.6): cyl(B, M['galva'], P(au - 1.7, av + dv, 0), P(au - 1.7, av + dv, 1.0), 0.03, 5); cyl(B, M['galva'], P(au + 1.7, av + dv, 0), P(au + 1.7, av + dv, 1.0), 0.03, 5)
     for (fu, fv) in SA.D['rateliers']:
-        B.frustum(M['foin'], fu, -fv, 0.0, 1.15, 0.78, 0.74, 18); B.frustum(M['galva'], fu, -fv, 0.0, 0.08, 1.2, 1.2, 18)
+        if foin_actif(): FO.balle_ronde(BH_EXT, M, random.Random(int(fu * 10)), fu, fv, 0.08, R=0.76, L=1.15, axe='z', seed=int(fu), filet=False)
+        else: B.frustum(M['foin'], fu, -fv, 0.0, 1.15, 0.78, 0.74, 18)
+        B.frustum(M['galva'], fu, -fv, 0.0, 0.08, 1.2, 1.2, 18)
         for k in range(8):
             a = k * math.pi / 4; cyl(B, M['galva'], (fu + 1.17 * math.cos(a), -fv + 1.17 * math.sin(a), 0), (fu + 1.17 * math.cos(a), -fv + 1.17 * math.sin(a), 1.35), 0.04, 5)
         B.frustum(M['galva'], fu, -fv, 1.30, 1.36, 1.18, 1.18, 18)
+
+
+BH_EXT = None                                                           # v14 : foin / ensilage / balles modelés (module blender_laiterie_foin) ; WSE_FOIN=0 pour revenir à l'ancien rendu
+
+
+def foin_actif(): return BH_EXT is not None
 
 
 def silos_ext(B, M):
@@ -346,7 +356,13 @@ def silos_ext(B, M):
         u0 = sc['u0'] + i * (sc['larg'] + sc['mur']); u1 = u0 + sc['larg']; v0, v1 = sc['v0'], sc['v1']
         box_uv(B, M['beton_clair'], u0 - 0.05, v0, u0 + 0.35, v1, 0, sc['h_mur']); box_uv(B, M['beton_clair'], u1 - 0.35, v0, u1 + 0.05, v1, 0, sc['h_mur']); box_uv(B, M['beton_clair'], u0, v0 - 0.35, u1, v0, 0, sc['h_mur'])
         um = (u0 + u1) / 2                                                                                  # tas d'ensilage en dos d'âne + bâche + pneus
-        B.extrude(M['ensilage'], [(u0 + 0.35, 0), (u1 - 0.35, 0), (u1 - 0.35, 1.8), (um + 1.0, sc['h_ens'] + 0.3), (um - 1.0, sc['h_ens'] + 0.3), (u0 + 0.35, 1.8)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), v0, v1 - 3.5)
+        B.extrude(M['f_ensilage'] if foin_actif() else M['ensilage'], [(u0 + 0.35, 0), (u1 - 0.35, 0), (u1 - 0.35, 1.8), (um + 1.0, sc['h_ens'] + 0.3), (um - 1.0, sc['h_ens'] + 0.3), (u0 + 0.35, 1.8)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), v0, v1 - 3.5)
+        if foin_actif():                                                                                   # front d'attaque dégarni + copeaux sur le dessus non bâché
+            def prof_(U, V, u0=u0, u1=u1, um=um):
+                a_ = np.abs(U - um); top = sc['h_ens'] + 0.3
+                return np.where(a_ <= 1.0, top, np.where(a_ < (u1 - u0) / 2 - 0.35, top - (top - 1.8) * (a_ - 1.0) / ((u1 - u0) / 2 - 0.35 - 1.0), 1.8))
+            FO.brins(BH_EXT, M, None, 1700, rr, prof_, u0 + 0.4, v0 + 0.05, u1 - 0.4, v0 + 3.6, L=(0.05, 0.14), W=(0.03, 0.06), pal='ensilage', lever=(0.0, 0.03), pose=0.01)
+            FO.brins(BH_EXT, M, None, 500, rr, prof_, u0 + 0.4, v0 + 0.05, u1 - 0.4, v0 + 0.6, L=(0.05, 0.14), W=(0.03, 0.06), pal='ensilage', lever=(0.0, 0.06), pose=-0.04)
         B.extrude(M['bache'], [(u0 + 0.30, 0.0), (u1 - 0.30, 0.0), (u1 - 0.30, 1.85), (um + 1.05, sc['h_ens'] + 0.38), (um - 1.05, sc['h_ens'] + 0.38), (u0 + 0.30, 1.85)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), v1 - 3.5, v1) if False else None
         B.extrude(M['bache'], [(u0 + 0.4, 1.7), (u1 - 0.4, 1.7), (um + 1.05, sc['h_ens'] + 0.36), (um - 1.05, sc['h_ens'] + 0.36)], (0, 0, 0.03), (1, 0, 0), (0, 0, 1), (0, -1, 0), v0 + 3.5, v1 - 0.2)
         for k in range(10):
@@ -364,8 +380,18 @@ def hangar_ext(B, M):
     for u_ in (H['u0'], H['u1'] - t):
         B.extrude(mur, [(-H['v0'], H['egout'] - 0.01), (-H['v1'], H['egout'] - 0.01), (-vm, H['faite'])], (0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0), u_, u_ + t)
     toit_deux_pans(B, M['toit'], H['u0'], H['u1'], H['v0'], H['v1'], H['egout'], H['faite'], 0.45, 0.18, 'u', M['galva'])
-    cadre_porte(B, M['galva'], 'u', H['v1'] - 0.1, 4.0, 10.0, 3.7); box_uv(B, M['sombre'], 4.1, H['v1'] - 0.15, 9.9, H['v1'], 0, 3.6)
+    cadre_porte(B, M['galva'], 'u', H['v1'] - 0.1, 4.0, 10.0, 3.7)
+    if not foin_actif(): box_uv(B, M['sombre'], 4.1, H['v1'] - 0.15, 9.9, H['v1'], 0, 3.6)
     box_uv(B, M['galva'], 4.1, H['v1'] + 0.03, 7.0, H['v1'] + 0.10, 0.1, 3.6)
+    if foin_actif():                                                                                        # hangar à foin : l'ouverture montre un stock de balles rondes empilées (2 rangs, pyramide)
+        rb = random.Random(77)
+        box_uv(B, M['beton_clair'], 4.0, H['v1'] - 4.6, 10.0, H['v1'] + 0.05, 0.0, 0.05)
+        box_uv(B, M['sombre'], 4.0, H['v1'] - 4.8, 10.0, H['v1'] - 4.7, 0.0, 3.6)
+        for rowi, vv in enumerate((H['v1'] - 1.05, H['v1'] - 2.4, H['v1'] - 3.7)):
+            for ui in range(5 if rowi != 1 else 4):
+                FO.balle_ronde(BH_EXT, M, rb, 4.75 + 1.25 * ui + (0.6 if rowi == 1 else 0), vv, 0.05, R=0.62, L=1.2, axe='v', seed=ui * 3 + rowi, filet=bool((ui + rowi) % 2))
+            for ui in range(4 if rowi != 1 else 3):
+                FO.balle_ronde(BH_EXT, M, rb, 5.375 + 1.25 * ui + (0.6 if rowi == 1 else 0), vv, 1.07, R=0.62, L=1.2, axe='v', seed=ui * 5 + rowi + 20, filet=bool((ui + rowi) % 2 == 0))
 
 
 def fosse_ext(B, M):
@@ -447,7 +473,9 @@ def tracteur_remorque(M, u, v):
     for (du, sy) in ((-1.4, 1), (-1.4, -1), (1.4, 1), (1.4, -1)): yv = -v + sy * 1.2; cyl(Bt, M['pneu'], (ur + du, yv - 0.15, 0.5), (ur + du, yv + 0.15, 0.5), 0.5, 16)
     cyl(Bt, M['galva'], P(ur + 2.6, v, 0.85), P(u - 1.8, v, 0.85), 0.05, 6)            # timon
     for (du, dv, lv) in ((-1.5, -0.55, 0), (-1.5, 0.55, 0), (0.0, -0.55, 0), (0.0, 0.55, 0), (1.5, -0.55, 0), (1.5, 0.55, 0), (-0.75, 0.0, 1), (0.75, 0.0, 1)):
-        z = 0.95 + 0.7 + lv * 1.2; cyl(Bt, M['foin'], P(ur + du, v + dv - 0.6, z), P(ur + du, v + dv + 0.6, z), 0.68, 14)
+        z = 0.95 + 0.7 + lv * 1.2
+        if foin_actif(): FO.balle_ronde(BH_EXT, M, random.Random(int(du * 10) + lv * 3 + 5), ur + du, v + dv, z - 0.66, R=0.66, L=1.2, axe='v', seed=int(du * 10) + lv, filet=bool((du > 0) ^ (lv == 1)))
+        else: cyl(Bt, M['foin'], P(ur + du, v + dv - 0.6, z), P(ur + du, v + dv + 0.6, z), 0.68, 14)
     Bt.finish()
 
 
@@ -485,8 +513,9 @@ def peuplement_ext(M, rnd):
 
 # ----------------------------------------------------------------------------------------------------------------------------------- scène EXT
 def construire_ext(M, rnd, avec_humains=True):
-    global B_static
+    global B_static, BH_EXT
     B_static = Builder('ext')
+    if os.environ.get('WSE_FOIN', '1') != '0': BH_EXT = FO.BuilderSansRecalc('foin_ext'); FO.creer_matieres(M)
     B = B_static
     herbe_et_sols(B, M); cloture_paddock(B, M); silos_ext(B, M); hangar_ext(B, M); fosse_ext(B, M); batiment_ext(B, M); aile_ext(B, M); arbres(B, M, rnd)
     niches_ext(M, rnd)
@@ -506,6 +535,7 @@ def construire_ext(M, rnd, avec_humains=True):
     Bf = Builder('flexible'); pu, pv, pz = SA.D['port_lait']; pts = [(pu, pv + 0.5, pz), (pu + 0.1, pv + 1.4, 0.7), (pu + 0.9, pv + 1.8, 0.25), (pu + 1.4, pv + 1.9, 0.18), (pu + 1.5, pv + 1.7, 0.8), (9.15, 55.0, 0.95)]
     for (a, b) in zip(pts[:-1], pts[1:]): cyl(Bf, M['sombre'], P(*a), P(*b), 0.055, 7)
     Bf.finish()
+    if BH_EXT is not None: BH_EXT.finish()
     peuplement_ext(M, rnd)
 
 
