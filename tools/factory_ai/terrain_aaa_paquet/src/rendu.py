@@ -111,10 +111,16 @@ def terrain_mesh(h, step=2):
     return V, F, np.stack([u, v], 1)
 
 
-def _mat(alb_im, rou_im, vertex_col=False, rough=0.9, spec=0.35):
+def _mat(alb_im, rou_im, vertex_col=False, rough=0.9, spec=0.35, trans=0.0):
     m = bpy.data.materials.new('m'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
     out = nt.nodes.new('ShaderNodeOutputMaterial'); bs = nt.nodes.new('ShaderNodeBsdfPrincipled')
-    nt.links.new(bs.outputs['BSDF'], out.inputs['Surface'])
+    if trans > 0:   # brins : lueur propre faible (lumière diffuse qui traverse / se réfléchit dans le gazon ; les faces vues sont à contre-jour donc sinon trop sombres)
+        em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = trans; ad = nt.nodes.new('ShaderNodeAddShader')
+        nt.links.new(bs.outputs['BSDF'], ad.inputs[0]); nt.links.new(em.outputs['Emission'], ad.inputs[1]); nt.links.new(ad.outputs['Shader'], out.inputs['Surface'])
+        if vertex_col:
+            ca2 = nt.nodes.new('ShaderNodeAttribute'); ca2.attribute_name = 'Col'; nt.links.new(ca2.outputs['Color'], em.inputs['Color'])
+    else:
+        nt.links.new(bs.outputs['BSDF'], out.inputs['Surface'])
     bs.inputs['Roughness'].default_value = rough
     try: bs.inputs['Specular IOR Level'].default_value = spec
     except Exception: pass
@@ -142,7 +148,7 @@ def rendre(tuile, chemin, step=1, spec=0.35, gain=1.0):
     if 'tufts' in tuile and tuile['tufts'] is not None and len(tuile['tufts'][0]):
         tv, tf, tc = tuile['tufts']
         m2 = _mesh('tufts', tv, tf, None, tc); o2 = bpy.data.objects.new('tufts', m2); sc.collection.objects.link(o2)
-        m2.materials.append(_mat(None, None, vertex_col=True, rough=0.7, spec=0.3))
+        m2.materials.append(_mat(None, None, vertex_col=True, rough=0.7, spec=0.3, trans=tuile.get('trans', 0.0)))
         for p in o2.data.polygons: p.use_smooth = True
     sc.render.filepath = chemin
     bpy.ops.render.render(write_still=True)

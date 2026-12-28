@@ -20684,16 +20684,17 @@ const GT_NAMES = GT_GRASS.concat(GT_DIRT, GT_QUAI, ['sol_ville_pave', 'sol_port_
    sur la grille : aucun raccord visible. Sous chaque bâtiment : occlusion de contact douce (terAO). Le défaut du jeu et les zones port / quai / eau ne changent pas. */
 const TER_AAA = (() => { try { return new URLSearchParams(location.search).get('terrain') === 'aaa'; } catch (e) { return false; } })();
 const TER_NV = {}; ROAD_SPR.forEach((n, m) => { TER_NV[n] = (m === 3 || m === 12) ? 6 : m === 15 ? 3 : m === 0 ? 2 : /^route_(t_|coude)/.test(n) ? 3 : 2; });
-const TER_LOT = { beton: 9, pave: 9, asphalte: 6 };
+const TER_LOT = { beton: 9, pave: 9, asphalte: 6, esplanade: 6, hopital: 5 };   // v2 : esplanade du Mall et abords de l'hôpital (tuiles dédiées)
+const TER_DIR = 'assets/terrain_aaa_v2/', TER_DIR0 = 'assets/terrain_aaa/';   // v2 d'abord (herbe refaite, palette réchauffée, lieux) ; repli sur la v1 pour toute tuile absente de la v2
 const TER_GISF = ['houille', 'roche', 'rouille', 'cuivre', 'or', 'sable', 'petrole'], TER_CHF = ['nu', 'ble_vert', 'ble_mur', 'mais', 'colza', 'plantation', 'vigne'];
 const TER_GISM = { coal: 'houille', graphite: 'houille', gravel: 'roche', limestone: 'roche', silica: 'roche', salt: 'roche', potash: 'roche', phosphate: 'roche', lithium: 'roche', sulfur: 'roche', rare: 'roche', chrome: 'roche', nickel: 'roche', zinc: 'roche', iron: 'rouille', bauxite: 'rouille', clay: 'rouille', copper: 'cuivre', gold: 'or', sand: 'sable', oil: 'petrole', gas: 'petrole' };
-const TER_ALL = [], TER_SET = new Set(); if (TER_AAA) { for (const n in TER_NV) for (let v = 0; v < TER_NV[n]; v++) TER_ALL.push('ta_' + n + '_' + v); [['herbe', 6], ['terre', 4], ['gravier', 4], ['beton', 9], ['pave', 9], ['asphalte', 6]].forEach(q => { for (let v = 0; v < q[1]; v++) TER_ALL.push('ta_' + q[0] + '_' + v); }); TER_GISF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_gis_' + f + '_' + v); }); GT_NAMES.push.apply(GT_NAMES, TER_ALL); TER_CHF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_champ_' + f + '_' + v); }); TER_ALL.forEach(n => TER_SET.add(n)); }
+const TER_ALL = [], TER_SET = new Set(); if (TER_AAA) { for (const n in TER_NV) for (let v = 0; v < TER_NV[n]; v++) TER_ALL.push('ta_' + n + '_' + v); [['herbe', 6], ['terre', 4], ['gravier', 4], ['beton', 9], ['pave', 9], ['asphalte', 6], ['esplanade', 6], ['hopital', 5]].forEach(q => { for (let v = 0; v < q[1]; v++) TER_ALL.push('ta_' + q[0] + '_' + v); }); TER_GISF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_gis_' + f + '_' + v); }); GT_NAMES.push.apply(GT_NAMES, TER_ALL); TER_CHF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_champ_' + f + '_' + v); }); TER_ALL.forEach(n => TER_SET.add(n)); }
 const terOk = n => {   // tuile prête ? (chargée à la première demande : seules les tuiles réellement visibles sont téléchargées)
   if (typeof P2_IMG === 'undefined' || !TER_SET.has(n)) return false; let e = P2_IMG[n];
-  if (!e) { const im = new Image(); e = P2_IMG[n] = { im, ok: false }; im.onload = () => { e.ok = true; }; im.src = 'assets/terrain_aaa/' + n + '.webp'; }
+  if (!e) { const im = new Image(); e = P2_IMG[n] = { im, ok: false }; im.onload = () => { e.ok = true; }; im.onerror = () => { if (!e.fb) { e.fb = 1; im.src = TER_DIR0 + n + '.webp'; } }; im.src = TER_DIR + n + '.webp'; }
   return e.ok;
 };
-const TER_ISLOT = /^(ta_(beton|pave|asphalte)|sol_ville)/, TER_ISGRASS = /^ta_herbe/;
+const TER_ISLOT = /^(ta_(beton|pave|asphalte|esplanade|hopital)|sol_ville)/, TER_ISGRASS = /^ta_herbe/;
 function terDia(g, p, d) { g.moveTo(p.x, p.y - d / 2); g.lineTo(p.x + 66 + d, p.y + 33); g.lineTo(p.x, p.y + 66 + d / 2); g.lineTo(p.x - 66 - d, p.y + 33); g.closePath(); }
 function terBlobs(g, x0, y0, CH, cell, cfg) {   // taches circulaires douces posées dans le MONDE (même résultat quel que soit le bloc) ; cfg(h, h2) -> [rayon (cases), 'r,g,b', alpha] ou null
   const R = 11; g.save();
@@ -20710,12 +20711,12 @@ function terOver(g, x0, y0, CH) {   // taches et bandes de tonte sur l'herbe ; s
   const gs = new Path2D(), ls = new Path2D(); let ng = 0, nl = 0; const mown = [];
   for (let y = y0; y < y0 + CH; y++) for (let x = x0; x < x0 + CH; x++) {
     if (!inb(x, y) || isRoad(x, y)) continue; const n = gtKind(x, y)[0], p = iso(x, y);
-    if (TER_ISGRASS.test(n)) { const d = new Path2D(); terDia(d, p, 0.8); gs.addPath(d); ng++; if (gtNoise(x * 0.32 + 5, y * 0.32 - 3) > 0.60 && ((x >> 1) & 1)) mown.push(p); }
+    if (TER_ISGRASS.test(n)) { const d = new Path2D(); terDia(d, p, 0.8); gs.addPath(d); ng++; /* v2 : bandes de tonte supprimées (rayures signalées à l'audit) */ }
     else if (TER_ISLOT.test(n)) { const d = new Path2D(); terDia(d, p, 0.8); ls.addPath(d); nl++; }
   }
   if (ng) {
     g.save(); g.clip(gs);
-    terBlobs(g, x0, y0, CH, 7, (h, h2) => h < 0.30 ? [4.5 + 5 * h2, '176,158,86', 0.34] : h < 0.52 ? [4 + 5 * h2, '46,78,40', 0.30] : h < 0.68 ? [3.5 + 4 * h2, '178,186,120', 0.20] : null);
+    terBlobs(g, x0, y0, CH, 7, (h, h2) => h < 0.30 ? null : h < 0.52 ? [4 + 5 * h2, '46,78,40', 0.30] : h < 0.68 ? [3.5 + 4 * h2, '178,186,120', 0.20] : null);
     terBlobs(g, x0, y0, CH, 3, (h, h2) => h < 0.40 ? [1.6 + 2.2 * h2, h2 < 0.5 ? '92,120,58' : '70,92,44', 0.22] : null);
     g.fillStyle = 'rgba(255,248,210,.065)'; g.beginPath(); mown.forEach(p => terDia(g, p, 0)); g.fill();   // bandes de tonte (une case sur deux, dans les zones tondues)
     g.restore();
@@ -20746,6 +20747,15 @@ function terFringe(g, x0, y0, CH, o) {   // l'herbe déborde de quelques décim�
     }
   }
 }
+const TER_SILC = new WeakMap();
+function terSS(a, im, x, y, w, h) {   // retient le sprite dessiné (image + cadre écran) pour l'ombre par silhouette de l'image suivante ; non énumérable : jamais sauvegardé
+  let s = a._ss; if (!s) { s = {}; Object.defineProperty(a, '_ss', { value: s, writable: true, enumerable: false }); } s.im = im; s.x = x; s.y = y; s.w = w; s.h = h;
+}
+function terSilOf(im) {   // silhouette uniforme (alpha du sprite, teinte d'ombre) en 384 px de large au plus
+  let c = TER_SILC.get(im); if (c) return c; const w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height; if (!w0 || !h0) return null;
+  const k = Math.min(1, 384 / w0); c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k)); c._k = k;
+  const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgb(22,24,44)'; g.fillRect(0, 0, c.width, c.height); TER_SILC.set(im, c); return c;
+}
 function terAO(vr) {   // ombres portées au sol (soleil du jeu : propagation (0,80 ; 0,35 ; -0,70) -> par mètre de hauteur 0,114 case en u et -0,050 en v) + occlusion de contact au pied de chaque bâtiment
   const seen = new Set(), e = [0.36, 0.29, 0.23, 0.17, 0.12, 0.07, 0.025], SU = 0.1143, SV = -0.05, items = [];
   eachVisible(vr, (x, y) => {
@@ -20758,15 +20768,22 @@ function terAO(vr) {   // ombres portées au sol (soleil du jeu : propagation (0
   items.forEach(a => {
     const w = a.w || 1, h = a.h || 1, gy = iso(a.x + w / 2, a.y + h / 2).y; let Hm = Number.isFinite(a._top) ? (gy - a._top) / 8.09 * 0.9 : (a.floors ? a.floors * 3.3 : 8);
     Hm = Math.max(0, Math.min(Hm, 42));
-    if (Hm >= 3) {   // ombre portée : enveloppe convexe de l'emprise et de sa translatée, dégradé vers l'extrémité
-      const dx = SU * Hm, dy = SV * Hm, C = [[a.x, a.y], [a.x + w, a.y], [a.x + w, a.y + h], [a.x, a.y + h]], P = [];
+    const ss = a._ss, sc = ss && ss.im && terSilOf(ss.im), yTop = iso(a.x, a.y).y, H0 = (w + h) * 16.5 / 8.99;   // v2 : au-dessus de la parcelle, l'ombre suit la silhouette réelle du sprite (cisaillement par la hauteur) ; l'enveloppe convexe ne couvre plus que la base (H0)
+    const capped = !!sc && Hm > H0 + 1, HmH = capped ? H0 : Hm;
+    if (HmH >= 3 || capped) {   // ombre portée : enveloppe convexe de l'emprise et de sa translatée, dégradé vers l'extrémité
+      const Hm = HmH, dx = SU * Hm, dy = SV * Hm, C = [[a.x, a.y], [a.x + w, a.y], [a.x + w, a.y + h], [a.x, a.y + h]], P = [];
       C.forEach(c => { P.push(iso(c[0], c[1])); P.push(iso(c[0] + dx, c[1] + dy)); });
       P.sort((m, n) => m.x - n.x || m.y - n.y); const cr = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x), lo = [], up = [];
       P.forEach(p => { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); });
       for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
       const hull = lo.slice(0, -1).concat(up.slice(0, -1)), c0 = iso(a.x + w / 2, a.y + h / 2), c1 = iso(a.x + w / 2 + dx, a.y + h / 2 + dy), gr = ctx.createLinearGradient(c0.x, c0.y, c1.x, c1.y);
-      gr.addColorStop(0, 'rgba(22,24,44,.27)'); gr.addColorStop(0.7, 'rgba(22,24,44,.17)'); gr.addColorStop(1, 'rgba(22,24,44,.05)');
+      if (capped) { gr.addColorStop(0, 'rgba(22,24,44,.25)'); gr.addColorStop(1, 'rgba(22,24,44,.17)'); } else { gr.addColorStop(0, 'rgba(22,24,44,.27)'); gr.addColorStop(0.7, 'rgba(22,24,44,.17)'); gr.addColorStop(1, 'rgba(22,24,44,.05)'); }
       ctx.fillStyle = gr; ctx.beginPath(); hull.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.fill();
+    }
+    if (sc && yTop > ss.y + 2) {   // silhouette : pixel à h px au-dessus du centre de l'emprise -> décalage au sol (1,2 h ; 0,236 h) en px écran (soleil du jeu, 8,99 px par mètre)
+      const gy = iso(a.x + w / 2, a.y + h / 2).y, kx = (SU - SV) * 66 / 8.99, ky = (SU + SV) * 33 / 8.99, cut = Math.min(1, (yTop - ss.y) / ss.h);
+      ctx.save(); ctx.transform(1, 0, -kx, -ky, kx * gy, (1 + ky) * gy); ctx.globalAlpha = 0.17;
+      ctx.drawImage(sc, 0, 0, sc.width, sc.height * cut, ss.x, ss.y, ss.w, ss.h * cut); ctx.restore();
     }
     for (let i = 0; i < e.length; i++) {   // contact : 7 couches, ~0,5 d'opacité cumulée au pied
       const q = e[i], x0 = a.x - q + 0.06, y0 = a.y - q - 0.03, x1 = a.x + w + q + 0.06, y1 = a.y + h + q - 0.03;
@@ -20781,7 +20798,21 @@ function terRoad(x, y, m) {   // nom de la tuile de route AAA (variante par alé
   if (m === 3 || m === 12) { const cw = (x * 7 + y * 13) % 11 === 0 && (m === 3 ? isRoad(x + 1, y) && isRoad(x - 1, y) && roadMask(x + 1, y) === 3 && roadMask(x - 1, y) === 3 : isRoad(x, y + 1) && isRoad(x, y - 1) && roadMask(x, y + 1) === 12 && roadMask(x, y - 1) === 12); v = cw ? 3 : [0, 1, 2, 4, 5][Math.floor(hash(x, y, 131) * 5)]; }
   const n = 'ta_' + b + '_' + v; return terOk(n) ? n : null;
 }
-function terLot(x, y) {   // matière de parcelle : îlots cohérents (bruit lisse), variante par aléa
+const TER_SPZ = { t: -1e9, esp: null, hop: null };
+function terSpecial(x, y) {   // 1 = parvis du Mall (4 cases autour du bloc), 2 = abords de l'hôpital (2 cases autour de l'emprise) ; recalculé au plus une fois par seconde et demie
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  if (!TER_SPZ.esp || now - TER_SPZ.t > 1500) {
+    TER_SPZ.t = now; const esp = new Uint8Array(N * N), hop = new Uint8Array(N * N), mp = typeof mallPos === 'function' ? mallPos() : null;
+    if (mp) for (let yy = mp.y - 4; yy < mp.y + mp.w + 4; yy++) for (let xx = mp.x - 4; xx < mp.x + mp.w + 4; xx++) if (inb(xx, yy) && !(xx >= mp.x && xx < mp.x + mp.w && yy >= mp.y && yy < mp.y + mp.w)) esp[idx(xx, yy)] = 1;
+    for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'mon' && monBase(c.m) === 'hospital') { const cx = i % N, cy = (i / N) | 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (inb(cx + dx, cy + dy)) hop[idx(cx + dx, cy + dy)] = 1; } }
+    TER_SPZ.esp = esp; TER_SPZ.hop = hop;
+  }
+  const i = idx(x, y); return TER_SPZ.hop[i] ? 2 : TER_SPZ.esp[i] ? 1 : 0;
+}
+function terLot(x, y) {   // matière de parcelle : îlots cohérents (bruit lisse), variante par aléa ; parvis du Mall et abords de l'hôpital en tuiles dédiées
+  const sp = terSpecial(x, y), hs = hash(x, y, 135);
+  if (sp === 1) { const n = 'ta_esplanade_' + [0, 0, 0, 1, 1, 2, 2, 5, 3, 4][Math.floor(hs * 10)]; if (terOk(n)) return n; }
+  else if (sp === 2) { const n = 'ta_hopital_' + [0, 0, 1, 1, 0, 2, 3, 4][Math.floor(hs * 8)]; if (terOk(n)) return n; }
   const q = gtNoise(x * 0.9 + 40, y * 0.9 + 17), k = q < 0.42 ? 'beton' : q < 0.74 ? 'pave' : 'asphalte', n = 'ta_' + k + '_' + Math.floor(hash(x, y, 133) * TER_LOT[k]);
   return terOk(n) ? n : null;
 }
@@ -20797,7 +20828,7 @@ function terChamp(d) {   // parcelle cultivée AAA selon la culture et la phase 
 }
 const GT_FLAT = { herbe: '#8f9a5c', terre: '#8a6a48', sol_ville_pave: '#a9abae', sol_port_asphalte: '#4a4e55', sol_terminal: '#c6c8c8', sol_quai_beton: '#c9cbcc', eau_calme: '#3f8fb0', eau_rivage_quai: '#3f7f98', rivage_sable: '#cdbb94', route: '#8d8e8c' };
 const GT_MK = {};
-const gtFlatOf = n => GT_FLAT[n] || GT_FLAT[n.replace(/_[a-d]$/, '')] || (/^(ta_)?route_/.test(n) ? GT_FLAT.route : n.startsWith('ta_terre') ? GT_FLAT.terre : n.startsWith('ta_gravier') ? '#8c8576' : /^ta_(beton|pave)/.test(n) ? GT_FLAT.sol_ville_pave : n.startsWith('ta_asphalte') ? '#4f4e51' : GT_FLAT.herbe);
+const gtFlatOf = n => GT_FLAT[n] || GT_FLAT[n.replace(/_[a-d]$/, '')] || (/^(ta_)?route_/.test(n) ? GT_FLAT.route : n.startsWith('ta_terre') ? GT_FLAT.terre : n.startsWith('ta_gravier') ? '#8c8576' : /^ta_(esplanade|hopital)/.test(n) ? '#b9b2a4' : /^ta_(beton|pave)/.test(n) ? GT_FLAT.sol_ville_pave : n.startsWith('ta_asphalte') ? '#4f4e51' : GT_FLAT.herbe);
 const gtDia = (g, p, o) => { g.beginPath(); g.moveTo(p.x, p.y - o / 2); g.lineTo(p.x + 66 + o, p.y + 33); g.lineTo(p.x, p.y + 66 + o / 2); g.lineTo(p.x - 66 - o, p.y + 33); g.closePath(); };
 function gtTex(n, rot) {   // tuile découpée sur son losange (1 px de recouvrement), éventuellement tournée de 180° ; null tant que le sprite n'est pas chargé
   const k = rot ? n + '@' : n, c0 = GT_MK[k]; if (c0) return c0;
@@ -22359,7 +22390,7 @@ function drawTileOf(a, x, y, ox, oy, o) {
   if (P2_TYPE[a.t] && p2Ready(a.t) && !dcVec(a)) {   // sprite HD de la phase 2 : une seule image calée sur le losange de l'emprise, posée sur la case avant
     const fe = farmExt(a); if (fe && !(x < a.x + fe.bw && y < a.y + fe.bh)) farmExtTile(a, fe, x, y, p);   // passe 87 : case annexée (champ ou pâturage) dessinée à son tour
     if (fe && (o.fr || (x === a.x + a.w - 1 && y === a.y + a.h - 1))) { const q = iso(a.x + (fe.bw - 1) / 2, a.y + (fe.bh - 1) / 2), ty = p2Draw(vvP2Name(a), p, Math.min(fe.bw, fe.bh), { x: q.x, y: q.y + TH / 2 }, [fe.bw, fe.bh]); a._top = ty == null ? p.y - 40 : ty; farmExtFx(a, fe, o.now); }   // corps de ferme dans le coin nord, champs et annexes devant
-    else if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { const q = iso(a.x + (a.w - 1) / 2, a.y + (a.h - 1) / 2), ty = a.t === 'f3' && a.w === 2 && a.h === 2 && vvOk(P2_F3_DUO) && !(BAT_AAA_ON && vvOk('aaa_spc_usine3_a')) ? drawF3Duo(a) : p2Draw(vvP2Name(a), p, Math.min(a.w, a.h) * (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t]) ? P2_REPLI_K[a.t] || 1 : 1), { x: q.x, y: q.y + TH / 2 }, [a.w, a.h]); a._top = ty == null ? p.y - 40 : ty; farmFx(a, o.now); if (VV_FARM[a.t]) vvFarm(a); if ((a.t === 's2' || a.t === 's3') && a.w === a.h && !/^(bat_|aaa_)/.test(SG.cur && SG.cur.n || '')) { const cur = SG.cur; drawCarts(a); SG.cur = cur; } }   // ville vivante : variantes de niveau (supermarché, hypermarché) et détails des fermes ; barème : sprite carré sur toute l'emprise carrée, caddies sur le parking
+    else if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { const q = iso(a.x + (a.w - 1) / 2, a.y + (a.h - 1) / 2), ty = a.t === 'f3' && a.w === 2 && a.h === 2 && vvOk(P2_F3_DUO) && !(BAT_AAA_ON && (vvOk('aaa_spc_usine3_b') || vvOk('aaa_spc_usine3_c'))) ? drawF3Duo(a) : p2Draw(vvP2Name(a), p, Math.min(a.w, a.h) * (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t]) ? P2_REPLI_K[a.t] || 1 : 1), { x: q.x, y: q.y + TH / 2 }, [a.w, a.h]); a._top = ty == null ? p.y - 40 : ty; farmFx(a, o.now); if (VV_FARM[a.t]) vvFarm(a); if ((a.t === 's2' || a.t === 's3') && a.w === a.h && !/^(bat_|aaa_)/.test(SG.cur && SG.cur.n || '')) { const cur = SG.cur; drawCarts(a); SG.cur = cur; } }   // ville vivante : variantes de niveau (supermarché, hypermarché) et détails des fermes ; barème : sprite carré sur toute l'emprise carrée, caddies sur le parking
   } else if ((a.t === 's2' || a.t === 's3') && !a.fpOld) {
     if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { drawRetailBox(a, grow); drawCarts(a); }   // repli sans sprite (jamais l'ancien atlas en losanges)
   } else if (a.t === 'npc' && vvNpc(a, p, x, y)) {
@@ -22384,7 +22415,7 @@ function drawTileOf(a, x, y, ox, oy, o) {
   } else if (a.t === 'npc' && !a.lm && a.k !== 'house' && a.floors >= 8 && hash(a.x, a.y, 53) < 0.55 && !citySpr(a)) {
     drawTowerProc(a, p, o.now);
   } else if (a.t === 'npc' && a.k === 'house' && cityHouse(a)) {   // maison individuelle : sprite HD, jamais l'ancien atlas
-    const hs = cityHouse(a), q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y, q.w, q.h); a._top = q.y;
+    const hs = cityHouse(a), q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y, q.w, q.h); a._top = q.y; terSS(a, hs.im, q.x, q.y, q.w, q.h);
   } else if (a.t === 'npc' && a.k === 'house') {
     const hsn = 'hs' + (Math.floor(a.seed * 997) % 24), hss = SP[hsn];
     if (hss && hash(a.x, a.y, 57) < 0.7) { ctx.drawImage(ATLAS, hss[0], hss[1], hss[2], hss[3], p.x - 66, p.y + 66 - 128 + 22, 132, 132); a._top = p.y - 30; } else drawHouse(a, p, o.now, 1);
@@ -22395,7 +22426,7 @@ function drawTileOf(a, x, y, ox, oy, o) {
   } else if (a.t === 'npc') {
     const k = Math.floor(a.seed * 997), name = a.k === 'res' ? 'res' + (k % 9) : ['tech0', 'tech1', 'bank0'][k % 3], s = SP[name];
     const by = p.y - 27, hs = citySpr(a);
-    if (hs) { const q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y, q.w, q.h); a._top = q.y; roofTop(a, p, o.now); }
+    if (hs) { const q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y, q.w, q.h); a._top = q.y; terSS(a, hs.im, q.x, q.y, q.w, q.h); roofTop(a, p, o.now); }
     else if (s) for (let i = 0; i < a.floors; i++) {
       const sc = a.lm ? 1 - i * 0.0095 : 1;
       ctx.drawImage(ATLAS, s[0], s[1], s[2], s[3], p.x - s[2] * sc / 2, by + s[3] * (1 - sc) - i * FH, s[2] * sc, s[3] * sc);
@@ -22425,7 +22456,7 @@ function drawTileOf(a, x, y, ox, oy, o) {
     const hs = bd || vw || vl || a.t === 'hq' || a.t === 'sport' || a.t === 'tv' ? null : citySpr(a, a.t === 'res' ? 'res' : a.t === 'bank' ? 'bank' : 'tech', floors);   // sprite HD de la ville pour les immeubles du joueur
     if (bd) { /* dessiné */ }
     else if (vw || vl) a._top = vvDraw(vw ? 'chantier_petit' : vl, p, 1, null, [1, 1]);
-    else if (hs) { const q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y + (1 - grow) * 30, q.w, q.h * grow); a._top = q.y; }
+    else if (hs) { const q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y + (1 - grow) * 30, q.w, q.h * grow); a._top = q.y; if (grow >= 1) terSS(a, hs.im, q.x, q.y, q.w, q.h); }
     else { for (let i = 0; i < floors; i++) blit(name, bx, by - i * FH); a._top = by - (floors - 1) * FH; }
     if (!vw && !vl && !bd) roofTop(a, p, o.now);
     if (a.works) drawWorksOver(a, p, bx, by, floors, o.now);

@@ -59,8 +59,8 @@ def poisson_wrap(n, seed, margin=0.0, mind=0.0):
     return out
 
 
-# ---------------------------------------------------------------- herbe
-def herbe_tile(var):
+# ---------------------------------------------------------------- herbe (v1 conservée pour mémoire ; la v2 est dans herbe.py)
+def herbe_tile_v1(var):
     rng = np.random.default_rng(300 + var)
     em = C.edge_mask(1.5)
     t1 = ext(fbm(3, 4, 201)); t2 = ext(fbm(9, 4, 202)); t3 = ext(fbm(26, 3, 203))
@@ -120,12 +120,17 @@ def herbe_tile(var):
     return dict(alb=np.clip(col, 0, 1).astype(np.float32), rou=rou, h=h, tufts=tv)
 
 
+def herbe_tile(var):
+    import herbe
+    return herbe.herbe_tile(var)
+
+
 # ---------------------------------------------------------------- terre
 def terre_tile(var):
     rng = np.random.default_rng(400 + var)
     em = C.edge_mask(1.5)
     t1 = ext(fbm(3, 4, 301)); t2 = ext(fbm(11, 4, 302)); t3 = ext(fbm(40, 3, 303)); fine = ext(vnoise(500, 304))
-    BASE, LIGHT, DARKC = rgb('#8c6a46'), rgb('#a98860'), rgb('#6a4e32')
+    BASE, LIGHT, DARKC = rgb('#917454'), rgb('#ad9370'), rgb('#6f5640')
     col = lerp(BASE[None, None], LIGHT[None, None], smoothstep(0.35, 0.7, t1)[..., None])
     col = lerp(col, DARKC[None, None], (0.55 * smoothstep(0.6, 0.3, t2))[..., None])
     col = col * (0.86 + 0.28 * t3[..., None]) * (1 + (fine[..., None] - 0.5) * 0.30)
@@ -164,10 +169,10 @@ def gravier_tile(var):
     em = C.edge_mask(1.5)
     tone = ext(fbm(4, 4, 401)); fine = ext(vnoise(500, 402))
     col = np.zeros((NE, NE, 3), np.float32); h = np.zeros((NE, NE), np.float32)
-    PAL = [rgb('#9b9488'), rgb('#b4ad9d'), rgb('#7e7a72'), rgb('#c0b49a'), rgb('#8c8174'), rgb('#a39b8a'), rgb('#6f6c68')]
+    PAL = [rgb('#a8a093'), rgb('#c0b8a4'), rgb('#8a857a'), rgb('#cdbfa3'), rgb('#988c7c'), rgb('#b2a994'), rgb('#7c7873')]
     acc = np.zeros((NE, NE, 3), np.float32); hh = np.zeros((NE, NE), np.float32)
     cellsets = [(34, 411, 1.0), (64, 412, 0.7), (118, 413, 0.45)]
-    base = rgb('#5b564e')[None, None] * np.ones((NE, NE, 3), np.float32)
+    base = rgb('#69635a')[None, None] * np.ones((NE, NE, 3), np.float32)
     col = base.copy()
     for (cells, seed, hw) in cellsets:
         f1, f2, idn = voronoi(cells, seed); F1 = ext(f1); IDN = ext(idn)
@@ -196,8 +201,8 @@ def gravier_tile(var):
 
 
 # ---------------------------------------------------------------- parcelles
-CONC = rgb('#9b988e'); CONC_W = rgb('#a39b8b'); CONC_C = rgb('#95948f'); JNT = rgb('#3d3b37')
-ASPHL = rgb('#4f4e51')
+CONC = rgb('#b2aa98'); CONC_W = rgb('#beb29a'); CONC_C = rgb('#a9a79c'); JNT = rgb('#4a4640')   # v2 : plus clair et plus chaud (la ville était grise et sombre)
+ASPHL = rgb('#646160')
 
 
 def beton_tile(var):
@@ -253,7 +258,7 @@ def pave_tile(var):
     pw, ph = [(0.20, 0.10), (0.24, 0.12), (0.20, 0.10), (0.30, 0.15), (0.20, 0.20), (0.25, 0.125), (0.20, 0.10), (0.40, 0.20), (0.20, 0.10)][var % 9]
     dj, cid, ci, ri, fx, fy = C.slabs(pw, ph, 0.014, 71, bond=(var % 9 != 4))
     # pavés : distance au joint -> arrondi
-    PAL = [rgb('#928c83'), rgb('#9f978a'), rgb('#88827a'), rgb('#a89f8f'), rgb('#948a7e'), rgb('#8d8f8e')] if var % 2 == 0 else [rgb('#988676'), rgb('#a39280'), rgb('#8b7d6e'), rgb('#a89887'), rgb('#857c72'), rgb('#9a8d80')]
+    PAL = [rgb('#a8a093'), rgb('#b5ab99'), rgb('#9c9588'), rgb('#bdb29e'), rgb('#aa9f8f'), rgb('#a3a39d')] if var % 2 == 0 else [rgb('#ae9981'), rgb('#baa68c'), rgb('#a09080'), rgb('#bfad95'), rgb('#9b8e80'), rgb('#ab9f8b')]
     pal = np.stack(PAL)
     pc = pal[np.clip((cid * len(PAL)).astype(int), 0, len(PAL) - 1)]
     mot = ext(fbm(7, 5, 711)); fine = ext(vnoise(480, 712)); mid = ext(fbm(60, 3, 713))
@@ -264,7 +269,7 @@ def pave_tile(var):
     # bord de pavé plus clair (arête usée), centre légèrement salé
     a = a * (1 + 0.10 * smoothstep(0.01, 0.025, dj) * (1 - smoothstep(0.025, 0.05, dj)))[..., None]
     jt = 1 - smoothstep(0.003, 0.016, dj)
-    sand = rgb('#7b6f5c')
+    sand = rgb('#8a7c66')
     a = lerp(a, sand[None, None] * (0.8 + 0.4 * fine[..., None]), (0.95 * jt)[..., None])
     moss = jt * smoothstep(0.5, 0.8, ext(vnoise(26, 715))) * em
     a = lerp(a, rgb('#4c6b2b')[None, None], (0.5 * moss)[..., None])

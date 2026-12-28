@@ -1,10 +1,10 @@
 """Catalogue des tuiles du terrain AAA : id -> générateur. Source unique du manifeste (maj_paquet.py) et du pilote de rendu (rendre.py)."""
-import routes, sols
+import routes, sols, lieux
 
 ROAD_SPR = ['route_isolee', 'route_bout_se', 'route_bout_nw', 'route_droite_nw', 'route_bout_sw', 'route_coude_se_sw', 'route_coude_sw_nw', 'route_t_ne',
             'route_bout_ne', 'route_coude_ne_se', 'route_coude_ne_nw', 'route_t_sw', 'route_droite_ne', 'route_t_nw', 'route_t_se', 'route_croix']
 NV = {3: 6, 12: 6, 15: 3, 0: 2}
-SOLS = [('herbe', sols.herbe_tile, 6), ('terre', sols.terre_tile, 4), ('gravier', sols.gravier_tile, 4), ('beton', sols.beton_tile, 9), ('pave', sols.pave_tile, 9), ('asphalte', sols.asphalte_tile, 6)]
+SOLS = [('herbe', sols.herbe_tile, 6), ('terre', sols.terre_tile, 4), ('gravier', sols.gravier_tile, 4), ('beton', sols.beton_tile, 9), ('pave', sols.pave_tile, 9), ('asphalte', sols.asphalte_tile, 6), ('esplanade', lieux.esplanade_tile, 6), ('hopital', lieux.hopital_tile, 5)]
 
 
 GIS = [('houille', 2), ('roche', 2), ('rouille', 2), ('cuivre', 2), ('or', 2), ('sable', 2), ('petrole', 2)]

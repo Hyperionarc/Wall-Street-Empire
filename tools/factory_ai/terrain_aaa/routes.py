@@ -13,9 +13,9 @@ DEN = 0.15        # dénivelé chaussée / trottoir
 FIL = 2.0         # rayon de raccord des angles de trottoir (m)
 
 # --- palette (sRGB) ---
-ASPH = rgb('#515054'); ASPH_HI = rgb('#5d6068'); ASPH_LO = rgb('#383a41')
-SLAB = rgb('#b5afa2'); SLAB_WARM = rgb('#baaf9d'); SLAB_COOL = rgb('#adaba4')
-GRANITE = rgb('#a9a8a2'); GUTTER = rgb('#8f8c85'); JOINT = rgb('#4b4943')
+ASPH = rgb('#5b5959'); ASPH_HI = rgb('#686a6e'); ASPH_LO = rgb('#403f42')
+SLAB = rgb('#c3bba9'); SLAB_WARM = rgb('#c9bda6'); SLAB_COOL = rgb('#b9b6ad')
+GRANITE = rgb('#b6b3aa'); GUTTER = rgb('#9a968d'); JOINT = rgb('#4b4943')
 PAINT = rgb('#e8e6dc'); PAINT_Y = rgb('#e2c04a')
 
 
