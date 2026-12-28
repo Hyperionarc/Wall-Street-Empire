@@ -19618,6 +19618,7 @@ function mixC(a, b, t) {
 
 // gisements dessinés sur le sol
 function drawField(p, d, x, y) {
+  if (TER_AAA) { const tn = terChamp(d), t = tn && gtTex(tn, false); if (t) { ctx.drawImage(t, p.x - 66.7, p.y - 0.35, 133.4, 66.7); return; } }
   if (AGC[d.k]) {   // agriculture visible : la parcelle suit le calendrier de sa culture (sol nu texturé, culture verte, culture mûre)
     const st = d.st || agStage({ g: d.k }), fl = agFlatOf(d.k, st);
     const ck = fl || agCropKey(d.k, st); if (ck) { agFill({ x, y, w: 1, h: 1 }, [[0, 0], [1, 0], [1, 1], [0, 1]], ck); return; }
@@ -19676,6 +19677,7 @@ function depFx(k, cx, cy, now, x, y) {
 function drawDeposit(p, d, now, x, y) {   // passe 55 : sprite HD du gisement (dérivé recoloré pour gravier, sable, calcaire, soufre, terres rares), sinon repli procédural sobre (plus de disque ni de losanges)
   const cx = p.x, cy = p.y + TH / 2, k = d.k, nm = P2_DEP[k];
   ctx.save(); ctx.globalAlpha = d.r > 0 ? 1 : 0.35;
+  if (TER_AAA && TER_GISM[k] && terGis(k, x, y)) { if (d.r > 0) depFx(k, cx, cy, now, x, y); ctx.restore(); return; }   // le sol AAA est déjà cuit dans le terrain : seuls les effets animés restent
   if (nm && (!P2_RECOL[nm] || p2Recolor(nm)) && p2Draw(nm, p, 1) != null) { if (d.r > 0) depFx(k, cx, cy, now, x, y); ctx.restore(); return; }
   depProc(k, cx, cy, x, y);
   ctx.restore();
@@ -20683,7 +20685,9 @@ const GT_NAMES = GT_GRASS.concat(GT_DIRT, GT_QUAI, ['sol_ville_pave', 'sol_port_
 const TER_AAA = (() => { try { return new URLSearchParams(location.search).get('terrain') === 'aaa'; } catch (e) { return false; } })();
 const TER_NV = {}; ROAD_SPR.forEach((n, m) => { TER_NV[n] = (m === 3 || m === 12) ? 6 : m === 15 ? 3 : m === 0 ? 2 : /^route_(t_|coude)/.test(n) ? 3 : 2; });
 const TER_LOT = { beton: 9, pave: 9, asphalte: 6 };
-const TER_ALL = [], TER_SET = new Set(); if (TER_AAA) { for (const n in TER_NV) for (let v = 0; v < TER_NV[n]; v++) TER_ALL.push('ta_' + n + '_' + v); [['herbe', 6], ['terre', 4], ['gravier', 4], ['beton', 9], ['pave', 9], ['asphalte', 6]].forEach(q => { for (let v = 0; v < q[1]; v++) TER_ALL.push('ta_' + q[0] + '_' + v); }); GT_NAMES.push.apply(GT_NAMES, TER_ALL); TER_ALL.forEach(n => TER_SET.add(n)); }
+const TER_GISF = ['houille', 'roche', 'rouille', 'cuivre', 'or', 'sable', 'petrole'], TER_CHF = ['nu', 'ble_vert', 'ble_mur', 'mais', 'colza', 'plantation', 'vigne'];
+const TER_GISM = { coal: 'houille', graphite: 'houille', gravel: 'roche', limestone: 'roche', silica: 'roche', salt: 'roche', potash: 'roche', phosphate: 'roche', lithium: 'roche', sulfur: 'roche', rare: 'roche', chrome: 'roche', nickel: 'roche', zinc: 'roche', iron: 'rouille', bauxite: 'rouille', clay: 'rouille', copper: 'cuivre', gold: 'or', sand: 'sable', oil: 'petrole', gas: 'petrole' };
+const TER_ALL = [], TER_SET = new Set(); if (TER_AAA) { for (const n in TER_NV) for (let v = 0; v < TER_NV[n]; v++) TER_ALL.push('ta_' + n + '_' + v); [['herbe', 6], ['terre', 4], ['gravier', 4], ['beton', 9], ['pave', 9], ['asphalte', 6]].forEach(q => { for (let v = 0; v < q[1]; v++) TER_ALL.push('ta_' + q[0] + '_' + v); }); TER_GISF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_gis_' + f + '_' + v); }); GT_NAMES.push.apply(GT_NAMES, TER_ALL); TER_CHF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_champ_' + f + '_' + v); }); TER_ALL.forEach(n => TER_SET.add(n)); }
 const terOk = n => {   // tuile prête ? (chargée à la première demande : seules les tuiles réellement visibles sont téléchargées)
   if (typeof P2_IMG === 'undefined' || !TER_SET.has(n)) return false; let e = P2_IMG[n];
   if (!e) { const im = new Image(); e = P2_IMG[n] = { im, ok: false }; im.onload = () => { e.ok = true; }; im.src = 'assets/terrain_aaa/' + n + '.webp'; }
@@ -20729,7 +20733,7 @@ function terFringe(g, x0, y0, CH, o) {   // l'herbe déborde de quelques décim�
     const t = gtTex(n, false); if (!t) continue;
     for (let k = 0; k < 4; k++) {
       const nx = x + D[k][0], ny = y + D[k][1]; if (!inb(nx, ny)) continue; const nn = gtKind(nx, ny)[0];
-      if (!(isRoad(nx, ny) || TER_ISLOT.test(nn))) continue;
+      if (!(isRoad(nx, ny) || TER_ISLOT.test(nn) || /^ta_gis/.test(nn))) continue;
       const N = 14, pts = []; let ax, ay, bx, by; const ox = D[k][0], oy = D[k][1];
       if (k === 0) { ax = x + 1; ay = y; bx = x + 1; by = y + 1; } else if (k === 1) { ax = x; ay = y; bx = x; by = y + 1; } else if (k === 2) { ax = x; ay = y + 1; bx = x + 1; by = y + 1; } else { ax = x; ay = y; bx = x + 1; by = y; }
       pts.push(iso(ax - ox * 0.02, ay - oy * 0.02));
@@ -20752,7 +20756,7 @@ function terAO(vr) {   // ombres portées au sol (soleil du jeu : propagation (0
   });
   ctx.save();
   items.forEach(a => {
-    const w = a.w || 1, h = a.h || 1, gy = iso(a.x + w / 2, a.y + h / 2).y; let Hm = Number.isFinite(a._top) ? (gy - a._top) / 8.09 * 0.8 : (a.floors ? a.floors * 3.3 : 8);
+    const w = a.w || 1, h = a.h || 1, gy = iso(a.x + w / 2, a.y + h / 2).y; let Hm = Number.isFinite(a._top) ? (gy - a._top) / 8.09 * 0.9 : (a.floors ? a.floors * 3.3 : 8);
     Hm = Math.max(0, Math.min(Hm, 42));
     if (Hm >= 3) {   // ombre portée : enveloppe convexe de l'emprise et de sa translatée, dégradé vers l'extrémité
       const dx = SU * Hm, dy = SV * Hm, C = [[a.x, a.y], [a.x + w, a.y], [a.x + w, a.y + h], [a.x, a.y + h]], P = [];
@@ -20761,7 +20765,7 @@ function terAO(vr) {   // ombres portées au sol (soleil du jeu : propagation (0
       P.forEach(p => { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); });
       for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
       const hull = lo.slice(0, -1).concat(up.slice(0, -1)), c0 = iso(a.x + w / 2, a.y + h / 2), c1 = iso(a.x + w / 2 + dx, a.y + h / 2 + dy), gr = ctx.createLinearGradient(c0.x, c0.y, c1.x, c1.y);
-      gr.addColorStop(0, 'rgba(22,24,44,.34)'); gr.addColorStop(0.7, 'rgba(22,24,44,.22)'); gr.addColorStop(1, 'rgba(22,24,44,.08)');
+      gr.addColorStop(0, 'rgba(22,24,44,.27)'); gr.addColorStop(0.7, 'rgba(22,24,44,.17)'); gr.addColorStop(1, 'rgba(22,24,44,.05)');
       ctx.fillStyle = gr; ctx.beginPath(); hull.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.fill();
     }
     for (let i = 0; i < e.length; i++) {   // contact : 7 couches, ~0,5 d'opacité cumulée au pied
@@ -20781,6 +20785,16 @@ function terLot(x, y) {   // matière de parcelle : îlots cohérents (bruit lis
   const q = gtNoise(x * 0.9 + 40, y * 0.9 + 17), k = q < 0.42 ? 'beton' : q < 0.74 ? 'pave' : 'asphalte', n = 'ta_' + k + '_' + Math.floor(hash(x, y, 133) * TER_LOT[k]);
   return terOk(n) ? n : null;
 }
+function terGis(k, x, y) {   // sol de gisement AAA (butte de blocs 3D) : famille par minerai, variante par aléa ; null tant que la tuile n'est pas chargée
+  const f = TER_GISM[k]; if (!f) return null; const n = 'ta_gis_' + f + '_' + Math.floor(hash(x, y, 137) * 2); return terOk(n) ? n : null;
+}
+function terChamp(d) {   // parcelle cultivée AAA selon la culture et la phase du calendrier (rangs, plants 3D) ; null si la tuile n'est pas prête
+  const k = d.k, st = AGC[k] ? (d.st || agStage({ g: k })) : null; let f = null;
+  const nu = !st || /^(vierge|labour|semis|chaume|recolte|dormance)$/.test(st.k), mur = st && st.k === 'mur';
+  if (k === 'wheat') f = nu ? 'nu' : mur ? 'ble_mur' : 'ble_vert'; else if (k === 'corn') f = nu ? 'nu' : 'mais'; else if (k === 'rapeseed') f = nu ? 'nu' : 'colza';
+  else if (k === 'cotton' || k === 'sugar' || k === 'rubber') f = nu ? 'nu' : 'plantation'; else if (k === 'grapes') f = nu && st && st.k !== 'dormance' ? 'nu' : 'vigne'; if (!f) return null;
+  const n = 'ta_champ_' + f + '_' + (d.k.length & 1); return terOk(n) ? n : null;
+}
 const GT_FLAT = { herbe: '#8f9a5c', terre: '#8a6a48', sol_ville_pave: '#a9abae', sol_port_asphalte: '#4a4e55', sol_terminal: '#c6c8c8', sol_quai_beton: '#c9cbcc', eau_calme: '#3f8fb0', eau_rivage_quai: '#3f7f98', rivage_sable: '#cdbb94', route: '#8d8e8c' };
 const GT_MK = {};
 const gtFlatOf = n => GT_FLAT[n] || GT_FLAT[n.replace(/_[a-d]$/, '')] || (/^(ta_)?route_/.test(n) ? GT_FLAT.route : n.startsWith('ta_terre') ? GT_FLAT.terre : n.startsWith('ta_gravier') ? '#8c8576' : /^ta_(beton|pave)/.test(n) ? GT_FLAT.sol_ville_pave : n.startsWith('ta_asphalte') ? '#4f4e51' : GT_FLAT.herbe);
@@ -20788,7 +20802,7 @@ const gtDia = (g, p, o) => { g.beginPath(); g.moveTo(p.x, p.y - o / 2); g.lineTo
 function gtTex(n, rot) {   // tuile découpée sur son losange (1 px de recouvrement), éventuellement tournée de 180° ; null tant que le sprite n'est pas chargé
   const k = rot ? n + '@' : n, c0 = GT_MK[k]; if (c0) return c0;
   const e = typeof P2_IMG !== 'undefined' && P2_IMG[n]; if (!e || !e.ok || !(e.im.naturalWidth || e.im.width)) return null;   // image ou canevas dérivé (p2Recolor)
-  const w = e.im.naturalWidth || e.im.width, h = e.im.naturalHeight || e.im.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const w0 = e.im.naturalWidth || e.im.width, h0 = e.im.naturalHeight || e.im.height, q = Math.min(1, 792 / w0), w = Math.round(w0 * q), h = Math.round(h0 * q), c = document.createElement('canvas'); c.width = w; c.height = h;   // plafonné à 792 px de large (mémoire) : la cuisson du sol ne dépasse pas 396 px par case
   const g = c.getContext('2d'), ex = 1.5 * w / 264; g.beginPath(); g.moveTo(w / 2, -ex / 2); g.lineTo(w + ex, h / 2); g.lineTo(w / 2, h + ex / 2); g.lineTo(-ex, h / 2); g.closePath(); g.clip();
   if (rot) { g.translate(w, h); g.rotate(Math.PI); } g.drawImage(e.im, 0, 0, w, h); c._hd = n;
   try { const q = document.createElement('canvas'); q.width = 8; q.height = 4; const qg = q.getContext('2d'); qg.drawImage(e.im, w * 0.3, h * 0.3, w * 0.4, h * 0.4, 0, 0, 8, 4); const d = qg.getImageData(0, 0, 8, 4).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } c.avg = `rgb(${r / 32 | 0},${gg / 32 | 0},${b / 32 | 0})`; } catch (er) { c.avg = gtFlatOf(n); }
@@ -20826,7 +20840,7 @@ function gtKind(x, y) {   // [nom du sprite, tourné de 180°] de la case
   if (MPQ.on && MPC[i] === 3) return ['rivage_sable', hash(x, y, 73) < 0.5];   // marina et plage : plage de la rive nord de la baie (même dans une ville qui a gagné la baie)
   if (zn === 1) { if (TER_AAA) { const tn = terLot(x, y); if (tn) return [tn, false]; } return ['sol_ville_pave', false]; }
   if (gtWater(x + 1, y) || gtWater(x, y + 1) || gtWater(x, y - 1)) return ['rivage_sable', true];
-  if (TER_AAA) { const tn = 'ta_herbe_' + Math.floor(hash(x, y, 77) * 6); if (terOk(tn)) return [tn, false]; }
+  if (TER_AAA) { const dp = S && S.dep && S.dep[i]; if (dp) { const gn = terGis(dp.k, x, y); if (gn) return [gn, false]; } const tn = 'ta_herbe_' + Math.floor(hash(x, y, 77) * 6); if (terOk(tn)) return [tn, false]; }
   return [GT_GRASS[Math.floor(hash(x, y, 77) * 4)], false];
 }
 function gtTile(g, x, y, o, flat) {   // dessine la case (x, y) dans g (repère monde) ; o = recouvrement en px monde
@@ -22297,10 +22311,20 @@ function poleBadge(a, now, pulse) {   // passe 45 : halo bien visible des boutiq
   ctx.fillStyle = 'rgba(20,16,36,.9)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(tx - w / 2, ty - 14, w, 28, 14) : ctx.rect(tx - w / 2, ty - 14, w, 28); ctx.fill(); ctx.stroke();
   ctx.shadowBlur = 0; ctx.fillStyle = `rgb(${col})`; ctx.fillText('★' + txt, tx, ty + 1); ctx.restore();
 }
+function terParc(x, y, s) {   // parc AAA : pelouse du terrain (même herbe que la campagne), allées en gravier, bordure de pierre ; false tant que les tuiles ne sont pas prêtes
+  const hn = 'ta_herbe_' + Math.floor(s * 6), th = terOk(hn) && gtTex(hn, false), tg = terOk('ta_gravier_1') && gtTex('ta_gravier_1', false); if (!th || !tg) return false;
+  const p = iso(x, y); ctx.drawImage(th, p.x - 66.7, p.y - 0.35, 133.4, 66.7);
+  ctx.save(); ctx.beginPath(); [[[0.46, 0.0], [0.54, 0.0], [0.54, 1.0], [0.46, 1.0]], [[0.0, 0.46], [1.0, 0.46], [1.0, 0.54], [0.0, 0.54]]].forEach(r => r.forEach((q, i) => { const c = iso(x + q[0], y + q[1]); i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y); }) || ctx.closePath()); ctx.clip();
+  ctx.drawImage(tg, p.x - 66.7, p.y - 0.35, 133.4, 66.7); ctx.restore();
+  ctx.strokeStyle = 'rgba(40,36,24,.22)'; ctx.lineWidth = 1; ctx.beginPath(); const a = iso(x, y), b = iso(x + 1, y), c = iso(x + 1, y + 1), d = iso(x, y + 1); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.stroke();
+  return true;
+}
 function drawPark(a, now) {
   const x = a.x, y = a.y, s = a.seed;
+  if (!(TER_AAA && terParc(x, y, s))) {
   pQuad([PP(x, y, 0), PP(x + 1, y, 0), PP(x + 1, y + 1, 0), PP(x, y + 1, 0)], '#6fae52'); pQuad([PP(x + 0.06, y + 0.06, 0.4), PP(x + 0.94, y + 0.06, 0.4), PP(x + 0.94, y + 0.94, 0.4), PP(x + 0.06, y + 0.94, 0.4)], '#7fbd5e');
   pQuad([PP(x + 0.46, y + 0.02, 0.6), PP(x + 0.54, y + 0.02, 0.6), PP(x + 0.54, y + 0.98, 0.6), PP(x + 0.46, y + 0.98, 0.6)], '#e2d8b8'); pQuad([PP(x + 0.02, y + 0.46, 0.6), PP(x + 0.98, y + 0.46, 0.6), PP(x + 0.98, y + 0.54, 0.6), PP(x + 0.02, y + 0.54, 0.6)], '#e2d8b8');
+  }
   if (s > 0.6) { pQuad([PP(x + 0.4, y + 0.4, 1), PP(x + 0.6, y + 0.4, 1), PP(x + 0.6, y + 0.6, 1), PP(x + 0.4, y + 0.6, 1)], '#6fc8f0'); }
   [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8], [0.3, 0.7]].forEach((q, i) => { const b = PP(x + q[0], y + q[1], 0.4); ctx.fillStyle = '#6b4a2a'; ctx.fillRect(b[0] - 1.5, b[1] - 12, 3, 12); ctx.fillStyle = i % 2 ? '#2f7a45' : '#3f9a55'; ctx.beginPath(); ctx.arc(b[0], b[1] - 17, 9 + (i % 3), 0, 7); ctx.fill(); });
   a._top = PP(x + 0.5, y + 0.5, 20)[1];

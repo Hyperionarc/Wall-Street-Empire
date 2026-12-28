@@ -19,26 +19,45 @@ GRANITE = rgb('#a9a8a2'); GUTTER = rgb('#8f8c85'); JOINT = rgb('#4b4943')
 PAINT = rgb('#e8e6dc'); PAINT_Y = rgb('#e2c04a')
 
 
+def edt(a):
+    """Distance euclidienne (en texels) de chaque pixel vrai au pixel faux le plus proche (équivalent numpy de scipy.ndimage.distance_transform_edt, sans scipy)."""
+    n = a.shape[0]; BIG = 1e4
+    g = np.where(a, BIG, 0.0).astype(np.float32)
+    for i in range(1, n): g[i] = np.minimum(g[i], g[i - 1] + 1)
+    for i in range(n - 2, -1, -1): g[i] = np.minimum(g[i], g[i + 1] + 1)
+    g2 = g * g; idx = np.arange(n, dtype=np.float32); out = np.empty_like(g2); d2 = (idx[:, None] - idx[None, :]) ** 2   # d2[x, i]
+    for r0 in range(0, n, 24):
+        blk = g2[r0:r0 + 24]                                    # (b, n) : carré de la distance verticale en colonne i
+        out[r0:r0 + 24] = (blk[:, None, :] + d2[None]).min(axis=2)
+    return np.sqrt(out)
+
+
+_RM = {}
+
+
 def road_mask_region(mask):
-    """Chaussée (booléen sur la grille étendue) avec angles raccordés au rayon FIL ; renvoie (inside bool, sd en m : > 0 dans la chaussée)."""
-    from scipy.ndimage import distance_transform_edt as edt
+    """Chaussée (booléen sur la grille étendue) avec angles raccordés au rayon FIL ; renvoie (inside bool, sd en m : > 0 dans la chaussée). Calculé à demi-résolution puis interpolé (mis en cache par masque)."""
+    if mask in _RM: return _RM[mask]
     E, Wn, S, N = [bool(mask & b) for b in (1, 2, 4, 8)]
     n = E + Wn + S + N
-    M = np.zeros((NE, NE), bool)
-    if E: M |= (X >= 0) & (np.abs(Y) <= HW)
-    if Wn: M |= (X <= 0) & (np.abs(Y) <= HW)
-    if S: M |= (Y <= 0) & (np.abs(X) <= HW)
-    if N: M |= (Y >= 0) & (np.abs(X) <= HW)
+    X2, Y2 = X[::2, ::2], Y[::2, ::2]; m = X2.shape[0]
+    M = np.zeros((m, m), bool)
+    if E: M |= (X2 >= 0) & (np.abs(Y2) <= HW)
+    if Wn: M |= (X2 <= 0) & (np.abs(Y2) <= HW)
+    if S: M |= (Y2 <= 0) & (np.abs(X2) <= HW)
+    if N: M |= (Y2 >= 0) & (np.abs(X2) <= HW)
     if n >= 2 and n != 2 or (n == 2 and not ((E and Wn) or (S and N))):
-        M |= (np.abs(X) <= HW) & (np.abs(Y) <= HW)
-    if n == 1: M |= (X * X + Y * Y) <= HW * HW
-    if n == 0: M |= (X * X + Y * Y) <= 3.1 ** 2
-    r = FIL / RES
+        M |= (np.abs(X2) <= HW) & (np.abs(Y2) <= HW)
+    if n == 1: M |= (X2 * X2 + Y2 * Y2) <= HW * HW
+    if n == 0: M |= (X2 * X2 + Y2 * Y2) <= 3.1 ** 2
+    r = FIL / (2 * RES)
     D = edt(~M) <= r
-    Ec = edt(D) > r
-    Ec |= M
-    sd = (edt(Ec) - edt(~Ec)) * RES
-    return Ec, sd
+    Ec = (edt(D) > r) | M
+    sd2 = (edt(Ec) - edt(~Ec)) * (2 * RES)
+    sd = np.repeat(np.repeat(sd2, 2, 0), 2, 1)[:NE, :NE]
+    if sd.shape[0] < NE: sd = np.pad(sd, [(0, NE - sd.shape[0])] * 2, mode='edge')
+    sd = sd.astype(np.float32); ins = sd > 0
+    _RM[mask] = (ins, sd); return ins, sd
 
 
 def arm_coords(mask):
@@ -136,6 +155,11 @@ def road_tile(mask, var):
             sp_ = np.mod(s, 5.0)
             dash = (sp_ > 1.25) & (sp_ < 3.75) & (s > 0.4) & (np.abs(t) < 0.075) & (s < 5.2)
             paint = np.maximum(paint, dash.astype(np.float32))
+            if (deg == 1 or mask not in (3, 12)) and var % 2 == 0:   # coudes et bouts de route : passage piéton sur chaque bras (une variante sur deux)
+                zeb = (s > 3.85) & (s < 4.85)
+                for k in range(-3, 3):
+                    tc = 0.4 + 0.8 * k
+                    paint = np.maximum(paint, (zeb & (np.abs(t - tc) < 0.24) & (np.abs(t) < 2.0)).astype(np.float32))
         else:
             zeb = (s > 3.85) & (s < 4.85)
             for k in range(-3, 3):
@@ -164,6 +188,8 @@ def road_tile(mask, var):
     s_alb = tint * slabtone[..., None] * (0.90 + 0.18 * grain[..., None]) * (1 + (fine[..., None] - 0.5) * 0.14)
     jt = 1 - smoothstep(0.012, 0.028, dj)
     s_alb = lerp(s_alb, JOINT[None, None, :] * (0.9 + 0.3 * fine[..., None]), np.clip(jt, 0, 1)[..., None] * 0.85)
+    moss = np.clip(jt, 0, 1) * smoothstep(0.58, 0.78, ext(fbm(9, 4, 71))) + 0.6 * smoothstep(0.7, 0.9, ext(fbm(14, 3, 72))) * np.clip(jt, 0, 1)   # mousse dans les joints (discrète, par plages)
+    s_alb = lerp(s_alb, rgb('#4d6030')[None, None] * (0.85 + 0.3 * fine[..., None]), (0.75 * np.clip(moss, 0, 1))[..., None])
     # arêtes de dalle légèrement claires (épaufrures) juste à côté du joint
     s_alb = s_alb * (1 + 0.05 * smoothstep(0.03, 0.06, dj) * (1 - smoothstep(0.06, 0.10, dj))[...])[..., None]
     # bordure granit : 0 <-> 20 cm du bord
@@ -183,6 +209,10 @@ def road_tile(mask, var):
     dirt = np.exp(-np.clip(dc - CURB, 0, 5) / 0.38) * (0.35 + 0.65 * ext(fbm(12, 4, 61)))
     a_side = a_side * (1 - 0.20 * dirt[..., None])
     a = np.where(side[..., None], a_side, a)
+    # flaques légères le long du caniveau (variantes 2, 5) : surface lisse qui reflète le ciel
+    if var % 3 == 2:
+        pud = smoothstep(0.64, 0.72, ext(fbm(7, 4, 81 + var))) * (d > 0.38) * (d < 1.5) * ins * em
+        a = a * (1 - 0.30 * pud[..., None]); rou = np.where(pud > 0.4, 0.05, rou); h = h - 0.0015 * pud
     # variantes de trottoir : taches (gomme), fissure dans une dalle, plaque de regard
     sdet = np.zeros((NE, NE), np.float32); sgroove = np.zeros((NE, NE), np.float32)
     for k in range(3 + var):

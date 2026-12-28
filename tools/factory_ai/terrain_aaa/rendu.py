@@ -1,13 +1,16 @@
 """Rendu Cycles (bpy) d'une tuile de terrain : maillage = champ de hauteur (vrai relief : bordures, joints, fissures), albédo / rugosité en textures,
 caméra EXACTE du jeu (ortho 60° / 45°, pente 0,500, 28 px/m ; blender_iso_gabarit.py), soleil du jeu (0,80 ; 0,35 ; -0,70), ciel d'ambiance (occlusion douce naturelle).
-Sortie : PNG RGBA 792 x 396 par défaut (rendu direct à ppc 792 ; `taille` 396 réduit)."""
+Sortie : PNG RVBA ppc x ppc/2 (rendu direct, sans réduction : 396 = x1, 792 = x2, 1584 = x4). Aucune dépendance hors numpy et bpy (ni PIL, ni scipy)."""
 import os, sys, math, time, importlib.util
 import numpy as np
 import bpy
 from mathutils import Vector
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-_s = importlib.util.spec_from_file_location('gab', os.path.join(ICI, '..', 'blender_iso_gabarit.py'))
+for _d in (ICI, os.path.join(ICI, '..')):   # caméra du jeu : copie embarquée (paquet), sinon celle du dépôt
+    _p = os.path.join(_d, 'blender_iso_gabarit.py')
+    if os.path.exists(_p): break
+_s = importlib.util.spec_from_file_location('gab', _p)
 GAB = importlib.util.module_from_spec(_s); _s.loader.exec_module(GAB)
 import champs as C
 
@@ -15,7 +18,35 @@ SOLEIL = Vector((0.80, 0.35, -0.70)).normalized()
 _state = {}
 
 
-def init(samples=48, ppc=792, threads=4):
+GPU = False
+
+
+def _gpu(sc):
+    """Cycles sur GPU : Metal (Mac), sinon OptiX/CUDA/HIP ; repli silencieux sur le processeur."""
+    try:
+        pr = bpy.context.preferences.addons['cycles'].preferences
+        for t in ('METAL', 'OPTIX', 'CUDA', 'HIP', 'ONEAPI'):
+            try:
+                pr.compute_device_type = t; pr.get_devices()
+                if [d for d in pr.devices if d.type != 'CPU']:
+                    for d in pr.devices: d.use = True
+                    sc.cycles.device = 'GPU'; return
+            except Exception: continue
+    except Exception as e: print('GPU indisponible :', e)
+
+
+def png8(path, arr):
+    """Écrit un PNG 8 bits (gris, RVB ou RVBA) avec numpy + zlib seulement ; ligne 0 en haut."""
+    import zlib, struct
+    a = (np.clip(arr, 0, 1) * 255 + 0.5).astype(np.uint8)
+    if a.ndim == 2: a = a[..., None]
+    h, w, c = a.shape; ct = {1: 0, 3: 2, 4: 6}[c]
+    raw = np.concatenate([np.zeros((h, 1), np.uint8), a.reshape(h, w * c)], 1).tobytes()
+    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, ct, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw, 6)) + ch(b'IEND', b''))
+
+
+def init(samples=48, ppc=792, threads=4, gpu=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'; cy = sc.cycles
@@ -24,10 +55,11 @@ def init(samples=48, ppc=792, threads=4):
     cy.max_bounces = 4; cy.diffuse_bounces = 3; cy.glossy_bounces = 3; cy.transparent_max_bounces = 4
     cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.02
     sc.render.threads_mode = 'FIXED'; sc.render.threads = threads
+    if gpu: _gpu(sc)
     sc.render.film_transparent = True
     sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'
     sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
-    cam = GAB.camera((1, 1), ppc, 0.0, marge_px=0)
+    cam = GAB.camera((1, 1), ppc, 0.0, marge_px=0)   # ppc = largeur de la tuile finale en px (396 = x1, 792 = x2, 1584 = x4)
     sc.render.resolution_x, sc.render.resolution_y = cam['res']; sc.render.resolution_percentage = 100
     cd = bpy.data.cameras.new('cam'); cd.type = 'ORTHO'; cd.ortho_scale = cam['ortho_scale']; cd.clip_start = 0.1; cd.clip_end = 1000
     co = bpy.data.objects.new('cam', cd); sc.collection.objects.link(co); sc.camera = co
@@ -44,11 +76,10 @@ def init(samples=48, ppc=792, threads=4):
 
 
 def _img(name, arr, srgb):
-    from PIL import Image
     if arr.ndim == 2: arr = np.repeat(arr[..., None], 3, axis=2)
-    p = os.path.join(os.environ.get('TMPDIR', '/dev/shm'), 'ter_%s.png' % name)
-    Image.fromarray((np.clip(arr, 0, 1)[::-1] * 255 + 0.5).astype(np.uint8)).save(p)   # PNG : ligne 0 en haut ; Blender lit de bas en haut
-    im = bpy.data.images.load(p); im.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'; im.name = name
+    p = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'ter_%d_%s.png' % (os.getpid(), name))
+    png8(p, np.clip(arr, 0, 1)[::-1])   # PNG : ligne 0 en haut ; Blender lit de bas en haut
+    im = bpy.data.images.load(p); im.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'; im.name = name; im.pack(); os.remove(p)
     return im
 
 
@@ -96,8 +127,8 @@ def _mat(alb_im, rou_im, vertex_col=False, rough=0.9, spec=0.35):
     return m
 
 
-def rendre(tuile, chemin, taille=792, step=1, spec=0.35, gain=1.0):
-    """tuile : dict(alb, rou, h[, tufts=(V,F,col)]) ; écrit chemin (PNG 396 x 198)."""
+def rendre(tuile, chemin, step=1, spec=0.35, gain=1.0):
+    """tuile : dict(alb, rou, h[, tufts=(V,F,col)]) ; écrit chemin (PNG RVBA, ppc x ppc/2, fond transparent)."""
     sc = _state['sc']
     for ob in list(bpy.data.objects):
         if ob.type == 'MESH': bpy.data.objects.remove(ob, do_unlink=True)
@@ -113,9 +144,5 @@ def rendre(tuile, chemin, taille=792, step=1, spec=0.35, gain=1.0):
         m2 = _mesh('tufts', tv, tf, None, tc); o2 = bpy.data.objects.new('tufts', m2); sc.collection.objects.link(o2)
         m2.materials.append(_mat(None, None, vertex_col=True, rough=0.7, spec=0.3))
         for p in o2.data.polygons: p.use_smooth = True
-    sc.render.filepath = chemin + '.raw.png'
+    sc.render.filepath = chemin
     bpy.ops.render.render(write_still=True)
-    from PIL import Image
-    im = Image.open(chemin + '.raw.png').convert('RGBA')
-    im = im if im.size[0] == taille else im.resize((taille, taille // 2), Image.LANCZOS); im.save(chemin); os.remove(chemin + '.raw.png')
-    return im

@@ -7,10 +7,11 @@ NB = C.NB
 
 
 # ---------------------------------------------------------------- touffes d'herbe 3D
-def tufts(positions, rng, scale=1.0, hue=None, segs=5, nbl=(8, 14), dry=0.0):
+def tufts(positions, rng, scale=1.0, hue=None, segs=5, nbl=(8, 14), dry=0.0, pal=None, wmul=1.0):
     """Touffes de lames (rubans courbes) : positions = [(x, y, taille)] ; renvoie (V, F, couleurs par sommet)."""
     V = []; F = []; COL = []
     base_lush = rgb('#34471f'); tip_lush = rgb('#93a955')
+    if pal: base_lush, tip_lush = rgb(pal[0]), rgb(pal[1])
     for (px, py, sz) in positions:
         n = int(rng.integers(nbl[0], nbl[1] + 1))
         tone = rng.uniform(0.85, 1.15); yel = np.clip(rng.normal(0.25, 0.25), 0, 1) + dry
@@ -18,7 +19,7 @@ def tufts(positions, rng, scale=1.0, hue=None, segs=5, nbl=(8, 14), dry=0.0):
         bas = lerp(base_lush, rgb('#6a6a2c'), np.clip(yel, 0, 1) * 0.6) * (0.9 + 0.2 * rng.random())
         for b in range(n):
             a = rng.uniform(0, 2 * np.pi); lean = rng.uniform(0.25, 0.85)
-            L = sz * scale * rng.uniform(0.55, 1.0); w0 = rng.uniform(0.016, 0.026) * (0.5 + 0.5 * sz / 0.2)
+            L = sz * scale * rng.uniform(0.55, 1.0); w0 = rng.uniform(0.016, 0.026) * (0.5 + 0.5 * sz / 0.2) * wmul
             r0 = rng.uniform(0.0, 0.035)
             x0, y0 = px + np.cos(a) * r0, py + np.sin(a) * r0
             dx, dy = np.cos(a), np.sin(a); tx, ty = -dy, dx
@@ -111,6 +112,9 @@ def herbe_tile(var):
     big = poisson_wrap(15, 960, mind=1.0)
     P += [(x, y, s) for (x, y), s in zip(big, r.uniform(0.42, 0.62, len(big)))]
     tv = tufts(P, np.random.default_rng(970 + var), scale=1.0, dry=0.0)
+    fin = poisson_wrap(420, 980, mind=0.2) + [(x, y) for (x, y) in poisson_wrap(90, 990 + var, margin=1.4, mind=0.2) if abs(x) < 3.7 and abs(y) < 3.7]   # couche fine : micro-relief visible aux forts zooms (x4)
+    tf = tufts([(x, y, s) for (x, y), s in zip(fin, np.random.default_rng(985 + var).uniform(0.10, 0.18, len(fin)))], np.random.default_rng(986 + var), segs=3, nbl=(4, 7))
+    tv = (np.concatenate([tv[0], tf[0]]), np.concatenate([tv[1], tf[1] + len(tv[0])]), np.concatenate([tv[2], tf[2]]))
     lu = (col * np.array([0.3, 0.59, 0.11], np.float32)).sum(-1, keepdims=True)
     col = (lu + (col - lu) * 0.72) * 1.07   # désaturation (audit : herbe trop saturée) et remontée de luminosité
     return dict(alb=np.clip(col, 0, 1).astype(np.float32), rou=rou, h=h, tufts=tv)
@@ -322,3 +326,123 @@ def asphalte_tile(var):
     h = -0.012 * groove + 0.0035 * (speck - 0.5) + 0.006 * (mot2 - 0.5)
     rou = np.where(pa > 0.3, 0.72, 0.88).astype(np.float32)
     return dict(alb=np.clip(a, 0, 1).astype(np.float32), rou=rou, h=h.astype(np.float32), tufts=None)
+
+
+# ---------------------------------------------------------------- rochers (gisements)
+def rochers(pos, rng, pal, nr=6, ns=9):
+    """Blocs facettés : sphère bruitée écrasée, une face = 4 sommets propres (arêtes vives). pos = [(x, y, rayon, hauteur relative)]. Renvoie (V, F, couleurs)."""
+    V = []; F = []; COL = []
+    for (px, py, r, hr, *zz) in pos:
+        z0 = zz[0] if zz else 0.0
+        ph = rng.uniform(0, 6.28, 3); a1 = rng.uniform(0.7, 1.35); rot = rng.uniform(0, 6.28)
+        base = pal[int(rng.integers(len(pal)))] * rng.uniform(0.82, 1.15)
+        def pt(i, j):
+            th = np.pi * (0.12 + 0.88 * i / nr) * 0.5 + 0.0; ph_ = 2 * np.pi * j / ns
+            d = 1 + 0.30 * np.sin(2 * ph_ + ph[0] + i) + 0.20 * np.sin(3 * ph_ + ph[1]) + 0.12 * np.sin(5 * ph_ + ph[2] + 2 * i)
+            rr = r * d * np.sin(th + 0.25) * (1.0 if i > 0 else 0.0)
+            x = rr * np.cos(ph_ + rot); y = rr * a1 * np.sin(ph_ + rot); z = z0 + r * hr * np.cos(th) * (0.85 + 0.25 * np.sin(ph_ * 2 + ph[0])) - 0.04
+            return (px + x, py + y, z)
+        for i in range(nr):
+            for j in range(ns):
+                q = [pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j)]
+                o = len(V); V += q; F.append((o, o + 1, o + 2, o + 3))
+                tone = (0.78 + 0.34 * (i / nr)) * rng.uniform(0.9, 1.08)   # sommet plus clair, flancs plus sombres, facettes irrégulières
+                c = np.clip(base * tone, 0, 1); COL += [c] * 4
+    if not V: return np.zeros((0, 3)), np.zeros((0, 4), int), np.zeros((0, 4))
+    col = np.array(COL, np.float32); col = np.concatenate([np.clip(col, 0, 1) ** 2.2, np.ones((len(col), 1), np.float32)], 1)
+    return np.array(V, np.float32), np.array(F, np.int32), col
+
+
+def _merge(a, b):
+    return (np.concatenate([a[0], b[0]]), np.concatenate([a[1], b[1] + len(a[0])]), np.concatenate([a[2], b[2]]))
+
+
+GIS = {   # famille : (sol de fond sombre, clair, teinte des blocs, éclats, densité, hauteur)
+    'houille': ('#2c2b2d', '#46444a', ['#202024', '#2e2d33', '#3b3a42', '#17171a'], 1.0, 1.0),
+    'roche': ('#8a857a', '#aaa496', ['#a8a396', '#bdb8a8', '#8f8a7e', '#cdc7b4', '#9b9588'], 1.0, 0.9),
+    'rouille': ('#6b4634', '#8d5f47', ['#7a4a35', '#93573b', '#a66a48', '#5e3a2b', '#b07850'], 1.0, 0.9),
+    'cuivre': ('#5b625a', '#7b8479', ['#6f8d7e', '#5d7d70', '#86a392', '#4d6a5e', '#9a7a52'], 1.0, 0.9),
+    'or': ('#8b7a58', '#aa9870', ['#b79a4e', '#9d8442', '#cfb465', '#85703a', '#a89870'], 0.8, 0.8),
+    'sable': ('#bfa878', '#d6c294', [], 0.0, 0.0),
+    'petrole': ('#26232a', '#3c3841', ['#1b1920', '#2a2730'], 0.35, 0.5),
+}
+
+
+def gisement_tile(fam, var):
+    rng = np.random.default_rng(1200 + 17 * hash(fam) % 997 + var) if False else np.random.default_rng(1200 + sum(map(ord, fam)) * 7 + var)
+    dark, light, pal, dens, hh = GIS[fam]; dark, light = rgb(dark), rgb(light); em = C.edge_mask(1.2)
+    t1 = ext(fbm(3, 4, 1301)); t2 = ext(fbm(12, 4, 1302)); fine = ext(vnoise(500, 1304))
+    col = lerp(dark[None, None], light[None, None], smoothstep(0.30, 0.75, t1)[..., None]) * (0.86 + 0.28 * ext(fbm(40, 3, 1303))[..., None]) * (1 + (fine[..., None] - 0.5) * 0.3)
+    f1, f2, idn = voronoi(110, 1311 + var); F1 = ext(f1); IDN = ext(idn)   # cailloux fins
+    peb = smoothstep(0.34, 0.14, F1) * (IDN > 0.3)
+    if pal:
+        pc = np.stack([rgb(c) for c in pal]); pcol = pc[np.clip((IDN * len(pal)).astype(int), 0, len(pal) - 1)]
+        col = lerp(col, pcol * (0.65 + 0.6 * peb[..., None]), (0.8 * peb)[..., None])
+    mound = np.exp(-((X / 3.0) ** 2 + (Y / 2.6) ** 2)) * (0.0 if fam in ('sable', 'petrole') else 0.30)   # le gisement forme une butte au centre
+    h = (0.025 * peb + 0.05 * (ext(fbm(18, 3, 1341)) - 0.5) + 0.006 * (fine - 0.5) + mound).astype(np.float32)
+    rou = np.full((NE, NE), 0.88, np.float32)
+    if fam == 'sable':   # rides de vent
+        rip = np.sin((X * 0.9 + Y * 0.5) * 2 * np.pi / 0.55 + 2.2 * (ext(fbm(5, 3, 1351)) - 0.5) * 6) * 0.5 + 0.5
+        col = col * (0.9 + 0.2 * rip[..., None]); h = h + (0.02 * rip).astype(np.float32); rou[:] = 0.95
+    if fam == 'petrole':   # nappe huileuse : taches lisses et brillantes
+        cx, cy = rng.uniform(-1.5, 1.5, 2)
+        nap = C.blob(cx, cy, 2.6, 1.9, rng.uniform(0, 3), 0.55, ext(vnoise(5, int(rng.integers(1e6))))) * em
+        col = lerp(col, rgb('#100f14')[None, None], (0.92 * nap)[..., None]); rou = np.where(nap > 0.5, 0.16, rou).astype(np.float32); h = h * (1 - 0.8 * nap)
+    P = []
+    if dens > 0:
+        n = int((18 + 6 * var) * dens)
+        P0 = [p for p in poisson_wrap(n * 3, 1400 + var, margin=1.0, mind=0.75) if np.hypot(p[0], p[1]) < 3.6 and abs(p[0]) + abs(p[1]) < 4.6][:n]
+        for (x, y) in P0:
+            big = rng.random() < 0.22
+            P.append((x, y, rng.uniform(0.6, 1.0) if big else rng.uniform(0.22, 0.5), hh * rng.uniform(0.9, 1.4), 0.30 * np.exp(-((x / 3.0) ** 2 + (y / 2.6) ** 2))))
+        # éclats / gravats au pied
+        P += [(x + rng.normal(0, 0.6), y + rng.normal(0, 0.6), rng.uniform(0.07, 0.14), 0.7, 0.3 * np.exp(-(((x) / 3.0) ** 2 + ((y) / 2.6) ** 2))) for (x, y, *_) in P[:n // 2]]
+    rocks = rochers(P, rng, [rgb(c) for c in pal]) if P else None
+    tv = tufts([(x, y, s) for (x, y), s in zip(poisson_wrap(10, 1450 + var, margin=1.4, mind=1.2), np.random.default_rng(1451).uniform(0.08, 0.16, 99))], np.random.default_rng(1452 + var), dry=0.8, nbl=(3, 5)) if fam in ('roche', 'rouille', 'cuivre', 'or') else None
+    if rocks is not None: tv = rocks if tv is None else _merge(rocks, tv)
+    lu = (col * np.array([0.3, 0.59, 0.11], np.float32)).sum(-1, keepdims=True)
+    col = lu + (col - lu) * 0.9
+    return dict(alb=np.clip(col, 0, 1).astype(np.float32), rou=rou, h=h, tufts=tv)
+
+
+# ---------------------------------------------------------------- champs cultivés (rangs alignés sur X : continus d'une tuile à l'autre)
+CHAMPS = {   # famille : (couleur du rang (base, pointe), couleur du sol, pas des rangs (m), hauteur des plants, densité 0..1, largeur des lames)
+    'nu': (None, '#6a4a32', 0.75, 0, 0),
+    'ble_vert': (('#3e5a24', '#8fb04a'), '#6a4a32', 0.25, 0.30, 1.0),
+    'ble_mur': (('#8a6c2c', '#e0be5c'), '#6a4a32', 0.25, 0.42, 1.0),
+    'mais': (('#3d5a22', '#86a845'), '#6a4a32', 0.75, 0.75, 0.8),
+    'colza': (('#4a6a28', '#e6d23a'), '#6a4a32', 0.4, 0.38, 1.0),
+    'plantation': (('#34552a', '#7fa650'), '#6a4a32', 0.9, 0.5, 0.9),
+    'vigne': (('#4a5a2a', '#8c9a3e'), '#6a4a32', 1.25, 0.55, 0.9),
+}
+
+
+def champ_tile(fam, var):
+    rng = np.random.default_rng(1700 + sum(map(ord, fam)) * 5 + var)
+    pal, soil, pitch, hp, dens = CHAMPS[fam]; em = C.edge_mask(1.0); sd = rgb(soil)
+    t1 = ext(fbm(3, 4, 1701)); fine = ext(vnoise(500, 1704)); t3 = ext(fbm(40, 3, 1703))
+    col = lerp(sd[None, None] * 0.82, sd[None, None] * 1.22, smoothstep(0.3, 0.7, t1)[..., None]) * (0.88 + 0.24 * t3[..., None]) * (1 + (fine[..., None] - 0.5) * 0.32)
+    pit = 10.0 / round(10.0 / pitch)   # pas ajusté pour tomber juste sur 10 m : les rangs se raccordent d'une tuile à l'autre
+    ph = (Y / pit) % 1.0; fur = 0.5 - 0.5 * np.cos(2 * np.pi * ph)   # 0 = sillon, 1 = butte
+    h = (0.12 * (fur - 0.5) * min(1.0, pit / 0.5) + 0.02 * (ext(fbm(20, 3, 1741)) - 0.5) + 0.006 * (fine - 0.5)).astype(np.float32)
+    col = col * (0.78 + 0.34 * fur[..., None])
+    rou = np.full((NE, NE), 0.92, np.float32)
+    f1, f2, idn = voronoi(70, 1711 + var); peb = smoothstep(0.30, 0.12, ext(f1)) * (ext(idn) > 0.7)
+    col = lerp(col, rgb('#8a7a64')[None, None], (0.5 * peb)[..., None])
+    tv = None
+    if pal:
+        nrow = int(round(10.0 / pit)); rowsy = [(-5 + pit * (k + 0.5)) for k in range(nrow)]
+        step = 0.5 if hp < 0.4 else 0.6
+        P = []
+        for ry in rowsy:
+            for x in np.arange(-5 + step / 2, 5, step):
+                if rng.random() < dens: P.append((x + rng.normal(0, 0.05), ry + rng.normal(0, 0.03), hp * rng.uniform(0.8, 1.15)))
+        P = [p for p in P if abs(p[0]) < 4.95]
+        wide = 1.0 if hp < 0.4 else 2.3
+        tv = tufts(P, np.random.default_rng(1760 + var), segs=4, nbl=(5, 8) if hp < 0.4 else (5, 7), pal=pal, wmul=wide)
+        # lisière des rangs : pas de plant dans les 2 premiers cm du bord (raccord) : positions déjà à 0,25 m du bord
+        if fam == 'colza':
+            fl = [(p[0], p[1], 0.07) for p in P[::2]]
+            tv = _merge(tv, rochers([(x, y, 0.07, 0.8) for (x, y, _) in fl], np.random.default_rng(1770), [rgb('#f0dc3c'), rgb('#e8cc30')], nr=2, ns=5))
+        col = lerp(col, (rgb(pal[0]) * 0.8)[None, None], (0.55 * (1 - smoothstep(0.1, 0.35, np.abs(ph - 0.5))))[..., None])
+    return dict(alb=np.clip(col, 0, 1).astype(np.float32), rou=rou, h=h, tufts=tv)
