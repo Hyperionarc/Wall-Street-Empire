@@ -292,6 +292,9 @@ for _n in CITY_NAMES:   # les bâtiments produits par le Mac sont dans assets/fa
             if _bb: cityanch[_n] = dict(cityanch.get(_n) or {}, bb=list(_bb), dm=_diamond(_im), sy=_sy(_f))
         except Exception: pass
 print('batiments HD de la ville :', len(cityhd))
+# Bâtiments AAA (interrupteur ?batiments=aaa) : assets/batiments_aaa/aaa_*.png -> assets/batiments_aaa/donnees.js (URI de données, chargé par le jeu seulement si l'interrupteur est actif : city.html ne grossit pas)
+import batiments_aaa_donnees
+batiments_aaa_donnees.generer(ROOT)
 # Gisements et extracteurs HD (phase 2) : assets/phase2_hd/<nom>.png ; réduits de moitié et passés en palette 256 couleurs pour limiter le poids ; l'ancre est le sommet bas de la parcelle (bas de l'image), la largeur d'origine donne l'emprise (396 px par case)
 P2_NAMES = ['gisement_argile', 'gisement_bauxite', 'gisement_charbon', 'gisement_cuivre', 'gisement_fer', 'gisement_gaz', 'gisement_graphite', 'gisement_lithium', 'gisement_nickel_chrome', 'gisement_petrole', 'gisement_phosphate', 'gisement_potasse', 'gisement_sel', 'gisement_silice', 'gisement_zinc',
             'herbe_a', 'herbe_b', 'herbe_c', 'herbe_d', 'terre_a', 'terre_b', 'terre_c', 'terre_d', 'sol_ville_pave', 'sol_port_asphalte', 'sol_quai_beton_a', 'sol_quai_beton_b', 'eau_calme', 'eau_rivage_quai', 'rivage_sable',
