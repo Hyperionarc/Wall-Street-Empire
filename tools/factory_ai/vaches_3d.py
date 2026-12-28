@@ -16,6 +16,7 @@ import bpy
 
 MODULE = os.environ.get('WSE_VACHES_MODULE', 'blender_vaches_v3')
 VOXEL = float(os.environ.get('WSE_VACHES_VOXEL', '0.012'))
+POIL = os.environ.get('WSE_POIL', '')            # v6 : 'cartes' = poil cuit en mèches (géométrie partagée entre instances, aucune particule) ; vide = peau seule (comme v42)
 
 # poses du plan -> (table, nom dans la table du producteur)
 POSES = {'mange': ('vache', 'mange'), 'rumine': ('vache', 'rumine'), 'couchee': ('vache', 'couchee'), 'marche': ('vache', 'marche'), 'recule': ('vache', 'recule'),
@@ -33,6 +34,8 @@ class Vaches3D:
             if not hasattr(s.m, nom): raise RuntimeError('module %s : %s absent' % (s.m.__name__, nom))
         s.robes = {R['id']: R for R in s.m.ROBES}; s.rang = {}
         for R in s.m.ROBES: s.rang[R['id']] = [q['id'] for q in s.m.ROBES if q['gab'] == R['gab']].index(R['id'])
+        import inspect
+        s.kw = dict(poil=POIL) if POIL and 'poil' in inspect.signature(s.m.Cow.__init__).parameters else {}
         s.src = {}; s.mail = {}; s.alb = {}; s.mat_robe = None; s.n_inst = 0; s.rnd_robe = 0
         s.col = bpy.data.collections.new(collection_nom); bpy.context.scene.collection.children.link(s.col)
         s.stock = bpy.data.collections.new(collection_nom + '_sources'); bpy.context.scene.collection.children.link(s.stock)
@@ -43,11 +46,11 @@ class Vaches3D:
         if cle in s.src: return s.src[cle]
         if cle.startswith('veau'):
             rv = cle.split(':')[1] if ':' in cle else 'r01'
-            try: c = s.m.Cow('veau', voxel=s.voxel, robe=s.robes[rv])
+            try: c = s.m.Cow('veau', voxel=s.voxel, robe=s.robes[rv], **s.kw)
             except TypeError: c = s.m.Cow('veau', voxel=s.voxel)
         else:
             prof = s.m.profil_robe(s.robes[cle], s.rang[cle])
-            try: c = s.m.Cow(prof, voxel=s.voxel, robe=s.robes[cle])           # v4 et suivants : la robe est portée par les sommets de la bête
+            try: c = s.m.Cow(prof, voxel=s.voxel, robe=s.robes[cle], **s.kw)           # v4 et suivants : la robe est portée par les sommets de la bête
             except TypeError: c = s.m.Cow(prof, voxel=s.voxel)                   # v3 : robe calculée ici
         for ob in c.objects() + [c.root]:
             for col in list(ob.users_collection): col.objects.unlink(ob)
@@ -116,7 +119,7 @@ class Vaches3D:
         s.n_inst += 1; return root
 
     def _source_neuf_veau(s, robe):
-        try: return s.m.Cow('veau', voxel=s.voxel, robe=s.robes[robe])
+        try: return s.m.Cow('veau', voxel=s.voxel, robe=s.robes[robe], **s.kw)
         except TypeError: return s.m.Cow('veau', voxel=s.voxel)
 
     def placer_paire(s, u, v, th, z0=0.0, cote='loin', image=1, robe='r06'):
