@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Génère assets/batiments_aaa/donnees.js : les sprites Blender des bâtiments AAA (assets/batiments_aaa/aaa_<type>_<teinte>.png) en URI de données + leurs ancres (emprise opaque, losange de la dalle).
-Chargé par le jeu seulement avec l'interrupteur ?batiments=aaa (city.html ne grossit pas). Appelé par build.py ; lançable seul : python3 wall-street-empire/tools/batiments_aaa_donnees.py"""
-import base64, json, os
+"""Prépare les sprites des bâtiments AAA : assets/batiments_aaa/aaa_<id>.png (sortie de Blender, lot local ou rapatrié du Mac) -> aaa_<id>.webp (qualité 92, alpha sans perte) + ancres.
+Renvoie le JSON {id: {a: ancres, x: 'webp'}} que build.py injecte dans le jeu (__BATAAA_JSON__ : une dizaine de Ko, images téléchargées seulement avec ?batiments=aaa).
+Ancres (comme les autres bâtiments de ville) : bb = emprise opaque (alpha > 40), dm = losange de la dalle (x gauche, x droite, y de la rangée la plus large), sy = 1 ; hc = hauteur du bâtiment en cases (info).
+La résolution du sprite est libre (396 px de losange = 1x, 792 = 2x) : le jeu cale le losange sur la case, tout est relu dans l'image.
+Lancer seul : python3 wall-street-empire/tools/batiments_aaa_donnees.py"""
+import json, os
 from PIL import Image
 
 
 def diamant(im):
-    """Losange de la parcelle : (xg, xd, ym) = extrémités gauche/droite de la rangée la plus large (sommets de la dalle), ym = hauteur de cette rangée (même calcul que build.py pour les bâtiments de la ville)."""
     a = im.getchannel('A').point(lambda v: 255 if v > 40 else 0); w, h = a.size; px = a.load(); ext = []
     for y in range(h):
         xs = [x for x in range(0, w, 2) if px[x, y]]
@@ -15,18 +17,24 @@ def diamant(im):
     return [min(ext[y][0] for y in ys), max(ext[y][1] for y in ys), round(sum(ys) / len(ys), 1)]
 
 
-def generer(root):
+def generer(root, ecrire_webp=True):
     d = os.path.join(root, 'assets', 'batiments_aaa'); out = {}
-    if not os.path.isdir(d): return 0
+    if not os.path.isdir(d): return json.dumps(out)
     for f in sorted(os.listdir(d)):
         if not (f.startswith('aaa_') and f.endswith('.png')): continue
-        p = os.path.join(d, f); im = Image.open(p).convert('RGBA'); bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
-        out[f[:-4]] = {'u': 'data:image/png;base64,' + base64.b64encode(open(p, 'rb').read()).decode(),
-                       'a': {'largeur': im.width, 'hauteur': im.height, 'ancre_x': im.width / 2, 'ancre_y': im.height, 'emprise_px': im.width, 'bb': list(bb), 'dm': diamant(im), 'sy': 1.0}}
-    if out:
-        open(os.path.join(d, 'donnees.js'), 'w', encoding='utf-8').write('window.BATAAA=' + json.dumps(out, separators=(',', ':')) + ';\n')
-        print('batiments AAA :', len(out), 'sprites -> assets/batiments_aaa/donnees.js')
-    return len(out)
+        pid = f[4:-4]; p = os.path.join(d, f); w = os.path.join(d, 'aaa_%s.webp' % pid)
+        im = Image.open(p).convert('RGBA')
+        if ecrire_webp and (not os.path.exists(w) or os.path.getmtime(w) < os.path.getmtime(p)): im.save(w, 'WEBP', quality=92, alpha_quality=100, method=6)
+        im = Image.open(w).convert('RGBA') if os.path.exists(w) else im
+        bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox(); dm = diamant(im)
+        dw = max(1, dm[1] - dm[0]); hc = round((dm[2] - bb[1]) / (24.25 * dw / 396.0) / 10.0, 2)
+        out[pid] = {'a': {'largeur': im.width, 'hauteur': im.height, 'ancre_x': im.width / 2, 'ancre_y': im.height, 'emprise_px': im.width, 'bb': list(bb), 'dm': dm, 'sy': 1.0, 'hc': hc}, 'x': 'webp', 'dim': [im.width, im.height] + list(bb) + dm + [1.0]}   # dim : même format que P2DIM (largeur, hauteur, emprise opaque, losange de la dalle, sy) pour brancher les équipements sur le rendu des sprites HD
+    for f in sorted(os.listdir(d)):   # sprites déjà convertis dont le PNG source n'est pas dans le dépôt
+        if f.startswith('aaa_') and f.endswith('.webp') and f[4:-5] not in out:
+            pid = f[4:-5]; im = Image.open(os.path.join(d, f)).convert('RGBA'); bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox(); dm = diamant(im); dw = max(1, dm[1] - dm[0])
+            out[pid] = {'a': {'largeur': im.width, 'hauteur': im.height, 'ancre_x': im.width / 2, 'ancre_y': im.height, 'emprise_px': im.width, 'bb': list(bb), 'dm': dm, 'sy': 1.0, 'hc': round((dm[2] - bb[1]) / (24.25 * dw / 396.0) / 10.0, 2)}, 'x': 'webp', 'dim': [im.width, im.height] + list(bb) + dm + [1.0]}
+    print('batiments AAA :', len(out), 'sprites (webp + ancres injectees dans le jeu)')
+    return json.dumps(out, separators=(',', ':'))
 
 
 if __name__ == '__main__':

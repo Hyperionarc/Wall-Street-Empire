@@ -292,9 +292,9 @@ for _n in CITY_NAMES:   # les bâtiments produits par le Mac sont dans assets/fa
             if _bb: cityanch[_n] = dict(cityanch.get(_n) or {}, bb=list(_bb), dm=_diamond(_im), sy=_sy(_f))
         except Exception: pass
 print('batiments HD de la ville :', len(cityhd))
-# Bâtiments AAA (interrupteur ?batiments=aaa) : assets/batiments_aaa/aaa_*.png -> assets/batiments_aaa/donnees.js (URI de données, chargé par le jeu seulement si l'interrupteur est actif : city.html ne grossit pas)
+# Bâtiments AAA (interrupteur ?batiments=aaa) : assets/batiments_aaa/aaa_*.png -> aaa_*.webp + ancres (JSON injecté dans le jeu, quelques Ko) ; les images ne sont téléchargées que si l'interrupteur est actif
 import batiments_aaa_donnees
-batiments_aaa_donnees.generer(ROOT)
+_bataaa_json = batiments_aaa_donnees.generer(ROOT)
 # Gisements et extracteurs HD (phase 2) : assets/phase2_hd/<nom>.png ; réduits de moitié et passés en palette 256 couleurs pour limiter le poids ; l'ancre est le sommet bas de la parcelle (bas de l'image), la largeur d'origine donne l'emprise (396 px par case)
 P2_NAMES = ['gisement_argile', 'gisement_bauxite', 'gisement_charbon', 'gisement_cuivre', 'gisement_fer', 'gisement_gaz', 'gisement_graphite', 'gisement_lithium', 'gisement_nickel_chrome', 'gisement_petrole', 'gisement_phosphate', 'gisement_potasse', 'gisement_sel', 'gisement_silice', 'gisement_zinc',
             'herbe_a', 'herbe_b', 'herbe_c', 'herbe_d', 'terre_a', 'terre_b', 'terre_c', 'terre_d', 'sol_ville_pave', 'sol_port_asphalte', 'sol_quai_beton_a', 'sol_quai_beton_b', 'eau_calme', 'eau_rivage_quai', 'rivage_sable',
@@ -570,7 +570,7 @@ if os.path.exists(_ma) and os.path.exists(_mm):
     _bf = io.BytesIO(); Image.open(_ma).convert('RGBA').save(_bf, 'WEBP', quality=int(os.environ.get('WSE_MACH_Q', '72')), alpha_quality=100, method=6)
     mach_uri = 'data:image/webp;base64,' + base64.b64encode(_bf.getvalue()).decode(); mach_meta = open(_mm, encoding='utf-8').read().strip()
     print('machines agricoles :', len(json.loads(mach_meta)['frames']), 'vues', len(mach_uri) // 1024, 'Ko')
-tpl = tpl.replace('__MACHMETA_JSON__', mach_meta).replace('__MACHATLAS_DATA__', mach_uri)
+tpl = tpl.replace('__MACHMETA_JSON__', mach_meta).replace('__MACHATLAS_DATA__', mach_uri).replace('__BATAAA_JSON__', _bataaa_json)
 out = tpl.replace('__ELEV_NV__', ELEV_MODE).replace('__FAC_JSON__', json.dumps(fac)).replace('__FACSH_JSON__', json.dumps(facsh)).replace('__FACANCH_JSON__', json.dumps(facanch)).replace('__FACBASE_JSON__', json.dumps(facbase)).replace('__FACX_JSON__', json.dumps(facextra)).replace('__GUIDEHD_JSON__', json.dumps(guidehd)).replace('__GUIDEALIAS_JSON__', json.dumps(guidealias)).replace('__PRODHD_JSON__', json.dumps(prodhd)).replace('__CITYHD_JSON__', json.dumps(cityhd)).replace('__P2HD_JSON__', json.dumps(p2hd)).replace('__P2DIM_JSON__', json.dumps(p2dim)).replace('__ISO2_JSON__', json.dumps(ISO2, separators=(',', ':'))).replace('__FOULE_JSON__', json.dumps(foule, separators=(',', ':'))).replace('__CITYANCH_JSON__', json.dumps(cityanch)).replace('__HQ_JSON__', json.dumps(hq)).replace('__PORTRAITS_JSON__', json.dumps(pj)).replace('__ATLAS_DATA__', 'data:image/png;base64,' + b64).replace('__ATLAS_JSON__', json.dumps(pos, separators=(',', ':')))
 # Multijoueur (phase 1) : module client inséré dans la portée du jeu à la place du marqueur (fichier facultatif : sans lui, le jeu reste solo)
 _mpf = os.path.join(ROOT, 'multiplayer.js')

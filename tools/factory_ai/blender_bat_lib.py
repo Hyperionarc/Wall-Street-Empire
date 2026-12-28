@@ -303,25 +303,49 @@ def lucarne_f(B, M, F, uc, larg, z_base, haut, prof, toit=None, mur_mat=None, rn
     B.sphere(M.zinc_m, *(F.p(uc_, zr + 0.14, -0.16)[0], F.p(uc_, zr + 0.14, -0.16)[1]), F.p(uc_, zr + 0.14, -0.16)[2], 0.06, 6)
 
 
+def _plaquettes(B, mats, cx, cy, cz, rx, ry, rz, n, taille, rng, creux=0.35, vers_haut=0.55):
+    """Feuillage en paquets de feuilles : n petites plaquettes hexagonales (rayon `taille`) semées dans un ellipsoïde (peau épaisse : `creux` = rayon intérieur relatif), inclinées au hasard avec un biais vers le haut,
+    teinte par hauteur (dessus plus clair) ; les trous entre plaquettes laissent passer l'ombre : le houppier a un vrai volume et une silhouette dentelée, pas une boule lisse."""
+    for k in range(n):
+        while True:
+            u, v, w = rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1); q = u * u + v * v + w * w
+            if creux * creux < q <= 1.0: break
+        px, py, pz = cx + u * rx, cy + v * ry, cz + w * rz
+        nrm = V((u * 0.6, v * 0.6, abs(w) * 0.2 + vers_haut + 0.3 * w)); nrm += V((rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), rng.uniform(-0.3, 0.4))); nrm.normalize()
+        a = nrm.cross(V((0, 0, 1)))
+        if a.length < 1e-3: a = V((1, 0, 0))
+        a.normalize(); b = nrm.cross(a); r = taille * rng.uniform(0.75, 1.25); ph = rng.uniform(0, 6.28)
+        pts = [V((px, py, pz)) + a * (r * math.cos(ph + t * 1.0472) * 1.15) + b * (r * math.sin(ph + t * 1.0472) * 0.9) for t in range(6)]
+        m = mats[min(len(mats) - 1, max(0, int((w * 0.5 + 0.5) * len(mats) + rng.uniform(-0.8, 0.8))))]
+        B.qo(m, pts, nrm)
+
+
 def arbre(B, M, x, y, h=3.4, r=1.25, rng=None, essence='feuillu'):
+    """Arbre : tronc avec départs de branches, houppier fait de grappes de plaquettes de feuilles (3 teintes) ; conifère : étages de rameaux en plaquettes."""
     rng = rng or random.Random(5)
-    B.frustum(M.ecorce, x, y, 0, h * 0.62, 0.10, 0.065, 8, caps=True)
+    B.frustum(M.ecorce, x, y, 0, h * 0.58, 0.11 * (0.8 + 0.2 * r), 0.06, 9, caps=True)
     if essence == 'conifere':
-        for k in range(5): B.frustum(M.feuille_c, x, y, h * (0.22 + 0.16 * k), h * (0.50 + 0.16 * k), r * (0.95 - 0.17 * k), r * (0.62 - 0.14 * k), 12, caps=True)
+        for k in range(6):
+            zk = h * (0.20 + 0.13 * k); rk = r * (1.0 - 0.15 * k); _plaquettes(B, [M.feuille_c, M.feuille_c, M.feuille], x, y, zk + 0.2, rk, rk, 0.38, int(26 * (1 - 0.1 * k)) + 6, 0.2, rng, 0.45, 0.2)
+        B.frustum(M.feuille_c, x, y, h * 0.9, h * 1.04, 0.18, 0.02, 7, caps=True)
         return
-    for k in range(7):
-        a = rng.uniform(0, 2 * math.pi); rr = rng.uniform(0.0, r * 0.45); cz = h * rng.uniform(0.62, 0.92); s = r * rng.uniform(0.55, 0.85)
-        B.sphere(M.feuille if k % 2 else M.feuille_c, x + rr * math.cos(a), y + rr * math.sin(a), cz, s, 9, 1.0, 1.0, 0.82)
+    nb = 3 + int(r > 1.0)
+    for k in range(nb):   # charpentières
+        a = 6.283 * k / nb + rng.uniform(-0.4, 0.4); L = r * rng.uniform(0.45, 0.7); z0 = h * rng.uniform(0.45, 0.58)
+        B.barre(M.ecorce, (x, y, z0), (x + L * math.cos(a), y + L * math.sin(a), z0 + h * rng.uniform(0.16, 0.26)), 0.09)
+    amas = 5 + int(2 * r)
+    for k in range(amas):
+        a = rng.uniform(0, 6.283); rr = rng.uniform(0.0, r * 0.62); cz = h * rng.uniform(0.66, 0.92); s = r * rng.uniform(0.42, 0.62)
+        _plaquettes(B, [M.feuille_c, M.feuille, M.feuille_h], x + rr * math.cos(a), y + rr * math.sin(a), cz, s, s, s * 0.78, int(34 * r + 26), 0.19 + 0.04 * r, rng)
 
 
 def buisson(B, M, x, y, r=0.5, rng=None, fleurs=None, mat=None, h=None):
-    rng = rng or random.Random(6); mat = mat or M.feuille
-    for k in range(4):
-        a = rng.uniform(0, 2 * math.pi); d = rng.uniform(0, r * 0.45)
-        B.sphere(mat if k % 2 else M.feuille_c, x + d * math.cos(a), y + d * math.sin(a), (h or r) * 0.55 * rng.uniform(0.85, 1.1), r * rng.uniform(0.55, 0.8), 8, 1, 1, 0.8)
+    rng = rng or random.Random(6)
+    hh = h or r
+    _plaquettes(B, [M.feuille_c, mat or M.feuille, M.feuille_h], x, y, hh * 0.55, r * 0.95, r * 0.95, hh * 0.62, int(30 + 70 * r), 0.11 + 0.03 * r, rng, 0.3, 0.5)
     if fleurs:
         for k in range(14):
-            a = rng.uniform(0, 2 * math.pi); d = rng.uniform(0.15, r * 0.8); z = (h or r) * rng.uniform(0.55, 1.05)
+            a = rng.uniform(0, 2 * math.pi); d = rng.uniform(0.15, r * 0.8); z = hh * rng.uniform(0.55, 1.05)
             B.sphere(fleurs[k % len(fleurs)], x + d * math.cos(a), y + d * math.sin(a), z, 0.055, 5)
 
 
@@ -426,8 +450,8 @@ def mat_tuiles(nom, c1, c2, joint, rang=0.21, larg=0.17, axe_x=False, jt=0.028, 
     return _avec_swap(f) if axe_x else f()
 
 
-def mat_zinc_joint(nom, couleur=(0.40, 0.44, 0.47), pas=0.62, axe_x=False):
-    f = lambda: mat_pierre2(nom, couleur, tuple(x * 0.93 for x in couleur), tuple(x * 0.45 for x in couleur), 30.0, pas, 0.035, 0.52, 1.2, False, 0.10, 0.012, 0.3, 0.05, (0.07, 0.08, 0.09), metal=0.12, plinthe=0.0)
+def mat_zinc_joint(nom, couleur=(0.27, 0.28, 0.29), pas=0.62, axe_x=False):
+    f = lambda: mat_pierre2(nom, couleur, tuple(x * 0.93 for x in couleur), tuple(x * 0.45 for x in couleur), 30.0, pas, 0.035, 0.60, 1.2, False, 0.10, 0.012, 0.3, 0.05, (0.07, 0.08, 0.09), metal=0.02, plinthe=0.0)
     return _avec_swap(f) if axe_x else f()
 
 
@@ -524,6 +548,7 @@ def materiaux_communs():
     M.volet_c = mat_bois('volet_lames', (0.17, 0.28, 0.24), (0.15, 0.25, 0.21), 0.55, 0.6, 0.004)
     M.ecorce = S('ecorce', (0.17, 0.12, 0.08), 0.95, bevel=0.0)
     M.feuille = mat_feuilles('feuille_a', (0.10, 0.23, 0.05), (0.20, 0.36, 0.07)); M.feuille_c = mat_feuilles('feuille_b', (0.07, 0.17, 0.05), (0.14, 0.27, 0.06))
+    M.feuille_h = mat_feuilles('feuille_h', (0.22, 0.38, 0.08), (0.34, 0.48, 0.10))
     M.gazon = C.mat_gazon('gazon', (0.17, 0.30, 0.07), (0.26, 0.40, 0.09))
     M.terre = S('terre', (0.30, 0.21, 0.14), 0.95, bevel=0.0)
     M.trottoir = C.mat_pavage('trottoir', (0.60, 0.58, 0.54), (0.55, 0.53, 0.49), (0.33, 0.32, 0.30), dalle=(0.9, 0.9), joint_taille=0.03)

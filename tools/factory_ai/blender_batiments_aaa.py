@@ -153,6 +153,7 @@ def corniche(B, M, F, u0, u1, z, mat=None, dentils=True):
 
 def chainage(B, M, F, u, z0, z1, mat, cote=1, h=0.45, lg=0.55, sail=0.04):
     k = 0; z = z0
+    boite_f(B, mat, F, (u - lg if cote > 0 else u), (u if cote > 0 else u + lg), z0, z1, -sail * 0.4, 0.0)   # fût continu derrière les harpes : les joints entre pierres montrent de la pierre, jamais le vide (joints noirs)
     while z < z1 - 0.05:
         hh = h if k % 2 == 0 else h * 0.7; l_ = lg if k % 2 == 0 else lg * 0.6
         boite_f(B, mat, F, (u - l_ if cote > 0 else u), (u if cote > 0 else u + l_), z, min(z + hh, z1), -sail, 0.0); z += hh + 0.012; k += 1
@@ -196,9 +197,9 @@ def rapport(B, M, rng, var='a'):
     mur(B, Fx, M.brique, M.brique, 0, D, 1.15, zt, oux, 0.34); mur(B, Fx, M.pierre, M.pierre, 0, D, 0.0, 1.15, [], 0.2)
     # bandeaux de pierre, chaînage, appuis, linteaux
     for z in (1.15,):
-        boite_f(B, M.pierre_l, Fy, 0, W, z - 0.10, z + 0.12, -0.08, 0.0); boite_f(B, M.pierre_l, Fx, 0, D, z - 0.10, z + 0.12, -0.08, 0.0)
+        boite_f(B, M.pierre_l, Fy, 0, W + 0.08, z - 0.10, z + 0.12, -0.08, 0.0); boite_f(B, M.pierre_l, Fx, 0, D, z - 0.10, z + 0.12, -0.08, 0.0)
     for z in fz[1:]:
-        boite_f(B, M.pierre_l, Fy, 0, W, z - 0.25, z - 0.12, -0.04, 0.0); boite_f(B, M.pierre_l, Fx, 0, D, z - 0.25, z - 0.12, -0.04, 0.0)
+        boite_f(B, M.pierre_l, Fy, 0, W + 0.045, z - 0.25, z - 0.12, -0.04, 0.0); boite_f(B, M.pierre_l, Fx, 0, D, z - 0.25, z - 0.12, -0.04, 0.0)
     chainage(B, M, Fy, W, 1.27, zt, M.pierre_l, 1); chainage(B, M, Fx, 0.0, 1.27, zt, M.pierre_l, -1)
     for (a, b, c, d, li, ci) in fen:
         fenetre(B, M, Fy, a, b, c, d, 0.36, rng, traverse=0.70); appui(B, M, Fy, a, b, c, 0.12, 0.08, 0.14)
@@ -648,6 +649,7 @@ def residence(B, M, rng, var='a'):
 # ================================================================================================================================================================
 def materiaux_extra(M):
     M.zinc = L.mat_zinc_joint('zinc_toit')
+    M.zinc_m = C.mat_metal('zinc_gouttiere', (0.30, 0.31, 0.32), 0.55, bruit=0.18, bevel=0.006); M.alu_c = C.mat_metal('alu_mat', (0.42, 0.44, 0.45), 0.5, bruit=0.1)
     M.zinc_x = L.mat_zinc_joint('zinc_toit_x', axe_x=True)
     M.fleur_r = C.mat_simple('fleur_r', (0.75, 0.08, 0.07), 0.6, bevel=0); M.fleur_j = C.mat_simple('fleur_j', (0.9, 0.7, 0.1), 0.6, bevel=0); M.fleur_b = C.mat_simple('fleur_b', (0.8, 0.8, 0.85), 0.6, bevel=0)
     M.ventil = C.mat_simple('ventil', (0.12, 0.12, 0.13), 0.6, 0.6, bevel=0.004)

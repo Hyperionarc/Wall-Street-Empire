@@ -23044,7 +23044,7 @@ function frame(now) {
     const pulse = 0.5 + 0.5 * Math.sin(now / 300);
     const wantDep = TYPES[tool] && TYPES[tool].ext, xOn = xOnTool();
     if (gtOn) gtDraw(vr);   // sol texturé et routes en sprites, mis en cache par blocs de 8x8 cases (passe sol et routes)
-    if (gtOn && TER_AAA) terAO(vr);   // terrain AAA : occlusion de contact douce sous les bâtiments
+    if (gtOn && (TER_AAA || BAT_AAA_ON)) terAO(vr);   // terrain AAA : occlusion de contact douce sous les bâtiments
     seaExtDraw(now, gtOn);   // Port v3 : mer prolongée au-delà du bord de la carte
     // passe 1 : sol, routes, gisements
     eachVisible(vr, (x, y) => {
@@ -26022,26 +26022,25 @@ Object.keys(CITYHD).forEach(n => { const im = new Image(), e = CITY_IMG[n] = { i
 const CITY_HOUSES = ['maison_de_ville_briques'];   // repli seulement (sprite de l'îlot pas encore prêt) : les maisons suivent batiNpc ; chalet, maison japonaise, villa méditerranéenne, maison nordique, brownstone et art déco ne sont plus embarqués (cohérence du bâti)
 function cityHouse(a) { const c = CITY_HOUSES.filter(n => CITY_IMG[n] && CITY_IMG[n].ok); return c.length ? CITY_IMG[c[Math.floor(a.seed * 7919) % c.length]] : null; }
 /* ---------- Bâtiments AAA (INTERRUPTEUR ?batiments=aaa, désactivé par défaut : sans lui, rien ci-dessous ne s'exécute et les bâtiments sont ceux d'avant) ----------
-   Six types rendus en 3D réelle dans Blender (Cycles, caméra et soleil du jeu ; tools/factory_ai/blender_batiments_aaa.py) : maison individuelle, immeuble de rapport en brique, immeuble haussmannien, boutique de
-   quartier, tour de bureaux vitrée, résidence moderne ; deux teintes de chaque (variation de voisinage). Ils prennent la place des sprites de la ville (mêmes emprises : 1 case, dalle = losange de la case, même
-   ancrage) via la table BAT_AAA_BASE (sprite d'origine -> sprite AAA) et BAT_AAA_VAR (variante de quartier -> sprite AAA). Les images (assets/batiments_aaa/donnees.js, URI de données) ne sont chargées que
-   si l'interrupteur est actif : rien n'est ajouté au poids de city.html. Tant qu'un sprite AAA n'est pas chargé, l'ancien sprite est dessiné (aucun trou). */
+   Sprites rendus en 3D réelle dans Blender (Cycles, caméra et soleil du jeu ; tools/factory_ai/blender_bat_gen.py, catalogue de variantes de FORME : gabarits, étages, toitures, rez-de-chaussée, annexes, teintes de brique,
+   de pierre et d'enduit). Règle : un ancien sprite n'est remplacé que par un sprite AAA, et une variante de plus est ajoutée à chaque famille de quartier : la ville n'est jamais moins variée qu'avant (un ancien code
+   de variante sans équivalent AAA, comme les immeubles de 9 étages, garde son sprite d'origine). Mêmes emprises (1 case, dalle = losange de la case), mêmes étages que la variante remplacée : batiPick choisit comme avant.
+   BAT_AAA_D (injecté par build.py) : id -> ancres + extension ; les images (assets/batiments_aaa/aaa_<id>.webp) ne sont téléchargées que si l'interrupteur est actif. Tant qu'un sprite AAA n'est pas chargé, le bâtiment
+   d'origine est dessiné (aucun trou). Les ombres portées au sol sont celles de terAO (producteur terrain), activées aussi par cet interrupteur. */
 const BAT_AAA_ON = (() => { try { return new URLSearchParams(location.search).get('batiments') === 'aaa'; } catch (e) { return false; } })();
-const BAT_AAA_BASE = { immeuble_haussmannien: 'aaa_haussmann_a', immeuble_londonien_briques: 'aaa_rapport_a', maison_de_ville_briques: 'aaa_rapport_b', pavillon_banlieue: 'aaa_maison_a', maison_pnj_a: 'aaa_maison_a', maison_pnj_b: 'aaa_maison_b', maison_pnj_c: 'aaa_maison_a',
-  maison_n1: 'aaa_maison_b', maison_n2: 'aaa_maison_a', maison_n3: 'aaa_maison_b', maison_moderne_cubique: 'aaa_maison_b', immeuble_residentiel_moderne: 'aaa_residence_a', immeuble_residentiel_6_etages_a: 'aaa_residence_a', immeuble_residentiel_6_etages_b: 'aaa_residence_b',
-  immeuble_pnj_a: 'aaa_residence_b', immeuble_pnj_b: 'aaa_haussmann_b', immeuble_n1: 'aaa_residence_a', immeuble_n2: 'aaa_residence_b', barre_hlm: 'aaa_residence_b', immeuble_bureaux_vitre: 'aaa_tour_a', tour_de_verre: 'aaa_tour_b',
-  aaa_boutique_a: 'aaa_boutique_a', aaa_boutique_b: 'aaa_boutique_b' };
-const BAT_AAA_VAR = { ens_be: 'aaa_rapport_b', lond_e: 'aaa_rapport_b', mdv_e: 'aaa_rapport_a', imm_n1e: 'aaa_residence_b', mai_at: 'aaa_maison_b', mai_ct: 'aaa_maison_b', mai_bt: 'aaa_maison_a', mai_n1t: 'aaa_maison_a', pav_t: 'aaa_maison_b', mai_n2t: 'aaa_maison_b', ens_b: 'aaa_rapport_a', cube: 'aaa_maison_b', bur_v: 'aaa_tour_a' };
-if (BAT_AAA_ON) {
-  const sc = document.createElement('script'); sc.src = 'assets/batiments_aaa/donnees.js';
-  sc.onload = () => { const D = window.BATAAA || {}; Object.keys(D).forEach(n => { const im = new Image(), e = CITY_IMG[n] = { im, ok: false, a: D[n].a }; im.onload = () => { e.ok = true; }; im.src = D[n].u; }); };
-  document.head.appendChild(sc);
-}
-function batiAAA(v) {   // undefined : pas de remplacement AAA pour cette variante ; null : sprite AAA pas encore chargé ; sinon l'entrée prête
-  const V = BATI_V[v]; if (!V) return undefined; const t = BAT_AAA_VAR[v] || BAT_AAA_BASE[V[0]]; if (!t) return undefined;
-  const c = CITY_IMG[t]; if (!c || !c.ok) return null;
-  return BATI_IMG[v] && BATI_IMG[v].base === t ? BATI_IMG[v] : (BATI_IMG[v] = { im: c.im, ok: true, a: c.a, key: 'aaa:' + t, src: 'c', base: t });
-}
+const BAT_AAA_D = __BATAAA_JSON__;
+const BAT_AAA_SLOTS = { hauss: 'hau6_a', ens_b: 'hau6_b', ens_be: 'hau6_pi_a', ens_a: 'rap5_en_a', lond: 'rap4_br_a', lond_e: 'rap4_en_a', mdv: 'mdv_br_a', mdv_e: 'mdv_en_a', imm_a: 'res5_ba_b', imm_n2: 'res6_lo_c', imm_b: 'rap5_en_b', imm_n1: 'rap5_br_a', imm_n1e: 'rap5_pi_a',
+  hlm: 'res5_ba_a', rmod: 'res5_lo_a', bur_v: 'bur4_a', cube: 'mai_cube_b', mai_n3: 'mai_cube_c',
+  mai_a: 'mai_cr_a', mai_b: 'mai_bg_a', mai_c: 'mai_gar_a', mai_n2: 'mai_pgx_a', pav_a: 'mai_pgy_a', mai_n1a: 'mai_bow_a',
+  mai_at: 'mai_cr_t', mai_bt: 'mai_bg_t', mai_ct: 'mai_gar_t', mai_n2t: 'mai_pgx_t', pav_t: 'mai_pgy_t', mai_n1t: 'mai_bow_t' };
+const BAT_AAA_EXTRA = {   // famille -> [id AAA, étages] ajoutés en plus (variété supérieure à l'ancienne)
+  'centre/pierre': [['hau6_pi_b', 6], ['rap4_pi_a', 4], ['rap5_en_a', 5], ['res5_lo_b', 5], ['bou3_a', 3], ['bou3_b', 3], ['rap4_co_a', 4], ['rap4_h_a', 4]],
+  'centre/brique': [['rap4_br_c', 4], ['rap4_h_b', 4], ['rap5_br_b', 5], ['mdv_br_b', 3], ['bou3_c', 3], ['rap4_co_a', 4], ['hau6_pi_b', 6]],
+  'faubourg/enduit': [['rap3_en_a', 3], ['rap3_br_a', 3], ['rap4_br_c', 4], ['mdv_br_b', 3], ['bou3_a', 3], ['bou3_d', 3], ['rap4_co_b', 4], ['mai_h_b', 2], ['rap5_br_b', 5]],
+  'faubourg/brique': [['rap3_br_b', 3], ['rap3_br_a', 3], ['rap5_br_b', 5], ['bou3_c', 3], ['rap4_co_a', 4], ['mai_h_a', 2], ['rap4_h_b', 4]],
+  'pavillon/ardoise': [['mai_h_b', 2], ['mai_cube_a', 2]],
+  'pavillon/tuile': [['mai_h_a', 2]],
+  'moderne/blanc': [['mai_cube_a', 2], ['res5_lo_b', 5], ['res5_ba_b', 5], ['res4_lo_d', 4]] };
 function cityBox0(hs, p) {   // cadre d'un sprite de ville : le losange de la parcelle (emprise opaque) est calé sur celui de la case, pour qu'aucun bâtiment ne mord sur la route
   const A = hs.a, dm = A.dm; if (dm) { const k = TW / (dm[1] - dm[0]), sy = A.sy || 1, cE = A.bb ? A.bb[3] - (dm[1] - dm[0]) * 0.25 / sy : dm[2], c2 = (dm[2] - cE) / (dm[1] - dm[0]) < -0.12 ? cE : dm[2]; return { x: p.x - (dm[0] + dm[1]) / 2 * k, y: p.y + TH / 2 - c2 * k * sy, w: hs.im.width * k, h: hs.im.height * k * sy }; }   // centre de la dalle = centre de la case (recalculé depuis le bas de la silhouette si la rangée la plus large est un étage en surplomb)
   const bb = A.bb || [0, 0, hs.im.width, hs.im.height], k = TW / (bb[2] - bb[0]);
@@ -26097,7 +26096,6 @@ Object.keys(P2HD).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, o
    entrées P2DIM calculées par tools/sprites_procedural/pack_chantier_v2.py. */
 const CN2_ON = (() => { try { return new URLSearchParams(location.search).get('cn') === 'v2'; } catch (e) { return false; } })();
 const CN2_DIM = { chantier_naval_v2: [1200, 912, 6, 6, 1194, 905, 6, 1194, 570.4, 1.0, -1, -1], chantier_remorqueur_v3: [610, 355, 68, 6, 585, 299, 6.1, 603.9, 202.2, 1.0, -1, -1], chantier_ponton_v3: [1200, 850, 123, 6, 1164, 778, 6, 1194, 522.0, 1.0, -1, -1], chantier_travelift_v3: [408, 348, 25, 6, 382, 341, 6, 402, 244.9, 1.0, -1, -1], coque_yacht_3_v3: [614, 334, 77, 6, 573, 292, 6, 608, 200.4, 1.0, -1, -1], coque_yacht_4_v3: [614, 333, 77, 6, 573, 292, 6, 608, 200.2, 1.0, -1, -1] };
-if (TER_AAA) TER_ALL.forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; im.onload = () => { e.ok = true; }; im.src = 'assets/terrain_aaa/' + n + '.webp'; });   // terrain AAA : tuiles chargées à la demande (jamais embarquées)
 if (CN2_ON) Object.keys(CN2_DIM).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; P2DIM[n] = CN2_DIM[n]; im.onload = () => { e.ok = true; }; im.src = '../assets/phase2_hd/' + n + '.png'; });
 // Grille stricte : le centre de la dalle détecté au build (rangée la plus large) est parfois une avancée de toit ou un auvent, très au-dessus du sol ; le bâtiment serait alors dessiné
 // une demi-case trop bas, « au milieu de 4 cases ». Pour les sprites de bâtiments, le centre de la dalle est recalculé depuis le bas de la silhouette (sommet avant du losange) quand l'écart dépasse 20 % de sa largeur.
@@ -26309,9 +26307,16 @@ const BATI_FAM = {   // quartier/matière : variantes (une variante peut revenir
   'moderne/blanc': { v: ['cube', 'mai_n3', 'mai_n3', 'rmod', 'hlm', 'imm_n2'], h: 1, o: ['bur_v'] }
 };
 const BATI_MAX = 11;   // au-delà : tours (gratte-ciel du quartier d'affaires, inchangés)
-if (BAT_AAA_ON) {   // ?batiments=aaa : la boutique de quartier à vitrine rejoint les quartiers du centre et des faubourgs
-  BATI_V.boutique_a = ['aaa_boutique_a', 'c', '', 3]; BATI_V.boutique_b = ['aaa_boutique_b', 'c', '', 3];
-  ['centre/pierre', 'centre/brique', 'faubourg/enduit', 'faubourg/brique'].forEach(k => BATI_FAM[k].v.push('boutique_a', 'boutique_b'));
+if (BAT_AAA_ON) {   // ?batiments=aaa : chargement des sprites présents, remplacement variante par variante, variantes ajoutées aux familles de quartier
+  const used = new Set(Object.values(BAT_AAA_SLOTS)); Object.values(BAT_AAA_EXTRA).forEach(l => l.forEach(q => used.add(q[0]))); ['bur4_b', 'bur4_c'].forEach(q => used.add(q));   // équipements (eq_*) : rendus et livrés dans assets/batiments_aaa, pas encore branchés (voir RETOURS) : non téléchargés
+  Object.keys(BAT_AAA_D).filter(id => used.has(id)).forEach(id => { const im = new Image(), e = CITY_IMG['aaa_' + id] = { im, ok: false, a: BAT_AAA_D[id].a }; im.onload = () => { e.ok = true; }; im.src = 'assets/batiments_aaa/aaa_' + id + '.' + (BAT_AAA_D[id].x || 'webp'); });
+  Object.keys(BAT_AAA_SLOTS).forEach(k => { const id = BAT_AAA_SLOTS[k]; if (BATI_V[k] && BAT_AAA_D[id]) BATI_V[k] = ['aaa_' + id, 'c', '', BATI_V[k][3]]; });
+  Object.keys(BAT_AAA_EXTRA).forEach(f => BAT_AAA_EXTRA[f].forEach(([id, fl]) => {
+    if (!BAT_AAA_D[id] || !BATI_FAM[f]) return; if (BATI_FAM[f].v.some(v => BATI_V[v][0] === 'aaa_' + id)) return;   // pas de doublon dans une famille
+    const k = 'x_' + id; BATI_V[k] = ['aaa_' + id, 'c', '', fl];
+    if (f === 'moderne/blanc' && /^bur/.test(id)) { (BATI_FAM[f].o = BATI_FAM[f].o || []).push(k); } else if (BATI_FAM[f].v.indexOf(k) < 0) BATI_FAM[f].v.push(k);
+  }));
+  ['bur4_b', 'bur4_c'].forEach(id => { if (BAT_AAA_D[id]) { const k = 'x_' + id; BATI_V[k] = ['aaa_' + id, 'c', '', 4]; BATI_FAM['moderne/blanc'].o.push(k); } });
 }
 function batiQuartier(x, y) {   // { q : quartier, m : matière, k : clé de famille } de l'îlot de la case (x, y) ; déterministe (hash du bloc)
   const bx = Math.floor((x - CITY0.x0) / GRID), by = Math.floor((y - CITY0.y0) / GRID), cx = CITY0.x0 + bx * GRID + GRID / 2, cy = CITY0.y0 + by * GRID + GRID / 2;
@@ -26365,7 +26370,6 @@ function batiGrade(im, ops) {   // re-teinte d'un sprite (canvas) : saturation p
   g.putImageData(D, 0, 0); return c;
 }
 function batiImg(v) {   // variante prête (re-teinte faite une fois), ou null si le sprite de base n'est pas encore chargé
-  if (BAT_AAA_ON) { const ea = batiAAA(v); if (ea !== undefined) return ea; }   // ?batiments=aaa : sprite Blender AAA, ou null tant qu'il charge
   const e0 = BATI_IMG[v]; if (e0) return e0.ok ? e0 : null; const V = BATI_V[v]; if (!V) return null;
   const b = V[1] === 'c' ? CITY_IMG[V[0]] : P2_IMG[V[0]]; if (!b || !b.ok || (V[1] === 'p' && !P2DIM[V[0]])) return null;
   let im; try { im = batiGrade(b.im, V[2]); } catch (er) { im = b.im; }   // canvas illisible : sprite d'origine
@@ -27630,7 +27634,7 @@ Object.assign(window.WSE, { edu: { st: () => S.edu, s: eduS, demM: eduDemM, camp
 Object.assign(window.WSE, { ecom: { st: () => S.ecom, launch: ecLaunch, step: ecomStep, list: ewhList, site: ecSite, cat: ecCatalog, delay: ecDelay, attract: ecAttract, pool: ecPool, val: ecVal, tier: () => tierOf((S.stats && S.stats.worth) || 0), raise: ecRaise, set: ecSet, kpi: ecKpi, advice: ecAdvice, save: ecSave, san: ecSan, render: renderEcom, show: ecShow, html: ecomHTML, edu: ecEduHTML, shipCap: ecShipCap, storeCap: ecStoreCap, used: ecUsed, CLS: EC_CLS, MIX: EC_MIX, RET: EC_RET, WORLD: EC_WORLD, FREQ: EC_FREQ, BASKET: EC_BASKET, EL: EC_EL, SHIP: EC_SHIP, STORE: EC_STORE, HOST: EC_HOST, DC: EC_DC, RESV: EC_RESV, LAUNCH: EC_LAUNCH } });   // passe 46 : commerce en ligne
 Object.assign(window.WSE, { audit: { solo: auditSolo, before: auditBefore, iso, TW, TH, mkCell }, sign: { SIGN, SIGN_COVER, SIGN_ST, SIGN_SZ, txt: signTxt, key: signKey, get drawn() { return SG.drawn.slice(); }, get queued() { return SG.list.length; }, get hidden() { return SG.hidden; }, get lost() { return Object.assign({}, SG.lost); }, get ui() { return SG.ui.slice(); }, IMP: SIGN_IMP, minImp: signMinImp, get ms() { return SG.last || 0; }, get avg() { return SG.avg; }, get on() { return SG.on; }, set on(v) { SG.on = !!v; }, get cacheN() { return SG.cache.size; }, FACE: SIGN_FACE, FACE_MIN: SIGN_FACE_MIN, get faces() { return SG.faces; } } });   // passe 54 : enseignes dessinées par le code
 Object.assign(window.WSE, { gfx: { use(g, fn) { const m = ctx; ctx = g; try { return fn(); } finally { ctx = m; } }, tile: drawTileOf, overlay: drawOverlay, dep: drawDeposit, depProc, spr: vvSpr, veh: vvVeh, drawFlat: vvDraw, field: drawField, forest: drawForest, tree: drawDecorTree, rock: vvRock, quay: drawQuayDecor, ship: drawShip, car: drawCar, crane: drawCrane, containers: drawContainers, gtTile, gtPatch, gtKind, iso, mkCell, ATLAS, P2_IMG, P2DIM, P2_DEP, P2_RECOL, CROP_SPR, recolor: p2Recolor, VV_FARM, VV_CARS, VV_GOODS, PROC_IND, SPEC_T, CROP_COL, CITY_IMG, HQ_IMG, FAC_IMG, mallPeople: p => mbPerson([p.x, p.y], 'h2', 'marche', false, MB_PH) && mbPerson([p.x + 20, p.y], 'f1', 'debout', true, MB_PH), mallPark: p => mbCar([p.x, p.y], 3, 'v', 30) } });   // passe 55 : audit visuel (tools/audit_visuel.js)
-Object.assign(window.WSE, { batAAA: { pick: batiPick, spr: citySpr, cible: v => { const V = BATI_V[v]; return V ? (BAT_AAA_VAR[v] || BAT_AAA_BASE[V[0]] || null) : null; } } });   // passe batiments AAA : outils de capture (tools/capture_batiments_aaa.js)
+Object.assign(window.WSE, { batAAA: { pick: batiPick, spr: citySpr, cible: v => { const V = BATI_V[v]; return V && /^aaa_/.test(V[0]) ? V[0].slice(4) : null; } } });   // passe batiments AAA : outils de capture (tools/capture_batiments_aaa.js)
 Object.assign(window.WSE, { occ: { OCC, A: OCC_A, AX: OCC_AX, R: OCC_R, FADE: OCC_FADE, MODES: OCC_MODES, setMode: occSetMode, get mode() { return OCC.mode; }, box: occBox, key: occKey, obj: occObj, compute: occCompute,
   hover: (x, y) => { hover = x == null ? null : { x, y }; }, select: (x, y) => { selected = x == null ? null : { x, y }; }, alt: v => { OCC.alt = !!v; }, touch: (x, y, ms) => { OCC.touch = x == null ? null : { id: -1, x, y }; OCC.touchT = performance.now() + (ms || 1e9); },
   list: () => [...OCC.set.keys()].map(a => ({ x: a.x, y: a.y, w: a.w, h: a.h, t: a.t, k: a.k || null, A: OCC.set.get(a), f: OCC.fade.has(a) ? OCC.fade.get(a) : 1 })), get drawn() { return OCC.drawn; }, get ms() { return OCC.ms; } } });   // passe 100 : transparence des bâtiments devant (tests t100)

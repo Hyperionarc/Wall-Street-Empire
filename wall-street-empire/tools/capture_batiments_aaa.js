@@ -18,7 +18,7 @@ fs.mkdirSync(OUT, { recursive: true });
     ['caste', 'hint', 'endscr', 'modesel', 'win'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); });
   await L.inject(pg); await pg.waitForTimeout(3500);
   const sf = path.join(OUT, 'spots.json'); const known = fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : null;
-  const typesAAA = ['maison', 'rapport', 'haussmann', 'boutique', 'tour', 'residence'];
+  const typesAAA = ['maison', 'rapport', 'haussmann', 'boutique', 'residence', 'bureaux'];
   const spots = known || await pg.evaluate((typesAAA) => {   // un exemplaire de chaque type, le plus proche du centre de la ville (les 6 types sont identifiés par le sprite AAA choisi)
     const W = window.WSE, S = W.S, N = W.N, out = {}, c0 = { x: 31, y: 31 };
     const seen = new Set(); const cand = {};
@@ -26,7 +26,7 @@ fs.mkdirSync(OUT, { recursive: true });
       const a = S.grid[i]; if (!a || a.t !== 'npc' || seen.has(a) || a.lm || a.k === 'mon' || a.k === 'park' || a.k === 'fdm' || (a.w || 1) > 1 || (a.h || 1) > 1) continue; seen.add(a);
       const v = (a.k === 'house' || a.k === 'res' || a.k === 'off') ? W.batAAA.pick(a.x, a.y, a.k, a.k === 'house' ? 1 : a.floors | 0, a.seed) : null; let t = v ? W.batAAA.cible(v) : null;
       if (!t) { const h = W.batAAA.spr(a); if (h && /^aaa:/.test(h.key || '')) t = h.key.slice(4); }
-      if (!t) continue; const ty = t.replace(/^aaa_/, '').replace(/_[ab]$/, ''); (cand[ty] = cand[ty] || []).push([a.x, a.y, Math.hypot(a.x - c0.x, a.y - c0.y), t, v, a.floors]);
+      if (!t) continue; const ty = /^bou|_co_/.test(t) ? 'boutique' : /^mai/.test(t) ? 'maison' : /^mdv|^rap/.test(t) ? 'rapport' : /^hau/.test(t) ? 'haussmann' : /^res/.test(t) ? 'residence' : /^bur/.test(t) ? 'bureaux' : 'autre'; (cand[ty] = cand[ty] || []).push([a.x, a.y, Math.hypot(a.x - c0.x, a.y - c0.y), t, v, a.floors]);
     }
     typesAAA.forEach(ty => { const l = (cand[ty] || []).sort((p, q) => p[2] - q[2]).filter(p => p[2] > 3); if (l.length) out[ty] = l[0]; });
     return out;
@@ -36,6 +36,8 @@ fs.mkdirSync(OUT, { recursive: true });
     const f = path.join(OUT, `${PRE}_${n}.png`); await pg.screenshot({ path: f }); console.log(f); };
   const zl = await pg.evaluate(() => window.WSE.zlv()); console.log('paliers de zoom', zl.map(v => +v.toFixed(2)).join(' '));
   await shot('ville_large', 0.42, 30, 30, 3000); await shot('ville_centre', 0.8, 31, 31, 3000);
+  if (spots.maison) await shot('ville_pavillons_large', 0.55, spots.maison[0] + 0.5, spots.maison[1] + 0.5, 3000);
+  if (spots.rapport) await shot('ville_faubourg', 0.8, spots.rapport[0] + 0.5, spots.rapport[1] + 0.5, 3000);
   const zz = Math.min(Math.max(...zl), 2.0);
   for (const ty of Object.keys(spots)) { const s = spots[ty]; await shot('zoom_' + ty, zz, s[0] + 0.5, s[1] + 0.5, 2500); }
   console.log(pg.errs.length ? 'erreurs : ' + pg.errs.slice(0, 5).join(' ; ') : '0 erreur de page');
