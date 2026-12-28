@@ -10,7 +10,7 @@ Une fois les PNG rapatriés : les copier dans wall-street-empire/assets/batiment
 import argparse, os, subprocess, sys, time
 
 ICI = os.path.dirname(os.path.abspath(__file__)); GEN = os.path.join(ICI, 'blender_bat_gen.py')
-ORDRE = ['mai_', 'rap4', 'rap5', 'bou', 'mdv', 'rap3', 'res', 'bur', 'hau', 'tw', 'spc_', 'eq_']
+ORDRE = ['mai_', 'rap4', 'rap5', 'bou', 'mdv', 'rap3', 'res', 'bur', 'hau', 'tw', 'spc_', 'eq_', 'hab_']
 
 
 def ids_catalogue():

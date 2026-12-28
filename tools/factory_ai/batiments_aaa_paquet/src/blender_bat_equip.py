@@ -148,6 +148,7 @@ def mat_ep(M, p):
     M.rouge_p = S('rouge_p', (0.62, 0.08, 0.06), 0.5, bevel=0.005); M.bleu_p = S('bleu_p', (0.10, 0.22, 0.52), 0.5, bevel=0.005); M.vert_p = S('vert_p', (0.16, 0.36, 0.22), 0.6, bevel=0.005)
     M.v_porte = S('v_porte', (0.62, 0.50, 0.32), 0.4, emission=((1.0, 0.74, 0.40), 0.9), bevel=0.0)
     M.jaune_p = S('jaune_p', (0.92, 0.72, 0.12), 0.5, bevel=0.005); M.orange_p = S('orange_p', (0.88, 0.38, 0.10), 0.5, bevel=0.005); M.blanc_p = S('blanc_p', (0.90, 0.90, 0.88), 0.5, bevel=0.005)
+    M.contact = S('contact', (0.015, 0.015, 0.02), 1.0, 0.0, bevel=0.0, alpha=0.30)
     M.mat_bois_p = L.mat_bois('bois_p', (0.50, 0.34, 0.20), (0.42, 0.28, 0.16), 0.55, 0.8, 0.008)
     M.acier = S('acier_bard', p.get('acier', (0.50, 0.53, 0.55)), 0.62, 0.15, bevel=0.004)
     M.acier2 = S('acier_bard2', p.get('acier2', (0.16, 0.26, 0.40)), 0.62, 0.15, bevel=0.004)
@@ -165,6 +166,13 @@ def fenetres_face(B, M, rng, F, W, z0, nf, hf, hr, pas=3.0, lw=0.62, marge=1.2, 
             top = z + (hl - 0.45 if haut_f is None else haut_f); b = (c - lw, c + lw, z + (sill if li == 0 else 0.85), top); ouv.append(b); fen.append(b + (li,))
     if porte: ouv.append((porte[0] - porte[1] / 2, porte[0] + porte[1] / 2, z0, z0 + porte[2]))
     return ouv, fen, cols
+
+
+def ombre_contact(B, M, x0, x1, y0, y1, w=0.55):
+    """Ombre de contact au pied d'un bloc (audit : « pas d'ombre de contact ») : liseré sombre translucide posé au sol sur le pourtour, plus large devant (−Y) et à droite (+X) ; en jeu il s'ajoute à terAO."""
+    z = 0.125; a = 0.06
+    for (xa, xb, ya, yb) in ((x0 - w * 0.4, x1 + w, y0 - w, y0 + a), (x1 - a, x1 + w, y0 - w, y1 + w * 0.4), (x0 - w * 0.4, x0 + a, y0 - w, y1 + w * 0.4), (x0 - w * 0.4, x1 + w, y1 - a, y1 + w * 0.4)):
+        B.qo(M.contact, [(xa, ya, z), (xb, ya, z), (xb, yb, z), (xa, yb, z)], (0, 0, 1))
 
 
 def masse(B, M, rng, m):
@@ -244,6 +252,7 @@ def masse(B, M, rng, m):
             xa = x0 + k * lw_; B.plaque_haut(M.membrane, M.acier, [(xa, y0, zt), (xa + lw_, y0, zt + 1.4), (xa + lw_, y1, zt + 1.4), (xa, y1, zt)], 0.1); B.cub(M.v_sombre, xa + lw_ - 0.06, xa + lw_, y0 + 0.2, y1 - 0.2, zt + 0.1, zt + 1.4)
         top = zt + 1.6
     m['_top'] = top; m['_zt'] = zt; m['_zc'] = zc + 0.06
+    if hasattr(M, 'contact') and m.get('contact', True) and not z0: ombre_contact(B, M, x0, x1, y0, y1)
     return Fy, Fx
 
 

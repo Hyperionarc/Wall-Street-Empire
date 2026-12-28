@@ -31,6 +31,7 @@ const KEYS = ['s2', 's3', 'hq', 'bank', 'imo', 'rd', 'wh', 'ewh', 'f1', 'f2', 'f
       if (free(x, y, key) && W.place(x, y, key)) { try { W.autoConnect(x, y); } catch (e) {} const c = S.grid[y * N + x]; out['pl_' + key] = [x, y]; for (let dy = -1; dy < 8; dy++) for (let dx = -1; dx < 8; dx++) used.add((x + dx) + ',' + (y + dy)); ok = true; } } k0 += 0.7; });
     return out;
   }, KEYS);
+  if (known) await pg.evaluate((sp) => { const W = window.WSE; Object.keys(sp).filter(k => k.startsWith('pl_')).forEach(k => { const key = k.slice(3), s = sp[k]; if (W.TYPES[key] && W.place(s[0], s[1], key)) { try { W.autoConnect(s[0], s[1]); } catch (e) {} } }); }, spots);   // spots déjà connus : on repose les bâtiments du joueur aux mêmes cases
   if (!known) fs.writeFileSync(sf, JSON.stringify(spots)); console.log('spots', JSON.stringify(spots));
   await pg.waitForTimeout(2500);
   const shot = async (n, z, x, y, wait) => { await pg.evaluate(({ z, x, y }) => { const W = window.WSE; W.setTool('view'); W.zoomTo(z, innerWidth / 2, innerHeight / 2, { x, y }); W.centerOn(x, y); }, { z, x, y }); await pg.waitForTimeout(wait || 2200);

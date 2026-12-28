@@ -19,6 +19,8 @@ import blender_bat_lib as L
 import blender_batiments_aaa as V1
 import blender_bat_equip as EQ
 import blender_bat_equip2 as EQ2
+import blender_bat_hab2 as HAB2
+import blender_bat_indus as IND
 from blender_bat_lib import Bt, face_moins_y, face_plus_x, mur, boite_f, appui, encadrement, fenetre, fenetre_moderne, volets, garde_corps_fer, balcon_dalle, gouttiere, descente, cheminee, clim, parabole, \
     antenne_tv, lucarne, lucarne_f, arbre, buisson, sol_plat, parcelle, haie
 from blender_batiments_aaa import corniche, chainage, pans_rect, toit_croupe, B_BORD, materiaux_extra
@@ -659,6 +661,13 @@ def eq2_g(B, M, rng, p):
     base_materiaux(B, M, p, rng); EQ.mat_ep(M, p); EQ2.mat2(M, p); EQ2.RECETTES[p['modele']](B, M, rng, p)
 
 
+def hab2_g(B, M, rng, p):
+    base_materiaux(B, M, p, rng); EQ.mat_ep(M, p); EQ2.mat2(M, p); HAB2.H['mat_mur'] = mat_mur; HAB2.PLANS[p['plan_h']](B, M, rng, p)
+
+
+def _h(fl, plan_h, **k): k.update(eng='hab2', fl=fl, cx=1, cy=1, plan_h=plan_h); k.setdefault('zk', None); return k
+
+
 def _s(fl, modele, cx=1, cy=1, zk=None, **k): k.update(eng='eq2', fl=fl, cx=cx, cy=cy, modele=modele); k['zk'] = zk; return k
 
 
@@ -745,6 +754,46 @@ CATALOGUE.update({
 })
 
 
+# --- habitat v4 (audit ville entière) : volumes réellement différents (rangées de maisons de ville, barres, plots, résidences en cour, immeubles d'angle à tourelle, lofts, chalets, villas en L, bungalows, maisons à cubes décalés)
+CATALOGUE.update({
+    'hab_rg_a': _h(4, 'rangee', xs=(-4.0, -1.0, 1.4, 4.0), nfs=(3, 4, 3), rises=(1.6, 2.4, 1.4), toits=('pignon_y', 'ardoise', 'pignon_y'), murs=[('brique', 'rouge'), ('enduit', 'creme'), ('brique', 'brune')], toit=('ardoise', 'noire'), cadre='blanc', salete=0.34),
+    'hab_rg_b': _h(3, 'rangee', xs=(-4.0, -1.6, 0.7, 4.0), nfs=(2, 3, 2), rises=(1.8, 1.6, 2.0), toits=('pignon_y', 'pignon_y', 'pignon_y'), murs=[('enduit', 'rose'), ('enduit', 'blanc'), ('enduit', 'sauge')], toit=('tuile', 'terre'), cadre='blanc', salete=0.4, balcon=False),
+    'hab_rg_c': _h(5, 'rangee', xs=(-4.0, -2.2, 0.6, 4.0), nfs=(4, 5, 3), rises=(1.4, 1.4, 2.2), toits=('plat', 'plat', 'pignon_y'), murs=[('brique', 'orange'), ('enduit', 'gris'), ('brique', 'jaune')], toit=('ardoise', 'bleutee'), cadre='anthracite', salete=0.3),
+    'hab_mi_a': _h(3, 'mitoyen_b', murs=[('brique', 'orange'), ('enduit', 'blanc')], toit=('ardoise', 'bleutee'), cadre='vert', salete=0.36),
+    'hab_mi_b': _h(3, 'mitoyen_b', murs=[('enduit', 'ocre'), ('brique', 'rose')], toit=('tuile', 'brune'), cadre='blanc', salete=0.42),
+    'hab_ba_a': _h(5, 'barre', nf=5, murs=[('enduit', 'blanc')], salete=0.45, accent=(0.74, 0.28, 0.20), accent2=(0.18, 0.36, 0.52)),
+    'hab_ba_b': _h(4, 'barre', nf=4, murs=[('brique', 'orange')], salete=0.35),
+    'hab_pl_a': _h(7, 'plot', nf=7, murs=[('enduit', 'creme'), ('enduit', 'gris')], salete=0.35),
+    'hab_pl_b': _h(6, 'plot', nf=6, murs=[('brique', 'rose'), ('enduit', 'sable')], salete=0.4),
+    'hab_co_a': _h(4, 'cour', nf=4, toit_t='plat', toit=('ardoise', 'noire'), murs=[('brique', 'rouge'), ('brique', 'orange')], salete=0.3),
+    'hab_co_b': _h(5, 'cour', nf=5, toit_t='ardoise', toit=('ardoise', 'bleutee'), murs=[('enduit', 'blanc'), ('pierre', 'creme')], salete=0.35, pierre='creme'),
+    'hab_an_a': _h(5, 'angle', nf=5, murs=[('pierre', 'blonde'), ('pierre', 'blonde')], toit=('ardoise', 'bleutee'), pierre='blonde', salete=0.3),
+    'hab_an_b': _h(4, 'angle', nf=4, murs=[('brique', 'rouge'), ('enduit', 'creme')], toit=('ardoise', 'noire'), salete=0.38),
+    'hab_ma_a': _h(4, 'mansard', murs=[('pierre', 'grise')], toit=('ardoise', 'noire'), pierre='creme', salete=0.3),
+    'hab_ma_b': _h(4, 'mansard', murs=[('enduit', 'jaune')], toit=('ardoise', 'chaude'), salete=0.36),
+    'hab_lo_a': _h(4, 'loft', murs=[('brique', 'brune')], toit=('ardoise', 'noire'), cadre='anthracite', salete=0.4),
+    'hab_ch_a': _h(2, 'chalet', murs=[('enduit', 'blanc')], toit=('tuile', 'brune'), cadre='bois', salete=0.35),
+    'hab_vl_a': _h(2, 'villa_l', murs=[('enduit', 'sable'), ('enduit', 'blanc')], toit=('tuile', 'orange'), cadre='blanc', salete=0.3),
+    'hab_vl_b': _h(2, 'villa_l', murs=[('brique', 'jaune'), ('enduit', 'gris')], toit=('ardoise', 'verte'), cadre='anthracite', salete=0.34),
+    'hab_bu_a': _h(1, 'bungalow', murs=[('enduit', 'rose')], toit=('tuile', 'terre'), cadre='blanc', salete=0.3),
+    'hab_bu_b': _h(1, 'bungalow', murs=[('brique', 'brune')], toit=('ardoise', 'chaude'), cadre='bois', salete=0.34),
+    'hab_cu_a': _h(2, 'cubes', murs=[('enduit', 'blanc')], toit=('ardoise', 'noire'), cadre='anthracite', salete=0.25),
+})
+
+
+# --- industrie et énergie v4 (audit ville entière) : halls de teintes différentes, tuyauteries, cuves, colonnes, passerelles, panaches de fumée/vapeur, tours à nervures
+_I = dict(mat='brique', teinte='brune', pierre='grise', cadre='anthracite', toit=_ARD)
+CATALOGUE.update({
+    'spc_usine1_b': _s(1, 'ind_usine', taille=1, pal='b', **_I), 'spc_usine1_c': _s(1, 'ind_usine', taille=1, pal='c', **_I),
+    'spc_usine2_b': _s(1, 'ind_usine', cx=2, taille=2, pal='b', **_I), 'spc_usine2_c': _s(1, 'ind_usine', cx=2, taille=2, pal='d', **_I),
+    'spc_usine3_b': _s(1, 'ind_usine', cx=2, cy=2, taille=3, pal='c', **_I), 'spc_usine3_c': _s(1, 'ind_usine', cx=2, cy=2, taille=3, pal='d', **_I),
+    'spc_usine4_b': _s(1, 'ind_usine', cx=3, cy=3, taille=4, pal='b', **_I), 'spc_usine4_c': _s(1, 'ind_usine', cx=3, cy=3, taille=4, pal='c', **_I),
+    'spc_gymnase_a': _s(2, 'gymnase', cx=2, cy=2, pal='c', **_I),
+    'spc_fonderie_b': _s(1, 'ind_usine', taille=0, pal='d', **_I),
+    'spc_plant_b': _s(1, 'ind_thermique', cx=2, pal='c', **_I), 'spc_nuclear_b': _s(1, 'ind_nucleaire', cx=3, cy=3, pal='c', **_I),
+})
+
+
 def construire_scene(id_, ppc, samples, hm, soleil, ciel):
     """Crée la scène (caméra du jeu, soleil) et le Builder rempli pour la variante ; renvoie (sc, co, cam, B)."""
     cases = (CATALOGUE[id_].get('cx', 1), CATALOGUE[id_].get('cy', 1))
@@ -758,7 +807,7 @@ def construire_scene(id_, ppc, samples, hm, soleil, ciel):
     if eng == 'v1':
         fn, _ = V1.TYPES[cat['typ']]; fn(B, M, rng, cat['var'])
     else:
-        cat['id'] = id_; fn = {'maison': maison_g, 'imm': imm_g, 'mod': moderne_g, 'eq': eq_g, 'eq2': eq2_g}[eng]; fn(B, M, rng, cat)
+        cat['id'] = id_; fn = {'maison': maison_g, 'imm': imm_g, 'mod': moderne_g, 'eq': eq_g, 'eq2': eq2_g, 'hab2': hab2_g}[eng]; fn(B, M, rng, cat)
     # compression verticale globale (échelle des sprites d'origine)
     zk = ZK * COMPRESSION.get(CATALOGUE[id_]['fl'], COMPRESSION[7]) if CATALOGUE[id_]['fl'] <= 7 else ZK * COMPRESSION[7]
     if CATALOGUE[id_].get('zk'): zk = ZK * CATALOGUE[id_]['zk']      # tours : compression propre à la hauteur (le sprite d'origine fait 2,2 / 3,6 / 5,2 largeurs pour 25 / 40 / 60 étages)
