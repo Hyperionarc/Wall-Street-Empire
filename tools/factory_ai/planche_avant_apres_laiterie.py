@@ -9,7 +9,7 @@ def comp(p):
 IA, IB, EA, EB = comp(ia), comp(ib), comp(ea), comp(eb)
 CADRES = [('int', 'Vaches de logettes (est)', (0.60, 0.38, 0.88, 0.68)), ('int', 'Nurserie : paire veau + éleveur', (0.02, 0.26, 0.22, 0.53)),
           ('int', "Foin d'une allée (nord-est)", (0.60, 0.10, 0.82, 0.42)), ('ext', 'Ext : paddock', (0.54, 0.62, 0.80, 0.88)),
-          ('ext', 'Ext : remorque à balles', (0.74, 0.50, 0.92, 0.70)), ('ext', 'Ext : hangar à foin', (0.27, 0.28, 0.46, 0.50)), ('ext', 'Ext : silos d\'ensilage', (0.40, 0.17, 0.64, 0.42))]
+          ('ext', 'Ext : remorque à balles', (0.74, 0.50, 0.92, 0.70)), ('ext', 'Ext : hangar à foin', (0.27, 0.28, 0.46, 0.50)), ('ext', 'Ext : silos d\'ensilage', (0.40, 0.17, 0.64, 0.42)), ('int', 'Tete de vache en logette (300 %)', (0.641, 0.216, 0.681, 0.280))]
 def crop(im, box, W1, f):
     w, h = im.size; c = im.crop((int(box[0]*w), int(box[1]*h), int(box[2]*w), int(box[3]*h))); k = f * W1 / w
     return c.resize((max(1, int(c.width*k)), max(1, int(c.height*k))), Image.LANCZOS)

@@ -15,6 +15,7 @@
 # Règles : un seul rendu à la fois, nice 10, TMPDIR=/dev/shm, aucun pkill, rien d'autre que mes fichiers n'est ajouté au commit.
 set -u
 VI=${VI:-18}; VE=${VE:-14}; VMOD=${VMOD:-blender_vaches_v6}; INTMOD=${INTMOD:-blender_laiterie_int_v18}
+PVI=${PVI:-$((VI-1))}; PVE=${PVE:-$((VE-1))}   # versions précédentes pour la planche avant/après
 SPP=${SPP:-28}; PCT=${PCT:-200}; TEST=${TEST:-0}; COMMIT=${COMMIT:-1}
 HERE=/home/user/U2/tools/factory_ai; ROOT=/home/user/U2
 PILOTE=$ROOT/assets/phase2_hd_cloud/pilote; AUD=$ROOT/assets/_apercus/audit/laiterie_v9
@@ -103,13 +104,19 @@ for nom, box in (('ext_300_silos', (0.40, 0.17, 0.64, 0.42)), ('ext_300_hangar',
 print('apercus ok')
 PY
 
+# 6b) planche avant / après (mêmes cadrages) par rapport à la version précédente, si elle existe
+PLAN=$AUDOUT/planche_avant_apres_v${PVI}_v${VI}
+if [ -e "$PILOTE/ferme_bovins_int_v$PVI@2x.png" ] && [ -e "$PILOTE/ferme_bovins_ext_v$PVE@2x.png" ] && [ "$TEST" != 1 ]; then
+  $PY planche_avant_apres_laiterie.py "$PILOTE/ferme_bovins_int_v$PVI@2x.png" "$PILOTE/$NI@2x.png" "$PILOTE/ferme_bovins_ext_v$PVE@2x.png" "$PILOTE/$NE@2x.png" "$PLAN" >> "$LOG" 2>&1 && say "planche : ${PLAN}_100.jpg / _300.jpg"
+fi
+
 # 7) commit local (jamais de push) : seulement les fichiers de cette version
 if [ "$COMMIT" = 1 ]; then
   cd "$ROOT" && git add "assets/phase2_hd_cloud/pilote/$NI.png" "assets/phase2_hd_cloud/pilote/$NI@2x.png" "assets/phase2_hd_cloud/pilote/$NE.png" "assets/phase2_hd_cloud/pilote/$NE@2x.png" \
     "assets/phase2_hd_cloud/pilote/_meta/${NI}_meta.json" "assets/phase2_hd_cloud/pilote/_meta/${NE}_meta.json" "assets/phase2_hd_cloud/pilote/_meta/${NI}_controle.txt" "assets/phase2_hd_cloud/pilote/_meta/${NE}_controle.txt" \
     "assets/_apercus/audit/laiterie_v9/flux_interieur_v$VI.jpg" "assets/_apercus/audit/laiterie_v9/flux_exterieur_v$VE.jpg" "assets/_apercus/audit/laiterie_v9/inventaire_ouvertures_v${VI}_v${VE}.md" \
-    "assets/_apercus/audit/laiterie_v9/inventaire_ouvertures_v${VI}_v${VE}_schema.png" "assets/_apercus/audit/laiterie_v9/tuiles_$NI" "assets/_apercus/audit/laiterie_v9/tuiles_$NE" "assets/_apercus/audit/laiterie_v9/apercus_v${VI}_v${VE}" \
-    tools/factory_ai/blender_laiterie_foin.py tools/factory_ai/$INTMOD.py tools/factory_ai/blender_laiterie_axe.py tools/factory_ai/rendre_laiterie_complet.sh
+    "assets/_apercus/audit/laiterie_v9/inventaire_ouvertures_v${VI}_v${VE}_schema.png" "assets/_apercus/audit/laiterie_v9/tuiles_$NI" "assets/_apercus/audit/laiterie_v9/tuiles_$NE" "assets/_apercus/audit/laiterie_v9/apercus_v${VI}_v${VE}" "assets/_apercus/audit/laiterie_v9/planche_avant_apres_v${PVI}_v${VI}_100.jpg" "assets/_apercus/audit/laiterie_v9/planche_avant_apres_v${PVI}_v${VI}_300.jpg" \
+    tools/factory_ai/blender_laiterie_foin.py tools/factory_ai/vaches_3d.py tools/factory_ai/planche_avant_apres_laiterie.py tools/factory_ai/$INTMOD.py tools/factory_ai/blender_laiterie_axe.py tools/factory_ai/rendre_laiterie_complet.sh
   git commit -q -m "Laiterie int v$VI / ext v$VE : foin, ensilage, paille et balles modelés, vaches $VMOD en 3D directe, contrôles, inventaire, tuiles, aperçus
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
