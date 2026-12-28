@@ -6,6 +6,7 @@ import math, random
 import numpy as np
 import bpy
 from mathutils import Vector, Matrix
+from blender_laiterie_lib import mat_bruit
 from blender_iso_commun import Builder, mat_simple, _n, _lk, _principled, _rgba, coords_triplanaires
 
 
@@ -100,6 +101,13 @@ def creer_matieres(M):
     M['f_paille'] = mat_fourrage('f_paille', (0.70, 0.53, 0.20), (0.88, 0.70, 0.32), (0.56, 0.42, 0.16), rug=0.9, patch=1.6, grain=80.0, bump=0.9, fin=130.0, brin=0.5, spec=0.2)
     M['f_litiere'] = mat_fourrage('f_litiere', (0.70, 0.57, 0.30), (0.84, 0.72, 0.42), (0.55, 0.44, 0.22), rug=0.92, patch=1.8, grain=90.0, bump=0.8, fin=160.0, brin=0.55, spec=0.15)
     M['f_fumier'] = mat_fourrage('f_fumier', (0.24, 0.17, 0.09), (0.38, 0.27, 0.13), (0.18, 0.13, 0.07), rug=0.55, patch=3.0, grain=45.0, bump=1.3, fin=75.0, brin=0.4, spec=0.5)
+    M['f_fumier_frais'] = mat_fourrage('f_fumier_frais', (0.11, 0.08, 0.045), (0.19, 0.135, 0.075), (0.08, 0.06, 0.035), rug=0.22, patch=3.0, grain=45.0, bump=1.0, fin=75.0, brin=0.3, spec=0.8)
+    M['f_fumier_sec'] = mat_fourrage('f_fumier_sec', (0.44, 0.35, 0.21), (0.60, 0.49, 0.30), (0.36, 0.29, 0.17), rug=0.9, patch=3.0, grain=45.0, bump=1.4, fin=75.0, brin=0.35, spec=0.15)
+    M['f_boue'] = mat_fourrage('f_boue', (0.13, 0.095, 0.055), (0.21, 0.15, 0.085), (0.10, 0.075, 0.045), rug=0.25, patch=2.2, grain=30.0, bump=0.8, fin=50.0, brin=0.2, spec=0.7)
+    M['f_terre_claire'] = mat_fourrage('f_terre_claire', (0.46, 0.35, 0.21), (0.58, 0.46, 0.30), (0.40, 0.30, 0.18), rug=0.95, patch=1.7, grain=35.0, bump=0.9, fin=60.0, brin=0.2, spec=0.1)
+    M['f_terre_sombre'] = mat_fourrage('f_terre_sombre', (0.24, 0.17, 0.10), (0.33, 0.24, 0.14), (0.19, 0.14, 0.08), rug=0.8, patch=1.7, grain=35.0, bump=0.9, fin=60.0, brin=0.2, spec=0.25)
+    M['f_bache'] = mat_bruit('f_bache', (0.020, 0.075, 0.035), (0.060, 0.135, 0.060), 2.5, 0.38, 0.55, 22.0, 0.45, detail=4.0)
+    M['f_bache_sale'] = mat_bruit('f_bache_sale', (0.04, 0.09, 0.04), (0.085, 0.14, 0.06), 3.5, 0.55, 0.45, 25.0, 0.4, detail=4.0)
     # brins : teintes
     M['b_or'] = mat_brin('b_or', (0.92, 0.72, 0.26), (1.0, 0.86, 0.40))
     M['b_pale'] = mat_brin('b_pale', (0.97, 0.85, 0.48), (1.0, 0.94, 0.64))
@@ -213,6 +221,10 @@ def tas_table(BH, M, rng, c, sg, w, va, vb, type_='foin', hauteur=0.5, seed=1):
     rr = random.Random(seed * 31 + 7); L_ = vb - va
     coupures = [(rr.uniform(va + 0.6, vb - 0.6), rr.uniform(0.18, 0.4)) for _ in range(int(L_ / 2.2))]                 # trous (tas mangé jusqu'au sol)
     bosses = [(rr.uniform(va + 0.3, vb - 0.3), rr.uniform(0.35, 0.7), rr.uniform(0.38, 0.62), rr.uniform(0.18, 0.4) * hauteur) for _ in range(int(L_ / 0.9) + 1)]   # paquets repoussés
+    dirg = 1.0 if rr.random() < 0.5 else -1.0; amp_g = rr.uniform(0.45, 0.8)
+    def rampe(V):                                                                                           # tas frais à une extrémité, presque mangé à l'autre
+        x_ = np.clip((V - va) / max(vb - va, 0.5), 0.0, 1.0); x_ = x_ if dirg > 0 else 1 - x_
+        return 1.0 - amp_g * sstep(0.05, 0.95, x_)
     def gaps(V):
         g = 1.0
         for (vg, wg) in coupures: g = g * (1 - 0.92 * np.exp(-((V - vg) / wg) ** 2))
@@ -227,7 +239,7 @@ def tas_table(BH, M, rng, c, sg, w, va, vb, type_='foin', hauteur=0.5, seed=1):
         crete = 0.52 + 0.12 * (nz(V, 2.0, 0.8) - 0.5)
         prof = sstep(0.0, crete, s) ** (1.4 if not sil else 1.1) * (1 - sstep(crete + 0.14, 1.0 + 0.05 * nz(V, 3.0, 1.3), s))
         # front mangé : bord irrégulier côté cornadis (dents)
-        bande = 0.03 + 0.34 * sstep(0.38, 0.62, nz.fbm(V, 2.2, 0.45, 2))                          # bande nue devant le cornadis : le tas est mangé jusqu'à 35 % de la largeur par endroits
+        bande = 0.03 + 0.20 * sstep(0.1, 0.9, 1.0 - rampe(V) / (1.0 - 0.0)) + 0.30 * sstep(0.40, 0.60, nz.fbm(V, 2.2, 0.45, 2))                          # bande nue devant le cornadis : le tas est mangé jusqu'à 35 % de la largeur par endroits
         dent = bande + 0.08 * nz.fbm(V, 7.0, 6.0, 2)
         mang = sstep(dent, dent + 0.16, s)
         ends = sstep(va, va + 0.45 + 0.2 * nz(V, 1.0, 2.0), V) * (1 - sstep(vb - 0.45 - 0.2 * nz(V, 5.0, 2.0), vb, V))
@@ -236,7 +248,7 @@ def tas_table(BH, M, rng, c, sg, w, va, vb, type_='foin', hauteur=0.5, seed=1):
         lumps = 0.65 + 0.7 * grosses
         if type_ == 'ration': lumps = 0.55 + 0.9 * np.abs(2 * grosses - 1) ** 0.8                  # ration : amas grumeleux
         if type_ == 'ensilage': lumps = 0.88 + 0.22 * grosses                                      # ensilage : masse tassée, surface presque lisse
-        h = hauteur * prof * eaten * mang * ends * lumps * gaps(V) + pousse(U, V) * prof * mang * ends + ((0.012 if not sil else 0.02) if type_ != 'ensilage' else 0.007) * (petites - 0.5) * (prof > 0.05)
+        h = hauteur * prof * eaten * mang * ends * lumps * gaps(V) * rampe(V) + pousse(U, V) * prof * mang * ends + ((0.012 if not sil else 0.02) if type_ != 'ensilage' else 0.007) * (petites - 0.5) * (prof > 0.05)
         return np.where((prof * mang * ends * eaten) > 0.02, np.maximum(h, 0.0), 0.0)
     umin = c - sg * 0.05; umax = c + sg * w * 1.12
     u0, u1 = min(umin, umax), max(umin, umax)
@@ -286,13 +298,14 @@ def litiere(BH, M, rng, a, b, v0, v1, sens, seed=1, souillure=None):
     return hf
 
 
-def galette_fumier(BH, M, rng, cu, cv, rx, ry, h=0.05, seed=1, zb=0.0):
+def galette_fumier(BH, M, rng, cu, cv, rx, ry, h=0.05, seed=1, zb=0.0, mat=None):
     """Galette de fumier irrégulière (champ de hauteur elliptique bruité) avec bord qui plonge sous le sol."""
     nz = Bruit(seed * 5 + 1)
     def hf(U, V):
         d = np.sqrt(((U - cu) / rx) ** 2 + ((V - cv) / ry) ** 2) + 0.34 * (nz.fbm(U, V, 4.0, 4) - 0.5)
         return np.where(d < 1.0, h * np.maximum(1 - d ** 2, 0.0) ** 0.8 * (0.7 + 0.6 * nz.fbm(U, V, 12.0, 2)), 0.0)
-    champ(BH, M['f_fumier'], cu - rx * 1.2, cv - ry * 1.2, cu + rx * 1.2, cv + ry * 1.2, hf, step=0.045, z_base=zb)
+    if mat is None: mat = rng.choice(('f_fumier_frais', 'f_fumier_frais', 'f_fumier', 'f_fumier', 'f_fumier_sec', 'f_fumier_sec', 'f_fumier_sec'))   # fraîches sombres et humides ... anciennes brun clair séchées
+    champ(BH, M[mat], cu - rx * 1.2, cv - ry * 1.2, cu + rx * 1.2, cv + ry * 1.2, hf, step=0.045, z_base=zb)
 
 
 # ---------------------------------------------------------------------------------------------------------------- balles
@@ -477,3 +490,9 @@ def brins_surface_balle(BH, M, rng, u0, v0, z0, la, lb, h, long_axe='v', n=420):
                 vts.append((xk + cu_ * wd / 2, -(yk + su_ * wd / 2), zk)); vts.append((xk - cu_ * wd / 2, -(yk - su_ * wd / 2), zk))
             fs.extend([(o, o + 1, o + 3, o + 2), (o + 2, o + 3, o + 5, o + 4)])
         if fs: BH.add(M[nom], vts, fs, True)
+
+
+def foin_etale(BH, M, rng, c, sg, v, sol=0.075):
+    """Foin tiré / étalé devant une vache au cornadis : amas de brins côté vaches (sur la litière), quelques brins qui pendent du râtelier."""
+    r = random.Random(rng.randrange(1 << 30)); cu = c - sg * r.uniform(0.2, 0.6)
+    brins(BH, M, None, int(r.uniform(35, 70)), r, lambda U, V: 0 * U, cu - 0.30, v - 0.38, cu + 0.30, v + 0.38, L=(0.14, 0.40), W=(0.012, 0.026), pal=r.choice(('foin', 'foin', 'foin_vert')), lever=(0.0, 0.06), axe=math.pi / 2, poids_axe=0.2, pose=0.012, sol=sol)

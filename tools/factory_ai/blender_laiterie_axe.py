@@ -48,7 +48,7 @@ def mur_ouvert(B, mat, axe, c0, c1, p0, p1, h, ouvertures, lin=None):
     ouv = sorted(ouvertures); cur = c0
     def seg(a, b, z0, z1):
         if b - a < 1e-4: return
-        if axe == 'v': box_uv(B, mat, p0, a, p1, b, z0, z1)
+        if axe == 'v': box_uv(B, mat, p0, a, p1, b, z0, z1 - (0.004 if abs(z1 - h) < 1e-9 else 0.0))      # 4 mm plus bas : au coin, les deux dessus de mur ne sont plus coplanaires (losange noir)
         else: box_uv(B, mat, a, p0, b, p1, z0, z1)
     for (a, b, hp) in ouv:
         seg(cur, a, 0, h); seg(a, b, hp, h); cur = b
@@ -293,6 +293,25 @@ def aile_ext(B, M):
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- extérieur : environnement
+def paddock_details(M):
+    """Sol du paddock varié : plages de terre claire / sombre, boue autour des abreuvoirs, paille et foin piétinés autour des râteliers, galettes de fumier de tous âges."""
+    PD = SA.PADDOCK; r = random.Random(23); z0 = 0.05
+    def plaque_(mat, cu, cv, rx, ry, h, sd): FO.galette_fumier(BH_EXT, M, r, cu, cv, rx, ry, h=h, seed=sd, zb=z0 - 0.004, mat=mat)
+    for k in range(18):                                                                                    # plages de terre battue
+        plaque_('f_terre_claire' if k % 2 else 'f_terre_sombre', r.uniform(PD[0] + 1.2, PD[2] - 1.2), r.uniform(PD[1] + 1.2, PD[3] - 1.2), r.uniform(0.9, 2.2), r.uniform(0.9, 2.4), 0.012, 400 + k)
+    for (au, av, th) in SA.D['abreuvoirs']:                                                                 # boue autour des abreuvoirs
+        plaque_('f_boue', au, av, 3.0, 1.5, 0.016, 77 + int(av)); plaque_('f_boue', au - 1.0, av + 0.2, 1.5, 1.2, 0.02, 78 + int(av)); plaque_('f_boue', au + 1.1, av - 0.3, 1.3, 1.0, 0.02, 79 + int(av))
+    for (fu, fv) in SA.D['rateliers']:                                                                      # foin tombé et paille piétinée autour des râteliers
+        plaque_('f_terre_sombre', fu, fv, 2.1, 2.1, 0.012, 90 + int(fv))
+        FO.brins(BH_EXT, M, None, 520, r, lambda U, V: 0 * U, fu - 2.0, fv - 2.0, fu + 2.0, fv + 2.0, L=(0.10, 0.34), W=(0.012, 0.026), pal='foin', lever=(0.0, 0.04), pose=0.012, sol=z0 + 0.012, masque=lambda U, V, fu=fu, fv=fv: ((U - fu) ** 2 + (V - fv) ** 2 > 1.5 ** 2) & ((U - fu) ** 2 + (V - fv) ** 2 < 2.1 ** 2))
+        FO.brins(BH_EXT, M, None, 260, r, lambda U, V: 0 * U, fu - 2.4, fv - 2.4, fu + 2.4, fv + 2.4, L=(0.10, 0.30), W=(0.010, 0.022), pal='paille', lever=(0.0, 0.03), pose=0.012, sol=z0 + 0.012)
+    for k in range(22):                                                                                     # galettes de tous âges, semis irrégulier (amas + isolées)
+        cu_, cv_ = r.uniform(PD[0] + 1, PD[2] - 1), r.uniform(PD[1] + 1, PD[3] - 1)
+        for q in range(r.choice((1, 1, 2, 3))):
+            gr_ = r.uniform(0.22, 0.5); FO.galette_fumier(BH_EXT, M, r, cu_ + r.gauss(0, 0.7), cv_ + r.gauss(0, 0.7), gr_, gr_ * r.uniform(0.8, 1.25), h=0.05, seed=900 + k * 5 + q, zb=z0 - 0.004)
+    FO.brins(BH_EXT, M, None, 700, r, lambda U, V: 0 * U, PD[0] + 0.3, PD[1] + 0.3, PD[2] - 0.3, PD[3] - 0.3, L=(0.08, 0.28), W=(0.010, 0.022), pal='paille', lever=(0.0, 0.03), pose=0.012, sol=z0 + 0.012)
+
+
 def herbe_et_sols(B, M):
     box_uv(B, M['herbe'], 0, 0, 60, 60, -0.30, 0.0); box_uv(B, M['terre'], 0, 0, 60, 60, -0.34, -0.30)
     box_uv(B, M['asphalte'], 0, 57, 60, 60, 0, 0.03)
@@ -303,7 +322,9 @@ def herbe_et_sols(B, M):
     for (a, b) in SA.D['aire_collecte'][:0]: pass
     PD = SA.PADDOCK; box_uv(B, M['terre'], PD[0], PD[1], PD[2], PD[3], 0, 0.05)
     rr = random.Random(11)
-    for k in range(26):                                                                                  # fientes / flaques dans le paddock
+    if foin_actif(): paddock_details(M)
+    for k in range(26):
+        if foin_actif(): rr.uniform(PD[0] + 1, PD[2] - 1); rr.uniform(PD[1] + 1, PD[3] - 1); [rr.uniform(0.3, 0.9) for _ in range(4)]; continue                                                                                  # fientes / flaques dans le paddock
         cu = rr.uniform(PD[0] + 1, PD[2] - 1); cv = rr.uniform(PD[1] + 1, PD[3] - 1); box_uv(B, M['fumier'], cu - rr.uniform(0.3, 0.9), cv - rr.uniform(0.3, 0.7), cu + rr.uniform(0.3, 0.9), cv + rr.uniform(0.3, 0.7), 0.05, 0.062)
     for (a, rg) in ((SA.LANE_EST, 1), (SA.LANE_P2, 1)): box_uv(B, M['beton'], a[0], a[1], a[2], a[3], 0, 0.043)   # 0.043 : au-dessus du gravier (0.04), sinon surfaces coplanaires = taches noires
     for x in ((46.8, 44.8, 50.0, 55.3),):
@@ -350,6 +371,22 @@ BH_EXT = None                                                           # v14 : 
 def foin_actif(): return BH_EXT is not None
 
 
+def bache_plis(M, u0, u1, um, va, vb, ht, idx):
+    """Plis de la bâche (crêtes parallèles + froissements), bords relevés par les boudins de lestage, salissure (poussière)."""
+    nz = FO.Bruit(300 + idx); w2 = (u1 - u0) / 2 - 0.4
+    def surf(U, V):
+        a_ = np.abs(U - um)
+        return np.where(a_ <= 1.05, ht, ht - (ht - 1.7) * (a_ - 1.05) / (w2 - 1.05)) + 0.03
+    def hf(U, V):
+        a_ = np.abs(U - um)
+        plis = 0.5 * (1 + np.sin(V * 4.6 + 2.2 * nz(U, V, 0.7) + 1.2 * nz(U, V, 2.1))) ** 2 * 0.035 + 0.02 * nz.fbm(U, V, 3.0, 3) + 0.05 * np.maximum(0, np.sin(a_ * 2.7 + nz(V, 1.0, 0.5) * 3)) ** 3
+        bord = 0.07 * np.exp(-((w2 - a_) / 0.22) ** 2) + 0.05 * np.exp(-((V - va) / 0.25) ** 2) + 0.05 * np.exp(-((vb - V) / 0.25) ** 2)
+        return np.where((a_ < w2) & (V > va) & (V < vb), surf(U, V) + 0.012 + plis + bord, 0.0)
+    FO.champ(BH_EXT, M['f_bache'], um - w2, va, um + w2, vb, hf, step=0.09, z_base=0.0, seuil=0.5)
+    def sale(U, V): return np.where(nz.fbm(U, V, 1.4, 3) > 0.60, hf(U, V) + 0.004, 0.0)
+    FO.champ(BH_EXT, M['f_bache_sale'], um - w2, va, um + w2, vb, sale, step=0.09, z_base=0.0, seuil=0.5)
+
+
 def silos_ext(B, M):
     sc = SA.D['silos']; rr = random.Random(5)
     for i in range(sc['n']):
@@ -364,12 +401,14 @@ def silos_ext(B, M):
             FO.brins(BH_EXT, M, None, 1700, rr, prof_, u0 + 0.4, v0 + 0.05, u1 - 0.4, v0 + 3.6, L=(0.05, 0.14), W=(0.03, 0.06), pal='ensilage', lever=(0.0, 0.03), pose=0.01)
             FO.brins(BH_EXT, M, None, 500, rr, prof_, u0 + 0.4, v0 + 0.05, u1 - 0.4, v0 + 0.6, L=(0.05, 0.14), W=(0.03, 0.06), pal='ensilage', lever=(0.0, 0.06), pose=-0.04)
         B.extrude(M['bache'], [(u0 + 0.30, 0.0), (u1 - 0.30, 0.0), (u1 - 0.30, 1.85), (um + 1.05, sc['h_ens'] + 0.38), (um - 1.05, sc['h_ens'] + 0.38), (u0 + 0.30, 1.85)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), v1 - 3.5, v1) if False else None
-        B.extrude(M['bache'], [(u0 + 0.4, 1.7), (u1 - 0.4, 1.7), (um + 1.05, sc['h_ens'] + 0.36), (um - 1.05, sc['h_ens'] + 0.36)], (0, 0, 0.03), (1, 0, 0), (0, 0, 1), (0, -1, 0), v0 + 3.5, v1 - 0.2)
+        B.extrude(M['f_bache'] if foin_actif() else M['bache'], [(u0 + 0.4, 1.7), (u1 - 0.4, 1.7), (um + 1.05, sc['h_ens'] + 0.36), (um - 1.05, sc['h_ens'] + 0.36)], (0, 0, 0.03), (1, 0, 0), (0, 0, 1), (0, -1, 0), v0 + 3.5, v1 - 0.2)
+        if foin_actif(): bache_plis(M, u0, u1, um, v0 + 3.5, v1 - 0.2, sc['h_ens'] + 0.36, i)
         for k in range(10):
             vv = v0 + 4.2 + k * 0.85
             for uu in (u0 + 1.2, um - 0.55, um + 0.55, u1 - 1.2):
                 zz = 1.7 + (sc['h_ens'] + 0.36 - 1.7) * (1 - abs(uu - um) / (um - u0 - 0.4)) if abs(uu - um) > 1.05 else sc['h_ens'] + 0.36
-                B.frustum(M['pneu'], uu, -vv, zz, zz + 0.22, 0.33, 0.33, 10, caps=True)
+                if foin_actif(): B.lathe(M['pneu'], uu, -vv, [(0.16, zz + 0.04), (0.28, zz + 0.04), (0.33, zz + 0.07), (0.345, zz + 0.12), (0.33, zz + 0.2), (0.28, zz + 0.25), (0.17, zz + 0.25), (0.14, zz + 0.2), (0.135, zz + 0.12), (0.14, zz + 0.07), (0.16, zz + 0.04)], 18, True, closed=False)
+                else: B.frustum(M['pneu'], uu, -vv, zz, zz + 0.22, 0.33, 0.33, 10, caps=True)
 
 
 def hangar_ext(B, M):

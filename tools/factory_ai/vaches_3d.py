@@ -27,6 +27,18 @@ PAIRE_COTE = {'ext': 'pres', 'int': 'loin'}
 NB_IMAGES = {'marche': 3, 'recule': 2, 'mange': 3, 'rumine': 3, 'couchee': 2, 'traite': 2, 'boit': 2, 'debout': 2, 'leche': 2}      # images différentes par (robe, pose) : variété sans exploser la mémoire
 
 
+def _prop_biberon_lisible(BH, a, kw):
+    """Biberon agrandi (~1,7x) pour rester lisible à 300 % : corps crème opaque, étiquette bleue, bague bleue large, tétine orange allongée, fond gris. Même repère que le modèle du producteur (c = prise, dir = fond -> tétine)."""
+    V3 = BH.V3; g = BH.prop_group(a, 'biberon'); c = V3(kw['c']); d = V3(kw['dir']).normalized()
+    bot = c - d * 0.27; top = c + d * 0.17; neck = c + d * 0.24; tip = c + d * (0.24 + kw.get('tetine', 0.075) * 2.0)
+    BH.path_tube('biberon', [bot, bot + d * 0.04, top - d * 0.04, top], 0.074, BH.M('#fbf6e8', 0.35, spec=0.5), g, sides=20)
+    BH.path_tube('etiquette', [c - d * 0.11, c + d * 0.04], 0.0775, BH.M('#2f5fb5', 0.5), g, sides=20)
+    BH.path_tube('bague', [top, neck], 0.060, BH.M('#2f5fb5', 0.45), g, sides=16, r_end=0.044)
+    BH.path_tube('tetine', [neck, neck + d * 0.06, tip], 0.040, BH.M('#e8822a', 0.4, spec=0.5), g, sides=14, r_end=0.016)
+    BH.path_tube('fond', [bot - d * 0.02, bot + d * 0.006], 0.068, BH.M('#b9bdc2', 0.5), g, sides=16)
+    return g
+
+
 class Vaches3D:
     def __init__(s, module=None, voxel=None, collection_nom='vaches3d'):
         s.m = importlib.import_module(module or MODULE); s.voxel = voxel or VOXEL
@@ -130,6 +142,7 @@ class Vaches3D:
         m = s.m
         for nom in ('install_humains', 'pose_paire', 'placer_eleveur', 'VEAU_POSES'):
             if not hasattr(m, nom): raise RuntimeError('module %s : %s absent (paire impossible)' % (m.__name__, nom))
+        m.prop_biberon = _prop_biberon_lisible                                           # v19 : biberon lisible à 300 % (volume, bague bleue, tétine orange, lait crème)
         BH = m.install_humains(); sc = bpy.context.scene
         c = s._source_neuf_veau(robe); c.root.location = (u, -v, z0); c.root.rotation_euler = (0, 0, -th - math.pi / 2)
         hum = BH.Actor(BH.PERSOS['eleveur_biberon']); hum.root.parent = c.root
