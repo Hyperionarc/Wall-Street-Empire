@@ -658,6 +658,8 @@ def principal():
     zone = tuple(float(x) for x in a.zone.split(',')) if a.zone else None
     if backend_vaches() == '3d' and COWS:
         import vaches_3d; os.environ['WSE_MODE'] = a.mode; t3 = time.time(); V3 = vaches_3d.Vaches3D(); st3 = V3.peupler(COWS); print('vaches 3D en scene (%.0f s) : %s' % (time.time() - t3, st3)); STATS3D.update(st3)
+    if os.environ.get('WSE_ILOTS'):                                      # contrôle 3D : îlots de maillage par vache (pièces flottantes), puis arrêt sans rendu
+        import ilots_vaches_3d; ilots_vaches_3d.analyser(sortie=os.environ['WSE_ILOTS']); sys.exit(0)
     if os.environ.get('WSE_COUCHE_VACHES') == '1':                      # contrôle : rendu RGBA de la seule couche vaches 3D (composantes connexes, lèvres flottantes)
         col_v = bpy.data.collections.get('vaches3d')
         gardes = set(col_v.all_objects) if col_v else set()
