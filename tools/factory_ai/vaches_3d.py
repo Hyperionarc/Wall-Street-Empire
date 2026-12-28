@@ -16,7 +16,7 @@ import bpy
 
 MODULE = os.environ.get('WSE_VACHES_MODULE', 'blender_vaches_v3')
 VOXEL = float(os.environ.get('WSE_VACHES_VOXEL', '0.012'))
-POIL = os.environ.get('WSE_POIL', '')            # v6 : 'cartes' = poil cuit en mèches (géométrie partagée entre instances, aucune particule) ; vide = peau seule (comme v42)
+POIL = os.environ.get('WSE_POIL', None)            # v6 : 'cartes' = poil cuit en mèches (géométrie partagée entre instances, aucune particule) ; '' = peau seule (comme v42) ; None = valeur par défaut du module (POIL_DEFAUT, v8 : cartes)
 
 # poses du plan -> (table, nom dans la table du producteur)
 POSES = {'mange': ('vache', 'mange'), 'rumine': ('vache', 'rumine'), 'couchee': ('vache', 'couchee'), 'marche': ('vache', 'marche'), 'recule': ('vache', 'recule'),
@@ -42,6 +42,8 @@ def _prop_biberon_lisible(BH, a, kw):
 class Vaches3D:
     def __init__(s, module=None, voxel=None, collection_nom='vaches3d'):
         s.m = importlib.import_module(module or MODULE); s.voxel = voxel or VOXEL
+        global POIL
+        if POIL is None: POIL = getattr(s.m, 'POIL_DEFAUT', '')
         for nom in ('Cow', 'profil_robe', 'albedo_robe', 'ROBES', 'COW_POSES', 'VEAU_POSES', 'mat_kind'):
             if not hasattr(s.m, nom): raise RuntimeError('module %s : %s absent' % (s.m.__name__, nom))
         s.robes = {R['id']: R for R in s.m.ROBES}; s.rang = {}
@@ -128,6 +130,7 @@ class Vaches3D:
         root.location = (u, -v, z0); root.rotation_euler = (0, 0, -th - math.pi / 2)
         for k, me in enumerate(s.maillages(robe, pose, i)):
             ob = bpy.data.objects.new('v3d_%s_%d' % (pose, k), me); s.col.objects.link(ob); ob.parent = root
+            if me.name.startswith('poil_cartes'): ob.visible_shadow = False            # v8 : les mèches ne projettent pas d'ombre (grain parasite) ; l'ombre vient de la peau
         s.n_inst += 1; return root
 
     def _source_neuf_veau(s, robe):
