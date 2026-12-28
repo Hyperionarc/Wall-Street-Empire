@@ -658,6 +658,12 @@ def principal():
     zone = tuple(float(x) for x in a.zone.split(',')) if a.zone else None
     if backend_vaches() == '3d' and COWS:
         import vaches_3d; os.environ['WSE_MODE'] = a.mode; t3 = time.time(); V3 = vaches_3d.Vaches3D(); st3 = V3.peupler(COWS); print('vaches 3D en scene (%.0f s) : %s' % (time.time() - t3, st3)); STATS3D.update(st3)
+    if os.environ.get('WSE_COUCHE_VACHES') == '1':                      # contrôle : rendu RGBA de la seule couche vaches 3D (composantes connexes, lèvres flottantes)
+        col_v = bpy.data.collections.get('vaches3d')
+        gardes = set(col_v.all_objects) if col_v else set()
+        for ob in bpy.context.scene.objects:
+            if ob.type in ('MESH', 'CURVE', 'SURFACE', 'FONT') and ob not in gardes: ob.hide_render = True
+        print('couche vaches seule : %d objets gardés' % len(gardes))
     BC.rendre(sc, out, zone=zone)
     if backend_vaches() == 'lib' and COWS: ajouter_vaches_lib(sc, co, cp, res, a.pct, zone, out)
     grade(out)
