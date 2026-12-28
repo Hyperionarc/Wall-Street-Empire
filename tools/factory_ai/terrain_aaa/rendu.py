@@ -1,6 +1,6 @@
 """Rendu Cycles (bpy) d'une tuile de terrain : maillage = champ de hauteur (vrai relief : bordures, joints, fissures), albédo / rugosité en textures,
 caméra EXACTE du jeu (ortho 60° / 45°, pente 0,500, 28 px/m ; blender_iso_gabarit.py), soleil du jeu (0,80 ; 0,35 ; -0,70), ciel d'ambiance (occlusion douce naturelle).
-Sortie : PNG RGBA 396 x 198 (rendu en 792 x 396 puis réduit : anti-crénelage)."""
+Sortie : PNG RGBA 792 x 396 par défaut (rendu direct à ppc 792 ; `taille` 396 réduit)."""
 import os, sys, math, time, importlib.util
 import numpy as np
 import bpy
@@ -96,7 +96,7 @@ def _mat(alb_im, rou_im, vertex_col=False, rough=0.9, spec=0.35):
     return m
 
 
-def rendre(tuile, chemin, brosses=None, step=2, spec=0.35):
+def rendre(tuile, chemin, taille=792, step=1, spec=0.35, gain=1.0):
     """tuile : dict(alb, rou, h[, tufts=(V,F,col)]) ; écrit chemin (PNG 396 x 198)."""
     sc = _state['sc']
     for ob in list(bpy.data.objects):
@@ -107,7 +107,7 @@ def rendre(tuile, chemin, brosses=None, step=2, spec=0.35):
     V, F, UV = terrain_mesh(tuile['h'], step)
     me = _mesh('sol', V, F, UV)
     ob = bpy.data.objects.new('sol', me); sc.collection.objects.link(ob)
-    ob.data.materials.append(_mat(_img('alb', tuile['alb'], True), _img('rou', tuile['rou'], False), spec=spec))
+    ob.data.materials.append(_mat(_img('alb', np.clip(tuile['alb'] * gain, 0, 1), True), _img('rou', tuile['rou'], False), spec=spec))
     if 'tufts' in tuile and tuile['tufts'] is not None and len(tuile['tufts'][0]):
         tv, tf, tc = tuile['tufts']
         m2 = _mesh('tufts', tv, tf, None, tc); o2 = bpy.data.objects.new('tufts', m2); sc.collection.objects.link(o2)
@@ -117,5 +117,5 @@ def rendre(tuile, chemin, brosses=None, step=2, spec=0.35):
     bpy.ops.render.render(write_still=True)
     from PIL import Image
     im = Image.open(chemin + '.raw.png').convert('RGBA')
-    im = im.resize((396, 198), Image.LANCZOS); im.save(chemin); os.remove(chemin + '.raw.png')
+    im = im if im.size[0] == taille else im.resize((taille, taille // 2), Image.LANCZOS); im.save(chemin); os.remove(chemin + '.raw.png')
     return im

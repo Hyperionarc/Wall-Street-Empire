@@ -10,7 +10,7 @@ NB = C.NB
 def tufts(positions, rng, scale=1.0, hue=None, segs=5, nbl=(8, 14), dry=0.0):
     """Touffes de lames (rubans courbes) : positions = [(x, y, taille)] ; renvoie (V, F, couleurs par sommet)."""
     V = []; F = []; COL = []
-    base_lush = rgb('#2f5c1a'); tip_lush = rgb('#80b048')
+    base_lush = rgb('#34471f'); tip_lush = rgb('#93a955')
     for (px, py, sz) in positions:
         n = int(rng.integers(nbl[0], nbl[1] + 1))
         tone = rng.uniform(0.85, 1.15); yel = np.clip(rng.normal(0.25, 0.25), 0, 1) + dry
@@ -18,7 +18,7 @@ def tufts(positions, rng, scale=1.0, hue=None, segs=5, nbl=(8, 14), dry=0.0):
         bas = lerp(base_lush, rgb('#6a6a2c'), np.clip(yel, 0, 1) * 0.6) * (0.9 + 0.2 * rng.random())
         for b in range(n):
             a = rng.uniform(0, 2 * np.pi); lean = rng.uniform(0.25, 0.85)
-            L = sz * scale * rng.uniform(0.55, 1.0); w0 = rng.uniform(0.012, 0.020) * (0.5 + 0.5 * sz / 0.2)
+            L = sz * scale * rng.uniform(0.55, 1.0); w0 = rng.uniform(0.016, 0.026) * (0.5 + 0.5 * sz / 0.2)
             r0 = rng.uniform(0.0, 0.035)
             x0, y0 = px + np.cos(a) * r0, py + np.sin(a) * r0
             dx, dy = np.cos(a), np.sin(a); tx, ty = -dy, dx
@@ -63,14 +63,15 @@ def herbe_tile(var):
     rng = np.random.default_rng(300 + var)
     em = C.edge_mask(1.5)
     t1 = ext(fbm(3, 4, 201)); t2 = ext(fbm(9, 4, 202)); t3 = ext(fbm(26, 3, 203))
-    LUSH, MID, YEL, DARK, DRY = rgb('#3f7424'), rgb('#5b8a2c'), rgb('#8d9438'), rgb('#2a5719'), rgb('#9a8e4c')
+    LUSH, MID, YEL, DARK, DRY = rgb('#5a7536'), rgb('#6f8843'), rgb('#98974c'), rgb('#44592f'), rgb('#a39556')
     col = lerp(LUSH[None, None], MID[None, None], smoothstep(0.30, 0.55, t1)[..., None])
     col = lerp(col, YEL[None, None], (0.55 * smoothstep(0.55, 0.85, t1))[..., None])
     col = lerp(col, DARK[None, None], (0.55 * smoothstep(0.55, 0.30, t2))[..., None] * 0.6)
     col = col * (0.82 + 0.34 * t3[..., None])
     # lames : traits fins orientés (2 directions), luminance
-    s1 = ext(vnoise(210, 211, aniso=(1.0, 0.30))); s2 = ext(vnoise(210, 212, aniso=(0.30, 1.0))); s3 = ext(vnoise(480, 213))
-    col = col * (1 + (s1 - 0.5) * 0.34 + (s2 - 0.5) * 0.30 + (s3 - 0.5) * 0.22)[..., None]
+    s1 = ext(vnoise(150, 211, aniso=(1.0, 0.20))); s2 = ext(vnoise(64, 212, aniso=(1.0, 0.26))); s3 = ext(vnoise(480, 213))
+    col = col * (1 + (s1 - 0.5) * 0.62 + (s2 - 0.5) * 0.50 + (s3 - 0.5) * 0.22)[..., None]
+    col = lerp(col, YEL[None, None] * 1.02, (0.34 * smoothstep(0.58, 0.82, s2) * smoothstep(0.4, 0.7, t1))[..., None])
     # trèfle : taches claires et rondes
     f1, f2, idn = voronoi(26, 221); fc = ext(f1); ic = ext(idn)
     clover = (ic > 0.72) * smoothstep(0.55, 0.15, fc) * smoothstep(0.45, 0.70, t2)
@@ -101,15 +102,17 @@ def herbe_tile(var):
     rou = np.full((NE, NE), 0.82, np.float32)
     # --- touffes : partagées (périodiques) + de variante (intérieur) ---
     r = np.random.default_rng(900)
-    shared = poisson_wrap(330, 901, mind=0.2)
-    P = [(x, y, rng_size) for (x, y), rng_size in zip(shared, r.uniform(0.11, 0.24, len(shared)))]
-    inner = poisson_wrap(130 + 14 * var, 950 + var, margin=1.4, mind=0.2)
+    shared = poisson_wrap(200, 901, mind=0.3)
+    P = [(x, y, rng_size) for (x, y), rng_size in zip(shared, r.uniform(0.20, 0.38, len(shared)))]
+    inner = poisson_wrap(80 + 10 * var, 950 + var, margin=1.4, mind=0.3)
     inner = [(x, y) for (x, y) in inner if abs(x) < 3.7 and abs(y) < 3.7]
-    P += [(x, y, s) for (x, y), s in zip(inner, rng.uniform(0.11, 0.26, len(inner)))]
+    P += [(x, y, s) for (x, y), s in zip(inner, rng.uniform(0.2, 0.40, len(inner)))]
     # grosses touffes isolées (moins nombreuses, hautes) : relief et rythme
     big = poisson_wrap(15, 960, mind=1.0)
-    P += [(x, y, s) for (x, y), s in zip(big, r.uniform(0.30, 0.46, len(big)))]
+    P += [(x, y, s) for (x, y), s in zip(big, r.uniform(0.42, 0.62, len(big)))]
     tv = tufts(P, np.random.default_rng(970 + var), scale=1.0, dry=0.0)
+    lu = (col * np.array([0.3, 0.59, 0.11], np.float32)).sum(-1, keepdims=True)
+    col = (lu + (col - lu) * 0.72) * 1.07   # désaturation (audit : herbe trop saturée) et remontée de luminosité
     return dict(alb=np.clip(col, 0, 1).astype(np.float32), rou=rou, h=h, tufts=tv)
 
 
@@ -196,7 +199,7 @@ ASPHL = rgb('#4f4e51')
 def beton_tile(var):
     rng = np.random.default_rng(600 + var)
     em = C.edge_mask(1.2)
-    size = [2.5, 2.5, 2.0, 2.5, 1.25][var % 5]
+    size = [2.5, 2.5, 2.0, 2.5, 1.25, 2.0, 2.5, 1.25, 5.0][var % 9]
     dj, cid, col_i, row_i, fx, fy = C.slabs(size, size, 0.05, 61)
     mot = ext(fbm(6, 5, 611)); fine = ext(vnoise(460, 612)); mid = ext(fbm(48, 3, 613))
     tone = lerp(0.93, 1.05, cid)
@@ -211,14 +214,14 @@ def beton_tile(var):
     a = lerp(a, JNT[None, None] * (0.8 + 0.4 * fine[..., None]), (0.82 * jt)[..., None])
     # variantes : fissures, taches, réparation, herbes dans les joints
     groove = np.zeros((NE, NE), np.float32); dark = np.zeros((NE, NE), np.float32)
-    ncr = [1, 2, 3, 2, 4][var % 5]
+    ncr = [1, 2, 3, 2, 4, 1, 3, 2, 2][var % 9]
     for k in range(ncr):
         groove = np.maximum(groove, C.crack(rng, rng.uniform(-3.5, 3.5), rng.uniform(-3.5, 3.5), rng.uniform(0, 6.28), rng.uniform(1.0, 2.8), width=rng.uniform(0.007, 0.013)))
     groove *= em
     for k in range(2 + var % 3):
         cx, cy = rng.uniform(-3.8, 3.8, 2)
         dark = np.maximum(dark, 0.55 * C.blob(cx, cy, rng.uniform(0.2, 0.7), rng.uniform(0.2, 0.5), rng.uniform(0, 3), 0.7, ext(vnoise(6, int(rng.integers(1e6))))) * em)
-    if var % 5 == 3:   # plaque de regard carrée
+    if var % 9 in (3, 6):   # plaque de regard carrée
         cx, cy = rng.uniform(-2.5, 2.5, 2)
         sq = (np.abs(X - cx) < 0.3) & (np.abs(Y - cy) < 0.3)
         a = np.where(sq[..., None], np.array([0.20, 0.20, 0.22])[None, None] * (0.8 + 0.4 * fine[..., None]), a)
@@ -243,8 +246,8 @@ def beton_tile(var):
 def pave_tile(var):
     rng = np.random.default_rng(700 + var)
     em = C.edge_mask(1.2)
-    pw, ph = [(0.20, 0.10), (0.24, 0.12), (0.20, 0.10), (0.30, 0.15), (0.20, 0.20)][var % 5]
-    dj, cid, ci, ri, fx, fy = C.slabs(pw, ph, 0.014, 71, bond=(var % 5 != 4))
+    pw, ph = [(0.20, 0.10), (0.24, 0.12), (0.20, 0.10), (0.30, 0.15), (0.20, 0.20), (0.25, 0.125), (0.20, 0.10), (0.40, 0.20), (0.20, 0.10)][var % 9]
+    dj, cid, ci, ri, fx, fy = C.slabs(pw, ph, 0.014, 71, bond=(var % 9 != 4))
     # pavés : distance au joint -> arrondi
     PAL = [rgb('#928c83'), rgb('#9f978a'), rgb('#88827a'), rgb('#a89f8f'), rgb('#948a7e'), rgb('#8d8f8e')] if var % 2 == 0 else [rgb('#988676'), rgb('#a39280'), rgb('#8b7d6e'), rgb('#a89887'), rgb('#857c72'), rgb('#9a8d80')]
     pal = np.stack(PAL)
@@ -293,17 +296,28 @@ def asphalte_tile(var):
             if rng.random() < 0.6:
                 cx = i * 2.5 + 1.25 + rng.normal(0, 0.1); cy = yb + 2.2
                 dark = np.maximum(dark, 0.55 * C.blob(cx, cy, 0.45, 0.35, 0, 0.7, ext(vnoise(6, int(rng.integers(1e6))))) * em)
+    elif var == 3:   # places perpendiculaires, sens X
+        xb = -4.5 if True else 0
+        for i in range(-2, 3):
+            yl = i * 2.5
+            paint = np.maximum(paint, ((np.abs(Y - yl) < 0.055) & (X > 0.0) & (X < 4.5) & (np.abs(Y) < 4.99)).astype(np.float32))
+        paint = np.maximum(paint, ((np.abs(X - 4.5) < 0.055) & (np.abs(Y) < 4.99)).astype(np.float32))
+        for i in range(-2, 2):
+            if rng.random() < 0.6: dark = np.maximum(dark, 0.55 * C.blob(2.2, i * 2.5 + 1.25, 0.4, 0.45, 0, 0.7, ext(vnoise(6, int(rng.integers(1e6))))) * em)
     elif var == 2:   # cour de service : hachures jaunes et flèche d'allée
         for k in range(-4, 4):
             x0 = k * 0.9
             hatch = (np.abs((X - x0) - (Y - 1.0) * 0.9 + 0.0) < 0.12) & (np.abs(Y - 1.0) < 1.2) & (np.abs(X) < 3.5)
             paint = np.maximum(paint, hatch.astype(np.float32))
-    for k in range(2 + var):
+    for k in range(2 + var % 4):
         groove = np.maximum(groove, C.crack(rng, rng.uniform(-3.5, 3.5), rng.uniform(-3.5, 3.5), rng.uniform(0, 6.28), rng.uniform(1.0, 3.0), width=rng.uniform(0.008, 0.015)))
+    if var >= 4:   # rustine d'enrobé
+        cx, cy = rng.uniform(-2.5, 2.5, 2); rect = (np.abs(X - cx) < rng.uniform(0.7, 1.5)) & (np.abs(Y - cy) < rng.uniform(0.6, 1.2)); patch = rect.astype(np.float32) * em
     groove *= em
     pa = paint * em * (0.6 + 0.4 * wear) * (1 - 0.25 * (speck2 > 0.8))
-    pc = PAINT_COL = rgb('#e6e4da') if var < 2 else rgb('#dcb840')
+    pc = rgb('#e6e4da') if var != 2 else rgb('#dcb840')
     a = a * (1 - 0.35 * np.clip(groove, 0, 1)[..., None]) * (1 - 0.45 * dark[..., None])
+    a = np.where(patch[..., None] > 0.5, a * 0.80, a)
     a = lerp(a, pc[None, None] * (0.9 + 0.1 * mot[..., None]), pa[..., None])
     h = -0.012 * groove + 0.0035 * (speck - 0.5) + 0.006 * (mot2 - 0.5)
     rou = np.where(pa > 0.3, 0.72, 0.88).astype(np.float32)

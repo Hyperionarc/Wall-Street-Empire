@@ -18,7 +18,7 @@ fs.mkdirSync(OUT, { recursive: true });
   const rt = await pg.evaluate(() => { const W = window.WSE; let best = null, bd = 1e9; for (let y = 14; y < 46; y++) for (let x = 14; x < 46; x++) { if (W.ground.roadSpr(x, y) === 'route_droite_nw' && W.S.grid[y * W.N + x] && W.S.grid[y * W.N + x].t === 'road') { const d = Math.hypot(x - 33, y - 28); if (d < bd) { bd = d; best = [x, y]; } } } return best; });
   console.log('carrefour', cx, 'route', rt);
   const shot = async (n, z, x, y) => { await pg.evaluate(({ z, x, y }) => { const W = window.WSE; W.zoomTo(z, innerWidth / 2, innerHeight / 2, { x, y }); W.centerOn(x, y); }, { z, x, y }); await pg.waitForTimeout(+process.env.CAP_WAIT || 5000); const f = path.join(OUT, PRE + n + '.png'); await pg.screenshot({ path: f }); console.log(f); };
-  await shot('ville_large', 0.42, 30, 30); await shot('ville_centre', 0.8, 31, 31);
+  await shot('ville_ensemble', 0.3, 34, 34); await shot('ville_large', 0.42, 30, 30); await shot('ville_centre', 0.8, 31, 31);
   if (cx) await shot('carrefour_x2', 1.6, cx[0] + 0.5, cx[1] + 0.5);
   if (rt) await shot('route_x2', 1.6, rt[0] + 0.5, rt[1] + 0.5);
   await shot('ville_sud', 0.8, 34, 40);

@@ -10,7 +10,7 @@ from champs import X, Y, NE, RES, ext, fbm, vnoise, smoothstep, lerp, rgb
 HW = 2.2          # demi-largeur de chaussée (m)
 CURB = 0.20
 DEN = 0.15        # dénivelé chaussée / trottoir
-FIL = 1.2         # rayon de raccord des angles de trottoir (m)
+FIL = 2.0         # rayon de raccord des angles de trottoir (m)
 
 # --- palette (sRGB) ---
 ASPH = rgb('#515054'); ASPH_HI = rgb('#5d6068'); ASPH_LO = rgb('#383a41')
@@ -137,7 +137,7 @@ def road_tile(mask, var):
             dash = (sp_ > 1.25) & (sp_ < 3.75) & (s > 0.4) & (np.abs(t) < 0.075) & (s < 5.2)
             paint = np.maximum(paint, dash.astype(np.float32))
         else:
-            zeb = (s > 3.55) & (s < 4.75)
+            zeb = (s > 3.85) & (s < 4.85)
             for k in range(-3, 3):
                 tc = 0.4 + 0.8 * k
                 paint = np.maximum(paint, (zeb & (np.abs(t - tc) < 0.24)).astype(np.float32))
