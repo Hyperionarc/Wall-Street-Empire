@@ -20675,9 +20675,44 @@ const GT_GRASS = ['herbe_a', 'herbe_b', 'herbe_c', 'herbe_d'], GT_DIRT = ['terre
 const ROAD_SPR = ['route_isolee', 'route_bout_se', 'route_bout_nw', 'route_droite_nw', 'route_bout_sw', 'route_coude_se_sw', 'route_coude_sw_nw', 'route_t_ne',
   'route_bout_ne', 'route_coude_ne_se', 'route_coude_ne_nw', 'route_t_sw', 'route_droite_ne', 'route_t_nw', 'route_t_se', 'route_croix'];
 const GT_NAMES = GT_GRASS.concat(GT_DIRT, GT_QUAI, ['sol_ville_pave', 'sol_port_asphalte', 'eau_calme', 'eau_rivage_quai', 'rivage_sable'], ROAD_SPR);
+/* ---------- Terrain AAA (INTERRUPTEUR ?terrain=aaa, désactivé par défaut : sans lui, rien ci-dessous ne s'exécute et le sol est celui d'avant) ----------
+   Tuiles de sol et de route rendues dans Blender (Cycles, caméra et soleil du jeu ; tools/factory_ai/terrain_aaa/) : relief réel (bordures, joints, fissures), occlusion et ombres douces cuites,
+   variantes pour casser la répétition. Fichiers assets/terrain_aaa/ta_<nom>_<n>.webp chargés à la demande (rien n'est ajouté au poids de city.html). Une tuile non encore chargée
+   retombe sur l'ancien sprite : aucun trou. Parcelles de ville : matière (béton / pavés / asphalte) choisie par un bruit lisse (îlots cohérents), variante par aléa ; joints alignés
+   sur la grille : aucun raccord visible. Sous chaque bâtiment : occlusion de contact douce (terAO). Le défaut du jeu et les zones port / quai / eau ne changent pas. */
+const TER_AAA = (() => { try { return new URLSearchParams(location.search).get('terrain') === 'aaa'; } catch (e) { return false; } })();
+const TER_NV = {}; ROAD_SPR.forEach((n, m) => { TER_NV[n] = (m === 3 || m === 12) ? 6 : m === 15 ? 3 : m === 0 ? 2 : /^route_(t_|coude)/.test(n) ? 3 : 2; });
+const TER_LOT = { beton: 5, pave: 5, asphalte: 3 };
+const TER_ALL = []; if (TER_AAA) { for (const n in TER_NV) for (let v = 0; v < TER_NV[n]; v++) TER_ALL.push('ta_' + n + '_' + v); [['herbe', 6], ['terre', 4], ['gravier', 4], ['beton', 5], ['pave', 5], ['asphalte', 3]].forEach(q => { for (let v = 0; v < q[1]; v++) TER_ALL.push('ta_' + q[0] + '_' + v); }); GT_NAMES.push.apply(GT_NAMES, TER_ALL); }
+function terAO(vr) {   // empreinte de chaque bâtiment : 5 couches décalées vers le bas-droite (côté de l'ombre du soleil du jeu), alpha cumulé ~0,3 au pied ; hors parcs, champs, fermes étendues
+  const seen = new Set(); const e = [0.40, 0.30, 0.21, 0.13, 0.05];
+  ctx.save();
+  eachVisible(vr, (x, y) => {
+    const rc = S.grid[idx(x, y)]; if (!rc || rc.t === 'road' || rc.t === 'pylon' || rc.t === 'cable' || rc.t === 'pipeline') return;
+    const a = anchorOf(rc); if (!a || seen.has(a) || a.t === 'road') return; seen.add(a);
+    if ((a.t === 'npc' && (a.k === 'park' || a.k === 'mon')) || (typeof farmOn === 'function' && farmOn(a)) || monMulti(a)) return;
+    const w = a.w || 1, h = a.h || 1, du = 0.10, dv = -0.05;
+    for (let i = 0; i < e.length; i++) {
+      const q = e[i], x0 = a.x - q + du, y0 = a.y - q + dv, x1 = a.x + w + q + du, y1 = a.y + h + q + dv;
+      ctx.fillStyle = 'rgba(24,22,38,' + (i === e.length - 1 ? 0.10 : 0.055) + ')'; ctx.beginPath(); const A = iso(x0, y0), B = iso(x1, y0), Cc = iso(x1, y1), D = iso(x0, y1);
+      ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(Cc.x, Cc.y); ctx.lineTo(D.x, D.y); ctx.closePath(); ctx.fill();
+    }
+  });
+  ctx.restore();
+}
+const terOk = n => { const e = typeof P2_IMG !== 'undefined' && P2_IMG[n]; return !!(e && e.ok); };
+function terRoad(x, y, m) {   // nom de la tuile de route AAA (variante par aléa ; passage piéton au milieu d'un îlot, espacé) ou null
+  const b = ROAD_SPR[m], nv = TER_NV[b]; let v = Math.floor(hash(x, y, 131) * nv);
+  if (m === 3 || m === 12) { const cw = (x * 7 + y * 13) % 11 === 0 && (m === 3 ? isRoad(x + 1, y) && isRoad(x - 1, y) && roadMask(x + 1, y) === 3 && roadMask(x - 1, y) === 3 : isRoad(x, y + 1) && isRoad(x, y - 1) && roadMask(x, y + 1) === 12 && roadMask(x, y - 1) === 12); v = cw ? 3 : [0, 1, 2, 4, 5][Math.floor(hash(x, y, 131) * 5)]; }
+  const n = 'ta_' + b + '_' + v; return terOk(n) ? n : null;
+}
+function terLot(x, y) {   // matière de parcelle : îlots cohérents (bruit lisse), variante par aléa
+  const q = gtNoise(x * 0.9 + 40, y * 0.9 + 17), k = q < 0.42 ? 'beton' : q < 0.74 ? 'pave' : 'asphalte', n = 'ta_' + k + '_' + Math.floor(hash(x, y, 133) * TER_LOT[k]);
+  return terOk(n) ? n : null;
+}
 const GT_FLAT = { herbe: '#8f9a5c', terre: '#8a6a48', sol_ville_pave: '#a9abae', sol_port_asphalte: '#4a4e55', sol_terminal: '#c6c8c8', sol_quai_beton: '#c9cbcc', eau_calme: '#3f8fb0', eau_rivage_quai: '#3f7f98', rivage_sable: '#cdbb94', route: '#8d8e8c' };
 const GT_MK = {};
-const gtFlatOf = n => GT_FLAT[n] || GT_FLAT[n.replace(/_[a-d]$/, '')] || (n.startsWith('route_') ? GT_FLAT.route : GT_FLAT.herbe);
+const gtFlatOf = n => GT_FLAT[n] || GT_FLAT[n.replace(/_[a-d]$/, '')] || (/^(ta_)?route_/.test(n) ? GT_FLAT.route : n.startsWith('ta_terre') ? GT_FLAT.terre : n.startsWith('ta_gravier') ? '#8c8576' : /^ta_(beton|pave)/.test(n) ? GT_FLAT.sol_ville_pave : n.startsWith('ta_asphalte') ? '#4f4e51' : GT_FLAT.herbe);
 const gtDia = (g, p, o) => { g.beginPath(); g.moveTo(p.x, p.y - o / 2); g.lineTo(p.x + 66 + o, p.y + 33); g.lineTo(p.x, p.y + 66 + o / 2); g.lineTo(p.x - 66 - o, p.y + 33); g.closePath(); };
 function gtTex(n, rot) {   // tuile découpée sur son losange (1 px de recouvrement), éventuellement tournée de 180° ; null tant que le sprite n'est pas chargé
   const k = rot ? n + '@' : n, c0 = GT_MK[k]; if (c0) return c0;
@@ -20713,19 +20748,20 @@ function gtClearing(x, y) {   // clairière de terre : bruit lisse déterministe
 }
 function gtKind(x, y) {   // [nom du sprite, tourné de 180°] de la case
   const i = idx(x, y), zn = ZONE[i];
-  if (isRoad(x, y)) return [ROAD_SPR[roadMask(x, y)], false];
+  if (isRoad(x, y)) { if (TER_AAA) { const tn = terRoad(x, y, roadMask(x, y)); if (tn) return [tn, false]; } return [ROAD_SPR[roadMask(x, y)], false]; }
   if (zn === 3) return inb(x - 1, y) && ZONE[idx(x - 1, y)] === 4 ? ['eau_rivage_quai', true] : ['eau_calme', false];
   if (zn === 4) return [GT_QUAI[Math.floor(hash(x, y, 71) * 2)], false];
   if (zn === 2) return [p2Recolor('sol_terminal') ? 'sol_terminal' : 'sol_port_asphalte', false];   // terminal portuaire : béton clair (asphalte remappé, marquages conservés)
   if (MPQ.on && MPC[i] === 3) return ['rivage_sable', hash(x, y, 73) < 0.5];   // marina et plage : plage de la rive nord de la baie (même dans une ville qui a gagné la baie)
-  if (zn === 1) return ['sol_ville_pave', false];
+  if (zn === 1) { if (TER_AAA) { const tn = terLot(x, y); if (tn) return [tn, false]; } return ['sol_ville_pave', false]; }
   if (gtWater(x + 1, y) || gtWater(x, y + 1) || gtWater(x, y - 1)) return ['rivage_sable', true];
+  if (TER_AAA) { const tn = 'ta_herbe_' + Math.floor(hash(x, y, 77) * 6); if (terOk(tn)) return [tn, false]; }
   return [GT_GRASS[Math.floor(hash(x, y, 77) * 4)], false];
 }
 function gtTile(g, x, y, o, flat) {   // dessine la case (x, y) dans g (repère monde) ; o = recouvrement en px monde
   // Port v3 : au-delà des bords nord et sud, l'eau fonce vite (pas de haut-fond sans rivage)
   if (!inb(x, y)) { const p = iso(x, y), t = gtWaterTex('eau_calme', false, clamp(x - coastX0(clamp(y, 0, N - 1)) + 2 * (y < 0 ? -y : y >= N ? y - N + 1 : 0), 0, 7)); if (t && !flat) g.drawImage(t, p.x - 66 - o, p.y - o / 2, 132 + 2 * o, 66 + o); else { g.fillStyle = t ? t.avg : GT_FLAT.eau_calme; gtDia(g, p, o); g.fill(); } return; }   // Port v3 : mer prolongée hors de la grille (eau du large)
-  const p = iso(x, y), kd = gtKind(x, y), n = kd[0], road = n.startsWith('route_'), wat = n === 'eau_calme' || n === 'eau_rivage_quai', t = wat ? gtWaterTex(n, kd[1], x - coastX(y)) : gtTex(n, kd[1]);
+  const p = iso(x, y), kd = gtKind(x, y), n = kd[0], road = /^(ta_)?route_/.test(n), wat = n === 'eau_calme' || n === 'eau_rivage_quai', t = wat ? gtWaterTex(n, kd[1], x - coastX(y)) : gtTex(n, kd[1]);
   if (road) { g.fillStyle = '#50545b'; gtDia(g, p, o); g.fill(); }   // sous-couche d'asphalte : jamais de trou sous la chaussée
   if (t && !flat) g.drawImage(t, p.x - 66 - o, p.y - o / 2, 132 + 2 * o, 66 + o);
   else if (road && !t && !flat) { const s = SP['road' + roadMask(x, y)]; if (s) g.drawImage(ATLAS, s[0], s[1], s[2], s[3], p.x - 66, p.y, s[2], s[3]); }
@@ -20752,7 +20788,7 @@ function gtBake(cx, cy, lv, flat, sig, old) {
   g.save(); g.beginPath(); g.moveTo(A.x, A.y - e); g.lineTo(B.x + 2 * e, B.y); g.lineTo(C.x, C.y + e); g.lineTo(D.x - 2 * e, D.y); g.closePath(); g.clip();
   for (let y = y0; y < y0 + CH; y++) for (let x = x0; x < x0 + CH; x++) if (inb(x, y) ? !isRoad(x, y) : seaExt(x, y)) gtTile(g, x, y, o, flat);
   for (let y = y0 - 1; y <= y0 + CH; y++) for (let x = x0 - 1; x <= x0 + CH; x++) if (gtClearing(x, y)) {   // clairières (y compris celles des cases voisines qui débordent dans ce bloc)
-    const dp = S.dep && S.dep[idx(x, y)], pt = gtPatch(GT_DIRT[Math.floor(hash(x, y, 79) * 4)]), p = iso(x, y), k = dp ? 0.62 + 0.16 * hash(x, y, 81) : 0.85 + 0.35 * hash(x, y, 81);   // passe 55 : sous un gisement, terre fondue plus petite et plus légère (plus de grande tache brune cernée)
+    const dp = S.dep && S.dep[idx(x, y)], pt = gtPatch(TER_AAA && terOk('ta_terre_0') ? 'ta_terre_' + Math.floor(hash(x, y, 79) * 4) : GT_DIRT[Math.floor(hash(x, y, 79) * 4)]), p = iso(x, y), k = dp ? 0.62 + 0.16 * hash(x, y, 81) : 0.85 + 0.35 * hash(x, y, 81);   // passe 55 : sous un gisement, terre fondue plus petite et plus légère (plus de grande tache brune cernée)
     g.globalAlpha = dp ? 0.45 + 0.25 * gtNoise(x * 2, y * 2) : 1;
     if (flat || !pt) { g.globalAlpha *= 0.55; g.fillStyle = GT_FLAT.terre; g.beginPath(); g.ellipse(p.x, p.y + 33, 58 * k, 29 * k, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
     else g.drawImage(pt, p.x - 99 * k, p.y + 33 - 49.5 * k, 198 * k, 99 * k);
@@ -22910,6 +22946,7 @@ function frame(now) {
     const pulse = 0.5 + 0.5 * Math.sin(now / 300);
     const wantDep = TYPES[tool] && TYPES[tool].ext, xOn = xOnTool();
     if (gtOn) gtDraw(vr);   // sol texturé et routes en sprites, mis en cache par blocs de 8x8 cases (passe sol et routes)
+    if (gtOn && TER_AAA) terAO(vr);   // terrain AAA : occlusion de contact douce sous les bâtiments
     seaExtDraw(now, gtOn);   // Port v3 : mer prolongée au-delà du bord de la carte
     // passe 1 : sol, routes, gisements
     eachVisible(vr, (x, y) => {
@@ -25886,6 +25923,27 @@ const CITY_MAP = { res: [['maison_moderne_cubique', 1, 2], ['pavillon_banlieue',
 Object.keys(CITYHD).forEach(n => { const im = new Image(), e = CITY_IMG[n] = { im, ok: false, a: CITYANCH[n] || null }; im.onload = () => { e.ok = true; if (!e.a) e.a = { largeur: im.width, hauteur: im.height, ancre_x: im.width / 2, ancre_y: im.height, emprise_px: im.width }; }; im.src = CITYHD[n]; });
 const CITY_HOUSES = ['maison_de_ville_briques'];   // repli seulement (sprite de l'îlot pas encore prêt) : les maisons suivent batiNpc ; chalet, maison japonaise, villa méditerranéenne, maison nordique, brownstone et art déco ne sont plus embarqués (cohérence du bâti)
 function cityHouse(a) { const c = CITY_HOUSES.filter(n => CITY_IMG[n] && CITY_IMG[n].ok); return c.length ? CITY_IMG[c[Math.floor(a.seed * 7919) % c.length]] : null; }
+/* ---------- Bâtiments AAA (INTERRUPTEUR ?batiments=aaa, désactivé par défaut : sans lui, rien ci-dessous ne s'exécute et les bâtiments sont ceux d'avant) ----------
+   Six types rendus en 3D réelle dans Blender (Cycles, caméra et soleil du jeu ; tools/factory_ai/blender_batiments_aaa.py) : maison individuelle, immeuble de rapport en brique, immeuble haussmannien, boutique de
+   quartier, tour de bureaux vitrée, résidence moderne ; deux teintes de chaque (variation de voisinage). Ils prennent la place des sprites de la ville (mêmes emprises : 1 case, dalle = losange de la case, même
+   ancrage) via la table BAT_AAA_BASE (sprite d'origine -> sprite AAA) et BAT_AAA_VAR (variante de quartier -> sprite AAA). Les images (assets/batiments_aaa/donnees.js, URI de données) ne sont chargées que
+   si l'interrupteur est actif : rien n'est ajouté au poids de city.html. Tant qu'un sprite AAA n'est pas chargé, l'ancien sprite est dessiné (aucun trou). */
+const BAT_AAA_ON = (() => { try { return new URLSearchParams(location.search).get('batiments') === 'aaa'; } catch (e) { return false; } })();
+const BAT_AAA_BASE = { immeuble_haussmannien: 'aaa_haussmann_a', immeuble_londonien_briques: 'aaa_rapport_a', maison_de_ville_briques: 'aaa_rapport_b', pavillon_banlieue: 'aaa_maison_a', maison_pnj_a: 'aaa_maison_a', maison_pnj_b: 'aaa_maison_b', maison_pnj_c: 'aaa_maison_a',
+  maison_n1: 'aaa_maison_b', maison_n2: 'aaa_maison_a', maison_n3: 'aaa_maison_b', maison_moderne_cubique: 'aaa_maison_b', immeuble_residentiel_moderne: 'aaa_residence_a', immeuble_residentiel_6_etages_a: 'aaa_residence_a', immeuble_residentiel_6_etages_b: 'aaa_residence_b',
+  immeuble_pnj_a: 'aaa_residence_b', immeuble_pnj_b: 'aaa_haussmann_b', immeuble_n1: 'aaa_residence_a', immeuble_n2: 'aaa_residence_b', barre_hlm: 'aaa_residence_b', immeuble_bureaux_vitre: 'aaa_tour_a', tour_de_verre: 'aaa_tour_b',
+  aaa_boutique_a: 'aaa_boutique_a', aaa_boutique_b: 'aaa_boutique_b' };
+const BAT_AAA_VAR = { ens_be: 'aaa_rapport_b', lond_e: 'aaa_rapport_b', mdv_e: 'aaa_rapport_a', imm_n1e: 'aaa_residence_b', mai_at: 'aaa_maison_b', mai_ct: 'aaa_maison_b', mai_bt: 'aaa_maison_a', mai_n1t: 'aaa_maison_a', pav_t: 'aaa_maison_b', mai_n2t: 'aaa_maison_b', ens_b: 'aaa_rapport_a', cube: 'aaa_maison_b', bur_v: 'aaa_tour_a' };
+if (BAT_AAA_ON) {
+  const sc = document.createElement('script'); sc.src = 'assets/batiments_aaa/donnees.js';
+  sc.onload = () => { const D = window.BATAAA || {}; Object.keys(D).forEach(n => { const im = new Image(), e = CITY_IMG[n] = { im, ok: false, a: D[n].a }; im.onload = () => { e.ok = true; }; im.src = D[n].u; }); };
+  document.head.appendChild(sc);
+}
+function batiAAA(v) {   // undefined : pas de remplacement AAA pour cette variante ; null : sprite AAA pas encore chargé ; sinon l'entrée prête
+  const V = BATI_V[v]; if (!V) return undefined; const t = BAT_AAA_VAR[v] || BAT_AAA_BASE[V[0]]; if (!t) return undefined;
+  const c = CITY_IMG[t]; if (!c || !c.ok) return null;
+  return BATI_IMG[v] && BATI_IMG[v].base === t ? BATI_IMG[v] : (BATI_IMG[v] = { im: c.im, ok: true, a: c.a, key: 'aaa:' + t, src: 'c', base: t });
+}
 function cityBox0(hs, p) {   // cadre d'un sprite de ville : le losange de la parcelle (emprise opaque) est calé sur celui de la case, pour qu'aucun bâtiment ne mord sur la route
   const A = hs.a, dm = A.dm; if (dm) { const k = TW / (dm[1] - dm[0]), sy = A.sy || 1, cE = A.bb ? A.bb[3] - (dm[1] - dm[0]) * 0.25 / sy : dm[2], c2 = (dm[2] - cE) / (dm[1] - dm[0]) < -0.12 ? cE : dm[2]; return { x: p.x - (dm[0] + dm[1]) / 2 * k, y: p.y + TH / 2 - c2 * k * sy, w: hs.im.width * k, h: hs.im.height * k * sy }; }   // centre de la dalle = centre de la case (recalculé depuis le bas de la silhouette si la rangée la plus large est un étage en surplomb)
   const bb = A.bb || [0, 0, hs.im.width, hs.im.height], k = TW / (bb[2] - bb[0]);
@@ -25923,27 +25981,6 @@ function isoV2Apply(n, e) {
   if (typeof SIGN_FACE !== 'undefined' && Object.keys(SIGN_FACE).some(t => SIGN_FACE[t] && SIGN_FACE[t][n])) return false;   // enseigne de façade en fractions de l'image : non remappée
   const im = e.im, nw = im.naturalWidth, nh = im.naturalHeight; if (!nw || !nh) return false;
   const s = nw / q.w, yc = q.yc * s, ycp = q.dim[8] * s, H = Math.max(1, Math.round(q.dim[1] * s));
-/* ---------- Bâtiments AAA (INTERRUPTEUR ?batiments=aaa, désactivé par défaut : sans lui, rien ci-dessous ne s'exécute et les bâtiments sont ceux d'avant) ----------
-   Six types rendus en 3D réelle dans Blender (Cycles, caméra et soleil du jeu ; tools/factory_ai/blender_batiments_aaa.py) : maison individuelle, immeuble de rapport en brique, immeuble haussmannien, boutique de
-   quartier, tour de bureaux vitrée, résidence moderne ; deux teintes de chaque (variation de voisinage). Ils prennent la place des sprites de la ville (mêmes emprises : 1 case, dalle = losange de la case, même
-   ancrage) via la table BAT_AAA_BASE (sprite d'origine -> sprite AAA) et BAT_AAA_VAR (variante de quartier -> sprite AAA). Les images (assets/batiments_aaa/donnees.js, URI de données) ne sont chargées que
-   si l'interrupteur est actif : rien n'est ajouté au poids de city.html. Tant qu'un sprite AAA n'est pas chargé, l'ancien sprite est dessiné (aucun trou). */
-const BAT_AAA_ON = (() => { try { return new URLSearchParams(location.search).get('batiments') === 'aaa'; } catch (e) { return false; } })();
-const BAT_AAA_BASE = { immeuble_haussmannien: 'aaa_haussmann_a', immeuble_londonien_briques: 'aaa_rapport_a', maison_de_ville_briques: 'aaa_rapport_b', pavillon_banlieue: 'aaa_maison_a', maison_pnj_a: 'aaa_maison_a', maison_pnj_b: 'aaa_maison_b', maison_pnj_c: 'aaa_maison_a',
-  maison_n1: 'aaa_maison_b', maison_n2: 'aaa_maison_a', maison_n3: 'aaa_maison_b', maison_moderne_cubique: 'aaa_maison_b', immeuble_residentiel_moderne: 'aaa_residence_a', immeuble_residentiel_6_etages_a: 'aaa_residence_a', immeuble_residentiel_6_etages_b: 'aaa_residence_b',
-  immeuble_pnj_a: 'aaa_residence_b', immeuble_pnj_b: 'aaa_haussmann_b', immeuble_n1: 'aaa_residence_a', immeuble_n2: 'aaa_residence_b', barre_hlm: 'aaa_residence_b', immeuble_bureaux_vitre: 'aaa_tour_a', tour_de_verre: 'aaa_tour_b',
-  aaa_boutique_a: 'aaa_boutique_a', aaa_boutique_b: 'aaa_boutique_b' };
-const BAT_AAA_VAR = { ens_be: 'aaa_rapport_b', lond_e: 'aaa_rapport_b', mdv_e: 'aaa_rapport_a', imm_n1e: 'aaa_residence_b', mai_at: 'aaa_maison_b', mai_ct: 'aaa_maison_b', mai_bt: 'aaa_maison_a', mai_n1t: 'aaa_maison_a', pav_t: 'aaa_maison_b', mai_n2t: 'aaa_maison_b', ens_b: 'aaa_rapport_a', cube: 'aaa_maison_b', bur_v: 'aaa_tour_a' };
-if (BAT_AAA_ON) {
-  const sc = document.createElement('script'); sc.src = 'assets/batiments_aaa/donnees.js';
-  sc.onload = () => { const D = window.BATAAA || {}; Object.keys(D).forEach(n => { const im = new Image(), e = CITY_IMG[n] = { im, ok: false, a: D[n].a }; im.onload = () => { e.ok = true; }; im.src = D[n].u; }); };
-  document.head.appendChild(sc);
-}
-function batiAAA(v) {   // undefined : pas de remplacement AAA pour cette variante ; null : sprite AAA pas encore chargé ; sinon l'entrée prête
-  const V = BATI_V[v]; if (!V) return undefined; const t = BAT_AAA_VAR[v] || BAT_AAA_BASE[V[0]]; if (!t) return undefined;
-  const c = CITY_IMG[t]; if (!c || !c.ok) return null;
-  return BATI_IMG[v] && BATI_IMG[v].base === t ? BATI_IMG[v] : (BATI_IMG[v] = { im: c.im, ok: true, a: c.a, key: 'aaa:' + t, src: 'c', base: t });
-}
   const c1 = document.createElement('canvas'); c1.width = nw; c1.height = nh; const g1 = c1.getContext('2d'); g1.drawImage(im, 0, 0);
   if (q.cut) {   // flanc : polygone sous l'arête basse de la dalle (mêmes formules que iso_geom.masque_flanc)
     const a = q.mw / 2 * s, cx = q.cx * s, pp = q.p; g1.globalCompositeOperation = 'destination-out'; g1.beginPath();
@@ -25962,6 +25999,7 @@ Object.keys(P2HD).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, o
    entrées P2DIM calculées par tools/sprites_procedural/pack_chantier_v2.py. */
 const CN2_ON = (() => { try { return new URLSearchParams(location.search).get('cn') === 'v2'; } catch (e) { return false; } })();
 const CN2_DIM = { chantier_naval_v2: [1200, 912, 6, 6, 1194, 905, 6, 1194, 570.4, 1.0, -1, -1], chantier_remorqueur_v3: [610, 355, 68, 6, 585, 299, 6.1, 603.9, 202.2, 1.0, -1, -1], chantier_ponton_v3: [1200, 850, 123, 6, 1164, 778, 6, 1194, 522.0, 1.0, -1, -1], chantier_travelift_v3: [408, 348, 25, 6, 382, 341, 6, 402, 244.9, 1.0, -1, -1], coque_yacht_3_v3: [614, 334, 77, 6, 573, 292, 6, 608, 200.4, 1.0, -1, -1], coque_yacht_4_v3: [614, 333, 77, 6, 573, 292, 6, 608, 200.2, 1.0, -1, -1] };
+if (TER_AAA) TER_ALL.forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; im.onload = () => { e.ok = true; }; im.src = 'assets/terrain_aaa/' + n + '.webp'; });   // terrain AAA : tuiles chargées à la demande (jamais embarquées)
 if (CN2_ON) Object.keys(CN2_DIM).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; P2DIM[n] = CN2_DIM[n]; im.onload = () => { e.ok = true; }; im.src = '../assets/phase2_hd/' + n + '.png'; });
 // Grille stricte : le centre de la dalle détecté au build (rangée la plus large) est parfois une avancée de toit ou un auvent, très au-dessus du sol ; le bâtiment serait alors dessiné
 // une demi-case trop bas, « au milieu de 4 cases ». Pour les sprites de bâtiments, le centre de la dalle est recalculé depuis le bas de la silhouette (sommet avant du losange) quand l'écart dépasse 20 % de sa largeur.
@@ -26173,6 +26211,10 @@ const BATI_FAM = {   // quartier/matière : variantes (une variante peut revenir
   'moderne/blanc': { v: ['cube', 'mai_n3', 'mai_n3', 'rmod', 'hlm', 'imm_n2'], h: 1, o: ['bur_v'] }
 };
 const BATI_MAX = 11;   // au-delà : tours (gratte-ciel du quartier d'affaires, inchangés)
+if (BAT_AAA_ON) {   // ?batiments=aaa : la boutique de quartier à vitrine rejoint les quartiers du centre et des faubourgs
+  BATI_V.boutique_a = ['aaa_boutique_a', 'c', '', 3]; BATI_V.boutique_b = ['aaa_boutique_b', 'c', '', 3];
+  ['centre/pierre', 'centre/brique', 'faubourg/enduit', 'faubourg/brique'].forEach(k => BATI_FAM[k].v.push('boutique_a', 'boutique_b'));
+}
 function batiQuartier(x, y) {   // { q : quartier, m : matière, k : clé de famille } de l'îlot de la case (x, y) ; déterministe (hash du bloc)
   const bx = Math.floor((x - CITY0.x0) / GRID), by = Math.floor((y - CITY0.y0) / GRID), cx = CITY0.x0 + bx * GRID + GRID / 2, cy = CITY0.y0 + by * GRID + GRID / 2;
   const d = Math.hypot(cx - CBD.x - 0.5, cy - CBD.y - 0.5), r = hash(bx + 50, by + 50, 701), inC = cx > CITY0.x0 && cx < CITY0.x1 && cy > CITY0.y0 && cy < CITY0.y1;
@@ -26211,10 +26253,6 @@ function batiGrade(im, ops) {   // re-teinte d'un sprite (canvas) : saturation p
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = y * w + x; if (!BM[j]) continue; const xa = Math.max(0, x - r), xb = Math.min(w, x + r + 1), ya = Math.max(0, y - r), yb = Math.min(h, y + r + 1);
       const S1 = SI[yb * W1 + xb] - SI[ya * W1 + xb] - SI[yb * W1 + xa] + SI[ya * W1 + xa], C1 = CI[yb * W1 + xb] - CI[ya * W1 + xb] - CI[yb * W1 + xa] + CI[ya * W1 + xa]; BL[j] = C1 ? S1 / C1 : Lv[j]; }
   }
-if (BAT_AAA_ON) {   // ?batiments=aaa : la boutique de quartier à vitrine rejoint les quartiers du centre et des faubourgs
-  BATI_V.boutique_a = ['aaa_boutique_a', 'c', '', 3]; BATI_V.boutique_b = ['aaa_boutique_b', 'c', '', 3];
-  ['centre/pierre', 'centre/brique', 'faubourg/enduit', 'faubourg/brique'].forEach(k => BATI_FAM[k].v.push('boutique_a', 'boutique_b'));
-}
   for (let i = 0, j = 0; i < a.length; i += 4, j++) {
     if (a[i + 3] < 8) continue;
     const t = hsl(a[i] / 255, a[i + 1] / 255, a[i + 2] / 255); let H = t[0], Sa = t[1], Li = t[2];
@@ -26229,6 +26267,7 @@ if (BAT_AAA_ON) {   // ?batiments=aaa : la boutique de quartier à vitrine rejoi
   g.putImageData(D, 0, 0); return c;
 }
 function batiImg(v) {   // variante prête (re-teinte faite une fois), ou null si le sprite de base n'est pas encore chargé
+  if (BAT_AAA_ON) { const ea = batiAAA(v); if (ea !== undefined) return ea; }   // ?batiments=aaa : sprite Blender AAA, ou null tant qu'il charge
   const e0 = BATI_IMG[v]; if (e0) return e0.ok ? e0 : null; const V = BATI_V[v]; if (!V) return null;
   const b = V[1] === 'c' ? CITY_IMG[V[0]] : P2_IMG[V[0]]; if (!b || !b.ok || (V[1] === 'p' && !P2DIM[V[0]])) return null;
   let im; try { im = batiGrade(b.im, V[2]); } catch (er) { im = b.im; }   // canvas illisible : sprite d'origine
@@ -26267,7 +26306,6 @@ function monGround(a) {   // sol d'un équipement de plusieurs cases : parvis cl
     const m0 = (u0 + u1) / 2, n0 = (v0 + v1) / 2; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.beginPath();
     const r = [PP(u0 + 0.12, v0 + 0.12, 0.6), PP(u1 - 0.12, v0 + 0.12, 0.6), PP(u1 - 0.12, v1 - 0.12, 0.6), PP(u0 + 0.12, v1 - 0.12, 0.6)]; r.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
     const m = w > h ? [PP(u0 + 0.12, n0, 0.6), PP(u1 - 0.12, n0, 0.6)] : [PP(m0, v0 + 0.12, 0.6), PP(m0, v1 - 0.12, 0.6)]; ctx.moveTo(m[0][0], m[0][1]); ctx.lineTo(m[1][0], m[1][1]); ctx.stroke();
-  if (BAT_AAA_ON) { const ea = batiAAA(v); if (ea !== undefined) return ea; }   // ?batiments=aaa : sprite Blender AAA, ou null tant qu'il charge
   }
   if (hos) { const c = PP(x + 0.55, y + h - 0.55, 0.6); ctx.fillStyle = '#4a7f4a'; ctx.beginPath(); ctx.ellipse(c[0], c[1], 22, 11, 0, 0, 7); ctx.fill(); }   // pelouse d'entrée
 }
@@ -27494,6 +27532,7 @@ Object.assign(window.WSE, { edu: { st: () => S.edu, s: eduS, demM: eduDemM, camp
 Object.assign(window.WSE, { ecom: { st: () => S.ecom, launch: ecLaunch, step: ecomStep, list: ewhList, site: ecSite, cat: ecCatalog, delay: ecDelay, attract: ecAttract, pool: ecPool, val: ecVal, tier: () => tierOf((S.stats && S.stats.worth) || 0), raise: ecRaise, set: ecSet, kpi: ecKpi, advice: ecAdvice, save: ecSave, san: ecSan, render: renderEcom, show: ecShow, html: ecomHTML, edu: ecEduHTML, shipCap: ecShipCap, storeCap: ecStoreCap, used: ecUsed, CLS: EC_CLS, MIX: EC_MIX, RET: EC_RET, WORLD: EC_WORLD, FREQ: EC_FREQ, BASKET: EC_BASKET, EL: EC_EL, SHIP: EC_SHIP, STORE: EC_STORE, HOST: EC_HOST, DC: EC_DC, RESV: EC_RESV, LAUNCH: EC_LAUNCH } });   // passe 46 : commerce en ligne
 Object.assign(window.WSE, { audit: { solo: auditSolo, before: auditBefore, iso, TW, TH, mkCell }, sign: { SIGN, SIGN_COVER, SIGN_ST, SIGN_SZ, txt: signTxt, key: signKey, get drawn() { return SG.drawn.slice(); }, get queued() { return SG.list.length; }, get hidden() { return SG.hidden; }, get lost() { return Object.assign({}, SG.lost); }, get ui() { return SG.ui.slice(); }, IMP: SIGN_IMP, minImp: signMinImp, get ms() { return SG.last || 0; }, get avg() { return SG.avg; }, get on() { return SG.on; }, set on(v) { SG.on = !!v; }, get cacheN() { return SG.cache.size; }, FACE: SIGN_FACE, FACE_MIN: SIGN_FACE_MIN, get faces() { return SG.faces; } } });   // passe 54 : enseignes dessinées par le code
 Object.assign(window.WSE, { gfx: { use(g, fn) { const m = ctx; ctx = g; try { return fn(); } finally { ctx = m; } }, tile: drawTileOf, overlay: drawOverlay, dep: drawDeposit, depProc, spr: vvSpr, veh: vvVeh, drawFlat: vvDraw, field: drawField, forest: drawForest, tree: drawDecorTree, rock: vvRock, quay: drawQuayDecor, ship: drawShip, car: drawCar, crane: drawCrane, containers: drawContainers, gtTile, gtPatch, gtKind, iso, mkCell, ATLAS, P2_IMG, P2DIM, P2_DEP, P2_RECOL, CROP_SPR, recolor: p2Recolor, VV_FARM, VV_CARS, VV_GOODS, PROC_IND, SPEC_T, CROP_COL, CITY_IMG, HQ_IMG, FAC_IMG, mallPeople: p => mbPerson([p.x, p.y], 'h2', 'marche', false, MB_PH) && mbPerson([p.x + 20, p.y], 'f1', 'debout', true, MB_PH), mallPark: p => mbCar([p.x, p.y], 3, 'v', 30) } });   // passe 55 : audit visuel (tools/audit_visuel.js)
+Object.assign(window.WSE, { batAAA: { pick: batiPick, spr: citySpr, cible: v => { const V = BATI_V[v]; return V ? (BAT_AAA_VAR[v] || BAT_AAA_BASE[V[0]] || null) : null; } } });   // passe batiments AAA : outils de capture (tools/capture_batiments_aaa.js)
 Object.assign(window.WSE, { occ: { OCC, A: OCC_A, AX: OCC_AX, R: OCC_R, FADE: OCC_FADE, MODES: OCC_MODES, setMode: occSetMode, get mode() { return OCC.mode; }, box: occBox, key: occKey, obj: occObj, compute: occCompute,
   hover: (x, y) => { hover = x == null ? null : { x, y }; }, select: (x, y) => { selected = x == null ? null : { x, y }; }, alt: v => { OCC.alt = !!v; }, touch: (x, y, ms) => { OCC.touch = x == null ? null : { id: -1, x, y }; OCC.touchT = performance.now() + (ms || 1e9); },
   list: () => [...OCC.set.keys()].map(a => ({ x: a.x, y: a.y, w: a.w, h: a.h, t: a.t, k: a.k || null, A: OCC.set.get(a), f: OCC.fade.has(a) ? OCC.fade.get(a) : 1 })), get drawn() { return OCC.drawn; }, get ms() { return OCC.ms; } } });   // passe 100 : transparence des bâtiments devant (tests t100)
@@ -27532,7 +27571,6 @@ Object.assign(window.WSE, { PROD_RETIRED, retiredMigrate, retiredUnitCost });
 Object.assign(window.WSE, { netFix, bfrTotal, bAct, lines: { of: linesOf, add: lineAdd, del: lineDel, cands: lineCands, K: lineK }, chain: { planTip, p2dRender, planUnlock, unlockCost, slotOpen, PLAN_ORDER, PLAN_FLOOR, covOf, shopBuyCap, shopStkCap, netCaps, slotEcon, adTarget, awOrganic, netAvail, NET_START }, playerPlace, shopUI: { mult: adxMult, spend: adxSpend, keys: slotKeysOf, cands: shopCands, act: shopAct, isShop: isShopV, M: ADX_M } });   // fiche magasin : emplacements, publicité par produit   // passe 75 : gamme resserrée (produits retirés, migration des anciennes sauvegardes)
 Object.defineProperty(window.WSE, 'imm', { get() { return { on: immOn, tr: imm.tr, from: imm.from, idle: imm.idle, panel: immPanel, ang: planAng, yaw: planYaw, cam: { z: scam.z, x: scam.x, y: scam.y, bs: scam.bs }, W: imm.W, H: imm.H }; } });
 /* ---------- Passe 99 : INTERFACE SOBRE (Rémy : « le joueur va saturer », « trop d'informations ») ----------
-Object.assign(window.WSE, { batAAA: { pick: batiPick, spr: citySpr, cible: v => { const V = BATI_V[v]; return V ? (BAT_AAA_VAR[v] || BAT_AAA_BASE[V[0]] || null) : null; } } });   // passe batiments AAA : outils de capture (tools/capture_batiments_aaa.js)
    1. Journal (« Newspaper ») : tout ce que say() annonce, daté, classé (économie, rivaux, missions, ville), filtrable, sauvegardé (S.jr, 200 dernières entrées) ;
       petite icône en haut avec un point « non lu ». Le jeu ne s'arrête jamais pour un message.
    2. Décisions en attente : offres de rachat, ententes, prêts et levées proposés par un rival, cartels, offensives, événements à choix, licences, appels d'offres :
