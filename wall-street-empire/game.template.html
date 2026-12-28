@@ -22359,7 +22359,7 @@ function drawTileOf(a, x, y, ox, oy, o) {
   if (P2_TYPE[a.t] && p2Ready(a.t) && !dcVec(a)) {   // sprite HD de la phase 2 : une seule image calée sur le losange de l'emprise, posée sur la case avant
     const fe = farmExt(a); if (fe && !(x < a.x + fe.bw && y < a.y + fe.bh)) farmExtTile(a, fe, x, y, p);   // passe 87 : case annexée (champ ou pâturage) dessinée à son tour
     if (fe && (o.fr || (x === a.x + a.w - 1 && y === a.y + a.h - 1))) { const q = iso(a.x + (fe.bw - 1) / 2, a.y + (fe.bh - 1) / 2), ty = p2Draw(vvP2Name(a), p, Math.min(fe.bw, fe.bh), { x: q.x, y: q.y + TH / 2 }, [fe.bw, fe.bh]); a._top = ty == null ? p.y - 40 : ty; farmExtFx(a, fe, o.now); }   // corps de ferme dans le coin nord, champs et annexes devant
-    else if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { const q = iso(a.x + (a.w - 1) / 2, a.y + (a.h - 1) / 2), ty = a.t === 'f3' && a.w === 2 && a.h === 2 && vvOk(P2_F3_DUO) ? drawF3Duo(a) : p2Draw(vvP2Name(a), p, Math.min(a.w, a.h) * (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t]) ? P2_REPLI_K[a.t] || 1 : 1), { x: q.x, y: q.y + TH / 2 }, [a.w, a.h]); a._top = ty == null ? p.y - 40 : ty; farmFx(a, o.now); if (VV_FARM[a.t]) vvFarm(a); if ((a.t === 's2' || a.t === 's3') && a.w === a.h && !/^bat_/.test(SG.cur && SG.cur.n || '')) { const cur = SG.cur; drawCarts(a); SG.cur = cur; } }   // ville vivante : variantes de niveau (supermarché, hypermarché) et détails des fermes ; barème : sprite carré sur toute l'emprise carrée, caddies sur le parking
+    else if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { const q = iso(a.x + (a.w - 1) / 2, a.y + (a.h - 1) / 2), ty = a.t === 'f3' && a.w === 2 && a.h === 2 && vvOk(P2_F3_DUO) && !(BAT_AAA_ON && vvOk('aaa_spc_usine3_a')) ? drawF3Duo(a) : p2Draw(vvP2Name(a), p, Math.min(a.w, a.h) * (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t]) ? P2_REPLI_K[a.t] || 1 : 1), { x: q.x, y: q.y + TH / 2 }, [a.w, a.h]); a._top = ty == null ? p.y - 40 : ty; farmFx(a, o.now); if (VV_FARM[a.t]) vvFarm(a); if ((a.t === 's2' || a.t === 's3') && a.w === a.h && !/^(bat_|aaa_)/.test(SG.cur && SG.cur.n || '')) { const cur = SG.cur; drawCarts(a); SG.cur = cur; } }   // ville vivante : variantes de niveau (supermarché, hypermarché) et détails des fermes ; barème : sprite carré sur toute l'emprise carrée, caddies sur le parking
   } else if ((a.t === 's2' || a.t === 's3') && !a.fpOld) {
     if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { drawRetailBox(a, grow); drawCarts(a); }   // repli sans sprite (jamais l'ancien atlas en losanges)
   } else if (a.t === 'npc' && vvNpc(a, p, x, y)) {
@@ -26055,7 +26055,8 @@ function citySpr(a, grp, fl) {   // sprite HD pour un immeuble (choix détermini
   const L = CITY_MAP[grp || (a.k === 'res' ? 'res' : ['tech', 'tech', 'bank'][Math.floor(a.seed * 997) % 3])]; if (!L) return null; if (fl == null) fl = a.floors; a = { seed: a.seed, floors: fl };
   let c = L.filter(r => r[2] && a.floors >= r[1] && a.floors <= r[2] && CITY_IMG[r[0]] && CITY_IMG[r[0]].ok);
   if (!c.length && !grp) c = CITY_MAP.tech.filter(r => a.floors >= r[1] && a.floors <= r[2] && CITY_IMG[r[0]] && CITY_IMG[r[0]].ok);   // cohérence esthétique : une tour PNJ hors des plages de son groupe (banque de 14 étages…) prend une tour de bureaux HD au lieu de l'atlas empilé ou du prisme bleu sans détail (drawTowerProc)
-  if (!c.length) return null; const n = c[Math.floor(a.seed * 7919) % c.length][0]; return batiCity(n) || CITY_IMG[n];   // cohérence du bâti : tours et immeubles de la ville re-teintés comme le reste (saturation plafonnée)
+  if (!c.length) return null; const n = c[Math.floor(a.seed * 7919) % c.length][0]; if (BAT_AAA_ON && BAT_AAA_CITY[n] && !(n === 'immeuble_residentiel_moderne' && a.floors < 9)) { const q = CITY_IMG['aaa_' + BAT_AAA_CITY[n]]; if (q && q.ok) return q; }   // ?batiments=aaa : tour Blender de même hauteur ; sinon l'ancienne
+  return batiCity(n) || CITY_IMG[n];   // cohérence du bâti : tours et immeubles de la ville re-teintés comme le reste (saturation plafonnée)
 }
 const P2HD = __P2HD_JSON__, P2DIM = __P2DIM_JSON__, P2_IMG = {};   // sprites de la phase 2 (gisements, mines, puits, carrières) ; dim = [largeur, hauteur, x0, y0, x1, y1] de l'image d'origine, la parcelle est calée sur le losange de la case
 const P2_DEP = { oil: 'gisement_petrole', iron: 'gisement_fer', coal: 'gisement_charbon', gas: 'gisement_gaz', copper: 'gisement_cuivre', nickel: 'gisement_nickel_chrome', chrome: 'gisement_nickel_chrome', bauxite: 'gisement_bauxite', lithium: 'gisement_lithium', zinc: 'gisement_zinc', graphite: 'gisement_graphite', phosphate: 'gisement_phosphate', potash: 'gisement_potasse', salt: 'gisement_sel', silica: 'gisement_silice', clay: 'gisement_argile' };
@@ -26143,6 +26144,7 @@ function p2Fit0(d, cells) {   // ancien calage (gisements, forêts, champs : pas
   return { k, sy, dx: -(dm[0] + dm[1]) / 2 * k, dy: -dm[2] * k * sy, w: d[0] * k, h: d[1] * k * sy };
 }
 function p2Draw(name, p, cells, c, fp) {   // dessine le sprite dans la colonne de son emprise (passe 57 : recalé par p2Fit) ; c = centre de l'emprise (par défaut celui de la case p) ; renvoie le haut du sprite, ou null
+  name = aaaMap(name, 0); if (fp && name.slice(0, 4) === 'aaa_') cells = (fp[0] + fp[1]) / 2;   // sprite AAA : la dalle rendue fait exactement l'emprise (n × m cases), largeur de losange = (n + m) / 2 cases
   const e = P2_IMG[name], d = P2DIM[name]; if (!e || !e.ok || !d) return null;
   const F = fp ? p2Fit(name, d, cells || 1, fp) : p2Fit0(d, cells || 1), w = F.w, h = F.h, cx = c ? c.x : p.x, cy = c ? c.y : p.y + TH / 2, x = cx + F.dx, y = cy + F.dy;
   ctx.drawImage(e.im, x, y, w, h); SG.cur = { n: name, x, y, kx: w / d[0], ky: h / d[1] }; return y;   // passe 54 : cadre du sprite, pour poser l'enseigne
@@ -26157,7 +26159,7 @@ function p2DrawBox(name, p, cells, c) {
   const n = cells || 1, k = TW * n / Math.max(1, d[4] - d[2]), cx = c ? c.x : p.x, cy = (c ? c.y : p.y + TH / 2) + TH * n / 2, x = cx - (d[2] + d[4]) / 2 * k, y = cy - d[5] * k;
   ctx.drawImage(e.im, x, y, d[0] * k, d[1] * k); SG.cur = { n: name, x, y, kx: k, ky: k }; return y + d[3] * k;
 }
-const vvDraw = (name, p, cells, c, fp) => VV_BOX[name] ? p2DrawBox(name, p, cells, c) : p2Draw(name, p, cells, c, fp);
+const vvDraw = (name, p, cells, c, fp) => { name = aaaMap(name, 0); return VV_BOX[name] ? p2DrawBox(name, p, cells, c) : p2Draw(name, p, cells, c, fp); };
 function vvSpr(n, x, y, w, flip) {   // objet posé (véhicule, animal, personnage, grue, navire, marchandise) : ancre d'ancres.json (sinon bas de la silhouette) en (x, y), silhouette opaque large de w px monde ; flip = miroir horizontal
   const e = P2_IMG[n], d = P2DIM[n]; if (!e || !e.ok || !d) return null;
   const k = w / Math.max(1, d[4] - d[2]), ax = d[10] >= 0 ? d[10] : (d[2] + d[4]) / 2, ay = d[11] >= 0 ? d[11] : d[5], dw = d[0] * k, dh = d[1] * k;
@@ -26257,7 +26259,7 @@ function vvNpc0(a, p, x, y) {   // bâtiment PNJ en HD (équipement, parc, chant
     if (n === 'fdm_hotel') { if (!fdmPair(a)) { a._top = vvOk('fdm_facade_boutique') ? vvDraw('fdm_facade_boutique', p, 1, null, [1, 1]) : null; return true; }   // hôtel resté sur une case (lot voisin bâti) : façade de quai
       if (y !== 20) { a._top = null; return true; } const q = iso(75, 19.5); a._top = vvDraw(n, p, 1.5, { x: q.x, y: q.y + TH / 2 }, [1, 2]); return true; }   // Hôtel du Port : 1 × 2 cases, dessiné depuis la case avant
     a._top = vvDraw(n, p, 1, null, [1, 1]); return true; }
-  if (a.k === 'mon') { let n = VV_MON[a.m]; if (n && !vvOk(n) && VV_MON_ALT[n] && vvOk(VV_MON_ALT[n])) n = VV_MON_ALT[n]; if (!n || !vvOk(n)) return false;
+  if (a.k === 'mon') { let n = VV_MON[a.m]; if (n && !vvOk(n) && VV_MON_ALT[n] && vvOk(VV_MON_ALT[n])) n = VV_MON_ALT[n]; if (!n || !vvOk(n)) return false; if (BAT_AAA_ON) n = aaaMap(n, hash(a.x, a.y, 905));   // ?batiments=aaa : variante de forme au hasard de la case
     if (monMulti(a) && VV_MON_FULL[n]) {   // rendu à l'emprise entière : dalle de l'image calée sur le rectangle (centre et largeur du losange), une seule fois depuis la case avant
       if (!(x === a.mx + a.mw - 1 && y === a.my + a.mh - 1)) { a._top = null; return true; }
       const q = iso(a.mx + (a.mw - 1) / 2, a.my + (a.mh - 1) / 2); a._top = p2Draw(n, p, (a.mw + a.mh) / 2, { x: q.x, y: q.y + TH / 2 }); return true; }
@@ -26308,7 +26310,7 @@ const BATI_FAM = {   // quartier/matière : variantes (une variante peut revenir
 };
 const BATI_MAX = 11;   // au-delà : tours (gratte-ciel du quartier d'affaires, inchangés)
 if (BAT_AAA_ON) {   // ?batiments=aaa : chargement des sprites présents, remplacement variante par variante, variantes ajoutées aux familles de quartier
-  const used = new Set(Object.values(BAT_AAA_SLOTS)); Object.values(BAT_AAA_EXTRA).forEach(l => l.forEach(q => used.add(q[0]))); ['bur4_b', 'bur4_c'].forEach(q => used.add(q));   // équipements (eq_*) : rendus et livrés dans assets/batiments_aaa, pas encore branchés (voir RETOURS) : non téléchargés
+  const used = new Set(Object.values(BAT_AAA_SLOTS)); Object.values(BAT_AAA_EXTRA).forEach(l => l.forEach(q => used.add(q[0]))); ['bur4_b', 'bur4_c'].forEach(q => used.add(q));   // équipements, tours et spéciaux : chargés plus bas par aaaLoad (BAT_AAA_P2, BAT_AAA_CITY)
   Object.keys(BAT_AAA_D).filter(id => used.has(id)).forEach(id => { const im = new Image(), e = CITY_IMG['aaa_' + id] = { im, ok: false, a: BAT_AAA_D[id].a }; im.onload = () => { e.ok = true; }; im.src = 'assets/batiments_aaa/aaa_' + id + '.' + (BAT_AAA_D[id].x || 'webp'); });
   Object.keys(BAT_AAA_SLOTS).forEach(k => { const id = BAT_AAA_SLOTS[k]; if (BATI_V[k] && BAT_AAA_D[id]) BATI_V[k] = ['aaa_' + id, 'c', '', BATI_V[k][3]]; });
   Object.keys(BAT_AAA_EXTRA).forEach(f => BAT_AAA_EXTRA[f].forEach(([id, fl]) => {
@@ -26317,6 +26319,36 @@ if (BAT_AAA_ON) {   // ?batiments=aaa : chargement des sprites présents, rempla
     if (f === 'moderne/blanc' && /^bur/.test(id)) { (BATI_FAM[f].o = BATI_FAM[f].o || []).push(k); } else if (BATI_FAM[f].v.indexOf(k) < 0) BATI_FAM[f].v.push(k);
   }));
   ['bur4_b', 'bur4_c'].forEach(id => { if (BAT_AAA_D[id]) { const k = 'x_' + id; BATI_V[k] = ['aaa_' + id, 'c', '', 4]; BATI_FAM['moderne/blanc'].o.push(k); } });
+}
+/* ?batiments=aaa, suite : équipements, tours, commerces et bâtiments spéciaux. L'ancien nom de sprite (P2_IMG, CITY_MAP) est remplacé par le sprite Blender de même emprise ; tant que
+   l'image n'est pas chargée (ou absente), l'ancien sprite continue de s'afficher (jamais de trou). Plusieurs ids = variantes de forme, choisies par hash de la case. Les enseignes de façade
+   (SIGN_FACE, SIGN_COVER) ne s'appliquent pas aux nouveaux noms : le nom du bâtiment est posé en plaque au-dessus du toit, jamais en décalage sur une façade qui a changé. */
+const BAT_AAA_P2 = {
+  hopital_ville: ['eq_hopital_a', 'eq_hopital_b'], hopital: ['eq_hopital_a', 'eq_hopital_b'], commissariat_ville: ['eq_police_a', 'eq_police_b'], commissariat: ['eq_police_a', 'eq_police_b'], caserne_pompiers: ['eq_pompiers_a', 'eq_pompiers_b'],
+  ecole_maternelle: ['eq_maternelle_a', 'eq_maternelle_b'], creche: ['eq_creche_a', 'eq_creche_b'], college: ['eq_college_a', 'eq_college_b'], lycee: ['eq_lycee_a', 'eq_lycee_b'], hotel_de_ville: ['eq_mairie_a', 'eq_mairie_b'], mairie: ['eq_mairie_a', 'eq_mairie_b'],
+  stade_sport: ['spc_stade_a'], station_tv: ['spc_tv_a'],
+  petit_marche_n1: ['eq_marche_a', 'eq_marche_b'], petit_marche_n2: ['eq_marche_b', 'eq_marche_a'],
+  supermarche: ['eq_super_a'], supermarche_n2: ['eq_super_b'], supermarche_n3: ['eq_super_b'], bat_supermarche: ['eq_super_a'], bat_supermarche_n2: ['eq_super_b'], bat_supermarche_n3: ['eq_super_b'],
+  hypermarche: ['eq_hyper_a'], hypermarche_n2: ['eq_hyper_b'], hypermarche_n3: ['eq_hyper_b'], bat_hypermarche: ['eq_hyper_a'], bat_hypermarche_n2: ['eq_hyper_b'], bat_hypermarche_n3: ['eq_hyper_b'],
+  mega_centre_commercial: ['eq_mall_a'], bat_mega_centre_commercial: ['eq_mall_a'],
+  banque: ['eq_banque_a', 'eq_banque_b'], banque_neoclassique: ['eq_banque_a', 'eq_banque_b'], agence_immo: ['eq_agence_a', 'eq_agence_b'], centre_rd: ['eq_rd_a'], data_center: ['eq_datacenter_a'], data_center_campus: ['eq_datacenter_a'],
+  entrepot: ['eq_entrepot_a', 'eq_entrepot_b'], siege_hq_n1: ['eq_siege_a'], siege_hq_n2: ['eq_siege_a'], siege_hq_n3: ['eq_siege_a'],
+  usine_petite_f1: ['spc_usine1_a'], usine_moyenne_f2: ['spc_usine2_a'], usine_grande_f3: ['spc_usine3_a'], usine_f4_mega: ['spc_usine4_a'], fonderie: ['spc_fonderie_a'],
+  terminal_portuaire: ['spc_port_a'], centrale_charbon: ['spc_plant_a'], centrale_nucleaire: ['spc_nuclear_a'], centrale_solaire: ['spc_solar_a'], eolienne: ['spc_wind_a'], pylone_electrique: ['spc_pylon_a'],
+  puits_petrole: ['spc_puits_a'], puits_gaz: ['spc_gaz_a'], station_service: ['spc_station_a'], station_recharge_electrique: ['spc_recharge_a'],
+  tour_logements: ['tw_log_a'], tour_tech: ['tw_tech_a'], tour_bureaux: ['tw_bur_a'], tour_pnj_a: ['tw25_a'], tour_pnj_b: ['tw25_b'], gare_ferroviaire: ['spc_gare_a'], eglise_de_village: ['spc_eglise_a'], hotel_de_luxe: ['spc_hotel_a'] };
+const BAT_AAA_CITY = {   // tours de la ville (CITY_MAP) : nom d'origine -> id AAA
+  gratte_ciel_25_etages_a: 'tw25_a', gratte_ciel_25_etages_b: 'tw25_b', gratte_ciel_40_etages_a: 'tw40_a', gratte_ciel_40_etages_b: 'tw40_b', gratte_ciel_60_etages_a: 'tw60_a', gratte_ciel_60_etages_b: 'tw60_b',
+  tour_bureaux_12_etages_a: 'tw12_a', tour_bureaux_12_etages_b: 'tw12_b', immeuble_bureaux_vitre: 'tw_vitre_a', tour_de_verre: 'tw_verre_a', immeuble_residentiel_moderne: 'tw_log_a', banque_neoclassique: 'eq_banque_a', hotel_de_luxe: 'spc_hotel_a' };
+function aaaLoad(id) {   // charge un sprite AAA une seule fois : CITY_IMG['aaa_id'] (tours, bâti) et P2_IMG['aaa_id'] (équipements) partagent la même image
+  const d = BAT_AAA_D[id], q = 'aaa_' + id; if (!d) return; let e = CITY_IMG[q];
+  if (!e) { e = CITY_IMG[q] = { im: new Image(), ok: false, a: d.a, key: q }; e.im.onload = () => { e.ok = true; }; e.im.src = 'assets/batiments_aaa/aaa_' + id + '.' + (d.x || 'webp'); }
+  e.key = q; if (P2_IMG[q]) return; const pe = P2_IMG[q] = { im: e.im, ok: e.ok }; P2DIM[q] = d.dim; if (!pe.ok) e.im.addEventListener('load', () => { pe.ok = true; });
+}
+if (BAT_AAA_ON) { Object.values(BAT_AAA_P2).forEach(l => l.forEach(aaaLoad)); Object.values(BAT_AAA_CITY).forEach(aaaLoad); ['eq_lycee_a', 'eq_lycee_b'].forEach(id => { VV_MON_FULL['aaa_' + id] = 1; }); }
+function aaaMap(n, seed) {   // nom de sprite d'origine -> nom du sprite AAA chargé (variante choisie par `seed` dans [0, 1[), sinon inchangé
+  if (!BAT_AAA_ON) return n; const l = BAT_AAA_P2[n]; if (!l) return n;
+  const q = 'aaa_' + l[Math.min(l.length - 1, Math.floor((seed || 0) * l.length))]; if (vvOk(q)) return q; const q0 = 'aaa_' + l[0]; return vvOk(q0) ? q0 : n;
 }
 function batiQuartier(x, y) {   // { q : quartier, m : matière, k : clé de famille } de l'îlot de la case (x, y) ; déterministe (hash du bloc)
   const bx = Math.floor((x - CITY0.x0) / GRID), by = Math.floor((y - CITY0.y0) / GRID), cx = CITY0.x0 + bx * GRID + GRID / 2, cy = CITY0.y0 + by * GRID + GRID / 2;
@@ -26439,7 +26471,8 @@ function drawF3Duo(a) {   // grande usine : deux halls f2 (2×1) sur les deux ra
 const dcVec = a => a.t === 'dc' && !a.lg && !vvOk('data_center_campus');   // passe 99 : le campus 5×4 a son sprite HD (data_center_campus) ; l'ancien data center compact (a.lg) garde data_center
 const FDM_SHOP_T = { slux: 1, smode: 1, spharma: 1, s1: 1 };
 const elevNV = a => ELEV_NV && !a.leg && !!ELEV_SPR[a.t] && vvOk(ELEV_SPR[a.t]);   // nouvelle ferme d'élevage 6×6 dont le sprite 3D est chargé (sinon : ancien rendu)
-function vvP2Name(a) { if (elevNV(a)) return ELEV_SPR[a.t]; if (FDM_C[a.y * N + a.x] === 2 && FDM_SHOP_T[a.t] && vvOk('fdm_facade_boutique')) return 'fdm_facade_boutique';   /* front de mer : ta boutique sur un lot du quai prend la façade de quai */ if (a.t === 'dc') return a.lg || !vvOk('data_center_campus') ? 'data_center' : 'data_center_campus'; if (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t])) return P2_REPLI[a.t]; for (const T of [VV_LVL_BAT, VV_LVL]) { const L = T[a.t]; if (L) { const n = L[Math.min(L.length - 1, a.lvl || 0)]; if (vvOk(n)) return n; } } return P2_TYPE[a.t]; }
+function vvP2Name(a) { const n = vvP2Name0(a); if (!BAT_AAA_ON) return n; if (a.t === 'f1' && vvOk('aaa_spc_usine1_a')) return 'aaa_spc_usine1_a'; return aaaMap(n, hash(a.x, a.y, 906)); }
+function vvP2Name0(a) { if (elevNV(a)) return ELEV_SPR[a.t]; if (FDM_C[a.y * N + a.x] === 2 && FDM_SHOP_T[a.t] && vvOk('fdm_facade_boutique')) return 'fdm_facade_boutique';   /* front de mer : ta boutique sur un lot du quai prend la façade de quai */ if (a.t === 'dc') return a.lg || !vvOk('data_center_campus') ? 'data_center' : 'data_center_campus'; if (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t])) return P2_REPLI[a.t]; for (const T of [VV_LVL_BAT, VV_LVL]) { const L = T[a.t]; if (L) { const n = L[Math.min(L.length - 1, a.lvl || 0)]; if (vvOk(n)) return n; } } return P2_TYPE[a.t]; }
 function vvHq(a) { const n = ['siege_hq_n1', 'siege_hq_n1', 'siege_hq_n2', 'siege_hq_n2', 'siege_hq_n3'][Math.min(4, a.lvl || 0)]; return vvOk(n) ? n : null; }
 function vvLvl(a, fl) {   // sprite de niveau d'un immeuble du joueur, ou null
   let n = null;

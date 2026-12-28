@@ -4,9 +4,9 @@
 import argparse, json, os, shutil, subprocess, sys
 
 ICI = os.path.dirname(os.path.abspath(__file__)); DEP = os.path.dirname(ICI)
-SOURCES = ['blender_iso_gabarit.py', 'blender_iso_commun.py', 'blender_bat_lib.py', 'blender_batiments_aaa.py', 'blender_bat_gen.py']
-LOTS = [('habitat', ('mai_', 'mdv', 'rap', 'hau', 'res')), ('commerces', ('bou', 'eq_super', 'eq_hyper', 'eq_marche', 'eq_agence')), ('bureaux', ('bur', 'eq_banque', 'eq_siege', 'eq_rd')), ('equipements', ('eq_',))]
-ORDRE_LOT = ['habitat', 'commerces', 'bureaux', 'equipements']
+SOURCES = ['blender_iso_gabarit.py', 'blender_iso_commun.py', 'blender_bat_lib.py', 'blender_batiments_aaa.py', 'blender_bat_gen.py', 'blender_bat_equip.py', 'blender_bat_equip2.py']
+LOTS = [('habitat', ('mai_', 'mdv', 'rap', 'hau', 'res')), ('commerces', ('bou', 'eq_super', 'eq_hyper', 'eq_marche', 'eq_agence', 'eq_mall')), ('bureaux', ('bur', 'eq_banque', 'eq_siege', 'eq_rd')), ('tours', ('tw',)), ('equipements', ('eq_',)), ('speciaux', ('spc_',))]
+ORDRE_LOT = ['habitat', 'commerces', 'bureaux', 'tours', 'equipements', 'speciaux']
 
 
 def lot_de(i):
@@ -15,7 +15,7 @@ def lot_de(i):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--ppc', type=int, default=396); ap.add_argument('--samples', type=int, default=64); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('--ppc', type=int, default=792); ap.add_argument('--samples', type=int, default=256); a = ap.parse_args()
     os.makedirs(os.path.join(ICI, 'src'), exist_ok=True)
     for f in SOURCES: shutil.copyfile(os.path.join(DEP, f), os.path.join(ICI, 'src', f))
     txt = subprocess.run([sys.executable, os.path.join(DEP, 'blender_bat_gen.py'), '--liste'], capture_output=True, text=True).stdout

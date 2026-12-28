@@ -195,7 +195,7 @@ def masse(B, M, rng, m):
                 ouv.append((0.7, W - 0.7, z + 0.95, z + hl - 0.45))
         if m.get('porte') and st == 'bande': ouv.append((m['porte'][0] - m['porte'][1] / 2, m['porte'][0] + m['porte'][1] / 2, z0, z0 + m['porte'][2]))
         if sock > 0:
-            mur(B, Fy, mur_m, mur_m, 0, W, sock, zt, [o for o in ouv if o[2] >= sock], 0.34); mur(B, Fy, M.pierre, M.pierre, 0, W, z0, sock, [o for o in ouv if o[2] < sock], 0.3)
+            mur(B, Fy, mur_m, mur_m, 0, W, sock, zt, [(o[0], o[1], max(o[2], sock), o[3]) for o in ouv if o[3] > sock], 0.34); mur(B, Fy, M.pierre, M.pierre, 0, W, z0, sock, [(o[0], o[1], o[2], min(o[3], sock)) for o in ouv if o[2] < sock], 0.3)
         else: mur(B, Fy, mur_m, mur_m, 0, W, z0, zt, ouv, 0.34)
         for k, (a, b, c, d) in enumerate([o for o in ouv if not (m.get('porte') and abs((o[0] + o[1]) / 2 - m['porte'][0]) < 0.01 and o[2] == z0)]):
             if st == 'bande':

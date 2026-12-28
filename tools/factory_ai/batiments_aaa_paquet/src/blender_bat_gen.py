@@ -18,6 +18,7 @@ import blender_iso_commun as C
 import blender_bat_lib as L
 import blender_batiments_aaa as V1
 import blender_bat_equip as EQ
+import blender_bat_equip2 as EQ2
 from blender_bat_lib import Bt, face_moins_y, face_plus_x, mur, boite_f, appui, encadrement, fenetre, fenetre_moderne, volets, garde_corps_fer, balcon_dalle, gouttiere, descente, cheminee, clim, parabole, \
     antenne_tv, lucarne, lucarne_f, arbre, buisson, sol_plat, parcelle, haie
 from blender_batiments_aaa import corniche, chainage, pans_rect, toit_croupe, B_BORD, materiaux_extra
@@ -650,45 +651,97 @@ def _e(fl, modele, cx=1, cy=1, **k): k.update(eng='eq', fl=fl, cx=cx, cy=cy, mod
 
 
 def eq_g(B, M, rng, p):
-    base_materiaux(B, M, p, rng); EQ.mat_ep(M, p); EQ.RECETTES[p['modele']](B, M, rng, p)
+    base_materiaux(B, M, p, rng); EQ.mat_ep(M, p); EQ2.mat2(M, p)
+    (EQ2.RECETTES_B if p.get('plan') == 'b' else EQ.RECETTES)[p['modele']](B, M, rng, p)
+
+
+def eq2_g(B, M, rng, p):
+    base_materiaux(B, M, p, rng); EQ.mat_ep(M, p); EQ2.mat2(M, p); EQ2.RECETTES[p['modele']](B, M, rng, p)
+
+
+def _s(fl, modele, cx=1, cy=1, zk=None, **k): k.update(eng='eq2', fl=fl, cx=cx, cy=cy, modele=modele); k['zk'] = zk; return k
 
 
 _ARD = ('ardoise', 'bleutee')
 CATALOGUE.update({
     # --- équipements publics
     'eq_police_a': _e(3, 'police', mat='pierre', teinte='grise', pierre='grise', toit=_ARD, cadre='anthracite'),
-    'eq_police_b': _e(3, 'police', mat='brique', teinte='brune', pierre='creme', toit=('ardoise', 'noire'), cadre='blanc', forme='croupe'),
+    'eq_police_b': _e(3, 'police', mat='brique', teinte='brune', pierre='creme', toit=('ardoise', 'noire'), cadre='blanc', forme='croupe', plan='b'),
     'eq_pompiers_a': _e(2, 'pompiers', mat='brique', teinte='rouge', pierre='creme', toit=('ardoise', 'noire'), cadre='blanc'),
-    'eq_pompiers_b': _e(2, 'pompiers', mat='brique', teinte='orange', pierre='grise', toit=('ardoise', 'chaude'), cadre='anthracite', forme='pignon'),
+    'eq_pompiers_b': _e(2, 'pompiers', mat='brique', teinte='orange', pierre='grise', toit=('ardoise', 'chaude'), cadre='anthracite', forme='pignon', plan='b'),
     'eq_maternelle_a': _e(1, 'maternelle', mat='enduit', teinte='jaune', pierre='creme', toit=('tuile', 'orange'), cadre='blanc', panneau=(0.92, 0.78, 0.36)),
-    'eq_maternelle_b': _e(1, 'maternelle', mat='enduit', teinte='sauge', pierre='creme', toit=('tuile', 'terre'), cadre='blanc', panneau=(0.60, 0.74, 0.60)),
+    'eq_maternelle_b': _e(1, 'maternelle', mat='enduit', teinte='sauge', pierre='creme', toit=('tuile', 'terre'), cadre='blanc', panneau=(0.60, 0.74, 0.60), plan='b'),
     'eq_creche_a': _e(1, 'creche', mat='enduit', teinte='creme', pierre='creme', toit=('tuile', 'orange'), cadre='blanc', panneau=(0.60, 0.78, 0.62), panneau2=(0.92, 0.62, 0.30)),
-    'eq_creche_b': _e(1, 'creche', mat='enduit', teinte='rose', pierre='creme', toit=('tuile', 'terre'), cadre='blanc', panneau=(0.58, 0.72, 0.82), panneau2=(0.88, 0.58, 0.60)),
+    'eq_creche_b': _e(1, 'creche', mat='enduit', teinte='rose', pierre='creme', toit=('tuile', 'terre'), cadre='blanc', panneau=(0.58, 0.72, 0.82), panneau2=(0.88, 0.58, 0.60), plan='b'),
     'eq_college_a': _e(3, 'college', cx=2, cy=2, mat='brique', teinte='orange', pierre='creme', toit=('ardoise', 'noire'), cadre='blanc', panneau=(0.86, 0.84, 0.78), panneau2=(0.18, 0.32, 0.50)),
-    'eq_college_b': _e(3, 'college', cx=2, cy=2, mat='enduit', teinte='sable', pierre='creme', toit=('tuile', 'terre'), cadre='blanc', panneau=(0.86, 0.84, 0.78), panneau2=(0.20, 0.42, 0.30)),
+    'eq_college_b': _e(3, 'college', cx=2, cy=2, mat='enduit', teinte='sable', pierre='creme', toit=('tuile', 'terre'), cadre='blanc', panneau=(0.86, 0.84, 0.78), panneau2=(0.20, 0.42, 0.30), plan='b'),
     'eq_lycee_a': _e(4, 'lycee', cx=3, cy=2, mat='pierre', teinte='blonde', pierre='creme', toit=_ARD, cadre='blanc'),
-    'eq_lycee_b': _e(4, 'lycee', cx=3, cy=2, mat='brique', teinte='jaune', pierre='creme', toit=('ardoise', 'noire'), cadre='blanc'),
+    'eq_lycee_b': _e(4, 'lycee', cx=3, cy=2, mat='brique', teinte='jaune', pierre='creme', toit=('ardoise', 'noire'), cadre='blanc', plan='b'),
     'eq_mairie_a': _e(4, 'mairie', cx=2, cy=2, mat='pierre', teinte='creme', pierre='creme', toit=_ARD, cadre='blanc'),
-    'eq_mairie_b': _e(4, 'mairie', cx=2, cy=2, mat='pierre', teinte='chaude', pierre='creme', toit=('ardoise', 'verte'), cadre='blanc'),
+    'eq_mairie_b': _e(4, 'mairie', cx=2, cy=2, mat='pierre', teinte='chaude', pierre='creme', toit=('ardoise', 'verte'), cadre='blanc', plan='b'),
     'eq_hopital_a': _e(6, 'hopital', cx=3, cy=3, mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.90, 0.91, 0.92), panneau2=(0.14, 0.34, 0.56)),
-    'eq_hopital_b': _e(6, 'hopital', cx=3, cy=3, mat='enduit', teinte='creme', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.90, 0.88, 0.82), panneau2=(0.12, 0.44, 0.42)),
+    'eq_hopital_b': _e(6, 'hopital', cx=3, cy=3, mat='enduit', teinte='creme', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.90, 0.88, 0.82), panneau2=(0.12, 0.44, 0.42), plan='b'),
     # --- commerces
     'eq_super_a': _e(1, 'supermarche', cx=2, cy=2, mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.90, 0.90, 0.88), panneau2=(0.80, 0.14, 0.10)),
-    'eq_super_b': _e(1, 'supermarche', cx=2, cy=2, mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.88, 0.88, 0.84), panneau2=(0.12, 0.40, 0.22)),
+    'eq_super_b': _e(1, 'supermarche', cx=2, cy=2, mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.88, 0.88, 0.84), panneau2=(0.12, 0.40, 0.22), plan='b'),
     'eq_hyper_a': _e(1, 'hypermarche', cx=3, cy=3, mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.90, 0.90, 0.88), panneau2=(0.12, 0.24, 0.52)),
-    'eq_hyper_b': _e(1, 'hypermarche', cx=3, cy=3, mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.88, 0.88, 0.84), panneau2=(0.86, 0.46, 0.08)),
+    'eq_hyper_b': _e(1, 'hypermarche', cx=3, cy=3, mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.88, 0.88, 0.84), panneau2=(0.86, 0.46, 0.08), plan='b'),
     'eq_marche_a': _e(1, 'marche', mat='brique', teinte='jaune', pierre='creme', toit=_ARD, cadre='vert'),
-    'eq_marche_b': _e(1, 'marche', mat='enduit', teinte='ocre', pierre='creme', toit=('ardoise', 'chaude'), cadre='bois'),
+    'eq_marche_b': _e(1, 'marche', mat='enduit', teinte='ocre', pierre='creme', toit=('ardoise', 'chaude'), cadre='bois', plan='b'),
     'eq_banque_a': _e(3, 'banque', mat='pierre', teinte='creme', pierre='creme', toit=_ARD, cadre='blanc'),
-    'eq_banque_b': _e(3, 'banque', mat='pierre', teinte='grise', pierre='grise', toit=_ARD, cadre='anthracite'),
+    'eq_banque_b': _e(3, 'banque', mat='pierre', teinte='grise', pierre='grise', toit=_ARD, cadre='anthracite', plan='b'),
     'eq_agence_a': _e(3, 'agence', mat='enduit', teinte='creme', pierre='creme', toit=_ARD, cadre='anthracite', panneau2=(0.12, 0.30, 0.50)),
-    'eq_agence_b': _e(3, 'agence', mat='brique', teinte='rose', pierre='creme', toit=_ARD, cadre='blanc', panneau2=(0.60, 0.14, 0.12)),
+    'eq_agence_b': _e(3, 'agence', mat='brique', teinte='rose', pierre='creme', toit=_ARD, cadre='blanc', panneau2=(0.60, 0.14, 0.12), plan='b'),
     # --- tertiaire et logistique (équipements du joueur)
     'eq_siege_a': _e(11, 'siege', cx=2, cy=2, mat='pierre', teinte='grise', pierre='grise', toit=_ARD, cadre='anthracite', verre=(0.04, 0.09, 0.13)),
     'eq_rd_a': _e(3, 'rd', mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.90, 0.91, 0.90), panneau2=(0.14, 0.44, 0.30)),
     'eq_entrepot_a': _e(1, 'entrepot', mat='enduit', teinte='gris', pierre='grise', toit=_ARD, cadre='anthracite', acier=(0.50, 0.54, 0.56), acier2=(0.14, 0.24, 0.40)),
-    'eq_entrepot_b': _e(1, 'entrepot', mat='enduit', teinte='gris', pierre='grise', toit=_ARD, cadre='anthracite', acier=(0.60, 0.58, 0.50), acier2=(0.50, 0.14, 0.10)),
+    'eq_entrepot_b': _e(1, 'entrepot', mat='enduit', teinte='gris', pierre='grise', toit=_ARD, cadre='anthracite', acier=(0.60, 0.58, 0.50), acier2=(0.50, 0.14, 0.10), plan='b'),
     'eq_datacenter_a': _e(2, 'datacenter', cx=5, cy=4, mat='enduit', teinte='gris', pierre='grise', toit=_ARD, cadre='anthracite', acier=(0.46, 0.50, 0.54), acier2=(0.10, 0.12, 0.16)),
+})
+
+
+def _tw(fl, tour, zk, **k): return _s(fl, 'tour', zk=zk, tour=tour, **k)
+
+
+CATALOGUE.update({
+    # --- tours et gratte-ciel (1 case, hautes : compression propre)
+    'tw12_a': _tw(12, 'tw12_a', 0.60, mat='pierre', teinte='grise', pierre='grise', cadre='anthracite', toit=_ARD, panneau=(0.84, 0.83, 0.78), panneau2=(0.16, 0.30, 0.46), verre=(0.05, 0.10, 0.14)),
+    'tw12_b': _tw(12, 'tw12_b', 0.60, mat='pierre', teinte='creme', pierre='creme', cadre='blanc', toit=_ARD, verre=(0.04, 0.11, 0.16)),
+    'tw_vitre_a': _tw(8, 'tw_vitre', 0.64, mat='pierre', teinte='grise', pierre='grise', cadre='anthracite', toit=_ARD, verre=(0.05, 0.14, 0.16)),
+    'tw_verre_a': _tw(14, 'tw_verre', 0.58, mat='pierre', teinte='grise', pierre='grise', cadre='anthracite', toit=_ARD, verre=(0.05, 0.12, 0.18)),
+    'tw25_a': _tw(25, 'tw25_a', 0.51, mat='pierre', teinte='blonde', pierre='creme', cadre='blanc', toit=_ARD, verre=(0.05, 0.11, 0.15)),
+    'tw25_b': _tw(25, 'tw25_b', 0.51, mat='pierre', teinte='grise', pierre='grise', cadre='anthracite', toit=_ARD, panneau=(0.82, 0.80, 0.74), panneau2=(0.50, 0.14, 0.10), verre=(0.06, 0.12, 0.14)),
+    'tw40_a': _tw(40, 'tw40_a', 0.505, mat='pierre', teinte='chaude', pierre='creme', cadre='blanc', toit=_ARD, verre=(0.05, 0.10, 0.15)),
+    'tw40_b': _tw(40, 'tw40_b', 0.505, mat='pierre', teinte='grise', pierre='grise', cadre='anthracite', toit=_ARD, panneau2=(0.14, 0.34, 0.56), verre=(0.04, 0.12, 0.18)),
+    'tw60_a': _tw(60, 'tw60_a', 0.485, mat='pierre', teinte='grise', pierre='grise', cadre='anthracite', toit=_ARD, verre=(0.04, 0.10, 0.16)),
+    'tw60_b': _tw(60, 'tw60_b', 0.485, mat='pierre', teinte='blonde', pierre='creme', cadre='blanc', toit=_ARD, panneau=(0.86, 0.80, 0.66)),
+    'tw_log_a': _tw(16, 'tw_log', 0.55, mat='enduit', teinte='creme', pierre='creme', cadre='blanc', toit=_ARD),
+    'tw_tech_a': _tw(18, 'tw_tech', 0.54, mat='pierre', teinte='grise', pierre='grise', cadre='anthracite', toit=_ARD, accent2=(0.12, 0.46, 0.50), verre=(0.03, 0.07, 0.11)),
+    'tw_bur_a': _tw(20, 'tw_bur', 0.53, mat='pierre', teinte='chaude', pierre='creme', cadre='blanc', toit=_ARD, panneau=(0.82, 0.78, 0.68)),
+    # --- bâtiments spéciaux
+    'spc_hotel_a': _s(8, 'hotel', zk=0.66, mat='pierre', teinte='creme', pierre='creme', cadre='blanc', toit=('ardoise', 'bleutee')),
+    'spc_gare_a': _s(2, 'gare', cx=3, cy=2, mat='pierre', teinte='blonde', pierre='creme', cadre='blanc', toit=_ARD, verre=(0.07, 0.13, 0.15)),
+    'spc_eglise_a': _s(3, 'eglise', zk=0.82, mat='pierre', teinte='blonde', pierre='creme', cadre='blanc', toit=_ARD),
+    'spc_stade_a': _s(2, 'stade', cx=2, cy=2, mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_parking_a': _s(5, 'parking', zk=0.70, mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD, panneau2=(0.12, 0.28, 0.52)),
+    'spc_station_a': _s(1, 'station', mat='enduit', teinte='blanc', pierre='grise', cadre='anthracite', toit=_ARD, panneau=(0.90, 0.90, 0.88)),
+    'spc_recharge_a': _s(1, 'recharge', mat='enduit', teinte='blanc', pierre='grise', cadre='anthracite', toit=_ARD, panneau=(0.90, 0.91, 0.90)),
+    'spc_usine1_a': _s(1, 'usine', taille=1, mat='brique', teinte='brune', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_usine2_a': _s(1, 'usine', cx=2, taille=2, mat='brique', teinte='rouge', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_usine3_a': _s(1, 'usine', cx=2, cy=2, taille=3, mat='brique', teinte='brune', pierre='grise', cadre='anthracite', toit=_ARD, tole=(0.60, 0.62, 0.60), tole2=(0.22, 0.34, 0.46)),
+    'spc_usine4_a': _s(1, 'usine', cx=3, cy=3, taille=4, mat='brique', teinte='orange', pierre='grise', cadre='anthracite', toit=_ARD, tole=(0.56, 0.58, 0.58), tole2=(0.40, 0.14, 0.10)),
+    'spc_fonderie_a': _s(1, 'usine', taille=0, mat='brique', teinte='lie', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_port_a': _s(1, 'port', cx=2, cy=2, mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_plant_a': _s(1, 'energie', cx=2, centrale='plant', mat='brique', teinte='brune', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_nuclear_a': _s(1, 'energie', cx=3, cy=3, centrale='nuclear', mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_wind_a': _s(1, 'energie', centrale='wind', mat='enduit', teinte='blanc', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_pylon_a': _s(1, 'energie', centrale='pylon', mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_solar_a': _s(1, 'energie', cx=5, cy=4, centrale='solar', mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_puits_a': _s(1, 'puits', puits='oil', mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
+    'spc_gaz_a': _s(1, 'puits', puits='gaz', mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
+    'eq_mall_a': _s(2, 'mall', cx=2, cy=2, mat='enduit', teinte='creme', pierre='creme', cadre='anthracite', toit=_ARD, panneau=(0.90, 0.86, 0.78), panneau2=(0.34, 0.14, 0.40)),
+    'spc_tv_a': _s(2, 'tv', mat='enduit', teinte='blanc', pierre='grise', cadre='anthracite', toit=_ARD, panneau=(0.88, 0.88, 0.90), panneau2=(0.14, 0.18, 0.40)),
 })
 
 
@@ -700,14 +753,15 @@ def construire_scene(id_, ppc, samples, hm, soleil, ciel):
     ok, mes = C.verifier_camera(sc, co, cam, CASE_M, cases, ppc)
     if not ok: raise RuntimeError('CAMERA ECHEC %s' % (mes,))
     if GPU: _gpu(sc)
-    cat = dict(CATALOGUE[id_]); eng = cat.pop('eng'); cat.pop('fl', None)
+    cat = dict(CATALOGUE[id_]); eng = cat.pop('eng'); cat.pop('fl', None); cat.pop('zk', None)
     M = materiaux_extra(L.materiaux_communs()); B = Bt(id_); rng = random.Random(abs(hash(id_)) % 1000 + 7 if False else sum(map(ord, id_)) + 7)
     if eng == 'v1':
         fn, _ = V1.TYPES[cat['typ']]; fn(B, M, rng, cat['var'])
     else:
-        cat['id'] = id_; fn = {'maison': maison_g, 'imm': imm_g, 'mod': moderne_g, 'eq': eq_g}[eng]; fn(B, M, rng, cat)
+        cat['id'] = id_; fn = {'maison': maison_g, 'imm': imm_g, 'mod': moderne_g, 'eq': eq_g, 'eq2': eq2_g}[eng]; fn(B, M, rng, cat)
     # compression verticale globale (échelle des sprites d'origine)
     zk = ZK * COMPRESSION.get(CATALOGUE[id_]['fl'], COMPRESSION[7]) if CATALOGUE[id_]['fl'] <= 7 else ZK * COMPRESSION[7]
+    if CATALOGUE[id_].get('zk'): zk = ZK * CATALOGUE[id_]['zk']      # tours : compression propre à la hauteur (le sprite d'origine fait 2,2 / 3,6 / 5,2 largeurs pour 25 / 40 / 60 étages)
     for sl in B.g.values(): sl['v'] = [(x, y, z * zk) for (x, y, z) in sl['v']]
     return sc, co, cam, B
 
