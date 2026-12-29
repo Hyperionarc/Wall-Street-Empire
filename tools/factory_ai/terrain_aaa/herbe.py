@@ -163,7 +163,7 @@ def herbe_tile(var, gain=1.10):
     tint = pfield(17, 3, 8130, var)
     fineF = pfield(95, 3, 8140, var)
     Yel = np.clip((midF - 0.40) * 3.4, 0, 1) * (0.35 + 0.65 * smoothstep(0.3, 0.7, slow))     # sécheresse / jaunissement [0,1]
-    Yel = np.clip(Yel * 0.85 + 0.10 * (tint - 0.5) * 2 + 0.55 * smoothstep(0.55, 0.72, slowV) * (1 - QN), 0, 1)
+    Yel = np.clip(Yel * 0.85 + 0.10 * (tint - 0.5) * 2 + 0.20 * smoothstep(0.55, 0.72, slowV) * (1 - QN), 0, 1)
     cool = smoothstep(0.45, 0.75, tint)
     # grandes formes (audit v2 : « herbe sans grande forme ») : plaques de 2 à 4 m plus claires / plus sombres, plaques de trèfle (vert franc clair) de 1 à 2 m, plaques de fleurs
     big = smoothstep(0.30, 0.70, pfield(4.5, 3, 8190, var)); big2 = smoothstep(0.35, 0.65, pfield(2.6, 3, 8195, var))
@@ -171,16 +171,16 @@ def herbe_tile(var, gain=1.10):
     cool = np.maximum(cool, cmask).astype(np.float32)
     fpatch = smoothstep(0.64, 0.76, pfield(11, 3, 8430, var)); fpc = pfield(5, 2, 8440, var)
     # densité locale (sol visible dans les creux, sol nu dans les zones piétinées)
-    thin = pfield(7, 3, 8150, var)
+    thin = pfield(12, 3, 8150, var)
     bare = np.zeros((NB, NB), np.float32)
     if var % 3 == 2 or var >= 4:
         r2 = np.random.default_rng(8200 + var)
         for k in range(1 + (var >= 4)):
             cx, cy = r2.uniform(-2.8, 2.8, 2)
-            d = np.hypot(XN - cx, YN - cy) / r2.uniform(0.35, 0.7)
+            d = np.hypot(XN - cx, YN - cy) / r2.uniform(0.25, 0.45)
             bare = np.maximum(bare, np.clip(1 - d, 0, 1) * (0.6 + 0.8 * (fbm(14, 3, 8210 + var + k) - 0.5)))
         bare = np.clip(bare * (1 - QN) * 0.7, 0, 1)
-    dens = np.clip(0.97 + (thin - 0.5) * 2.4, 0.40, 1.0) * (1 - 0.92 * smoothstep(0.15, 0.55, bare))
+    dens = np.clip(0.97 + (thin - 0.5) * 1.6, 0.50, 1.0) * (1 - 0.92 * smoothstep(0.15, 0.55, bare))
     # ---------- sol
     soilc = lerp(lerp(SOIL_LIGHT, DRY_TIP * 0.75, 0.5)[None, None], SOIL[None, None], smoothstep(0.45, 0.8, fineF)[..., None] * 0.5) * (0.85 + 0.25 * pfield(40, 3, 8160, var)[..., None])
     col = soilc.astype(np.float32); cov = np.zeros((NB, NB), np.float32)
@@ -193,7 +193,7 @@ def herbe_tile(var, gain=1.10):
     clumps = {}
     for li, (nm, sp, (r0, r1), ns, (l0, l1), wd) in enumerate(LAY):
         x, y, u = pick(sp, 8300 + li * 11, var, keepf=lambda x, y: np.clip(samp(dens, x, y) * (1.25 if li == 0 else 0.72 if li == 3 else 1.0), 0, 1) ** (1.0 if li < 2 else 0.8))
-        n = len(x); R = lerp(r0, r1, rng.random(n)); tone = rng.uniform(0.88, 1.14, n) * (0.90 + 0.20 * samp(big, x, y)) * (0.95 + 0.10 * samp(big2, x, y)) * (1 + 0.10 * samp(cmask, x, y))
+        n = len(x); R = lerp(r0, r1, rng.random(n)); tone = rng.uniform(0.88, 1.14, n) * (0.96 + 0.08 * samp(big, x, y)) * (0.97 + 0.06 * samp(big2, x, y)) * (1 + 0.10 * samp(cmask, x, y))
         Yc = np.clip(samp(Yel, x, y) + rng.normal(0, 0.10, n), 0, 1); cc = np.clip(samp(cool, x, y) + rng.normal(0, 0.15, n), 0, 1)
         clumps[nm] = dict(x=x, y=y, R=R, tone=tone, Y=Yc, cool=cc)
         # traits : s par touffe
@@ -233,7 +233,7 @@ def herbe_tile(var, gain=1.10):
         peb = voro_peb(var)
         col = lerp(col, lerp(SOIL[None, None], SOIL_LIGHT[None, None], 0.35 + 0.5 * peb[..., None]) * (0.9 + 0.2 * fineF[..., None]), (0.85 * bm)[..., None])
     # ---------- occlusion cuite : creux plus sombres ; léger gradient de clarté (taches lentes) et de teinte
-    col = col * (0.84 + 0.24 * cov[..., None]) * (1 + (slow - 0.5) * 1.5)[..., None]
+    col = col * (0.84 + 0.24 * cov[..., None]) * (1 + (slow - 0.5) * 0.7)[..., None]
     col = col * (1 + (fineF[..., None] - 0.5) * 0.10)
     mott = pfield(26, 3, 8170, var); mott2 = pfield(58, 2, 8180, var)   # moucheté de 20 à 60 cm : lisible au zoom du jeu (touffes, creux)
     col = col * (0.90 + 0.20 * smoothstep(0.25, 0.75, mott))[..., None] * (0.95 + 0.10 * mott2)[..., None]   # v3 : moins de contraste propre à la tuile (la variation vient du monde, sinon damier à la période de la tuile)

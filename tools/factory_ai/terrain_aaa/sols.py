@@ -261,16 +261,17 @@ def pave_tile(var):
     pw, ph = [(1.00, 0.50), (1.25, 0.625), (0.80, 0.40), (1.00, 0.50), (0.80, 0.80), (1.25, 0.625), (1.00, 0.50), (1.67, 0.833), (0.80, 0.40)][var % 9]   # v3 : briques de 80 cm à 1,67 m (une brique = 7 à 15 px en jeu ; les formats précédents, 2 à 5 px, donnaient le moiré)   # v2 : formats lisibles à l'échelle du jeu (pavé de 20 x 10 cm = 2 px : moiré)
     dj, cid, ci, ri, fx, fy = C.slabs(pw, ph, 0.014, 71, bond=(var % 9 != 4))
     # pavés : distance au joint -> arrondi
-    PAL = [rgb('#a8a093'), rgb('#b5ab99'), rgb('#9c9588'), rgb('#bdb29e'), rgb('#aa9f8f'), rgb('#a3a39d')] if var % 2 == 0 else [rgb('#ae9981'), rgb('#baa68c'), rgb('#a09080'), rgb('#bfad95'), rgb('#9b8e80'), rgb('#ab9f8b')]
+    PAL = [rgb('#aba392'), rgb('#b6ab98'), rgb('#9f978a'), rgb('#bcb19d'), rgb('#ab9f8e'), rgb('#a6a198')]   # v4 : une seule palette (plus de plaques gris-bleu / beige de tons trop différents)
     pal = np.stack(PAL)
     pc = pal[np.clip((cid * len(PAL)).astype(int), 0, len(PAL) - 1)]
     mot = ext(fbm(7, 5, 711)); fine = ext(vnoise(480, 712)); mid = ext(fbm(60, 3, 713))
-    a = pc * lerp(0.86, 1.10, ((cid * 977) % 1.0))[..., None] * (0.90 + 0.20 * mot[..., None]) * (1 + (fine[..., None] - 0.5) * 0.04) * (1 + (mid[..., None] - 0.5) * 0.16)
+    a = pc * lerp(0.90, 1.08, ((cid * 977) % 1.0))[..., None] * (0.90 + 0.20 * mot[..., None]) * (1 + (fine[..., None] - 0.5) * 0.04) * (1 + (mid[..., None] - 0.5) * 0.16)
     # bandes d'ornement : deux rangs de pavés sombres tous les 2,5 m
     band = (np.abs(np.mod(Y + 5.0, 5.0)) < ph * 1.0) if var % 3 != 2 else (np.abs(np.mod(X + 5.0, 5.0)) < ph * 1.0)
-    a = np.where(band[..., None], a * np.array([0.76, 0.75, 0.76])[None, None], a)
+    a = np.where(band[..., None], a * np.array([0.90, 0.90, 0.90])[None, None], a)
     # bord de pavé plus clair (arête usée), centre légèrement salé
     a = a * (1 + 0.10 * smoothstep(0.01, 0.025, dj) * (1 - smoothstep(0.025, 0.05, dj)))[..., None]
+    a = a * (1 + 0.13 * (((fx < 0.035) | (fy < 0.035)).astype(np.float32)))[..., None] * (1 - 0.14 * (((pw - fx < 0.035) | (ph - fy < 0.035)).astype(np.float32)))[..., None]   # v4 : arêtes de pavé (lumière NO, ombre SE) : pavés nets, plus flous
     jt = 1 - smoothstep(0.010, 0.034, dj)   # v3 : joints de sable ~4 cm, plus sombres
     sand = rgb('#6f6353')
     a = lerp(a, sand[None, None] * (0.8 + 0.4 * fine[..., None]), (0.95 * jt)[..., None])
