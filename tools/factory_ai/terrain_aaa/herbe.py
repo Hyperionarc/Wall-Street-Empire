@@ -79,7 +79,7 @@ SOIL = rgb('#5d4a30'); SOIL_LIGHT = rgb('#7a6444')
 
 def stroke_colors(Y, cool, tone, lay):
     """(base, pointe) des brins d'une touffe : Y = jaunissement/sécheresse [0,1], cool = vert froid [0,1], tone = facteur de clarté."""
-    tipg = lerp(GREEN_TIP, GREEN_COOL * 1.25, cool[:, None] * 0.5)
+    tipg = lerp(GREEN_TIP, GREEN_COOL * 1.25, cool[:, None] * 0.7)
     tip = lerp(tipg, lerp(YEL_TIP, DRY_TIP, np.clip(Y[:, None] * 1.4 - 0.4, 0, 1)), np.clip(Y[:, None], 0, 1) * 0.85)
     bas = lerp(lerp(GREEN_BASE, GREEN_MID, 0.25), DRY_BASE, np.clip(Y[:, None] * 1.3 - 0.2, 0, 1) * 0.7)
     return bas * tone[:, None] * 0.85, tip * tone[:, None]
@@ -165,6 +165,11 @@ def herbe_tile(var, gain=1.10):
     Yel = np.clip((midF - 0.40) * 3.4, 0, 1) * (0.35 + 0.65 * smoothstep(0.3, 0.7, slow))     # sécheresse / jaunissement [0,1]
     Yel = np.clip(Yel * 0.85 + 0.10 * (tint - 0.5) * 2 + 0.55 * smoothstep(0.55, 0.72, slowV) * (1 - QN), 0, 1)
     cool = smoothstep(0.45, 0.75, tint)
+    # grandes formes (audit v2 : « herbe sans grande forme ») : plaques de 2 à 4 m plus claires / plus sombres, plaques de trèfle (vert franc clair) de 1 à 2 m, plaques de fleurs
+    big = smoothstep(0.30, 0.70, pfield(4.5, 3, 8190, var)); big2 = smoothstep(0.35, 0.65, pfield(2.6, 3, 8195, var))
+    clov = pfield(6, 3, 8400, var); cmask = smoothstep(0.52, 0.66, clov)
+    cool = np.maximum(cool, cmask).astype(np.float32)
+    fpatch = smoothstep(0.64, 0.76, pfield(11, 3, 8430, var)); fpc = pfield(5, 2, 8440, var)
     # densité locale (sol visible dans les creux, sol nu dans les zones piétinées)
     thin = pfield(7, 3, 8150, var)
     bare = np.zeros((NB, NB), np.float32)
@@ -188,7 +193,7 @@ def herbe_tile(var, gain=1.10):
     clumps = {}
     for li, (nm, sp, (r0, r1), ns, (l0, l1), wd) in enumerate(LAY):
         x, y, u = pick(sp, 8300 + li * 11, var, keepf=lambda x, y: np.clip(samp(dens, x, y) * (1.25 if li == 0 else 0.72 if li == 3 else 1.0), 0, 1) ** (1.0 if li < 2 else 0.8))
-        n = len(x); R = lerp(r0, r1, rng.random(n)); tone = rng.uniform(0.88, 1.14, n)
+        n = len(x); R = lerp(r0, r1, rng.random(n)); tone = rng.uniform(0.88, 1.14, n) * (0.80 + 0.40 * samp(big, x, y)) * (0.93 + 0.14 * samp(big2, x, y)) * (1 + 0.10 * samp(cmask, x, y))
         Yc = np.clip(samp(Yel, x, y) + rng.normal(0, 0.10, n), 0, 1); cc = np.clip(samp(cool, x, y) + rng.normal(0, 0.15, n), 0, 1)
         clumps[nm] = dict(x=x, y=y, R=R, tone=tone, Y=Yc, cool=cc)
         # traits : s par touffe
@@ -207,7 +212,6 @@ def herbe_tile(var, gain=1.10):
             acc += a_; accc += c_
         col, cov = over(col, cov, acc, accc, gain=1.0 if li < 2 else 0.9)
     # ---------- trèfle (disques clairs, en plaques) et fleurs sauvages discrètes
-    clov = pfield(6, 3, 8400, var); cmask = smoothstep(0.52, 0.66, clov)
     cx, cy, cu = pick(0.045, 8410, var, keepf=lambda x, y: samp(cmask, x, y) * 0.55)
     if len(cx):
         cc_ = lerp(rgb('#5a9438')[None], rgb('#8ec455')[None], rng.random((len(cx), 1))).astype(np.float32)
@@ -239,6 +243,7 @@ def herbe_tile(var, gain=1.10):
     alb = ext(np.clip(col, 0, 1).astype(np.float32)); hh = ext(h.astype(np.float32))
     rou = np.full((NE, NE), 0.86, np.float32) - 0.05 * ext(Yel.astype(np.float32))
     # ---------- brins 3D (hauteur de sol échantillonnée sur h)
+    clumps['_big'] = big; clumps['_fp'] = fpatch; clumps['_fpc'] = fpc
     tv = herbe3d(var, clumps, dens, Yel, cool, h, rng, gain)
     return dict(alb=alb, rou=rou.astype(np.float32), h=hh, tufts=tv, trans=float(os.environ.get("TRANS","0.14")))
 
@@ -246,6 +251,25 @@ def herbe_tile(var, gain=1.10):
 def voro_peb(var):
     f1, f2, idn = C.voronoi(60, 8600 + var)
     return (smoothstep(0.35, 0.10, f1) * (idn > 0.5)).astype(np.float32)
+
+
+def wrap_items(V, F, Cc, nv, band=0.75):
+    """Duplique, de l'autre côté de la tuile, les objets (groupes de nv sommets consécutifs) proches d'un bord : la marge PAD du rendu (0,24 m au-delà de la tuile) reçoit alors de vrais brins,
+    sans quoi elle ne montre que le sol clair (liseré +25 % de luminance mesuré par l'audit sur le bord de chaque losange)."""
+    n = len(V) // nv; fpi = len(F) // n
+    cen = V.reshape(n, nv, 3).mean(1); Vo = [V]; Fo = [F]; Co = [Cc]; off = len(V)
+    for sx in (-1, 0, 1):
+        for sy in (-1, 0, 1):
+            if sx == 0 and sy == 0: continue
+            m = np.ones(n, bool)
+            if sx: m &= (cen[:, 0] * sx > HALF - band)
+            if sy: m &= (cen[:, 1] * sy > HALF - band)
+            idx = np.nonzero(m)[0]
+            if len(idx) == 0: continue
+            vi = (idx[:, None] * nv + np.arange(nv)[None, :]).ravel(); fi = (idx[:, None] * fpi + np.arange(fpi)[None, :]).ravel()
+            Vs = V[vi].copy(); Vs[:, 0] -= sx * 2 * HALF; Vs[:, 1] -= sy * 2 * HALF
+            Vo.append(Vs); Fo.append(F[fi] - (idx.repeat(fpi) * nv).astype(np.int32)[:, None] + (off + np.repeat(np.arange(len(idx)), fpi) * nv).astype(np.int32)[:, None]); Co.append(Cc[vi]); off += len(vi)
+    return np.concatenate(Vo), np.concatenate(Fo), np.concatenate(Co)
 
 
 def herbe3d(var, clumps, dens, Yel, cool, h, rng, gain):
@@ -261,7 +285,7 @@ def herbe3d(var, clumps, dens, Yel, cool, h, rng, gain):
         Lb = rng.uniform(h0, h1, m) * (0.8 + 0.4 * c['tone'][rep] - 0.4) * (1.0 - 0.25 * c['Y'][rep])
         bz = samp(h, bx, by) - 0.004
         b0, b1 = stroke_colors(np.clip(c['Y'][rep] + rng.normal(0, 0.07, m), 0, 1), c['cool'][rep], c['tone'][rep] * rng.uniform(0.9, 1.1, m), 1)
-        parts.append(blades(bx, by, bz, a + rng.normal(0, 0.2, m), rng.uniform(ln0, ln1, m), Lb, np.full(m, w) * rng.uniform(0.8, 1.25, m), b0 * 0.55 * gain, b1 * gain * 1.05, K=K))
+        parts.append(wrap_items(*blades(bx, by, bz, a + rng.normal(0, 0.2, m), rng.uniform(ln0, ln1, m), Lb, np.full(m, w) * rng.uniform(0.8, 1.25, m), b0 * 0.55 * gain, b1 * gain * 1.05, K=K), 2 * (K + 1)))
     # poils isolés (gazon ras) : nombreux, courts
     fx, fy, fu = pick(0.045, 8700, var, keepf=lambda x, y: np.clip(samp(dens, x, y), 0, 1))
     m = len(fx)
@@ -269,7 +293,23 @@ def herbe3d(var, clumps, dens, Yel, cool, h, rng, gain):
         Yc = np.clip(samp(Yel, fx, fy) + rng.normal(0, 0.08, m), 0, 1); cc = samp(cool, fx, fy)
         b0, b1 = stroke_colors(Yc, cc, rng.uniform(0.9, 1.12, m), 1)
         a = rng.uniform(0, 2 * np.pi, m); bz = samp(h, fx, fy) - 0.003
-        parts.append(blades(fx, fy, bz, a, rng.uniform(0.3, 0.9, m), rng.uniform(0.030, 0.075, m), np.full(m, 0.0055) * rng.uniform(0.8, 1.3, m), b0 * 0.55 * gain, b1 * gain * 1.05, K=2))
+        parts.append(wrap_items(*blades(fx, fy, bz, a, rng.uniform(0.3, 0.9, m), rng.uniform(0.030, 0.075, m), np.full(m, 0.0055) * rng.uniform(0.8, 1.3, m), b0 * 0.55 * gain, b1 * gain * 1.05, K=2), 6))
+    # plaques de fleurs sauvages (lisibles à l'échelle du jeu : une plaque de ~1 m = ~9 px) : fleurs plus grosses, sur tiges hautes, une teinte dominante par plaque
+    px_, py_, pu_ = pick(0.075, 8860, var, keepf=lambda x, y: 0.80 * np.clip(samp(clumps['_fp'], x, y), 0, 1))
+    if len(px_):
+        m = len(px_); pcv = samp(clumps['_fpc'], px_, py_); kind = rng.random(m)
+        base = np.where((pcv < 0.38)[:, None], rgb('#fbf8ee')[None], np.where((pcv < 0.70)[:, None], rgb('#f6cf34')[None], rgb('#d28ad0')[None]))
+        mixc = np.where((kind < 0.22)[:, None], rgb('#ffffff')[None], base).astype(np.float32)
+        hz = rng.uniform(0.09, 0.20, m); bz = samp(h, px_, py_); fr = rng.uniform(0.020, 0.032, m)
+        ang = np.linspace(0, 2 * np.pi, 7)[:-1][None, :] + rng.uniform(0, 1, (m, 1))
+        ctr = np.stack([px_ + 0.01 * np.cos(rng.uniform(0, 6.28, m)), py_, bz + hz], 1)
+        ring = np.stack([ctr[:, None, 0] + np.cos(ang) * fr[:, None], ctr[:, None, 1] + np.sin(ang) * fr[:, None], ctr[:, None, 2] + 0.25 * fr[:, None] * np.sin(ang * 2)], -1)
+        Vf = np.concatenate([ctr[:, None, :], ring], 1).reshape(-1, 3).astype(np.float32)
+        o = (np.arange(m) * 7)[:, None]; k3 = np.arange(0, 6, 2)[None, :]
+        Ff = np.stack([o + 0 * k3, o + 1 + k3, o + 2 + k3, o + 1 + (k3 + 2) % 6], -1).reshape(-1, 4).astype(np.int32)
+        Cf = np.repeat(mixc, 7, 0) * 1.05
+        Vs, Fs, Cs = blades(px_, py_, bz - 0.002, np.zeros(m), np.zeros(m), hz, np.full(m, 0.0018), np.tile(rgb('#3d5a22'), (m, 1)).astype(np.float32), np.tile(rgb('#5d8a2e'), (m, 1)).astype(np.float32), K=1)
+        parts.append(wrap_items(Vf, Ff, Cf, 7)); parts.append(wrap_items(Vs, Fs, Cs, 4))
     # petites fleurs 3D (disques légèrement inclinés au bout d'une courte tige : reflets) -- discrètes
     fx, fy, fu = pick(0.42, 8800, var, keepf=lambda x, y: np.full(len(x), 0.55))
     if len(fx):
@@ -286,7 +326,7 @@ def herbe3d(var, clumps, dens, Yel, cool, h, rng, gain):
         Cf = np.repeat(fc, 7, 0)
         # tige
         Vs, Fs, Cs = blades(fx, fy, bz - 0.002, np.zeros(m), np.zeros(m), hz, np.full(m, 0.0016), np.tile(rgb('#3d5a22'), (m, 1)).astype(np.float32), np.tile(rgb('#5d8a2e'), (m, 1)).astype(np.float32), K=1)
-        parts.append((Vf, Ff, Cf)); parts.append((Vs, Fs, Cs))
+        parts.append(wrap_items(Vf, Ff, Cf, 7)); parts.append(wrap_items(Vs, Fs, Cs, 4))
     V = []; F = []; Cc = []; off = 0
     for (v, f, c) in parts:
         V.append(v); F.append(f + off); Cc.append(c); off += len(v)

@@ -211,29 +211,32 @@ def beton_tile(var):
     size = [2.5, 2.5, 2.0, 2.5, 1.25, 2.0, 2.5, 1.25, 5.0][var % 9]
     dj, cid, col_i, row_i, fx, fy = C.slabs(size, size, 0.05, 61)
     mot = ext(fbm(6, 5, 611)); fine = ext(vnoise(460, 612)); mid = ext(fbm(48, 3, 613))
-    tone = lerp(0.93, 1.05, cid)
+    tone = lerp(0.89, 1.08, cid)
     tint = np.where((cid > 0.68)[..., None], CONC_W[None, None], np.where((cid < 0.25)[..., None], CONC_C[None, None], CONC[None, None]))
-    a = tint * tone[..., None] * (0.90 + 0.18 * mot[..., None]) * (1 + (fine[..., None] - 0.5) * 0.12) * (1 + (mid[..., None] - 0.5) * 0.10)
+    a = tint * tone[..., None] * (0.86 + 0.28 * mot[..., None]) * (1 + (fine[..., None] - 0.5) * 0.05) * (1 + (mid[..., None] - 0.5) * 0.20)   # v2 : peu de grain fin (moiré à l'échelle du jeu), plus de variation par plaques de 0,3 à 2 m
     # balayage / dégradé de dalle : bords plus sombres (salissure) et centre lavé
     edge_d = np.minimum(np.minimum(fx, size - fx), np.minimum(fy, size - fy))
-    a = a * (1 - 0.14 * np.exp(-edge_d / 0.35)[..., None] * (0.4 + 0.6 * mot[..., None]))
+    a = a * (1 - 0.24 * np.exp(-edge_d / 0.30)[..., None] * (0.4 + 0.6 * mot[..., None]))   # bords de dalle salis, épaufrures
     # granulats
-    a = a + ((ext(vnoise(512, 614)) > 0.9)[..., None]) * 0.03
-    jt = 1 - smoothstep(0.012, 0.034, dj)
-    a = lerp(a, JNT[None, None] * (0.8 + 0.4 * fine[..., None]), (0.82 * jt)[..., None])
+    jt = 1 - smoothstep(0.016, 0.050, dj)   # v2 : joints de ~7 cm (lisibles à 9 px/m), sombres
+    a = lerp(a, JNT[None, None] * (0.8 + 0.4 * fine[..., None]), (0.92 * jt)[..., None])
+    chip = smoothstep(0.62, 0.80, ext(vnoise(70, 616))) * (1 - smoothstep(0.0, 0.16, edge_d)) * em   # épaufrures au bord des dalles
+    a = a * (1 - 0.30 * chip[..., None])
     # variantes : fissures, taches, réparation, herbes dans les joints
     groove = np.zeros((NE, NE), np.float32); dark = np.zeros((NE, NE), np.float32)
     ncr = [1, 2, 3, 2, 4, 1, 3, 2, 2][var % 9]
     for k in range(ncr):
-        groove = np.maximum(groove, C.crack(rng, rng.uniform(-3.5, 3.5), rng.uniform(-3.5, 3.5), rng.uniform(0, 6.28), rng.uniform(1.0, 2.8), width=rng.uniform(0.007, 0.013)))
+        groove = np.maximum(groove, C.crack(rng, rng.uniform(-3.5, 3.5), rng.uniform(-3.5, 3.5), rng.uniform(0, 6.28), rng.uniform(1.0, 2.8), width=rng.uniform(0.016, 0.030)))
     groove *= em
     for k in range(2 + var % 3):
         cx, cy = rng.uniform(-3.8, 3.8, 2)
         dark = np.maximum(dark, 0.55 * C.blob(cx, cy, rng.uniform(0.2, 0.7), rng.uniform(0.2, 0.5), rng.uniform(0, 3), 0.7, ext(vnoise(6, int(rng.integers(1e6))))) * em)
-    if var % 9 in (3, 6):   # plaque de regard carrée
-        cx, cy = rng.uniform(-2.5, 2.5, 2)
-        sq = (np.abs(X - cx) < 0.3) & (np.abs(Y - cy) < 0.3)
-        a = np.where(sq[..., None], np.array([0.20, 0.20, 0.22])[None, None] * (0.8 + 0.4 * fine[..., None]), a)
+    if var % 9 in (3, 6):   # v2 : tampon de regard rond en fonte (couvercle, couronne claire, quadrillage) : mobilier lisible à 100 %
+        cx, cy = rng.uniform(-2.2, 2.2, 2); rr_ = np.hypot(X - cx, Y - cy)
+        cov_ = np.where(rr_ < 0.40, 1.0, 0.0)[..., None]; ring = ((rr_ > 0.36) & (rr_ < 0.46))[..., None]
+        grid = (((np.abs(np.mod(X - cx, 0.09)) < 0.015) | (np.abs(np.mod(Y - cy, 0.09)) < 0.015)) & (rr_ < 0.34))[..., None]
+        a = np.where(rr_[..., None] < 0.46, np.where(cov_ > 0, np.array([0.23, 0.23, 0.25])[None, None] * (1.0 + 0.35 * grid) * (0.85 + 0.3 * fine[..., None]), a * 0.55), a)
+        a = np.where(ring & (rr_[..., None] > 0.40), np.array([0.36, 0.35, 0.34])[None, None], a)
     a = a * (1 - 0.5 * np.clip(groove, 0, 1)[..., None]) * (1 - 0.45 * dark[..., None])
     # mousse / saleté dans les joints
     moss = jt * smoothstep(0.55, 0.8, ext(vnoise(22, 615))) * em
@@ -255,21 +258,21 @@ def beton_tile(var):
 def pave_tile(var):
     rng = np.random.default_rng(700 + var)
     em = C.edge_mask(1.2)
-    pw, ph = [(0.20, 0.10), (0.24, 0.12), (0.20, 0.10), (0.30, 0.15), (0.20, 0.20), (0.25, 0.125), (0.20, 0.10), (0.40, 0.20), (0.20, 0.10)][var % 9]
+    pw, ph = [(0.50, 0.25), (0.60, 0.30), (0.40, 0.20), (0.50, 0.25), (0.40, 0.40), (0.60, 0.30), (0.50, 0.25), (0.80, 0.40), (0.40, 0.20)][var % 9]   # v2 : formats lisibles à l'échelle du jeu (pavé de 20 x 10 cm = 2 px : moiré)
     dj, cid, ci, ri, fx, fy = C.slabs(pw, ph, 0.014, 71, bond=(var % 9 != 4))
     # pavés : distance au joint -> arrondi
     PAL = [rgb('#a8a093'), rgb('#b5ab99'), rgb('#9c9588'), rgb('#bdb29e'), rgb('#aa9f8f'), rgb('#a3a39d')] if var % 2 == 0 else [rgb('#ae9981'), rgb('#baa68c'), rgb('#a09080'), rgb('#bfad95'), rgb('#9b8e80'), rgb('#ab9f8b')]
     pal = np.stack(PAL)
     pc = pal[np.clip((cid * len(PAL)).astype(int), 0, len(PAL) - 1)]
     mot = ext(fbm(7, 5, 711)); fine = ext(vnoise(480, 712)); mid = ext(fbm(60, 3, 713))
-    a = pc * lerp(0.93, 1.06, ((cid * 977) % 1.0))[..., None] * (0.92 + 0.16 * mot[..., None]) * (1 + (fine[..., None] - 0.5) * 0.18) * (1 + (mid[..., None] - 0.5) * 0.12)
+    a = pc * lerp(0.86, 1.10, ((cid * 977) % 1.0))[..., None] * (0.90 + 0.20 * mot[..., None]) * (1 + (fine[..., None] - 0.5) * 0.08) * (1 + (mid[..., None] - 0.5) * 0.18)
     # bandes d'ornement : deux rangs de pavés sombres tous les 2,5 m
     band = (np.abs(np.mod(Y + 5.0, 5.0)) < ph * 1.0) if var % 3 != 2 else (np.abs(np.mod(X + 5.0, 5.0)) < ph * 1.0)
-    a = np.where(band[..., None], a * np.array([0.84, 0.83, 0.83])[None, None], a)
+    a = np.where(band[..., None], a * np.array([0.76, 0.75, 0.76])[None, None], a)
     # bord de pavé plus clair (arête usée), centre légèrement salé
     a = a * (1 + 0.10 * smoothstep(0.01, 0.025, dj) * (1 - smoothstep(0.025, 0.05, dj)))[..., None]
-    jt = 1 - smoothstep(0.003, 0.016, dj)
-    sand = rgb('#8a7c66')
+    jt = 1 - smoothstep(0.006, 0.026, dj)   # v2 : joints de sable ~4 cm, plus sombres
+    sand = rgb('#6f6353')
     a = lerp(a, sand[None, None] * (0.8 + 0.4 * fine[..., None]), (0.95 * jt)[..., None])
     moss = jt * smoothstep(0.5, 0.8, ext(vnoise(26, 715))) * em
     a = lerp(a, rgb('#4c6b2b')[None, None], (0.5 * moss)[..., None])
@@ -290,8 +293,7 @@ def asphalte_tile(var):
     rng = np.random.default_rng(800 + var)
     em = C.edge_mask(1.4)
     mot = ext(fbm(5, 5, 11)); mot2 = ext(fbm(14, 4, 12)); speck = ext(vnoise(330, 13)); speck2 = ext(vnoise(512, 14))
-    a = ASPHL[None, None] * (0.86 + 0.34 * mot[..., None]) * (0.94 + 0.12 * mot2[..., None]) * (1 + ((speck - 0.5) * 0.30 + (speck2 - 0.5) * 0.18)[..., None])
-    a = a + (speck2 > 0.86)[..., None] * 0.045
+    a = ASPHL[None, None] * (0.80 + 0.46 * mot[..., None]) * (0.90 + 0.20 * mot2[..., None]) * (1 + ((speck - 0.5) * 0.12 + (speck2 - 0.5) * 0.05)[..., None])   # v2 : grain fin réduit (moiré), plaques de 0,5 à 2 m plus marquées
     # taches d'huile là où se garent les voitures
     paint = np.zeros((NE, NE), np.float32); groove = np.zeros((NE, NE), np.float32); dark = np.zeros((NE, NE), np.float32); patch = np.zeros((NE, NE), np.float32)
     wear = ext(fbm(40, 4, 31)); wear = smoothstep(0.30, 0.62, wear)
@@ -299,8 +301,8 @@ def asphalte_tile(var):
         yb = -4.5 if var == 0 else 0.0
         for i in range(-2, 3):
             xl = i * 2.5
-            paint = np.maximum(paint, ((np.abs(X - xl) < 0.055) & (Y > yb) & (Y < yb + 4.5) & (np.abs(X) < 4.99)).astype(np.float32))
-        paint = np.maximum(paint, ((np.abs(Y - (yb + 4.5)) < 0.055) & (np.abs(X) < 4.99)).astype(np.float32))
+            paint = np.maximum(paint, ((np.abs(X - xl) < 0.085) & (Y > yb) & (Y < yb + 4.5) & (np.abs(X) < 4.99)).astype(np.float32))
+        paint = np.maximum(paint, ((np.abs(Y - (yb + 4.5)) < 0.085) & (np.abs(X) < 4.99)).astype(np.float32))
         for i in range(-2, 2):
             if rng.random() < 0.6:
                 cx = i * 2.5 + 1.25 + rng.normal(0, 0.1); cy = yb + 2.2
@@ -309,8 +311,8 @@ def asphalte_tile(var):
         xb = -4.5 if True else 0
         for i in range(-2, 3):
             yl = i * 2.5
-            paint = np.maximum(paint, ((np.abs(Y - yl) < 0.055) & (X > 0.0) & (X < 4.5) & (np.abs(Y) < 4.99)).astype(np.float32))
-        paint = np.maximum(paint, ((np.abs(X - 4.5) < 0.055) & (np.abs(Y) < 4.99)).astype(np.float32))
+            paint = np.maximum(paint, ((np.abs(Y - yl) < 0.085) & (X > 0.0) & (X < 4.5) & (np.abs(Y) < 4.99)).astype(np.float32))
+        paint = np.maximum(paint, ((np.abs(X - 4.5) < 0.085) & (np.abs(Y) < 4.99)).astype(np.float32))
         for i in range(-2, 2):
             if rng.random() < 0.6: dark = np.maximum(dark, 0.55 * C.blob(2.2, i * 2.5 + 1.25, 0.4, 0.45, 0, 0.7, ext(vnoise(6, int(rng.integers(1e6))))) * em)
     elif var == 2:   # cour de service : hachures jaunes et flèche d'allée
@@ -319,7 +321,7 @@ def asphalte_tile(var):
             hatch = (np.abs((X - x0) - (Y - 1.0) * 0.9 + 0.0) < 0.12) & (np.abs(Y - 1.0) < 1.2) & (np.abs(X) < 3.5)
             paint = np.maximum(paint, hatch.astype(np.float32))
     for k in range(2 + var % 4):
-        groove = np.maximum(groove, C.crack(rng, rng.uniform(-3.5, 3.5), rng.uniform(-3.5, 3.5), rng.uniform(0, 6.28), rng.uniform(1.0, 3.0), width=rng.uniform(0.008, 0.015)))
+        groove = np.maximum(groove, C.crack(rng, rng.uniform(-3.5, 3.5), rng.uniform(-3.5, 3.5), rng.uniform(0, 6.28), rng.uniform(1.0, 3.0), width=rng.uniform(0.018, 0.034)))
     if var >= 4:   # rustine d'enrobé
         cx, cy = rng.uniform(-2.5, 2.5, 2); rect = (np.abs(X - cx) < rng.uniform(0.7, 1.5)) & (np.abs(Y - cy) < rng.uniform(0.6, 1.2)); patch = rect.astype(np.float32) * em
     groove *= em
@@ -327,6 +329,14 @@ def asphalte_tile(var):
     pc = rgb('#e6e4da') if var != 2 else rgb('#dcb840')
     a = a * (1 - 0.35 * np.clip(groove, 0, 1)[..., None]) * (1 - 0.45 * dark[..., None])
     a = np.where(patch[..., None] > 0.5, a * 0.80, a)
+    if var in (2, 4, 5):   # v2 : bouche d'égout ronde (couvercle de fonte, couronne claire, quadrillage) et grille d'avaloir : mobilier lisible à 100 %
+        r3 = np.random.default_rng(850 + var); mx, my = r3.uniform(-2.5, 2.5, 2); rm = np.hypot(X - mx, Y - my)
+        grid = (((np.abs(np.mod(X - mx, 0.09)) < 0.015) | (np.abs(np.mod(Y - my, 0.09)) < 0.015)) & (rm < 0.33))[..., None]
+        a = np.where((rm < 0.40)[..., None], np.array([0.20, 0.20, 0.22])[None, None] * (1.0 + 0.4 * grid), a)
+        a = np.where(((rm >= 0.36) & (rm < 0.46))[..., None], np.array([0.33, 0.32, 0.31])[None, None], a)
+        gx, gy = mx + 2.0, my - 1.6
+        gr = ((np.abs(X - gx) < 0.42) & (np.abs(Y - gy) < 0.20))[..., None]; bars = (np.abs(np.mod(X - gx, 0.07)) < 0.02)[..., None]
+        a = np.where(gr, np.array([0.17, 0.17, 0.19])[None, None] * (1.0 + 0.8 * bars), a)
     a = lerp(a, pc[None, None] * (0.9 + 0.1 * mot[..., None]), pa[..., None])
     h = -0.012 * groove + 0.0035 * (speck - 0.5) + 0.006 * (mot2 - 0.5)
     rou = np.where(pa > 0.3, 0.72, 0.88).astype(np.float32)

@@ -19641,7 +19641,7 @@ function drawField(p, d, x, y) {
 }
 // Effets animés des gisements, lisibles de loin (façon Age of Empires) : l'or scintille, le fer brille, le pétrole jaillit en geysers
 function depStar(x, y, r, a, col) {   // étoile à quatre branches avec halo
-  ctx.globalAlpha = a; const g = ctx.createRadialGradient(x, y, 0, x, y, r * 1.6); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, 7); ctx.fill();
+  ctx.globalAlpha = TER_AAA ? a * 0.45 : a; const g = ctx.createRadialGradient(x, y, 0, x, y, r * 1.6); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, 7); ctx.fill();
   ctx.fillStyle = '#fffbe0'; ctx.beginPath(); ctx.moveTo(x, y - r * 1.5); ctx.lineTo(x + r * 0.22, y - r * 0.22); ctx.lineTo(x + r * 1.5, y); ctx.lineTo(x + r * 0.22, y + r * 0.22); ctx.lineTo(x, y + r * 1.5); ctx.lineTo(x - r * 0.22, y + r * 0.22); ctx.lineTo(x - r * 1.5, y); ctx.lineTo(x - r * 0.22, y - r * 0.22); ctx.closePath(); ctx.fill();
 }
 function depFx(k, cx, cy, now, x, y) {
@@ -19649,7 +19649,7 @@ function depFx(k, cx, cy, now, x, y) {
   if (k === 'gold') {
     ctx.globalCompositeOperation = 'lighter';
     const pulse = 0.6 + 0.4 * Math.sin(now / 340 + x * 1.7 + y);
-    const g = ctx.createRadialGradient(cx, cy - 6, 3, cx, cy - 6, 78); g.addColorStop(0, `rgba(255,220,90,${0.85 * pulse})`); g.addColorStop(0.5, `rgba(255,190,40,${0.35 * pulse})`); g.addColorStop(1, 'rgba(255,170,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy - 6, 78, 42, 0, 0, 7); ctx.fill();
+    const gk = TER_AAA ? 0.18 : 1, g = ctx.createRadialGradient(cx, cy - 6, 3, cx, cy - 6, TER_AAA ? 56 : 78); g.addColorStop(0, `rgba(255,220,90,${0.85 * gk * pulse})`); g.addColorStop(0.5, `rgba(255,190,40,${0.35 * gk * pulse})`); g.addColorStop(1, 'rgba(255,170,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy - 6, 78, 42, 0, 0, 7); ctx.fill();
     for (let i = 0; i < 6; i++) { const t = (now / 900 + hash(x, y, 20 + i)) % 1, a = Math.sin(Math.PI * t); depStar(cx + (hash(x, y, 30 + i) - 0.5) * 80, cy - 8 + (hash(y, x, 40 + i) - 0.5) * 34, 5 + 7 * a, a, 'rgba(255,230,120,1)'); }
     const sw = (now / 1700 + hash(x, y, 28)) % 1; if (sw < 0.3) { ctx.globalAlpha = Math.sin(Math.PI * sw / 0.3) * 0.9; ctx.fillStyle = 'rgba(255,250,210,1)'; ctx.beginPath(); ctx.ellipse(cx - 40 + sw / 0.3 * 80, cy - 10, 6, 18, 0.5, 0, 7); ctx.fill(); }   // reflet qui balaie le filon
   } else if (k === 'iron') {
@@ -20700,10 +20700,13 @@ function terBlobs(g, x0, y0, CH, cell, cfg) {   // taches circulaires douces pos
   const R = 11; g.save();
   for (let cy = Math.floor((y0 - R) / cell); cy <= Math.floor((y0 + CH + R) / cell); cy++) for (let cx = Math.floor((x0 - R) / cell); cx <= Math.floor((x0 + CH + R) / cell); cx++) {
     const h = hash(cx, cy, 211), q = cfg(h, hash(cx, cy, 212)); if (!q) continue;
-    const u = (cx + 0.15 + 0.7 * hash(cx, cy, 213)) * cell, v = (cy + 0.15 + 0.7 * hash(cx, cy, 214)) * cell, c = iso(u, v), r = q[0] * 93;
-    g.save(); g.translate(c.x, c.y); g.scale(1, 0.5); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
-    gr.addColorStop(0, 'rgba(' + q[1] + ',' + q[2] + ')'); gr.addColorStop(0.55, 'rgba(' + q[1] + ',' + (q[2] * 0.55).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + q[1] + ',0)');
-    g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore();
+    const u = (cx + 0.15 + 0.7 * hash(cx, cy, 213)) * cell, v = (cy + 0.15 + 0.7 * hash(cx, cy, 214)) * cell, c = iso(u, v), r0 = q[0] * 93;
+    for (let j = 0; j < 4; j++) {   // v2 : forme irrégulière = 4 disques doux décalés (rayons et positions par hachage), chute progressive de l'opacité : aucun bord net
+      const aj = hash(cx, cy, 220 + j) * 6.283, dj = r0 * 0.5 * hash(cx, cy, 230 + j), r = r0 * (0.5 + 0.55 * hash(cx, cy, 240 + j)), al = q[2] * 0.55;
+      g.save(); g.translate(c.x + Math.cos(aj) * dj, c.y + Math.sin(aj) * dj * 0.5); g.scale(1, 0.5); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      [[0, 1], [0.2, 0.86], [0.4, 0.58], [0.6, 0.30], [0.8, 0.10], [1, 0]].forEach(w => gr.addColorStop(w[0], 'rgba(' + q[1] + ',' + (al * w[1]).toFixed(3) + ')'));
+      g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore();
+    }
   }
   g.restore();
 }
@@ -20717,6 +20720,11 @@ function terOver(g, x0, y0, CH) {   // taches et bandes de tonte sur l'herbe ; s
   if (ng) {
     g.save(); g.clip(gs);
     terBlobs(g, x0, y0, CH, 7, (h, h2) => h < 0.30 ? null : h < 0.52 ? [4 + 5 * h2, '46,78,40', 0.30] : h < 0.68 ? [3.5 + 4 * h2, '178,186,120', 0.20] : null);
+    for (let y = y0 - 3; y < y0 + CH + 3; y++) for (let x = x0 - 3; x < x0 + CH + 3; x++) {   // v2 : l'herbe proche de la ville se réchauffe et se désature (la frontière ville / plaine n'est plus un saut de saturation)
+      if (!inb(x, y) || ZONE[idx(x, y)] === 1 || isRoad(x, y)) continue; let dm = 9; for (let dy = -3; dy <= 3 && dm > 1; dy++) for (let dx = -3; dx <= 3; dx++) { const nx = x + dx, ny = y + dy; if (inb(nx, ny) && ZONE[idx(nx, ny)] === 1) dm = Math.min(dm, Math.max(Math.abs(dx), Math.abs(dy))); }
+      if (dm > 3) continue; const c = iso(x + 0.5, y + 0.5), r = 150, al = 0.15 * (1 - (dm - 1) / 3.2); g.save(); g.translate(c.x, c.y); g.scale(1, 0.5); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      [[0, 1], [0.5, 0.6], [1, 0]].forEach(w => gr.addColorStop(w[0], 'rgba(196,176,128,' + (al * w[1]).toFixed(3) + ')')); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore();
+    }
     terBlobs(g, x0, y0, CH, 3, (h, h2) => h < 0.40 ? [1.6 + 2.2 * h2, h2 < 0.5 ? '92,120,58' : '70,92,44', 0.22] : null);
     g.fillStyle = 'rgba(255,248,210,.065)'; g.beginPath(); mown.forEach(p => terDia(g, p, 0)); g.fill();   // bandes de tonte (une case sur deux, dans les zones tondues)
     g.restore();
@@ -20727,23 +20735,26 @@ function terOver(g, x0, y0, CH) {   // taches et bandes de tonte sur l'herbe ; s
     g.restore();
   }
 }
-function terFringe(g, x0, y0, CH, o) {   // l'herbe déborde de quelques décimètres sur les cases voisines (trottoir, parcelle) : bord irrégulier au lieu de la coupe en losange
-  const D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function terStrip(g, x, y, k, t, o, amp, ink) {   // la case (x, y), de texture t, déborde sur sa voisine dans la direction k (0 +x, 1 -x, 2 +y, 3 -y) par un bord irrégulier continu d'une case à l'autre (phase = coordonnée monde)
+  const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = 30, pts = []; let ax, ay, bx, by; const ox = D[k][0], oy = D[k][1];
+  if (k === 0) { ax = x + 1; ay = y; bx = x + 1; by = y + 1; } else if (k === 1) { ax = x; ay = y; bx = x; by = y + 1; } else if (k === 2) { ax = x; ay = y + 1; bx = x + 1; by = y + 1; } else { ax = x; ay = y; bx = x + 1; by = y; }
+  pts.push(iso(ax - ox * 0.02, ay - oy * 0.02));
+  for (let i = 0; i <= N; i++) { const f = i / N, sw = (k < 2 ? y : x) + f, ph = (k >> 1) * 2.7 + (k & 1) * 1.3, d = amp * (0.27 + 1.0 * (0.5 + 0.5 * Math.sin(sw * 2.3 + ph)) * (0.62 + 0.38 * Math.sin(sw * 5.9 + ph * 2)) + 0.23 * Math.sin(sw * 14.3 + ph * 3)); pts.push(iso(ax + (bx - ax) * f + ox * d, ay + (by - ay) * f + oy * d)); }
+  pts.push(iso(bx - ox * 0.02, by - oy * 0.02));
+  g.save(); g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath(); g.clip();
+  const pn = iso(x + ox, y + oy); g.drawImage(t, pn.x - 66 - o, pn.y - o / 2, 132 + 2 * o, 66 + o);
+  g.restore();
+  g.save(); g.beginPath(); pts.slice(1, -1).forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.lineJoin = 'round'; g.strokeStyle = 'rgba(' + ink + ',.07)'; g.lineWidth = 7; g.stroke(); g.strokeStyle = 'rgba(' + ink + ',.10)'; g.lineWidth = 3.4; g.stroke(); g.restore();   // ourlet doux (mousse / terre), jamais de filet net
+}
+function terFringe(g, x0, y0, CH, o) {   // v2 : (1) l'herbe déborde de quelques décimètres sur trottoir, parcelle, gisement ; (2) entre deux parcelles de natures différentes, l'une mord sur l'autre (plus de plages rectangulaires à bord net)
+  const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], fam = n => n.replace(/_\d+$/, '');
   for (let y = y0 - 1; y <= y0 + CH; y++) for (let x = x0 - 1; x <= x0 + CH; x++) {
-    if (!inb(x, y) || isRoad(x, y)) continue; const n = gtKind(x, y)[0]; if (!TER_ISGRASS.test(n)) continue;
+    if (!inb(x, y) || isRoad(x, y)) continue; const n = gtKind(x, y)[0], gr = TER_ISGRASS.test(n), lo = TER_ISLOT.test(n); if (!gr && !lo) continue;
     const t = gtTex(n, false); if (!t) continue;
     for (let k = 0; k < 4; k++) {
       const nx = x + D[k][0], ny = y + D[k][1]; if (!inb(nx, ny)) continue; const nn = gtKind(nx, ny)[0];
-      if (!(isRoad(nx, ny) || TER_ISLOT.test(nn) || /^ta_gis/.test(nn))) continue;
-      const N = 14, pts = []; let ax, ay, bx, by; const ox = D[k][0], oy = D[k][1];
-      if (k === 0) { ax = x + 1; ay = y; bx = x + 1; by = y + 1; } else if (k === 1) { ax = x; ay = y; bx = x; by = y + 1; } else if (k === 2) { ax = x; ay = y + 1; bx = x + 1; by = y + 1; } else { ax = x; ay = y; bx = x + 1; by = y; }
-      pts.push(iso(ax - ox * 0.02, ay - oy * 0.02));
-      for (let i = 0; i <= N; i++) { const f = i / N, d = 0.015 + 0.075 * Math.pow(hash(x * 4 + k, y * 4 + i, 301), 1.4) + 0.02 * Math.sin(i * 1.9 + x + y); pts.push(iso(ax + (bx - ax) * f + ox * d, ay + (by - ay) * f + oy * d)); }
-      pts.push(iso(bx - ox * 0.02, by - oy * 0.02));
-      g.save(); g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath(); g.clip();
-      const pn = iso(x + ox, y + oy); g.drawImage(t, pn.x - 66 - o, pn.y - o / 2, 132 + 2 * o, 66 + o);
-      g.restore();
-      g.save(); g.beginPath(); pts.slice(1, -1).forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.strokeStyle = 'rgba(26,36,14,.28)'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke(); g.restore();
+      if (gr) { if (isRoad(nx, ny) || TER_ISLOT.test(nn) || /^ta_gis/.test(nn)) terStrip(g, x, y, k, t, o, 0.11, '46,58,26'); }
+      else if (!isRoad(nx, ny) && TER_ISLOT.test(nn) && fam(nn) !== fam(n) && !/^ta_(esplanade|hopital)/.test(n + nn) && hash(Math.min(x, nx) * 3 + Math.min(y, ny), Math.max(x, nx) + 7 * Math.max(y, ny), 321) < 0.5 === (k === 0 || k === 2)) terStrip(g, x, y, k, t, o, 0.13, '60,54,44');   // une seule des deux parcelles déborde, tirée au hasard par paire
     }
   }
 }
@@ -20756,8 +20767,13 @@ function terSilOf(im) {   // silhouette uniforme (alpha du sprite, teinte d'ombr
   const k = Math.min(1, 384 / w0); c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k)); c._k = k;
   const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgb(22,24,44)'; g.fillRect(0, 0, c.width, c.height); TER_SILC.set(im, c); return c;
 }
+function terShadowImg(im, bx, by, dx, dy, w, h, al) {   // ombre portée d'un sprite posé (arbre, rocher) : silhouette cisaillée par la hauteur depuis son pied (bx, by), soleil du jeu
+  const sc = im && terSilOf(im); if (!sc) return; const SU = 0.1143, SV = -0.05, kx = (SU - SV) * 66 / 8.99, ky = (SU + SV) * 33 / 8.99;
+  ctx.save(); ctx.globalAlpha *= al * 0.55; ctx.fillStyle = 'rgb(22,24,44)'; ctx.beginPath(); ctx.ellipse(bx + w * 0.05, by, w * 0.2, w * 0.075, 0, 0, 7); ctx.fill(); ctx.restore();   // ombre de contact (pied)
+  ctx.save(); ctx.transform(1, 0, -kx, -ky, kx * by, (1 + ky) * by); ctx.globalAlpha *= al; ctx.drawImage(sc, 0, 0, sc.width, sc.height * Math.min(1, Math.max(0.05, (by - dy) / h)), dx, dy, w, Math.min(h, by - dy)); ctx.restore();
+}
 function terAO(vr) {   // ombres portées au sol (soleil du jeu : propagation (0,80 ; 0,35 ; -0,70) -> par mètre de hauteur 0,114 case en u et -0,050 en v) + occlusion de contact au pied de chaque bâtiment
-  const seen = new Set(), e = [0.36, 0.29, 0.23, 0.17, 0.12, 0.07, 0.025], SU = 0.1143, SV = -0.05, items = [];
+  const seen = new Set(), e = Array.from({ length: 20 }, (_, i) => 0.02 + 0.34 * Math.pow(1 - i / 20, 1.5)), SU = 0.1143, SV = -0.05, items = [];
   eachVisible(vr, (x, y) => {
     const rc = S.grid[idx(x, y)]; if (!rc || rc.t === 'road' || rc.t === 'pylon' || rc.t === 'cable' || rc.t === 'pipeline') return;
     const a = anchorOf(rc); if (!a || seen.has(a) || a.t === 'road') return; seen.add(a);
@@ -20787,7 +20803,7 @@ function terAO(vr) {   // ombres portées au sol (soleil du jeu : propagation (0
     }
     for (let i = 0; i < e.length; i++) {   // contact : 7 couches, ~0,5 d'opacité cumulée au pied
       const q = e[i], x0 = a.x - q + 0.06, y0 = a.y - q - 0.03, x1 = a.x + w + q + 0.06, y1 = a.y + h + q - 0.03;
-      ctx.fillStyle = 'rgba(22,20,36,' + (i === e.length - 1 ? 0.12 : 0.07) + ')'; ctx.beginPath(); const A = iso(x0, y0), B = iso(x1, y0), Cc = iso(x1, y1), D = iso(x0, y1);
+      ctx.fillStyle = 'rgba(22,20,36,' + (i === e.length - 1 ? 0.05 : 0.024) + ')'; ctx.beginPath(); const A = iso(x0, y0), B = iso(x1, y0), Cc = iso(x1, y1), D = iso(x0, y1);
       ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(Cc.x, Cc.y); ctx.lineTo(D.x, D.y); ctx.closePath(); ctx.fill();
     }
   });
@@ -20809,11 +20825,21 @@ function terSpecial(x, y) {   // 1 = parvis du Mall (4 cases autour du bloc), 2 
   }
   const i = idx(x, y); return TER_SPZ.hop[i] ? 2 : TER_SPZ.esp[i] ? 1 : 0;
 }
+const TER_RAG = new Map();
+function terRag(x, y) {   // case de ville au contact de la campagne : rendue en herbe avec une probabilité décroissante (1 case : 0,5 ; 2 cases : 0,22), sans toucher aux routes, ni au Mall et à l'hôpital
+  terSpecial(x, y); if (TER_RAG.tt !== TER_SPZ.t) { TER_RAG.clear(); TER_RAG.tt = TER_SPZ.t; }   // cache aligné sur le rafraîchissement de terSpecial (la ville s'étend)
+  const i = idx(x, y); let v = TER_RAG.get(i); if (v !== undefined) return v; v = false;
+  if (!isRoad(x, y) && !terSpecial(x, y)) {
+    let dmin = 9; for (let dy = -2; dy <= 2 && dmin > 1; dy++) for (let dx = -2; dx <= 2; dx++) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = idx(nx, ny); if (ZONE[j] === 0 && !isRoad(nx, ny)) { const d = Math.max(Math.abs(dx), Math.abs(dy)); if (d < dmin) dmin = d; } }
+    v = dmin === 1 ? hash(x, y, 137) < 0.5 : dmin === 2 ? hash(x, y, 138) < 0.22 : false;
+  }
+  if (TER_RAG.size > 60000) TER_RAG.clear(); TER_RAG.set(i, v); return v;
+}
 function terLot(x, y) {   // matière de parcelle : îlots cohérents (bruit lisse), variante par aléa ; parvis du Mall et abords de l'hôpital en tuiles dédiées
   const sp = terSpecial(x, y), hs = hash(x, y, 135);
   if (sp === 1) { const n = 'ta_esplanade_' + [0, 0, 0, 1, 1, 2, 2, 5, 3, 4][Math.floor(hs * 10)]; if (terOk(n)) return n; }
   else if (sp === 2) { const n = 'ta_hopital_' + [0, 0, 1, 1, 0, 2, 3, 4][Math.floor(hs * 8)]; if (terOk(n)) return n; }
-  const q = gtNoise(x * 0.9 + 40, y * 0.9 + 17), k = q < 0.42 ? 'beton' : q < 0.74 ? 'pave' : 'asphalte', n = 'ta_' + k + '_' + Math.floor(hash(x, y, 133) * TER_LOT[k]);
+  const q = gtNoise(x * 0.9 + 40, y * 0.9 + 17) + (hash(x, y, 136) - 0.5) * 0.22, k = q < 0.48 ? 'beton' : q < 0.86 ? 'pave' : 'asphalte', n = 'ta_' + k + '_' + Math.floor(hash(x, y, 133) * TER_LOT[k]);
   return terOk(n) ? n : null;
 }
 function terGis(k, x, y) {   // sol de gisement AAA (butte de blocs 3D) : famille par minerai, variante par aléa ; null tant que la tuile n'est pas chargée
@@ -20847,11 +20873,21 @@ function gtWaterTex(n, rot, k) {   // eau assombrie vers le large : dégradé de
   gr.addColorStop(0, `rgba(16,52,104,${a(k - 0.5)})`); gr.addColorStop(1, `rgba(16,52,104,${a(k + 0.5)})`); g.fillStyle = gr; g.fillRect(0, 0, w, h); c.avg = t.avg; c._hd = n;
   return GT_MK[key] = c;
 }
-function gtPatch(n) {   // terre aux bords fondus (clairières) : dessinée plus grande que la case, elle déborde en douceur sur l'herbe voisine
-  const k = n + '~'; if (GT_MK[k]) return GT_MK[k];
+function gtPatch(n, v) {   // terre aux bords fondus (clairières) : dessinée plus grande que la case, elle déborde en douceur sur l'herbe voisine ; v (v2) : masque irrégulier (6 lobes doux décalés), trois variantes, au lieu de l'ellipse parfaite
+  const k = n + '~' + (v === undefined ? '' : v); if (GT_MK[k]) return GT_MK[k];
   const e = typeof P2_IMG !== 'undefined' && P2_IMG[n]; if (!e || !e.ok || !e.im.naturalWidth) return null;
   const w = e.im.naturalWidth, h = e.im.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-  g.drawImage(e.im, 0, 0, w, h); g.globalCompositeOperation = 'destination-in'; g.setTransform(1, 0, 0, 0.5, 0, 0);
+  g.drawImage(e.im, 0, 0, w, h); g.globalCompositeOperation = 'destination-in';
+  if (v !== undefined) {
+    const m = document.createElement('canvas'); m.width = w; m.height = h; const mg = m.getContext('2d'); let sd = 7 + 13 * v + n.length * 3; const rnd = () => (sd = (sd * 16807 + 11) % 2147483647) / 2147483647;
+    for (let j = 0; j < 6; j++) {
+      const cx = w * (0.5 + (rnd() - 0.5) * 0.46), cy = h * (0.5 + (rnd() - 0.5) * 0.36), r = w * (0.17 + 0.17 * rnd());
+      mg.save(); mg.translate(cx, cy); mg.scale(1, 0.5); const q = mg.createRadialGradient(0, 0, 0, 0, 0, r);
+      [[0, 1], [0.35, 0.92], [0.6, 0.6], [0.8, 0.25], [1, 0]].forEach(t => q.addColorStop(t[0], 'rgba(0,0,0,' + t[1] + ')')); mg.fillStyle = q; mg.fillRect(-r, -r, 2 * r, 2 * r); mg.restore();
+    }
+    g.drawImage(m, 0, 0); c._hd = n; return GT_MK[k] = c;
+  }
+  g.setTransform(1, 0, 0, 0.5, 0, 0);
   const gr = g.createRadialGradient(w / 2, h, 0, w / 2, h, w / 2); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.5, 'rgba(0,0,0,.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = gr; g.fillRect(0, 0, w, h * 2); c._hd = n; return GT_MK[k] = c;
 }
@@ -20869,7 +20905,9 @@ function gtKind(x, y) {   // [nom du sprite, tourné de 180°] de la case
   if (zn === 4) return [GT_QUAI[Math.floor(hash(x, y, 71) * 2)], false];
   if (zn === 2) return [p2Recolor('sol_terminal') ? 'sol_terminal' : 'sol_port_asphalte', false];   // terminal portuaire : béton clair (asphalte remappé, marquages conservés)
   if (MPQ.on && MPC[i] === 3) return ['rivage_sable', hash(x, y, 73) < 0.5];   // marina et plage : plage de la rive nord de la baie (même dans une ville qui a gagné la baie)
-  if (zn === 1) { if (TER_AAA) { const tn = terLot(x, y); if (tn) return [tn, false]; } return ['sol_ville_pave', false]; }
+  if (zn === 1) {
+    if (TER_AAA && !(x >= 0 && MPC && MPC[i]) && terRag(x, y)) { const tn = 'ta_herbe_' + Math.floor(hash(x, y, 77) * 6); if (terOk(tn)) return [tn, false]; }   // v2 : lisière ville / plaine irrégulière (plus de ligne droite)
+    if (TER_AAA) { const tn = terLot(x, y); if (tn) return [tn, false]; } return ['sol_ville_pave', false]; }
   if (gtWater(x + 1, y) || gtWater(x, y + 1) || gtWater(x, y - 1)) return ['rivage_sable', true];
   if (TER_AAA) { const dp = S && S.dep && S.dep[i]; if (dp) { const gn = terGis(dp.k, x, y); if (gn) return [gn, false]; } const tn = 'ta_herbe_' + Math.floor(hash(x, y, 77) * 6); if (terOk(tn)) return [tn, false]; }
   return [GT_GRASS[Math.floor(hash(x, y, 77) * 4)], false];
@@ -20906,9 +20944,10 @@ function gtBake(cx, cy, lv, flat, sig, old) {
   for (let y = y0; y < y0 + CH; y++) for (let x = x0; x < x0 + CH; x++) if (inb(x, y) ? !isRoad(x, y) : seaExt(x, y)) gtTile(g, x, y, o, flat);
   if (TER_AAA && !flat) terOver(g, x0, y0, CH);   // variation lente en monde : taches, bandes de tonte, usure des parcelles
   for (let y = y0 - 1; y <= y0 + CH; y++) for (let x = x0 - 1; x <= x0 + CH; x++) if (gtClearing(x, y)) {   // clairières (y compris celles des cases voisines qui débordent dans ce bloc)
-    const dp = S.dep && S.dep[idx(x, y)], pt = gtPatch(TER_AAA && terOk('ta_terre_0') ? 'ta_terre_' + Math.floor(hash(x, y, 79) * 4) : GT_DIRT[Math.floor(hash(x, y, 79) * 4)]), p = iso(x, y), k = dp ? 0.62 + 0.16 * hash(x, y, 81) : 0.85 + 0.35 * hash(x, y, 81);   // passe 55 : sous un gisement, terre fondue plus petite et plus légère (plus de grande tache brune cernée)
+    const dp = S.dep && S.dep[idx(x, y)], pt = TER_AAA && [0, 1, 2, 3].map(v => terOk('ta_terre_' + v)).every(Boolean) ? gtPatch('ta_terre_' + Math.floor(hash(x, y, 79) * 4), Math.floor(hash(x, y, 82) * 3)) : gtPatch(GT_DIRT[Math.floor(hash(x, y, 79) * 4)]), p = iso(x, y), k = dp ? 0.62 + 0.16 * hash(x, y, 81) : 0.85 + 0.35 * hash(x, y, 81);   // passe 55 : sous un gisement, terre fondue plus petite et plus légère (plus de grande tache brune cernée)
     g.globalAlpha = dp ? 0.45 + 0.25 * gtNoise(x * 2, y * 2) : 1;
-    if (flat || !pt) { g.globalAlpha *= 0.55; g.fillStyle = GT_FLAT.terre; g.beginPath(); g.ellipse(p.x, p.y + 33, 58 * k, 29 * k, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+    if (TER_AAA && !flat && !pt) { for (let j = 0; j < 4; j++) { const r = 70 * k * (0.5 + 0.5 * hash(x, y, 90 + j)), cx = p.x + (hash(x, y, 94 + j) - 0.5) * 56 * k, cy = p.y + 33 + (hash(x, y, 98 + j) - 0.5) * 24 * k; g.save(); g.translate(cx, cy); g.scale(1, 0.5); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); [[0, 0.30], [0.4, 0.22], [0.7, 0.08], [1, 0]].forEach(w => gr.addColorStop(w[0], 'rgba(132,104,72,' + w[1] + ')')); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); } }   // repli v2 (tuile de terre pas encore chargée) : taches douces, jamais l'ellipse à bord net
+    else if (flat || !pt) { g.globalAlpha *= 0.55; g.fillStyle = GT_FLAT.terre; g.beginPath(); g.ellipse(p.x, p.y + 33, 58 * k, 29 * k, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
     else g.drawImage(pt, p.x - 99 * k, p.y + 33 - 49.5 * k, 198 * k, 99 * k);
     g.globalAlpha = 1;
   }
@@ -20977,7 +21016,7 @@ function updateShips(dt) { const A = shipsAt(PY.clock != null ? PY.clock : perfo
 
 // --- Forêts et camps de bûcherons ---
 const P2_FOREST = ['foret_dense_a', 'foret_dense_b', 'foret_dense_c', 'foret_dense_a', 'foret_dense_b', 'foret_sapins_a', 'foret_sapins_b'], P2_TREES = ['arbre_isole_a', 'arbre_isole_b', 'arbre_isole_c', 'arbre_isole_d'];
-function drawDecorTree(p, x, y, dc) { const tn = P2_TREES[Math.floor(hash(x, y, 17) * P2_TREES.length)], te = P2_IMG[tn]; if (te && te.ok) { const k = 54 / 212, cy2 = p.y + 33 + dc.dy + 4; ctx.drawImage(te.im, p.x + dc.dx - 27, cy2 - 312 * k, 54, 312 * k); } else blit('tree', p.x - 16 + dc.dx, p.y + 33 - 42 + dc.dy); }   // arbre isolé du décor (HD, sinon atlas)
+function drawDecorTree(p, x, y, dc) { const tn = P2_TREES[Math.floor(hash(x, y, 17) * P2_TREES.length)], te = P2_IMG[tn]; if (te && te.ok) { const k = 54 / 212, cy2 = p.y + 33 + dc.dy + 4; if (TER_AAA) terShadowImg(te.im, p.x + dc.dx, cy2 - 2, p.x + dc.dx - 27, cy2 - 312 * k, 54, 312 * k, 0.36); ctx.drawImage(te.im, p.x + dc.dx - 27, cy2 - 312 * k, 54, 312 * k); } else blit('tree', p.x - 16 + dc.dx, p.y + 33 - 42 + dc.dy); }   // arbre isolé du décor (HD, sinon atlas)
 function drawForest(p, x, y, d) {
   { const nm = P2_FOREST[Math.floor(hash(x, y, 3) * P2_FOREST.length)], e = P2_IMG[nm]; if (e && e.ok) { const full = clamp(d.r / DEPOSITS.wood.res, 0.2, 1); ctx.globalAlpha *= 0.55 + 0.45 * full; p2Draw(nm, p, 1); return; } }   // forêt HD : une tuile de feuillus ou de sapins par case de bois, plus claire quand elle se vide
   const s = SP.tree; if (!s) return;
@@ -22065,9 +22104,11 @@ function mbEntrances(Q) {   // deux grandes entrées : hall vitré chaud, ailero
 function mbGround(Q, lite) {   // sol de l'emprise : dalle de pierre claire, joints, parvis de granit, bassin courbe (partie statique)
   const M = MB, flat = (u0, v0, u1, v1, z, col) => pQuad([Q(u0, v0, z), Q(u1, v0, z), Q(u1, v1, z), Q(u0, v1, z)], col);
   flat(0, 0, 10, 10, 0, '#b8b2a6'); flat(0.06, 0.06, 9.94, 9.94, 1, '#d9d4ca'); if (lite) return;
-  for (let k = 1; k < 10; k++) { flat(k - 0.015, 0.06, k + 0.015, 9.94, 1.2, 'rgba(120,112,100,.16)'); flat(0.06, k - 0.015, 9.94, k + 0.015, 1.2, 'rgba(120,112,100,.16)'); }
-  for (let v = 7; v < 9.9; v += 0.5) flat(M.ES.u0, v, M.ES.u1, v + 0.5, 1.4, Math.round(v * 2) % 2 ? '#ebe7de' : '#e2ddd2');   // parvis (sud) : granit clair en bandes
-  for (let u = 7; u < 9.9; u += 0.5) flat(u, M.EE.v0, u + 0.5, M.EE.v1, 1.4, Math.round(u * 2) % 2 ? '#e6e1d6' : '#ddd7cb');   // parvis (est)
+  const ter = TER_AAA && [0, 1, 2, 5].every(v => terOk('ta_esplanade_' + v));   // v2 : parvis en dalles de granit réelles (tuiles esplanade), les aplats de bandes ne restent qu'en filigrane
+  if (ter) for (let v = 0; v < 10; v++) for (let u = 0; u < 10; u++) { const t = gtTex('ta_esplanade_' + [0, 1, 2, 5, 0, 2, 1, 0][Math.floor(hash(u + 7, v + 3, 351) * 8)], false); if (t) { const c = Q(u, v, 1); ctx.drawImage(t, c[0] - 66 + 0.0, c[1] - 0.5, 132, 66.5); } }
+  if (!ter) for (let k = 1; k < 10; k++) { flat(k - 0.015, 0.06, k + 0.015, 9.94, 1.2, 'rgba(120,112,100,.16)'); flat(0.06, k - 0.015, 9.94, k + 0.015, 1.2, 'rgba(120,112,100,.16)'); }
+  for (let v = 7; v < 9.9; v += 0.5) flat(M.ES.u0, v, M.ES.u1, v + 0.5, 1.4, ter ? (Math.round(v * 2) % 2 ? 'rgba(235,231,222,.14)' : 'rgba(226,221,210,.10)') : (Math.round(v * 2) % 2 ? '#ebe7de' : '#e2ddd2'));   // parvis (sud) : granit clair en bandes
+  for (let u = 7; u < 9.9; u += 0.5) flat(u, M.EE.v0, u + 0.5, M.EE.v1, 1.4, ter ? (Math.round(u * 2) % 2 ? 'rgba(230,225,214,.14)' : 'rgba(221,215,203,.10)') : (Math.round(u * 2) % 2 ? '#e6e1d6' : '#ddd7cb'));   // parvis (est)
   flat(6.98, 7.18, 9.48, 9.62, 1.3, 'rgba(150,132,104,.13)'); for (let u = 7.0; u < 9.45; u += 0.25) flat(u, 7.18, u + 0.012, 9.62, 1.35, 'rgba(120,108,90,.12)');   // abords : sol du marché (pavés de grès en bandes)
   flat(M.ES.u0, 7, M.ES.u0 + 0.05, 9.9, 1.6, 'rgba(196,160,92,.5)'); flat(M.ES.u1 - 0.05, 7, M.ES.u1, 9.9, 1.6, 'rgba(196,160,92,.5)'); flat(7, M.EE.v0, 9.9, M.EE.v0 + 0.05, 1.6, 'rgba(196,160,92,.5)'); flat(7, M.EE.v1 - 0.05, 9.9, M.EE.v1, 1.6, 'rgba(196,160,92,.5)');
   const G = mbGeo(), pl = G.pool; if (pl.length > 2) {   // bassin : margelle de pierre blanche, eau sombre qui reflète le ciel
@@ -22097,7 +22138,7 @@ function mbTube(Q, pts, hw, z0, z1) {   // passerelle-tube vitrée le long d'un 
 }
 const _mbC = {};
 function mbCache(X0, Y0, lite) {   // rendu statique du mall (sol, arbres de l'arrière, bâtiment, entrées, passerelle du parking) dans un canvas hors écran
-  const sc0 = Math.max(0.05, z * dpr), s = Math.min(2.6, Math.pow(2, Math.ceil(Math.log2(sc0) * 4) / 4)), tr = !!(P2_IMG.arbre_ville && P2_IMG.arbre_ville.ok) + 2 * mbAtlasOk(), key = [X0, Y0, s, tr, lite ? 1 : 0].join();
+  const sc0 = Math.max(0.05, z * dpr), s = Math.min(2.6, Math.pow(2, Math.ceil(Math.log2(sc0) * 4) / 4)), tr = !!(P2_IMG.arbre_ville && P2_IMG.arbre_ville.ok) + 2 * mbAtlasOk(), key = [X0, Y0, s, tr, lite ? 1 : 0, (TER_AAA && !lite && [0, 1, 2, 5].every(v => terOk('ta_esplanade_' + v))) ? 1 : 0].join();
   const fo = !!(document.fonts && document.fonts.check && document.fonts.check('500 46px "IBM Plex Sans"')), old = _mbC[lite ? 1 : 0]; if (old && old.key === key + fo) return old;
   const a = iso(X0, Y0 + 10), b = iso(X0 + 10, Y0), c = iso(X0, Y0), d = iso(X0 + 10, Y0 + 10), wx = a.x - 24, wy = c.y - 300, ww = b.x - a.x + 48, wh = d.y + 16 - wy;
   const cv = (old && old.cv) || document.createElement('canvas'); cv.width = Math.ceil(ww * s); cv.height = Math.ceil(wh * s);
@@ -22297,7 +22338,7 @@ function mbItem(o, Q, prism, fL, fR, flat, quad, now, blink) {
     if (!mbSpr('etal_' + s + '_L', q, false)) { prism({ u0: o.u0, v0: o.v0, u1: o.u1, v1: o.v1 }, 0, 10, '#8a6a4a'); quad([Q(o.u0 - 0.03, o.v0, 26), Q(o.u1 + 0.03, o.v0, 26), Q(o.u1 + 0.03, o.v1 + 0.05, 22), Q(o.u0 - 0.03, o.v1 + 0.05, 22)], MB_AWN[s % MB_AWN.length]); }
   } else if (o.k === 'cafe') { const q = Q(o.u, o.v, 0); if (!mbSpr('cafe_' + s, q, false)) { flat(o.u - 0.06, o.v - 0.06, o.u + 0.06, o.v + 0.06, 9, '#ddd6c8'); const t = Q(o.u, o.v, 24); ctx.fillStyle = '#e8e1d0'; ctx.beginPath(); ctx.ellipse(t[0], t[1], 20, 10, 0, 0, 7); ctx.fill(); } }
   else if (o.k === 'arbre') {   // arbre d'alignement : fosse à grille (bordures) ou jardinière de pierre (faces arrière)
-    const q = Q(o.u, o.v, 0); ctx.fillStyle = 'rgba(30,40,30,.18)'; ctx.beginPath(); ctx.ellipse(q[0] + 12, q[1] - 3, 22, 9, 0, 0, 7); ctx.fill();
+    const q = Q(o.u, o.v, 0), te0 = P2_IMG.arbre_ville; if (TER_AAA && te0 && te0.ok) { const hh = 58, ww = hh * te0.im.width / te0.im.height; terShadowImg(te0.im, q[0], q[1], q[0] - ww / 2, q[1] - hh + 4, ww, hh, 0.30); } else { ctx.fillStyle = 'rgba(30,40,30,.18)'; ctx.beginPath(); ctx.ellipse(q[0] + 12, q[1] - 3, 22, 9, 0, 0, 7); ctx.fill(); }
     if (!mbSpr((o.fosse ? 'arbre_fosse_' : 'arbre_bac_') + (s % 3), q, false, 0.8)) { const te = P2_IMG.arbre_ville; if (te && te.ok) { const hh = 58, ww = hh * te.im.width / te.im.height; ctx.drawImage(te.im, q[0] - ww / 2, q[1] - hh + 4, ww, hh); } }
   } else if (o.k === 'lamp') mbSpr('lampadaire', Q(o.u, o.v, 0), false);
   else if (o.k === 'banc') mbSpr('banc_' + o.f, Q(o.u, o.v, 0), false);
@@ -26963,7 +27004,7 @@ function vvMeshDraw(m, px, py, hd) {   // véhicule m centré au sol en (px, py)
   ctx.restore();
 }
 const VV_GOODS = ['bac_argile', 'bac_bauxite', 'bac_chrome', 'bac_graphite', 'bac_lithium', 'bac_nickel', 'bac_phosphate', 'bac_potasse', 'bac_sel', 'bac_silice', 'bac_soufre', 'bac_terres_rares', 'bac_zinc', 'lingots_aluminium', 'lingots_laiton', 'sacs_alumine', 'sacs_engrais', 'barres_galva', 'barres_inox', 'briques_palette', 'futs_gaz', 'porcelaine_caisses', 'chassis_aluminium', 'aimants_terres_rares'];
-function vvRock(p, x, y) { const n = hash(x, y, 72) < 0.5 ? 'rochers_a' : 'rochers_b'; if (!vvOk(n)) return; vvSpr(n, p.x + (hash(x, y, 74) - 0.5) * 40, p.y + TH / 2 + (hash(x, y, 75) - 0.5) * 16, 24 + 14 * hash(x, y, 76), hash(x, y, 79) < 0.5); }
+function vvRock(p, x, y) { const n = hash(x, y, 72) < 0.5 ? 'rochers_a' : 'rochers_b'; if (!vvOk(n)) return; if (TER_AAA) { const e = P2_IMG[n], d = P2DIM[n]; if (e && e.ok && d) { const w = 24 + 14 * hash(x, y, 76), k = w / Math.max(1, d[4] - d[2]), ax = d[10] >= 0 ? d[10] : (d[2] + d[4]) / 2, ay = d[11] >= 0 ? d[11] : d[5], X = p.x + (hash(x, y, 74) - 0.5) * 40, Y = p.y + TH / 2 + (hash(x, y, 75) - 0.5) * 16; terShadowImg(e.im, X, Y, X - ax * k, Y - ay * k, d[0] * k, d[1] * k, 0.30); } } vvSpr(n, p.x + (hash(x, y, 74) - 0.5) * 40, p.y + TH / 2 + (hash(x, y, 75) - 0.5) * 16, 24 + 14 * hash(x, y, 76), hash(x, y, 79) < 0.5); }
 const PRODHD = __PRODHD_JSON__, GUIDEHD = __GUIDEHD_JSON__; Object.entries(__GUIDEALIAS_JSON__).forEach(([k, s]) => { if (!GUIDEHD[k] && GUIDEHD[s]) GUIDEHD[k] = GUIDEHD[s]; });   // photos partagées embarquées une fois (tools/build.py, guidealias)   // GUIDEHD : photos des cartes du Guide du fabricant (clé de bien ou de produit)
 const CINE = { on: false, q: [], pk: null, t0: 0, raf: 0, dur: 5400, heroes: {}, hero: 'svg', seen: {}, snap: null, day: -1, test: false, facts: null, cv: null, refl: null, reflKey: '', grain: null, motes: null, frames: 0, shown: 0, last: null };
 const cineOpt = () => { try { return localStorage.getItem('wse-cine') !== '0'; } catch (e) { return true; } };
