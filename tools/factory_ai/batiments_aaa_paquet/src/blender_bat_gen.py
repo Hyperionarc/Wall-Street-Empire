@@ -427,7 +427,7 @@ def imm_g(B, M, rng, p):
         B.cub(M.mur, x0 - 0.02, x1 - pr, y0 + pr, y1, zt + 0.5, zp + 0.1, sans='zZ')
         B.cub(M.pierre_l, x0 - 0.1, x1 + 0.0, y0 - 0.1, y1 + 0.1, zp + 0.1, zp + 0.28, sans='z')
         B.cub(M.membrane, x0 + 0.3, x1 - 0.6, y0 + 0.6, y1 - 0.3, zp + 0.1, zp + 0.14)
-        B.cub(M.beton, x0 + 1.2, x0 + 3.0, y0 + 2.5, y0 + 4.5, zp + 0.14, zp + 2.6); B.cub(M.alu_c, x0 + 1.2, x0 + 3.0, y0 + 2.5, y0 + 4.5, zp + 2.6, zp + 2.68)
+        B.cub(M.beton, x0 + 0.7, x0 + 2.3, y1 - 2.6, y1 - 1.2, zp + 0.14, zp + 1.7); B.cub(M.beton, x0 + 0.6, x0 + 2.4, y1 - 2.7, y1 - 1.1, zp + 1.7, zp + 1.78)   # édicule d'ascenseur bas, au fond du toit, béton nu (jamais de capot coloré)
         for k in range(3): clim(B, M, x1 - 1.6 + 0.0, y0 + 1.3 + k * 1.0, zp + 0.3, 'X', 0.8, 0.6, 0.3)
         for (cx_, cy_, h_, w_, n_) in p.get('chem', [(x1 - 1.2, y1 - 1.0, 1.6, 0.9, 2)]): cheminee(B, M, cx_, cy_, zp + 0.1, h_, w_, 0.6, n_)
         top = zp + 2.8
@@ -703,7 +703,7 @@ CATALOGUE.update({
     'eq_agence_b': _e(3, 'agence', mat='brique', teinte='rose', pierre='creme', toit=_ARD, cadre='blanc', panneau2=(0.60, 0.14, 0.12), plan='b'),
     # --- tertiaire et logistique (équipements du joueur)
     'eq_siege_a': _e(11, 'siege', cx=2, cy=2, mat='pierre', teinte='grise', pierre='grise', toit=_ARD, cadre='anthracite', verre=(0.04, 0.09, 0.13)),
-    'eq_rd_a': _e(3, 'rd', mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.90, 0.91, 0.90), panneau2=(0.14, 0.44, 0.30)),
+    'eq_rd_a': _e(3, 'rd', mat='enduit', teinte='blanc', pierre='grise', toit=_ARD, cadre='anthracite', panneau=(0.90, 0.91, 0.90), panneau2=(0.24, 0.28, 0.33)),
     'eq_entrepot_a': _e(1, 'entrepot', mat='enduit', teinte='gris', pierre='grise', toit=_ARD, cadre='anthracite', acier=(0.50, 0.54, 0.56), acier2=(0.14, 0.24, 0.40)),
     'eq_entrepot_b': _e(1, 'entrepot', mat='enduit', teinte='gris', pierre='grise', toit=_ARD, cadre='anthracite', acier=(0.60, 0.58, 0.50), acier2=(0.50, 0.14, 0.10), plan='b'),
     'eq_datacenter_a': _e(2, 'datacenter', cx=5, cy=4, mat='enduit', teinte='gris', pierre='grise', toit=_ARD, cadre='anthracite', acier=(0.46, 0.50, 0.54), acier2=(0.10, 0.12, 0.16)),

@@ -79,6 +79,13 @@ def portique(B, M, F, u0, u1, z0, z1, n, prof=2.6, mat=None, fronton=True, march
             B.plaque_haut(mat, mat, [F.p(u1 + 0.5, z1 + 0.22, da), F.p(um, z1 + 0.22 + hf, da), F.p(um, z1 + 0.22 + hf, db), F.p(u1 + 0.5, z1 + 0.22, db)], 0.08)
 
 
+def entree_sobre(B, M, Fy, u0, u1, h, mat):
+    """Entrée sobre (France/Belgique/Allemagne) : encadrement de pierre (2 pilastres carrés + linteau), 2 marches ; AUCUNE colonne, AUCUN fronton."""
+    boite_f(B, mat, Fy, u0 - 0.5, u0, 0.0, h + 0.4, -0.3, 0.0); boite_f(B, mat, Fy, u1, u1 + 0.5, 0.0, h + 0.4, -0.3, 0.0)
+    boite_f(B, mat, Fy, u0 - 0.5, u1 + 0.5, h, h + 0.4, -0.4, 0.0)
+    boite_f(B, mat, Fy, u0 - 0.3, u1 + 0.3, 0.0, 0.18, -0.9, -0.3)
+
+
 def toit_plat(B, M, x0, x1, y0, y1, zt, rng, p=None):
     """Toit-terrasse : acrotère de pierre, membrane, édicules techniques, climatisations ; renvoie la hauteur du sommet."""
     p = p or {}
@@ -87,8 +94,9 @@ def toit_plat(B, M, x0, x1, y0, y1, zt, rng, p=None):
     B.cub(M.membrane, x0 + 0.3, x1 - 0.3, y0 + 0.3, y1 - 0.3, zt, zt + 0.06)
     W, D = x1 - x0, y1 - y0; top = zt + 0.55
     if W > 4 and D > 4 and not p.get('nu'):
-        B.cub(M.beton, x0 + W * 0.18, x0 + W * 0.18 + 2.2, y0 + D * 0.3, y0 + D * 0.3 + 2.0, zt + 0.06, zt + 2.7); B.cub(M.alu_c, x0 + W * 0.18 - 0.1, x0 + W * 0.18 + 2.3, y0 + D * 0.3 - 0.1, y0 + D * 0.3 + 2.1, zt + 2.7, zt + 2.8); top = zt + 2.8
-        for k in range(min(4, int(W / 3.5))): clim(B, M, x1 - 1.5 - 0.0, y0 + 1.2 + k * 1.4, zt + 0.3, 'X', 0.8, 0.6, 0.3) if y0 + 1.2 + k * 1.4 < y1 - 0.8 else None
+        # machinerie discrète : petit édicule d'ascenseur au fond du toit (côté +Y/-X, hors vue), béton nu, sans capot coloré
+        B.cub(M.beton, x0 + 0.7, x0 + 2.5, y1 - 2.3, y1 - 0.8, zt + 0.06, zt + 1.7); B.cub(M.beton, x0 + 0.6, x0 + 2.6, y1 - 2.4, y1 - 0.7, zt + 1.7, zt + 1.78); top = zt + 1.78
+        for k in range(min(2, int(W / 3.5))): clim(B, M, x1 - 1.5 - 0.0, y1 - 1.2 - k * 1.2, zt + 0.3, 'X', 0.8, 0.6, 0.3)
     return top
 
 
@@ -385,7 +393,7 @@ def r_mairie(B, M, rng, p):
     Wl = dict(x0=-9.0, x1=-4.8, y0=-2.5, y1=4.5, nf=3, hf=3.5, hr=4.2, pas=2.8, toit='ardoise', rise=2.8, mur=M.mur, sock=1.0, chem=True, ins=1.2)
     Wr = dict(x0=4.8, x1=9.0, y0=-2.5, y1=4.5, nf=3, hf=3.5, hr=4.2, pas=2.8, toit='ardoise', rise=2.8, mur=M.mur, sock=1.0, chem=True, ins=1.2)
     masse(B, M, rng, Wl); masse(B, M, rng, Wr); Fy, Fx = masse(B, M, rng, C0)
-    zt = C0['_zt']; portique(B, M, Fy, 1.9, 7.7, 0.0, 8.0, 6, 2.2, M.pierre_l, True, 4)
+    zt = C0['_zt']; entree_sobre(B, M, Fy, 3.6, 6.0, 3.5, M.pierre_l)
     porte_vitree(B, M, rng, Fy, 3.6, 6.0, 0.0, 3.4, 0, 0)
     tour_horloge(B, M, rng, -1.5, 2.8, C0['_zc'], 3.4, 4.0, 'coupole'); mat_flag(B, M, 3.8, 4.5, C0['_zc'], 5.5); mat_flag(B, M, -4.3, 4.5, C0['_zc'], 5.5)
     B.cyl(M.pierre_l, 0, -7.0, 0.0, 0.5, 1.8, 20); B.cyl(M.verre_garde if hasattr(M, 'verre_garde') else M.v_sombre, 0, -7.0, 0.5, 0.52, 1.6, 20); B.cyl(M.pierre_l, 0, -7.0, 0.5, 1.5, 0.28, 10); B.sphere(M.pierre_l, 0, -7.0, 1.6, 0.45, 8)
@@ -435,7 +443,7 @@ def r_supermarche(B, M, rng, p, grand=False):
     B.barre(M.alu_c, (xa + 1.0, ya - 2.2, 0), (xa + 1.0, ya - 2.2, 7.5 if not grand else 11.0), 0.2); B.cub(M.panneau2, xa + 0.4, xa + 1.6, ya - 2.4, ya - 2.0, 6.0 if not grand else 9.0, 7.6 if not grand else 11.0)
     for k in range(5): arbre(B, M, xa + 1.5 + k * (W - 3.0) / 4, h - 0.0 if False else -h + 0.3, 3.4, 0.8, rng, 'feuillu') if k in (1, 3) else None
     top = m['_top']
-    for k in range(3 if not grand else 5): B.cyl(M.alu_c, xa + 3 + k * 3.2, yb - 3.0, top, top + 1.0, 0.9, 12)
+    for k in range(3 if not grand else 5): B.cub(M.alu_c, xa + 2.2 + k * 3.2, xa + 3.8 + k * 3.2, yb - 4.4, yb - 3.0, top, top + 0.9)   # climatiseurs de toiture alignés, en retrait du bord (jamais des cuves)
 
 
 def r_hypermarche(B, M, rng, p): r_supermarche(B, M, rng, p, True)
@@ -453,9 +461,9 @@ def r_marche(B, M, rng, p):
 
 def r_banque(B, M, rng, p):
     parcelle_n(B, M, 1, 1)
-    m = dict(x0=-3.9, x1=3.5, y0=-3.0, y1=3.3, nf=3, hf=3.6, hr=4.6, sock=1.0, pas=2.5, toit='plat', mur=M.mur, porte=(3.65, 1.8, 3.2), corniche=True); Fy, Fx = masse(B, M, rng, m)
+    m = dict(x0=-3.9, x1=3.5, y0=-3.0, y1=3.3, nf=3, hf=3.6, hr=4.6, sock=1.0, pas=2.5, toit='plat', mur=M.mur, porte=(3.65, 1.8, 3.2), corniche=True, nu=True); Fy, Fx = masse(B, M, rng, m)
     porte_vitree(B, M, rng, Fy, 2.75, 4.55, 0.0, 3.2, 0, 0)
-    portique(B, M, Fy, 1.6, 5.7, 0.0, 5.3, 4, 1.5, M.pierre_l, True, 3)
+    entree_sobre(B, M, Fy, 2.75, 4.55, 3.3, M.pierre_l)
     arbre(B, M, 3.9, 2.4, 3.4, 0.7, rng, 'feuillu'); B.cub(M.fer, -3.8, 3.4, -3.95, -3.9, 0.12, 0.9) if False else None
 
 
@@ -479,13 +487,16 @@ def r_agence(B, M, rng, p):
 
 def r_rd(B, M, rng, p):
     parcelle_n(B, M, 1, 1)
-    m = dict(x0=-3.9, x1=3.5, y0=-3.2, y1=3.3, nf=3, hf=3.4, hr=3.9, style='bande', mur=M.panneau, toit='plat', bandeaux=False, corniche=False, chainage=False, porte=None); Fy, Fx = masse(B, M, rng, m)
+    m = dict(x0=-3.9, x1=3.5, y0=-3.2, y1=3.3, nf=3, hf=3.4, hr=3.9, style='bande', mur=M.panneau, toit='plat', bandeaux=False, corniche=False, chainage=False, porte=None, nu=True); Fy, Fx = masse(B, M, rng, m)
     boite_f(B, M.accent2, Fy, 0, 7.4, 6.9, 7.3, -0.14, 0.0) if False else None
-    B.cub(M.panneau2, -3.95, 3.55, -3.25, -3.15, 6.0, 6.4); B.cub(M.vert_p, 0.5, 3.3, -3.25, -3.1, 0.0, 3.4)
+    B.cub(M.panneau2, -3.95, 3.55, -3.25, -3.15, 6.0, 6.4); B.cub(M.v_sombre, 0.5, 3.3, -3.25, -3.1, 0.0, 3.2); B.cub(M.alu_c, 0.4, 3.4, -3.27, -3.2, 3.2, 3.35)
     L.vitre(B, M, Fy, 4.0, 6.5, 0.1, 3.2, 0.1, 'allumee', rng)
     top = m['_top']
-    for k in range(3): B.cyl(M.alu_c, -2.5 + k * 1.6, 1.5, top, top + 1.2, 0.5, 10)
-    for k in range(3): B.cub(M.pv, -3.0 + k * 1.7, -1.5 + k * 1.7, -2.4, -0.8, top + 0.1, top + 0.3)
+    # toit : champ régulier de panneaux photovoltaïques posés presque à plat sur supports bas (aucun objet isolé, aucun réservoir)
+    for k in range(4):
+        for j in range(3):
+            xa = -3.1 + k * 1.65; ya = -2.4 + j * 1.75
+            B.plaque_haut(M.pv, M.alu_c, [(xa, ya, top + 0.12), (xa + 1.5, ya, top + 0.12), (xa + 1.5, ya + 1.4, top + 0.32), (xa, ya + 1.4, top + 0.32)], 0.04)
     arbre(B, M, 3.9, 2.8, 3.4, 0.7, rng, 'feuillu')
 
 

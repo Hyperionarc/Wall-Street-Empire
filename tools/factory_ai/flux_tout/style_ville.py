@@ -187,6 +187,14 @@ def sujet_batiment(ident, etages=None):
     return "a building"
 
 
+# RÈGLE DE PLAUSIBILITÉ ARCHITECTURALE (retour du client sur eq_banque_a / eq_rd_a : « cite-moi un pays qui aurait cette architecture »).
+# Ancrage unique : ville d'Europe de l'Ouest (France / Belgique / Allemagne) ; ancien = pierre, brique ou enduit ; moderne = boîtes sobres de verre et de béton.
+# Même règle, côté gabarit : batiments_aaa_paquet/src/blender_bat_equip.py (entree_sobre, toit_plat) ; côté audit : docs/GRILLE_VISUELLE_AAA.md (critère BLOQUANT).
+PLAUSIBILITE_ARCHI = ("Realistic Western European city architecture (France, Belgium, Germany): no columns, portico or pediment on a facade (entrance = simple frame, at most two square pilasters); "
+                      "no mint, turquoise or copper-green roof part or cube; no isolated object on a roof (no lone tilted solar panel, no stacked tanks): roof equipment is only low machinery behind the parapet, small air-conditioners, thin antennas, "
+                      "or one regular field of flat solar panels. Nothing without a readable function. ")
+
+
 # Contraintes SPÉCIFIQUES (audit du pilote : tour -> façade en patchwork + palette dérivée ; commissariat -> fenêtre allumée et vitrine effacées, fonction illisible ; port -> grues bleues devenues béton, mât radar inventé)
 EXTRA_BAT = [
     ('tw', "Every window bay of the facade is IDENTICAL: a regular grid of glass panes in thin frames, all the same glass colour as in the template, DARK glass with only faint sky reflections (if the template glass is dark navy it stays deep navy blue, never light green, never turquoise, never beige), no curtains, no blinds, no colour variation from one bay to the next, "
@@ -196,6 +204,11 @@ EXTRA_BAT = [
     ('eq_hyper', "The whole ground floor shopfront is a continuous wall of DARK tinted glass in thin dark aluminium frames with a glass entrance door, soft sky reflections, a little warm light inside: never a solid wall, never plain panels, never bricks, never concrete. Every sign band, fascia, canopy, awning and pylon board stays a plain BLANK solid-colour panel in exactly the template colour: NO letters, NO numbers, NO symbols, NO logos, NO scribbles, NO fake text. Keep every awning, band and canopy colour exactly as in the template (a yellow awning stays yellow, a pink canopy stays pink, never green, never purple, never grey). The car park is EMPTY: bare asphalt with crisp white parking-bay lines, no cars, no vehicles, no concrete blocks, no steps, no objects on it. "),
     ('eq_mall', "The whole ground floor shopfront is a continuous wall of DARK tinted glass in thin dark aluminium frames with a glass entrance door, soft sky reflections, a little warm light inside: never a solid wall, never plain panels, never bricks, never concrete. Every sign band, fascia, canopy, awning and pylon board stays a plain BLANK solid-colour panel in exactly the template colour: NO letters, NO numbers, NO symbols, NO logos, NO scribbles, NO fake text. Keep every awning, band and canopy colour exactly as in the template (a yellow awning stays yellow, a pink canopy stays pink, never green, never purple, never grey). The car park is EMPTY: bare asphalt with crisp white parking-bay lines, no cars, no vehicles, no concrete blocks, no steps, no objects on it. "),
     ('bou3_', "The shop awning keeps exactly the colour and stripes of the template (a yellow awning stays yellow), the shopfront stays a dark glass window with a door, the sign band is a plain blank panel with NO letters, NO symbols, NO scribbles; keep the roof structures of the template and do not add any. "),
+    ('eq_banque', "It is a sober bank of a Western European city: a plain stone facade with regular tall windows and a simple stone door frame with at most two plain square pilasters; NO columns, NO pediment, NO portico, NO canopy on columns; the roof is a clean flat roof behind the stone parapet, grey, with no cube, no cap and no colour accent on it. "),
+    ('eq_rd', "It is a plain modern research building: smooth white and grey facade with regular glazing, a glass entrance door, a dark grey band; the roof carries only ONE regular field of solar panels laid almost flat in tidy rows covering most of the roof, nothing else on it (no water tanks, no isolated tilted panel, no stacked cylinders). "),
+    ('eq_mairie', "It is a Western European town hall: stone facade, slate roof, a clock tower; the entrance is a simple stone door frame, NO columns and NO pediment. "),
+    ('eq_siege', "It is a sober corporate headquarters of glass and concrete, regular facade, flat roof with only a low plant room behind the parapet, no coloured roof parts, no columns or pediment. "),
+    ('eq_hopital', "Keep the roof exactly as in the template: flat grey roof with a low plant room, no coloured cap, no dome, no added object. "),
     ('eq_police', "Keep the lit warm-yellow window and the glass shopfront at the entrance, keep the dark canopy over the door, the blue band under the first floor and the blue flag on its pole on the roof; "
                   "it is a civic building with a blue band along the ground floor, a blue rotating beacon light on a bracket above the entrance door and a round blue and white shield emblem on the wall beside the door, with no letters at all. No black triangles or stray dark shapes on the walls. "),
     ('spc_port', "It is a real container port terminal seen from the harbour side. A raised light-grey concrete quay with a straight clean edge, a yellow safety line, black cast-iron bollards and black rubber fenders, calm harbour water in front of it with small ripples and a little white foam along the hull; "
@@ -217,6 +230,7 @@ def extra_batiment(ident):
 def prompt_batiment(ident, etages=None):
     p = prompt(sujet_batiment(ident, etages), 'batiment'); i = p.find(GARDE_GEOMETRIE[:30])
     ex = extra_batiment(ident)
+    if not ident.startswith(('eq_agence', 'eq_super', 'eq_hyper', 'eq_mall', 'spc_port')): ex = ex + PLAUSIBILITE_ARCHI   # ces prompts approchent déjà la limite de 512 jetons
     return (p[:i] + ex + p[i:]) if (ex and i >= 0) else (ex + p)
 
 

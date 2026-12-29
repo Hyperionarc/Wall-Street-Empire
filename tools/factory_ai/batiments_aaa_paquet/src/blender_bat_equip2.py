@@ -108,7 +108,6 @@ def r_tour(B, M, rng, p):
         top, zc = pile(B, M, rng, blocs); fy = face_moins_y(-3.6, -3.6)
         for k in range(4): boite_f(B, M.accent2, fy, 0.9 + k * 1.8, 1.15 + k * 1.8, 0.0, 3.3 * 18 * 0.98, -0.45, 0.0)
         pelouse(B, M, -3.0, 3.0, -3.0, 3.0, zc + 0.01)
-        for k in range(3): B.cub(M.pv, -2.5 + k * 1.9, -1.0 + k * 1.9, -2.6, 0.0, zc + 0.5, zc + 0.8)
     elif t == 'tw_bur':    # tour de bureaux : socle haut, fût en bandeaux, couronne
         blocs = [G(-3.9, 3.8, -3.9, 3.8, 2, **soc, porte=(3.9, 2.6, 3.4)), G(-3.5, 3.5, -3.5, 3.5, 17, sur=True, style='bande', mur=M.panneau, hf=3.3, hr=3.6, toit='aucun', bandeaux=False, corniche=False, chainage=False), G(-3.8, 3.8, -3.8, 3.8, 1, sur=True, style='fen', mur=M.pierre_l, toit='plat', hf=3.0, hr=3.0, corniche=False, nu=True)]
         top, zc = pile(B, M, rng, blocs)
@@ -435,7 +434,7 @@ def r_mall(B, M, rng, p):
     boite_f(B, M.panneau2, Fy, 0.0, 16.8, zt - 1.2, zt, -0.25, 0.0); boite_f(B, M.dore, Fy, 0.0, 16.8, zt - 1.4, zt - 1.2, -0.28, 0.0)
     enseigne(B, M, Fy, 5.4, 11.4, zt + 0.2, zt + 2.2, M.panneau2, 0.3)
     for u in (1.0, 15.0): boite_f(B, M.pierre_h, Fy, u - 0.7, u + 0.7, 0.0, zt, -0.5, 0.0)
-    for k in range(4): B.cyl(M.alu_c, -5.5 + k * 3.4, -2.0, A['_zc'], A['_zc'] + 1.3, 0.9, 12)
+    for k in range(4): B.cub(M.alu_c, -6.3 + k * 3.4, -4.7 + k * 3.4, -2.8, -1.4, A['_zc'], A['_zc'] + 0.9)   # climatiseurs de toiture alignés (jamais des cuves)
     B.cub(M.vert_p, 6.0, 7.5, 1.0, 2.5, zt + 0.1, zt + 0.5) if False else None
     parking(B, M, rng, -9.2, 9.2, -9.2, -6.6, 1, 2.8, 0.6)
     for k in range(4): arbre(B, M, -8.4 + k * 5.6, -6.5, 3.4, 0.8, rng, 'feuillu')
@@ -446,7 +445,7 @@ def r_tv(B, M, rng, p):
     parcelle_n(B, M, 1, 1)
     m = dict(x0=-3.8, x1=1.6, y0=-3.0, y1=3.2, nf=2, hf=3.6, hr=4.2, style='bande', mur=M.panneau, toit='plat', bandeaux=False, corniche=False, chainage=False, porte=(2.7, 2.0, 3.0))
     masse(B, M, rng, m); fy = face_moins_y(-3.0, -3.8)
-    B.cyl(M.alu_c, 3.2, 1.5, m['_zc'], m['_zc'] + 1.0, 1.0, 14)
+    B.cub(M.alu_c, 2.2, 4.0, 0.8, 2.2, m['_zc'], m['_zc'] + 0.9)   # groupe de climatisation de toiture (pas une cuve)
     for sx in (-1, 1):
         for sy in (-1, 1): B.barre(M.rouge_p if False else M.acier_p, (2.0 + sx * 1.0 + 1.2, 0.4 + sy * 1.0 + 0.0, 0), (2.0 + 1.2 + sx * 0.1, 0.4 + sy * 0.1, 27.0), 0.14)
     for k in range(9): z = 2.0 + k * 3.0; w = 1.0 - k * 0.1; B.barre(M.acier_p, (3.2 - w, 0.4 - w, z), (3.2 + w, 0.4 - w, z), 0.07); B.barre(M.acier_p, (3.2 + w, 0.4 - w, z), (3.2 + w, 0.4 + w, z), 0.07)

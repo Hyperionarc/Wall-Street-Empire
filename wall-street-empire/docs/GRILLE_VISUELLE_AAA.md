@@ -131,12 +131,27 @@ Légende : **Réf.** = jeu qui illustre le critère. **Test** = comment mesurer 
 | J1 | **Saturation maîtrisée mais vivante** : ni grisaille, ni primaires | SimCity (sursaturation douce), Civ VI, Anno | [MESURE] sur la zone carte, hors pixels sombres (v < 0,25) : `pct_neutres` (S < 0,08) et `pct_sature_gt06` (S > 0,6) | neutres ≤ 45 % ET S > 0,6 ≤ 15 % | neutres ≤ 60 % ET S > 0,6 ≤ 25 % | au-delà |
 | J2 ★ | **Harmonie de palette** : ≤ 6 familles de teinte dominantes, un accent par zone, pas d'arc-en-ciel ; palette partagée carte / intérieur / interface | Anno, Civ VI | [ŒIL] + [MESURE] familles de teinte (30°) à > 5 % des pixels colorés ; règle F+8 `d_palette` | ≤ 5 familles, une palette partagée | 6 familles | ≥ 7 familles ou deux palettes qui se battent |
 
+### K. Plausibilité architecturale : critère BLOQUANT (hors note pondérée)
+
+Origine : retour de Rémy sur `eq_banque_a` et `eq_rd_a` (« cite-moi un pays qui aurait cette architecture, ça n'existe pas »). Un sprite qui viole l'une des règles ci-dessous est **refusé quelle que soit sa note** : il ne compte ni dans la note globale ni comme « acceptable » ; il repart en `a_faire` (gabarit corrigé si la cause est dans le gabarit Blender, prompt renforcé sinon). Même règle côté prompts : `tools/factory_ai/flux_tout/style_ville.py` (`PLAUSIBILITE_ARCHI` + `EXTRA_BAT`).
+
+**Ancrage unique : ville d'Europe de l'Ouest (France / Belgique / Allemagne).** Ancien = pierre, brique ou enduit ; moderne = boîtes sobres de verre et de béton. Aucune architecture qu'on ne peut rattacher à un pays réel.
+
+| ID | Critère bloquant | Test d'audit | Refus si |
+|---|---|---|---|
+| K1 | **Pas de portique antique collé en façade** : ni colonnes, ni fronton triangulaire, ni péristyle. Une banque = façade de pierre sobre ; l'entrée = encadrement simple ou porche en retrait, **2 pilastres carrés au plus**. | [ŒIL] regarder l'entrée et le sommet de la façade ; [GABARIT] `grep portique( ` dans `batiments_aaa_paquet/src` doit renvoyer 0 appel sur un bâtiment d'Europe occidentale | colonne, fronton ou auvent sur colonnes |
+| K2 | **Aucune couleur de toit fantaisie** : pas de capot, dôme ou cube menthe, turquoise, vert-de-gris, rose. Toits = membrane grise, ardoise, zinc, tuile. | [MESURE] `toit_hors_palette` (QC, `controle_geometrie.py`) ; [ŒIL] | toit ou édicule d'une teinte hors palette de toits |
+| K3 | **Aucun équipement de toit isolé ou « perché »** : pas de panneau solaire incliné seul au milieu, pas de cuves empilées en bord de toit, pas de cube posé sans fonction. Équipement de toit = machinerie basse **cachée derrière l'acrotère**, climatisations discrètes, antennes fines ; **ou** panneaux solaires en **champ régulier** couvrant une part réelle du toit, posés à plat ou sur supports bas (modèle : `bur4_a`). | [ŒIL] (un objet isolé DANS la silhouette n'est pas mesurable de façon fiable ; seuls `hors_pct` et `hauteur_pct` du QC attrapent ce qui dépasse du gabarit) | objet seul, empilé ou haut sur un toit |
+| K4 | **Aucun élément sans fonction lisible** : tout volume ajouté doit se comprendre (entrée, ascenseur, ventilation, panneau solaire, enseigne vierge). | [ŒIL] pour chaque élément ajouté par FLUX et absent du gabarit : à quoi sert-il ? | élément inexplicable |
+
+À vérifier en audit visuel à chaque lot (le QC automatique ne voit pas tout) : colonnes et frontons (K1), objets perchés (K3), fonction des éléments (K4).
+
 ## 3. Comment passer la grille
 
 1. Capturer (voir `tools/factory_ai/ecart_aaa/capture_12.js`) ; une capture par contexte (ville, usine, ferme, port, intérieur, interface), à deux zooms.
 2. `python3 -I tools/factory_ai/metriques_aaa.py capture.png --carte` pour les critères [MESURE] ; `--anim a.png b.png c.png d.png` pour F1.
 3. Noter chaque critère A / B / C (3 / 2 / 1), en gardant **la valeur mesurée** ; un critère [ŒIL] se justifie par une phrase et un crop.
-4. **Note globale pondérée** : moyenne des notes, les 14 critères ★ (Anno) comptant double. Rapportée sur 3. **« Niveau AAA »** : note pondérée ≥ 2,6, aucun C sur A à F ; **« acceptable »** : ≥ 2,0 et au plus 5 C ; en dessous : insuffisant.
+4. **Critères K (plausibilité architecturale) : bloquants.** Un seul K violé = sprite refusé, quelle que soit la note. **Note globale pondérée** : moyenne des notes, les 14 critères ★ (Anno) comptant double. Rapportée sur 3. **« Niveau AAA »** : note pondérée ≥ 2,6, aucun C sur A à F ; **« acceptable »** : ≥ 2,0 et au plus 5 C ; en dessous : insuffisant.
 
 ## 4. Cap Anno : 8 principes applicables à nos sprites Blender
 

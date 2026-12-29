@@ -74,7 +74,10 @@ def p_barre(B, M, rng, p):
             if c - a < 0.6: continue
             balcon_dalle(B, M, Fy, a, c, z, 0.95, 0.14, M.beton, False); boite_f(B, p.get('gc', M.verre_garde), Fy, a, c, z, z + 0.95, -0.95, -0.9)
     boite_f(B, M.panneau2, Fy, 0.0, 7.9, hr - 0.05, hr + 0.18, -0.12, 0.0)
-    for k in range(3): B.cub(M.pv, -3.0 + k * 1.9, -1.6 + k * 1.9, -1.6, 0.4, b['_top'] + 0.1, b['_top'] + 0.3)
+    for k in range(3):   # champ régulier de panneaux à plat (jamais un panneau isolé), retrait de 0,8 m du bord
+        for j in range(3):
+            xa = -3.0 + k * 2.0; ya = -1.9 + j * 1.3; zp = b['_top']
+            B.plaque_haut(M.pv, M.alu_c, [(xa, ya, zp + 0.12), (xa + 1.7, ya, zp + 0.12), (xa + 1.7, ya + 1.0, zp + 0.24), (xa, ya + 1.0, zp + 0.24)], 0.04)
     arbre(B, M, 3.9, -3.5, 3.0, 0.6, rng, 'feuillu'); arbre(B, M, -3.6, 3.4, 3.0, 0.6, rng, 'conifere'); p['_top'] = b['_top']
 
 
