@@ -21,16 +21,25 @@ import style_ville as SV
 T = os.environ.get('FLUX_TOUT_TRAVAIL', os.path.join(ICI, 'travail'))
 JOBS_F, ETAT_F, JOURNAL_F, LOCK_F, STOP_F = [os.path.join(T, n) for n in ('jobs.json', 'etat.json', 'journal.jsonl', 'verrou.lock', 'STOP')]
 HOME = os.path.expanduser('~')
-RENDUS_BAT = [os.environ.get('U2_RENDUS_BATIMENTS', ''), os.path.join(ICI, 'gabarits_v3'), os.path.join(HOME, 'Documents', 'u2-rendus', 'batiments'), os.path.join(HOME, 'Documents', 'u2-rendus', 'batiments', 'png')]
+RENDUS_BAT = [os.environ.get('U2_RENDUS_BATIMENTS', ''), os.path.join(ICI, 'gabarits_v3'), os.path.join(ICI, 'gabarits_mac'), os.path.join(HOME, 'Documents', 'u2-rendus', 'batiments'), os.path.join(HOME, 'Documents', 'u2-rendus', 'batiments', 'png')]
 RENDUS_TER = [os.environ.get('U2_RENDUS_TERRAIN', ''), os.path.join(HOME, 'Documents', 'u2-rendus', 'terrain', 'png'), os.path.join(HOME, 'Documents', 'u2-rendus', 'terrain')]
 REPO_BAT = os.path.join(REPO, 'wall-street-empire', 'assets', 'batiments_aaa'); REPO_TER = os.path.join(REPO, 'wall-street-empire', 'assets', 'terrain_aaa')
 REFS_VACHES = os.path.join(ICI, 'vaches', 'refs')
+EMB_DIR = os.environ.get('U2_EMB_DIR') or os.path.join(FA, 'travail', 'emb')
+IDS_MAC_F = os.path.join(ICI, 'mac', 'ids_mac.txt'); MAC_ACTIF_F = os.path.join(T, 'MAC_ACTIF')
+
+
+def ids_confies_au_mac():
+    """Ids que le Mac produit : `mac/ids_mac.txt` (un id par ligne, # = commentaire). Le conteneur les IGNORE (eligible) SEULEMENT si le fichier travail/MAC_ACTIF existe (le créer = Mac en marche ; le supprimer = le conteneur reprend tout, sans rien casser) ;
+    sur le Mac (U2_ROLE=mac) la liste n'est jamais appliquée (il la reçoit en --ids). Relue à chaque appel : aucun redémarrage nécessaire."""
+    if os.environ.get('U2_ROLE') == 'mac' or not (os.path.exists(IDS_MAC_F) and os.path.exists(MAC_ACTIF_F)): return set()
+    return {x.split('#')[0].strip() for x in open(IDS_MAC_F) if x.split('#')[0].strip()}
 
 # Durée : mesures du dépôt. Mac (mflux, 4 pas, 768 x 768 avec gabarit) : 47 à 54 s par image (JOURNAL.md, lots phase 1) = ~90 s / Mpx. Conteneur CPU : 157 à 172 s pour 1024 x 640 (0,66 Mpx) = ~250 s / Mpx.
 # Deux images de référence (gabarit + héros) : x2,2 (mesuré au conteneur : ~350 s au lieu de ~160 s).
 S_PAR_MPX = dict(mac=90.0, conteneur=250.0); FACTEUR_2_REFS = 2.2; SURCOUT_PROCESSUS_S = 12.0; TAUX_REJET_PRIOR = 0.25
 PREP = {'batiment': dict(cote_max=1536, mp_max=1.05, s_max=2.0), 'vache': dict(cote_max=1024, mp_max=0.80, s_max=1.0), 'terrain': dict(cote_max=1600, mp_max=0.5, s_max=1.0), 'sol_route': dict(cote_max=1600, mp_max=0.5, s_max=1.0)}
-LOT_PRIO = {'vache': 90, 'habitat': 20, 'commerces': 10, 'bureaux': 12, 'tours': 14, 'equipements': 16, 'speciaux': 18, 'terrain_base': 200, 'terrain_route': 201, 'terrain_champ': 202, 'terrain_gis': 203}      # ordre du 29/12 : vaches, habitat, commerces, bureaux, tours, équipements, spéciaux ; port en dernier
+LOT_PRIO = {'vache': 90, 'habitat': 20, 'commerces': 10, 'bureaux': 12, 'tours': 14, 'equipements': 16, 'speciaux': 5, 'terrain_base': 200, 'terrain_route': 201, 'terrain_champ': 202, 'terrain_gis': 203}      # ordre du 29/12 : vaches, habitat, commerces, bureaux, tours, équipements, spéciaux ; port en dernier
 PILOTE = {   # une image par famille visuelle : identifiant de job
     'herbe': 'ta_herbe_0', 'route': 'ta_route_croix_0', 'maison': 'aaa_mai_h_a', 'tour': 'aaa_tw25_a', 'equipement': 'aaa_eq_police_a', 'port': 'aaa_spc_port_a', 'vache': 'vache_heros_s11',
 }
@@ -90,7 +99,7 @@ def construire_jobs():
         ident = 'aaa_' + r['id']; nom = r['sortie']; webp = nom.replace('.png', '.webp')
         src = [os.path.join(d, nom) for d in RENDUS_BAT] + [os.path.join(REPO_BAT, webp)]
         wh = (444, 574)
-        w_ = premier(src[-1:])
+        w_ = premier(src)
         if w_:
             from PIL import Image
             wh = Image.open(w_).size
@@ -177,6 +186,25 @@ def moteur_mflux(prompt, seed, w, h, images, sortie):
         if r.returncode == 0 and os.path.exists(sortie): return True, ''
         if 'unrecognized arguments' not in r.stderr and 'invalid choice' not in r.stderr: break
     return False, (r.stderr or r.stdout)[-1200:]
+
+
+def moteur_importe(prompt, seed, w, h, images, sortie):
+    """Mode « générer au Mac, contrôler au conteneur » : reprend le rendu brut <id>_s<graine>.png produit par `mac/generer_seul.py` (dossier U2_IMPORT_DIR) ; l'id se déduit du gabarit (travail/gabarits/<id>_gab.png). Contrôle de géométrie, détourage, alpha : inchangés."""
+    ident = os.path.basename(images[0])[:-len('_gab.png')]; f = os.path.join(os.environ.get('U2_IMPORT_DIR', ''), f'{ident}_s{seed}.png')
+    if not os.path.exists(f): return False, 'rendu absent : ' + f
+    shutil.copy(f, sortie); return True, ''
+
+
+def cmd_importer(a):
+    """`importer DOSSIER` : passe en contrôle (comme `run`) les rendus bruts <id>_s<graine>.png de DOSSIER pour les jobs dont la prochaine graine y figure ; les autres ne sont pas touchés. Demande le verrou (un `lot.sh` en cours le tient : arrêt propre avec travail/STOP, ou attendre)."""
+    os.environ['U2_IMPORT_DIR'] = os.path.abspath(a.dossier); jobs = lit_json(JOBS_F, None) or construire_jobs(); etat = lit_json(ETAT_F, {}); ids = []
+    for j in jobs:
+        n = len((etat.get(j['id']) or {}).get('essais', []))
+        if n < len(j['seeds']) and (etat.get(j['id']) or {}).get('statut') not in ('ok', 'a_revoir', 'ok_humain') and os.path.exists(os.path.join(a.dossier, f"{j['id']}_s{j['seeds'][n]}.png")): ids.append(j['id'])
+    if not ids: print('rien à importer dans', a.dossier); return
+    print(len(ids), 'rendu(s) à contrôler :', ','.join(ids), flush=True)
+    for k, v in dict(ids=','.join(ids), moteur='importe', pilote=False, famille=None, lot=None, max=None, duree_max=None, qc='auto', options=False, avec_ref_style=False, garde_stop=False, une_fois=True).items(): setattr(a, k, v)
+    cmd_run(a)
 
 
 _PROD = {}
@@ -290,7 +318,7 @@ def supprimer_emb(j, avec_ref_style=False):
     """Disque serré : l'embedding du texte (7,9 Mo) d'un job terminé n'a plus d'utilité (cache partagé travail/emb : on ne supprime QUE ceux de nos prompts)."""
     import hashlib
     ref = avec_ref_style and os.path.exists(os.path.join(T, 'choix', f"style_{j['famille']}.png"))
-    p = os.path.join(FA, 'travail', 'emb', hashlib.sha1(prompt_final(j, ref).encode('utf-8')).hexdigest() + '.pt')
+    p = os.path.join(EMB_DIR, hashlib.sha1(prompt_final(j, ref).encode('utf-8')).hexdigest() + '.pt')
     if os.path.exists(p): os.remove(p)
 
 
@@ -341,6 +369,7 @@ def eligible(j, etat, args):
     if args.famille and j['famille'] != args.famille: return False
     if args.lot and j['lot'] != args.lot: return False
     if args.ids and j['id'] not in args.ids.split(','): return False
+    if args.moteur != 'importe' and j['id'] in ids_confies_au_mac(): return False          # produits par le Mac (voir ids_confies_au_mac)
     if not resolu(j): return False
     if any(not os.path.exists(os.path.join(T, x)) for x in j['attend']): return False
     return True
@@ -414,9 +443,10 @@ def cmd_run(a):
     for f in glob.glob(os.path.join(T, 'brut', '*.tmp.png')) + glob.glob(os.path.join(T, '*', '*.tmp.png')): os.remove(f)       # restes d'une coupure
     if os.path.exists(STOP_F) and not a.garde_stop: os.remove(STOP_F)
     jobs = lit_json(JOBS_F, None) or construire_jobs(); ecrit_json(JOBS_F, jobs); etat = lit_json(ETAT_F, {})
-    if migrer_gabarits_v3(jobs, etat): ecrit_json(ETAT_F, etat)
-    if migrer_gabarits(jobs, etat): ecrit_json(ETAT_F, etat)
-    moteur = {'factice': moteur_factice, 'diffusers': moteur_diffusers}.get(a.moteur, moteur_mflux)
+    if os.environ.get('U2_ROLE') != 'mac':          # Mac : état neuf et jobs reconstruits à chaque lancement (gabarits_v3 déjà en tête de `src`, prompts à jour) ; la migration (clé = date du fichier) re-réinitialiserait des ids terminés après un nouveau clonage
+        if migrer_gabarits_v3(jobs, etat): ecrit_json(ETAT_F, etat)
+        if migrer_gabarits(jobs, etat): ecrit_json(ETAT_F, etat)
+    moteur = {'factice': moteur_factice, 'diffusers': moteur_diffusers, 'importe': moteur_importe}.get(a.moteur, moteur_mflux)
     qc_mode = 'strict' if a.qc in ('auto', 'strict') else 'mesure'       # BLOQUANT par défaut, pilote compris (audit du 29/12)
     if a.moteur == 'diffusers':           # textes de TOUS les jobs éligibles encodés d'abord (l'encodeur est libéré ensuite), puis le transformeur reste en mémoire
         elig = [j for j in jobs if eligible(j, etat, a)]
@@ -425,15 +455,15 @@ def cmd_run(a):
         for j in elig:
             pr.append(prompt_final(j, a.avec_ref_style and os.path.exists(os.path.join(T, 'choix', f"style_{j['famille']}.png"))))
         preparer_embeddings(pr)
-    fini_tout = False; t_debut = time.time(); faits = 0; sec_mes = []; erreurs_moteur = 0
+    fini_tout = False; t_debut = time.time(); faits = 0; sec_mes = []; erreurs_moteur = 0; vus = set()          # vus : avec `importer`, une seule tentative par id et par appel
     journal(evt='debut', args=vars(a), qc_mode=qc_mode, style_version=SV.STYLE_VERSION)
     try:
         while not os.path.exists(STOP_F):
             if a.max and faits >= a.max: break
             if a.duree_max and (time.time() - t_debut) / 60 > a.duree_max: print('durée max atteinte'); break
-            cand = [j for j in sorted(jobs, key=lambda j: (j['prio'], j['id'])) if eligible(j, etat, a)]
+            cand = [j for j in sorted(jobs, key=lambda j: (j['prio'], j['id'])) if eligible(j, etat, a) and not (getattr(a, 'une_fois', False) and j['id'] in vus)]
             if not cand: print('plus rien d\'éligible (voir `etat` : jobs en attente du héros ou sans gabarit)'); fini_tout = True; break
-            j = cand[0]; e = etat.setdefault(j['id'], dict(statut='a_faire', essais=[])); n = len(e['essais'])
+            j = cand[0]; vus.add(j['id']); e = etat.setdefault(j['id'], dict(statut='a_faire', essais=[])); n = len(e['essais'])
             if n >= len(j['seeds']): e['statut'] = 'a_revoir'; continue
             seed = j['seeds'][n]
             restant = [x for x in cand if True]; eta = sum(secondes(x, (sum(sec_mes) / len(sec_mes) / max(mpx(j), 0.1)) if sec_mes else S_PAR_MPX['mac']) for x in restant[:200]) / 3600
@@ -629,7 +659,12 @@ def cmd_env(a):
         except ImportError: print(m, 'MANQUE : uv pip install --python .venv/bin/python', 'pillow' if m == 'PIL' else m); ok = False
     try: import rapidocr_onnxruntime; print('OCR rapidocr ok')
     except ImportError: print('OCR absent (repli heuristique) : uv pip install --python .venv/bin/python rapidocr-onnxruntime')
-    exe = os.path.join(FA, '.venv', 'bin', 'mflux-generate-flux2-edit'); print('mflux', 'ok' if os.path.exists(exe) else f'MANQUE ({exe}) : lancer tools/factory_ai/install.sh'); ok &= os.path.exists(exe)
+    try:
+        import torch, diffusers, transformers; dev = os.environ.get('U2_DEVICE', 'cpu'); mps = torch.backends.mps.is_available()
+        print(f'torch {torch.__version__}, diffusers {diffusers.__version__}, transformers {transformers.__version__} ; périphérique demandé {dev} ; MPS disponible : {mps}'); MOTEUR_DIFFUSERS_OK = not (dev == 'mps' and not mps)
+        if dev == 'mps' and not mps: print('ERREUR : U2_DEVICE=mps mais MPS indisponible (macOS >= 13 et Python arm64 natif requis)')
+    except ImportError: MOTEUR_DIFFUSERS_OK = False; print('torch / diffusers absents : moteur `diffusers` indisponible')
+    exe = os.path.join(FA, '.venv', 'bin', 'mflux-generate-flux2-edit'); print('mflux', 'ok' if os.path.exists(exe) else f'MANQUE ({exe}) : lancer tools/factory_ai/install.sh'); ok &= os.path.exists(exe) or MOTEUR_DIFFUSERS_OK
     d = shutil.disk_usage(os.path.dirname(T) if os.path.isdir(os.path.dirname(T)) else '/'); print(f'disque libre : {d.free / 1e9:.0f} Go (besoin ~3 Go pour 250 images)')
     nb, nt = len(glob.glob(os.path.join(RENDUS_BAT[1], '*.png'))), len(glob.glob(os.path.join(RENDUS_TER[1], '*.png')))
     print('rendus Blender trouvés : bâtiments PNG', nb, '(sinon WebP du dépôt, 1x) ; terrain PNG', nt, '(sinon WebP du dépôt, 2x)'); print('vaches refs :', len(glob.glob(os.path.join(REFS_VACHES, 'gab_*.png'))), 'fichiers')
@@ -643,14 +678,14 @@ def main():
     sp.add_parser('env'); sp.add_parser('jobs'); sp.add_parser('etat')
     e = sp.add_parser('estime'); e.add_argument('--s-par-mpx', type=float); e.add_argument('--rejet', type=float, default=TAUX_REJET_PRIOR)
     r = sp.add_parser('run'); r.add_argument('--pilote', action='store_true'); r.add_argument('--famille'); r.add_argument('--lot'); r.add_argument('--ids'); r.add_argument('--max', type=int); r.add_argument('--duree-max', type=float, help='minutes')
-    r.add_argument('--qc', choices=['auto', 'strict', 'mesure'], default='auto', help='auto : mesure seule au pilote, rejet automatique ensuite'); r.add_argument('--moteur', choices=['mflux', 'diffusers', 'factice'], default='mflux', help='mflux = Mac ; diffusers = conteneur Linux CPU (moteur_diffusers.py, interpréteur /root/imggen/venv/bin/python)')
+    r.add_argument('--qc', choices=['auto', 'strict', 'mesure'], default='auto', help='auto : mesure seule au pilote, rejet automatique ensuite'); r.add_argument('--moteur', choices=['mflux', 'diffusers', 'factice', 'importe'], default='mflux', help='mflux = Mac ; diffusers = conteneur Linux CPU (moteur_diffusers.py, interpréteur /root/imggen/venv/bin/python)')
     r.add_argument('--options', action='store_true', help='inclut les jobs optionnels (caps miroirs rendus par FLUX)'); r.add_argument('--avec-ref-style', action='store_true', help='ajoute travail/choix/style_<famille>.png comme dernière référence'); r.add_argument('--garde-stop', action='store_true')
-    sp.add_parser('decouper'); ac = sp.add_parser('accepter'); ac.add_argument('jobs', nargs='+')
+    sp.add_parser('decouper'); im = sp.add_parser('importer'); im.add_argument('dossier'); ac = sp.add_parser('accepter'); ac.add_argument('jobs', nargs='+')
     q = sp.add_parser('requalifier'); q.add_argument('--pilote', action='store_true')
     c = sp.add_parser('choisir'); c.add_argument('job'); k = sp.add_parser('calibrer'); k.add_argument('--bons', required=True)
     p = sp.add_parser('planche'); p.add_argument('--pilote', action='store_true'); sp.add_parser('planche_finale')
     a = ap.parse_args()
-    {'planche_finale': cmd_planche_finale, 'env': cmd_env, 'jobs': cmd_jobs, 'etat': cmd_etat, 'estime': cmd_estime, 'run': cmd_run, 'choisir': cmd_choisir, 'requalifier': cmd_requalifier, 'decouper': cmd_decouper, 'accepter': cmd_accepter, 'calibrer': cmd_calibrer, 'planche': cmd_planche}[a.cmd](a)
+    {'planche_finale': cmd_planche_finale, 'env': cmd_env, 'jobs': cmd_jobs, 'etat': cmd_etat, 'estime': cmd_estime, 'run': cmd_run, 'choisir': cmd_choisir, 'requalifier': cmd_requalifier, 'decouper': cmd_decouper, 'importer': cmd_importer, 'accepter': cmd_accepter, 'calibrer': cmd_calibrer, 'planche': cmd_planche}[a.cmd](a)
 
 
 if __name__ == '__main__':
