@@ -67,7 +67,13 @@ Un nouveau sprite terminé devient **candidat** (visible avec `?flux=tout`). Pou
 ## Poids, chargement, déploiement
 - `city.html` : poids quasi inchangé (24 934 Ko contre 24 927 Ko, +0,03 %) : seuls l'index FLUX (quelques Ko) et le parapluie sont embarqués.
 - Les images AAA sont **chargées à l'exécution** depuis `assets/` à côté de `city.html` (terrain 7 Mo, bâtiments Blender 6,6 Mo, FLUX 0,9 Mo, piétons) et, pour le chantier naval, `../assets/phase2_hd/`. **Le Dockerfile / `render.yaml` ne servent que `city.html` : en ligne, sans changement du serveur, ces images seraient absentes et le jeu retomberait silencieusement sur l'ancien rendu.** Ouvrir `wall-street-empire/city.html` depuis le dépôt (ou le servir avec ses dossiers) pour voir le rendu amélioré. À décider : servir `assets/` depuis `server/server.js` (liste blanche) ou les embarquer.
-- En `file://` (double-clic), le navigateur « tache » le canvas avec des images de fichiers voisins : les calculs lus en pixels (ajustement des sprites `sprProf`, silhouettes d'ombres) retombent sur leur repli. Les audits précédents étaient capturés en http.
+- **Non vérifié** : en `file://` (double-clic) Chrome « tache » le canvas dès qu'une image de fichier voisin y est dessinée (constaté : `getImageData` lève une SecurityError, t125). Le jeu lit des pixels de ses sprites (`sprProf`, silhouettes d'ombres) dans des `try/catch` : on suppose un repli silencieux, non comparé image à image avec une capture servie en http (les audits précédents étaient capturés en http, mes captures en file://).
+
+## Défauts connus du rendu par défaut (à juger par l'auditeur)
+1. Zone industrielle (`comparaison_industrie.jpg`) : sous les petites usines à l'ancien sprite, de larges ombres portées bleu nuit (enveloppe convexe de l'emprise du terrain AAA) ; capture de nuit, non regardée de jour.
+2. Gisements (`comparaison_gisement_*.jpg`) : les anciennes dalles blanches / grises / bleues 3D sont remplacées par des plaques de gravier, de roche et de terre rouille cohérentes avec l'herbe, lisibles comme gisements, mais **plusieurs minerais partagent la même tuile** (roche : calcaire, silice, sel, potasse, nickel, zinc...), donc moins distincts par couleur qu'avant ; l'identification passe par l'info-bulle.
+3. Ville plus dense et plus haute qu'avant (sprites AAA R+3 à R+6) : voir `comparaison_ville_large.jpg` ; c'est le contenu du jeu qui change, pas seulement le rendu.
+4. Ville vivante absente par défaut (voir FPS) : rues calmes (feux et mobilier de terrain présents, peu de voitures).
 
 ## Tests (voir le rapport de livraison pour les chiffres)
 - Nouveau `tools/tests/t192_rendu_defaut.js` : parapluie et priorités, **`?rendu=ancien` identique au pixel à l'ancien build (3 vues, horloge et hasard figés, banc vérifié déterministe)**, poids, FLUX (index, images, aucun candidat actif), chargement des assets, erreurs de console.
