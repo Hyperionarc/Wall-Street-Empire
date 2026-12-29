@@ -23,7 +23,9 @@ exports.run = async (t, L) => {
   const r = cp.spawnSync('python3', [path.join('tools', 'factory_ai', 'blender_humains.py'), '--verifier', '--sortie', DIR], { cwd: RACINE, encoding: 'utf8', maxBuffer: 64 << 20 });
   t.check('blender_humains.py --verifier (caméra du gabarit, pieds au sol, aucune cellule découpée, stature ±) : code 0', r.status === 0, (r.stdout || '').split('\n').filter(l => /découpées|pieds|stature|cellules/.test(l)).slice(0, 3).join(' | ') + (r.stderr || '').slice(-150));
   // le jeu par défaut ne change pas
-  for (const f of ['city.html', 'game.template.html']) { const s = fs.readFileSync(path.join(RACINE, 'wall-street-empire', f), 'utf8'); t.check(f + ' : aucun branchement des acteurs 3D (rendu par défaut inchangé)', !s.includes('__H2') && !s.includes('humains_v2') && !s.includes('person_v1'), ''); }
+  // (le bloc « VILLE VIVANTE » de l'interrupteur ?vie=1 charge assets/humains_v2 pour les piétons des rues : éteint par défaut, voir t191 ; hors de ce bloc, aucun branchement)
+  for (const f of ['city.html', 'game.template.html']) { let s = fs.readFileSync(path.join(RACINE, 'wall-street-empire', f), 'utf8'); const a = s.indexOf('VILLE VIVANTE : interrupteur d\'URL ?vie=1'), z = s.indexOf('function drawSky(now)'); if (a >= 0 && z > a) s = s.slice(0, a) + s.slice(z);
+    t.check(f + ' : aucun branchement des acteurs 3D hors de l\'interrupteur ?vie=1 (rendu par défaut inchangé)', !s.includes('__H2') && !s.includes('humains_v2') && !s.includes('person_v1'), ''); }
   // la copie de test se fabrique et ne touche que la copie
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'h2-')), 'city_h2.html');
   const b = cp.spawnSync('python3', [path.join('wall-street-empire', 'tools', 'humains_v2_test_build.py'), tmp], { cwd: RACINE, encoding: 'utf8', maxBuffer: 64 << 20 });

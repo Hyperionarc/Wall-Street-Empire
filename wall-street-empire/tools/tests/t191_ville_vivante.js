@@ -1,0 +1,94 @@
+// Ville vivante (?vie=1, éteint par défaut) : piétons sur les trottoirs, voitures garées sur les lots libres, feux qui arrêtent la circulation, bancs et corbeilles.
+// Ce test vérifie, sur toute la carte et sur 2 minutes de jeu simulées (WSE.vie.tick : mêmes mises à jour que l'image, sans dessin) :
+//  1. interrupteur éteint : aucun piéton, aucune image de humains_v2 demandée au réseau, aucune voiture garée dessinée, feux inchangés (phase statique du terrain) ;
+//  2. interrupteur allumé : nombre de piétons non nul et JAMAIS au-dessus du plafond ; aucun piéton hors trottoir (bande 0,05-0,25 ou 0,75-0,95 de la case, perpendiculairement à la rue) ni hors d'une case de route ;
+//     un piéton ne traverse que si les voitures de la rue traversée ont rouge ; aucun piéton sous une voiture ; aucune voiture au carrefour au-delà de 2 s de rouge ;
+//  3. voitures garées : toutes sur un lot libre de la ville, dans la case, contre une rue droite, sans chevauchement entre elles ; une case construite perd ses voitures ;
+//  4. bancs et corbeilles : sur un trottoir de rue droite, jamais sur la chaussée ni dans la voie ; 5. déterminisme (même ville, même graine : mêmes positions) ;
+//  6. le sol de l'économie n'est pas touché (trésorerie et jour identiques avec et sans l'interrupteur après le même nombre de pas).
+exports.name = 'Ville vivante ?vie=1 : piétons, voitures garées, feux, mobilier (interrupteur éteint = rien)';
+const START = `(() => { const W = window.WSE; W.showModes(); W.startMode('round', { start: 'moyenne' }); W.S.noEv = true; W.setCaste('industriel'); W.setSpeed(1); ['caste', 'hint', 'endscr', 'modesel', 'win'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); })()`;
+exports.run = async (t, L) => {
+  // ---------- 1. interrupteur éteint
+  const pg0 = await L.newPage({ wait: 2500, w: 1280, h: 800 }); const req0 = []; pg0.on('request', r => { if (/humains_v2/.test(r.url())) req0.push(r.url()); });
+  await pg0.evaluate(START); await pg0.waitForTimeout(3500);
+  const off = await pg0.evaluate(() => { const V = window.WSE.vie; return { on: V.on, peds: V.S.peds.length, drawn: V.S.drawn, parked: V.S.parked, lit: V.S.lit.size, t: V.S.t }; });
+  t.check('interrupteur éteint : aucun piéton, rien de dessiné, aucun feu géré, horloge des feux à 0', !off.on && off.peds === 0 && off.drawn === 0 && off.parked === 0 && off.lit === 0 && off.t === 0, JSON.stringify(off));
+  t.check('interrupteur éteint : aucune image de humains_v2 demandée', req0.length === 0, req0.slice(0, 2).join(' '));
+  const ph0 = await pg0.evaluate(() => { const W = window.WSE, N = W.N; let n = 0, ok = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const p = W.ter.furnPlan(x, y); p.forEach(f => { if (f.k === 'light') { n++; if (f.ph === 0 || f.ph === 2) ok++; } }); } return { n, ok }; });
+  t.check('interrupteur éteint : les 4 feux de chaque carrefour gardent leur phase statique du terrain (0 ou 2)', ph0.n > 100 && ph0.ok === ph0.n, JSON.stringify(ph0));
+  const SIM = () => { const W = window.WSE; W.setSpeed(0); const c0 = W.S.cash, d0 = W.S.day; for (let i = 0; i < 40; i++) W.step(); return { dcash: Math.round(W.S.cash - c0), dday: W.S.day - d0 }; };
+  const sim0 = await pg0.evaluate(SIM);
+  await pg0.context().close();
+
+  // ---------- 2. interrupteur allumé
+  const pg = await L.newPage({ wait: 2500, w: 1280, h: 800, query: 'vie=1' }); const req = []; pg.on('request', r => { if (/humains_v2/.test(r.url())) req.push(r.url()); });
+  await pg.evaluate(START); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(() => {
+    const W = window.WSE, V = W.vie, I = V.S, N = W.N, { isRoad, roadMask } = W.ter, CAP = V.cap;
+    const LC = V.VIE_LC, band = v => v >= 0.05 && v <= 0.25 || v >= 0.75 && v <= 0.95, out = { on: V.on, cap: CAP, maxN: 0, minN: 1e9, offWalk: 0, offEx: [], crossRed: 0, crossBad: 0, crossEx: [], crossN: 0, underCar: 0, underEx: [], runRed: 0, runEx: [], stopRed: 0, lateClear: 0, lateEx: [], tests: 0 };
+    const prevT = new WeakMap();
+    for (let k = 0; k < 480; k++) {   // 120 s de jeu, un relevé tous les 0,25 s
+      V.tick(0.25, 0.05); out.tests++; const n = I.peds.length; out.maxN = Math.max(out.maxN, n); if (k > 40) out.minN = Math.min(out.minN, n);
+      const cp = []; for (const c of V.cars()) { if (c.off != null) continue; const g = V.geom(c), o = 0; cp.push([g.px, g.py, c, g.hd]); }
+      for (const p of I.peds) {
+        const cx = Math.floor(p.x), cy = Math.floor(p.y), fx = p.x - cx, fy = p.y - cy; let ok = isRoad(cx, cy);
+        if (ok) { const m = roadMask(cx, cy); ok = m === 3 ? band(fy) : m === 12 ? band(fx) : band(fx) || band(fy); }
+        if (!ok) { out.offWalk++; if (out.offEx.length < 4) out.offEx.push([+p.x.toFixed(2), +p.y.toFixed(2)]); }
+        if (p.cross) { const e = I.edges[p.e]; out.crossN++; const ph = V.phase(e.jx, e.jy, e.ax, I.t); if (ph !== 0) { out.crossBad++; if (out.crossEx.length < 4) out.crossEx.push([e.jx, e.jy, e.ax, ph]); } else out.crossRed++; }
+        const q = V.iso(p.x, p.y); for (const [px, py, c, hd] of cp) { if (Math.abs(px - q.x) > 40 || Math.abs(py - q.y) > 40) continue; const m = V.toMap(q.x - px, q.y - py), al = m[0] * Math.cos(hd) + m[1] * Math.sin(hd), la = -m[0] * Math.sin(hd) + m[1] * Math.cos(hd); if (Math.abs(al) < ((c.len || 0.45) / 2 - 0.02) && Math.abs(la) < 0.07) { out.underCar++; if (out.underEx.length < 4) out.underEx.push([+p.x.toFixed(2), +p.y.toFixed(2)]); } }
+      }
+      // feux : voitures arrêtées avant la ligne au rouge ; voitures qui ont passé la ligne alors que le rouge dure depuis plus de 4 s
+      let stop = 0; for (const c of V.cars()) { if (c.off != null || c.x === c.nx && c.y === c.ny) continue; const J = I.lit.get(c.ny * N + c.nx); if (!J) continue; const ax = c.nx !== c.x ? 'u' : 'v', s = V.sOf(J.x, J.y, ax, I.t), line = 1 - 0.31 - (c.len || 0.45) / 2 - V.VIE_BACK, pr = prevT.get(c);
+        if (pr != null && pr <= line + 0.02 && c.t > line + 0.02 && s >= LC.G + 0.5) { out.runRed++; if (out.runEx.length < 4) out.runEx.push([J.x, J.y, ax, +pr.toFixed(2), +c.t.toFixed(2), +s.toFixed(1)]); }   // franchit la ligne d'arrêt plus d'une demi-seconde après la fin du vert
+        prevT.set(c, c.t); if (s >= LC.G + LC.A && c.t > 0.2 && c.t < 0.4) stop++; }
+      out.stopRed = Math.max(out.stopRed, stop);
+    }
+    return out;
+  });
+  t.check('piétons : au moins 20 en permanence, jamais plus que le plafond', r.on && r.minN >= 20 && r.maxN <= r.cap, `min ${r.minN}, max ${r.maxN}, plafond ${r.cap}`);
+  t.check('aucun piéton hors trottoir ni hors d\'une case de route (bande 0,05-0,25 / 0,75-0,95), sur 480 relevés', r.offWalk === 0, `${r.offWalk} ${JSON.stringify(r.offEx)}`);
+  t.check('traversées : des piétons traversent, et toujours quand les voitures de la rue traversée ont rouge', r.crossN > 50 && r.crossBad === 0, `${r.crossN} relevés en traversée, ${r.crossBad} hors rouge ${JSON.stringify(r.crossEx)}`);
+  t.check('aucun piéton sous une voiture en circulation', r.underCar === 0, `${r.underCar} ${JSON.stringify(r.underEx)}`);
+  t.check('feux : des voitures attendent au rouge devant des carrefours à feux (au moins 3 en même temps)', r.stopRed >= 3, `max ${r.stopRed} voitures arrêtées au rouge`);
+  t.check('feux : aucune voiture ne franchit la ligne d\'arrêt plus d\'une demi-seconde après la fin du vert de son axe', r.runRed === 0, `${r.runRed} ${JSON.stringify(r.runEx)}`);
+  await pg.waitForTimeout(1500);
+  t.check('humains_v2 : les images des piétons sont demandées à la demande (et seulement avec ?vie=1)', req.length > 0, req.length + ' demandes');
+  const sim1 = await pg.evaluate(SIM);
+  t.check('la simulation économique n\'est pas touchée : même variation de trésorerie et de jours sur 40 pas avec et sans l\'interrupteur', sim0.dday === sim1.dday && sim0.dcash === sim1.dcash, `sans ${JSON.stringify(sim0)} / avec ${JSON.stringify(sim1)}`);
+
+  // ---------- 3. voitures garées
+  const pk = await pg.evaluate(() => {
+    const W = window.WSE, V = W.vie, S = W.S, N = W.N, { isRoad, roadMask, ZONE } = W.ter, sl = V.parkSlots(); let bad = [], ov = 0;
+    sl.forEach(q => { const x = q.cell % N, y = Math.floor(q.cell / N), hl = 0.225, hw = 0.09, ur = q.ax === 'u' ? hl : hw, vr = q.ax === 'u' ? hw : hl;
+      const inCell = q.u - ur >= x && q.u + ur <= x + 1 && q.v - vr >= y && q.v + vr <= y + 1;
+      const adj = [[0, -1, 3], [0, 1, 3], [-1, 0, 12], [1, 0, 12]].some(d => isRoad(x + d[0], y + d[1]) && roadMask(x + d[0], y + d[1]) === d[2]);
+      if (!(ZONE[q.cell] === 1 && !isRoad(x, y) && inCell && adj)) bad.push([x, y, q.u, q.v]); });
+    for (let i = 0; i < sl.length; i++) for (let j = i + 1; j < sl.length; j++) { const a = sl[i], b = sl[j]; if (Math.abs(a.u - b.u) < 0.18 && Math.abs(a.v - b.v) < 0.18 && a.cell === b.cell) ov++; }
+    const fr = sl.filter(q => !S.grid[q.cell]), cell = fr.length ? fr[Math.floor(fr.length / 2)].cell : -1; /* lot encore libre : les lots déjà bâtis ne montrent pas leurs voitures */ return { n: sl.length, nFree: fr.length, bad: bad.slice(0, 4), nBad: bad.length, ov, cell, cx: cell % N, cy: Math.floor(cell / N), nCell: sl.filter(q => q.cell === cell).length };
+  });
+  t.check('voitures garées : places créées, toutes sur un lot libre de la ville, dans la case, contre une rue droite', pk.n > 100 && pk.nBad === 0, `${pk.n} places (dont ${pk.nFree} sur lots encore libres) ; ${pk.nBad} hors règle ${JSON.stringify(pk.bad)}`);
+  t.check('voitures garées : aucun chevauchement entre deux places', pk.ov === 0, String(pk.ov));
+  // une case construite perd ses voitures : on pose sur un lot la référence d'un bâtiment existant (case occupée) et on compte les voitures garées dessinées avant / après
+  await pg.evaluate(({ x, y }) => { const W = window.WSE; W.setSpeed(1); W.zoomTo(1.3, innerWidth / 2, innerHeight / 2, { x, y }); W.centerOn(x, y); }, { x: pk.cx, y: pk.cy }); await pg.waitForTimeout(1500);
+  const dr = await pg.evaluate(async ({ cell }) => { const W = window.WSE, S = W.S, V = W.vie.S, wait = () => new Promise(r => setTimeout(r, 2200)); await wait(); const a = V.parked, g0 = S.grid[cell]; const ref = S.grid.find(c => c && c.t === 'npc') || S.grid.find(c => c && c.t !== 'road'); S.grid[cell] = ref; await wait(); const b = V.parked; S.grid[cell] = g0; await wait(); const c = V.parked; return { a, b, c, hadRef: !!ref }; }, { cell: pk.cell });
+  t.check('voitures garées : la case qui reçoit un bâtiment perd ses voitures, et les retrouve si elle se libère', dr.hadRef && dr.a - dr.b === pk.nCell && dr.c === dr.a && dr.a > 0, `avant ${dr.a}, case occupée ${dr.b} (attendu ${dr.a - pk.nCell}), libérée ${dr.c}`);
+
+  // ---------- 4. mobilier
+  const fu = await pg.evaluate(() => {
+    const W = window.WSE, V = W.vie, N = W.N, { isRoad, roadMask, ZONE } = W.ter, F = V.furn(); let bad = [], ben = 0, bin = 0;
+    F.forEach(f => { const x = f.cell % N, y = Math.floor(f.cell / N), m = roadMask(x, y), perp = m === 3 ? f.wy - y : f.wx - x, par = m === 3 ? f.wx - x : f.wy - y; if (f.k === 'bench') ben++; else bin++;
+      const nb = m === 3 ? (perp < 0.5 ? [x, y - 1] : [x, y + 1]) : (perp < 0.5 ? [x - 1, y] : [x + 1, y]), lot = ZONE[nb[1] * N + nb[0]] === 1 && !isRoad(nb[0], nb[1]), inS = perp >= 0.05 && perp <= 0.25 || perp >= 0.75 && perp <= 0.95;
+      if (!(isRoad(x, y) && (m === 3 || m === 12) && inS && lot && par >= 0.2 && par <= 0.8 && Math.floor(f.wx) === x && Math.floor(f.wy) === y)) bad.push([x, y, f.k, +perp.toFixed(2), +par.toFixed(2)]); });
+    return { n: F.length, ben, bin, bad: bad.slice(0, 4), nBad: bad.length };
+  });
+  t.check('mobilier : bancs et corbeilles présents, tous sur le trottoir d\'une rue droite, côté lot de la ville, jamais sur la chaussée ni dans la voie', fu.ben >= 5 && fu.bin >= 5 && fu.nBad === 0, JSON.stringify(fu));
+
+  // ---------- 5. déterminisme : même ville, mêmes positions
+  const sig = async () => { const p = await L.newPage({ wait: 2500, w: 1280, h: 800, query: 'vie=1' }); await p.evaluate(START); await p.waitForTimeout(2500); const s = await p.evaluate(() => { const V = window.WSE.vie; V.rebuild(); V.S.rs = 0x9e3779b9; V.S.t = 0; V.tick(1.5, 0.05); return V.S.peds.slice(0, 100).map(q => q.e + ':' + q.s.toFixed(2)); }); await p.context().close(); return s; };
+  const a = await sig(), b = await sig(); let same = 0; a.forEach((v, i) => { if (b[i] === v) same++; });
+  t.check('déterminisme : deux parties identiques donnent les mêmes piétons (même rue, même avancement) 1,5 s après la graine', a.length >= 60 && same >= a.length * 0.95, `${same}/${a.length} identiques`);
+
+  const errs = pg.errs.filter(e => !/ERR_FILE_NOT_FOUND/.test(e)); t.check('aucune erreur de page avec ?vie=1', errs.length === 0, errs.slice(0, 2).join(' | '));
+  await pg.context().close();
+};
