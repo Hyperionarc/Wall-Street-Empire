@@ -8,11 +8,20 @@ Contraintes mesurées (4 CPU, 15 Go de RAM) :
   - pic mesuré 9,8 Go, garde-fou à 13 Go (le processus s'arrête plutôt que de laisser le noyau tuer la machine).
   - ~110-140 s par image 768 en texte-vers-image, ~210-230 s en édition avec gabarit, 4 threads.
   - VITESSE (voir VITESSE.md) : options `diffusers.rapide` de config.json (sans effet sur la qualité du rendu) + rendus d'aperçu à échelle réduite (`echelle`).
-Ce module n'est importé que par `batch.py --moteur diffusers` (torch et diffusers ne sont pas requis sur Mac).
+Ce module n'est importé que par `batch.py --moteur diffusers` et `flux_tout/orchestrateur.py --moteur diffusers`.
+
+MAC (Apple Silicon, backend MPS) : même code, réglé par variables d'environnement (valeurs par défaut = comportement du conteneur Linux CPU, inchangé) :
+  U2_DEVICE=mps        périphérique du transformeur + VAE (défaut : cpu) ; l'encodeur de texte suit U2_ENC_DEVICE (défaut : celui de U2_DEVICE ; repli CPU si échec)
+  U2_HF_HOME=<dossier> cache Hugging Face (défaut : config.json diffusers.hf_home, soit /root/imggen/hf au conteneur)
+  U2_EMB_DIR=<dossier> cache des embeddings de texte (défaut : travail/emb à côté de ce fichier)
+  U2_THREADS=<n>       fils CPU (défaut : config.json, 4)
+  U2_RAM_MAX_MO=<mo>   garde-fou mémoire (défaut : config.json, 13000 ; sur macOS : 85 % de la RAM)
+  U2_RAM_EXIT=<code>   code de sortie du garde-fou (défaut 3 ; le Mac utilise 4 : 3 signifie « plus rien d'éligible » pour lot.sh)
 """
 import gc, glob, hashlib, os, sys, threading, time
 
 ICI = os.path.dirname(os.path.abspath(__file__))
+MAC = sys.platform == 'darwin'
 
 
 JEMALLOC = '/lib/x86_64-linux-gnu/libjemalloc.so.2'
@@ -29,8 +38,37 @@ def relance_jemalloc():
     os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
+def _ram_totale_mo():
+    """RAM totale en Mo (Linux : /proc/meminfo ; macOS : sysctl hw.memsize)."""
+    if MAC:
+        import subprocess
+        return int(subprocess.check_output(['sysctl', '-n', 'hw.memsize']).decode().strip()) // (1 << 20)
+    with open('/proc/meminfo') as f:
+        for ligne in f:
+            if ligne.startswith('MemTotal'):
+                return int(ligne.split()[1]) // 1024
+
+
+def _ram_utilisee_mo_mac():
+    """macOS : total - (libre + inactive + spéculative + purgeable), via vm_stat (aucune dépendance) ; psutil si présent."""
+    try:
+        import psutil
+        m = psutil.virtual_memory()
+        return (m.total - m.available) // (1 << 20)
+    except Exception:
+        pass
+    import re, subprocess
+    out = subprocess.check_output(['vm_stat']).decode()
+    page = int(re.search(r'page size of (\d+) bytes', out).group(1))
+    n = {k.strip(): int(v.strip().rstrip('.')) for k, v in (l.split(':') for l in out.splitlines() if ':' in l and 'page size' not in l)}
+    dispo = n.get('Pages free', 0) + n.get('Pages inactive', 0) + n.get('Pages speculative', 0) + n.get('Pages purgeable', 0)
+    return _ram_totale_mo() - dispo * page // (1 << 20)
+
+
 def _ram_utilisee_mo():
     """RAM réellement occupée (hors cache disque), en Mo."""
+    if MAC:
+        return _ram_utilisee_mo_mac()
     mem = {}
     with open('/proc/meminfo') as f:
         for ligne in f:
@@ -44,15 +82,20 @@ class Producteur:
         self.cfg = cfg
         d = cfg.get('diffusers', {})
         self.repo = d.get('repo', 'black-forest-labs/FLUX.2-klein-4B')
-        os.environ.setdefault('HF_HOME', d.get('hf_home', '/root/imggen/hf'))
-        self.threads = int(d.get('threads', 4))
-        self.ram_max = int(d.get('ram_max_mo', 13000))
+        os.environ.setdefault('HF_HOME', os.environ.get('U2_HF_HOME') or d.get('hf_home', '/root/imggen/hf'))
+        if os.environ.get('U2_HF_HOME'):
+            os.environ['HF_HOME'] = os.environ['U2_HF_HOME']
+        self.device = os.environ.get('U2_DEVICE') or d.get('device', 'cpu')
+        self.enc_device = os.environ.get('U2_ENC_DEVICE') or self.device
+        self.threads = int(os.environ.get('U2_THREADS') or d.get('threads', 4))
+        self.ram_max = int(os.environ.get('U2_RAM_MAX_MO') or (int(0.85 * _ram_totale_mo()) if MAC else d.get('ram_max_mo', 13000)))
+        self.ram_exit = int(os.environ.get('U2_RAM_EXIT', 3))
         self.steps = int(d.get('steps', cfg.get('steps', 4)))
         # options de vitesse (VITESSE.md) : sans effet sur la qualité ; `False` partout = comportement d'origine
         self.rapide = dict(cache_ref=True, vae_channels_last=False, compile=False, trim_texte=False)
         self.rapide.update(d.get('rapide', {}))
         self._cache_vae = {}
-        self.emb_dir = os.path.join(ICI, 'travail', 'emb')
+        self.emb_dir = os.environ.get('U2_EMB_DIR') or os.path.join(ICI, 'travail', 'emb')
         os.makedirs(self.emb_dir, exist_ok=True)
         self.pic = 0
         self.pipe = None
@@ -66,13 +109,19 @@ class Producteur:
                 self.pic = max(self.pic, u)
                 if u > self.ram_max:
                     print(f'!! RAM {u} Mo > {self.ram_max} Mo : arrêt de sécurité', flush=True)
-                    os._exit(3)
+                    os._exit(self.ram_exit)
                 time.sleep(1)
         threading.Thread(target=veille, daemon=True).start()
 
     @staticmethod
     def _libere():
         gc.collect()
+        try:
+            import torch
+            if torch.backends.mps.is_available():
+                torch.mps.empty_cache()
+        except Exception:
+            pass
         try:
             import ctypes
             ctypes.CDLL('libc.so.6').malloc_trim(0)
@@ -106,12 +155,20 @@ class Producteur:
             t0 = time.time()
             self.prechauffe()
             p1 = Flux2KleinPipeline.from_pretrained(self.repo, transformer=None, vae=None, torch_dtype=torch.bfloat16)
+            dev = self.enc_device
+            if dev != 'cpu':
+                try:
+                    p1.to(dev)
+                except Exception as ex:
+                    print(f'   encodeur de texte : {dev} indisponible ({ex!r}), repli CPU', flush=True)
+                    dev = 'cpu'
+                    p1.to('cpu')
             print(f'   encodeur de texte chargé en {time.time() - t0:.0f} s, {len(manquants)} texte(s) à encoder', flush=True)
             for p in manquants:
                 t1 = time.time()
                 with torch.no_grad():
-                    emb, _ = p1.encode_prompt(prompt=p, device='cpu', num_images_per_prompt=1)
-                torch.save(emb.to(torch.bfloat16).clone(), self._chemin_emb(p))
+                    emb, _ = p1.encode_prompt(prompt=p, device=dev, num_images_per_prompt=1)
+                torch.save(emb.to(torch.bfloat16).cpu().clone(), self._chemin_emb(p))
                 print(f'   embedding {time.time() - t1:.0f} s (pic RAM {self.pic} Mo)', flush=True)
             del p1
             self._libere()
@@ -126,6 +183,8 @@ class Producteur:
         t0 = time.time()
         self.prechauffe()
         self.pipe = Flux2KleinPipeline.from_pretrained(self.repo, text_encoder=None, tokenizer=None, torch_dtype=torch.bfloat16)
+        if self.device != 'cpu':
+            self.pipe.to(self.device)
         self._optimise(torch)
         print(f'   transformeur + VAE chargés en {time.time() - t0:.0f} s (pic RAM {self.pic} Mo)', flush=True)
 
@@ -139,7 +198,7 @@ class Producteur:
             # l'encodage VAE de l'image de référence est déterministe (mode « argmax ») : même gabarit = même résultat, on ne le refait pas pour chaque seed
             enc = vae.encode
             def encode_cache(x, *a, **k):
-                cle = hashlib.sha1(x.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest() + str(tuple(x.shape)) + str(x.dtype)
+                cle = hashlib.sha1(x.detach().contiguous().cpu().view(torch.uint8).numpy().tobytes()).hexdigest() + str(tuple(x.shape)) + str(x.dtype)
                 if cle not in self._cache_vae:
                     if len(self._cache_vae) >= 8:
                         self._cache_vae.pop(next(iter(self._cache_vae)))
