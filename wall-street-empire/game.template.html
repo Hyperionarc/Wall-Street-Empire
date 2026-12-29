@@ -22713,7 +22713,7 @@ const carEdgeK = (x, y, nx, ny) => (y * N + x) * N * N + ny * N + nx, carEdge = 
    que son AVANT y entre (centre à 1 − CAR_BOX − demi-longueur) et le libère quand son ARRIÈRE en est sorti (audit visuel : voitures qui attendaient le nez dans la voie
    transversale, camions qui la balayaient, virage à gauche qui frôlait la voiture venant d'en face). */
 const CAR_BOX = 0.31, CAR_CLEAR = 0.22;
-const carGapOf = (a, b) => Math.max(CAR_GAP, ((a.len || 0.45) + (b.len || 0.45)) / 2 + 0.12), carHoldOf = c => 1 - CAR_BOX - (c.len || 0.45) / 2, carExitOf = c => (c.len || 0.45) / 2 + CAR_CLEAR;
+const carGapOf = (a, b) => Math.max(CAR_GAP, ((a.len || 0.45) + (b.len || 0.45)) / 2 + (VIE_ON ? 0.2 : 0.12)), carHoldOf = c => 1 - CAR_BOX - (c.len || 0.45) / 2, carExitOf = c => (c.len || 0.45) / 2 + CAR_CLEAR;
 function carFree(x, y) { for (const o of cars) if ((o.x === x && o.y === y && (o.t < CAR_GAP || (o.x === o.nx && o.y === o.ny))) || (o.nx === x && o.ny === y && o.t > 1 - CAR_GAP)) return false; return true; }
 function carPlace(c) {   // pose la voiture, à l'arrêt, sur une case de route libre (au plus 12 essais) ; false si aucune
   const src = urbanRoads.length ? urbanRoads : roadList; if (!src.length) return false;
@@ -22898,13 +22898,14 @@ function drawCar0(c, g) {
       ligne habituelle) quand leur feu n'est pas vert, et cèdent aux piétons engagés sur le passage de la rue où elles tournent ; les piétons ne s'engagent qu'au rouge des voitures, carrefour vide.
    4. MOBILIER : bancs (atlas du Mall) et corbeilles (dessin vectoriel : aucun sprite de corbeille n'existe) sur les trottoirs des rues droites. Pas de fontaine : aucun sprite n'existe. */
 const VIE_ON = (() => { try { return new URLSearchParams(location.search).get('vie') === '1'; } catch (e) { return false; } })();
-const VIE_MAXP = 180, VIE_LC = { G: 9, A: 1.6, R0: 1.4 }, VIE_CYC = 2 * (VIE_LC.G + VIE_LC.A + VIE_LC.R0), VIE_BACK = 0.16, VIE_PSC = 1.25, VIE_STRIDE = 0.165, VIE_CROSS_MIN = 5.5, VIE_LANE = 0.18, VIE_LAT = 0.04, VIE_XO = 0.08;
+const VIE_MAXP = 180, VIE_LC = { G: 9, A: 1.6, R0: 1.4 }, VIE_CYC = 2 * (VIE_LC.G + VIE_LC.A + VIE_LC.R0), VIE_BACK = 0.16, vieBackOf = c => Math.max(0.08, Math.min(0.28, carHoldOf(c) - 0.06)), VIE_PSC = 1.25, VIE_STRIDE = 0.165, VIE_CROSS_MIN = 5.5, VIE_LANE = 0.18, VIE_LAT = 0.04, VIE_XO = 0.08;
 const VIE_PERSO = [['client', 3], ['cliente', 3], ['cadre_costume', 2], ['cadre_femme', 2], ['vendeuse', 1.5], ['caissier', 1], ['technicienne', 1], ['enfant', 1], ['ouvrier_usine', 0.8], ['ouvriere_usine', 0.8], ['cuisinier', 0.4], ['conducteur_camion', 0.7]];
+const VIE_WORK = VIE_PERSO.map(q => q[0] === 'ouvrier_usine' || q[0] === 'ouvriere_usine');   // casque et gilet : réservés aux abords des usines et des chantiers
 const VIE_SIT = VIE_PERSO.map(q => q[0] === 'cadre_costume' || q[0] === 'cadre_femme' || q[0] === 'caissier' || q[0] === 'conducteur_camion');   // silhouettes qui ont une planche « assis »
-const VIE_TINT = [null, 'hue-rotate(26deg) saturate(1.05)', 'hue-rotate(-34deg)', 'brightness(0.8) saturate(0.92)', 'saturate(0.45) brightness(1.12)', 'contrast(1.22) brightness(0.9) saturate(1.1)', 'brightness(1.22) saturate(0.78) hue-rotate(10deg)'];   // variantes de vêtements (filtre de teinte sur le sprite : aucune image nouvelle) ; 11 silhouettes x 7 teintes
+const VIE_TINT = [null, 'hue-rotate(26deg) saturate(1.05)', 'hue-rotate(-34deg)', 'brightness(0.8) saturate(0.92)', 'saturate(0.45) brightness(1.12)', 'contrast(1.22) brightness(0.9) saturate(1.1)', 'brightness(1.22) saturate(0.78) hue-rotate(10deg)', 'hue-rotate(-18deg) brightness(0.95)', 'hue-rotate(14deg) saturate(1.3) brightness(0.95)', 'sepia(0.35) brightness(1.05)', 'saturate(0.7) contrast(1.15) brightness(1.05)', 'brightness(0.66) saturate(1.05)'];   // variantes de vêtements (filtre de teinte sur le sprite : aucune image nouvelle) ; 12 silhouettes x 12 teintes
 // voitures garées : modèle de l'atlas 3D des véhicules, poids ; teintes pondérées (le blanc ne dépasse pas ~12 % pour les berlines : la teinte uniforme de l'atlas donnait 1/9 de blanc, 1/3 pour les utilitaires)
 const VIE_CARS = [['citadine', 24], ['berline', 22], ['suv', 16], ['pickup', 6], ['camionnette', 6], ['fourgon', 4], ['taxi', 2], ['police', 0.7]], VIE_TW = { blanc: 0.1, noir: 0.16, anthracite: 0.14, argent: 0.16, bleu: 0.14, rouge: 0.1, vert: 0.08, beige: 0.06, bleugris: 0.06 };
-const VIE = { mute: false, spr: { m: new Map(), sc: 0 }, t: 0, sig: '', S: null, nodes: [], edges: [], lit: new Map(), peds: [], cx: new Map(), park: new Map(), furn: new Map(), plz: new Map(), plaza: new Set(), pw: 0, occT: -99, rs: 0x9e3779b9, ms: { up: 0, dr: 0, pk: 0, n: 0 }, drawn: 0, parked: 0, imgs: {}, target: 0, fr: 0, tot: 0, cb: [], lm: [], view: null, fd: 0, bn: [] };
+const VIE = { mute: false, spr: { m: new Map(), sc: 0 }, t: 0, sig: '', S: null, nodes: [], edges: [], lit: new Map(), peds: [], cx: new Map(), park: new Map(), furn: new Map(), plz: new Map(), plaza: new Set(), pw: 0, occT: -99, rs: 0x9e3779b9, ms: { up: 0, dr: 0, pk: 0, n: 0 }, drawn: 0, parked: 0, imgs: {}, target: 0, fr: 0, tot: 0, cb: [], lm: [], view: null, fd: 0, bn: [], reach: new Map(), ind: new Map(), plN: 0, plT: 0, ne: new Map(), pc: [], pcT: -1 };
 const vieRnd = () => { let t = (VIE.rs += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 // ---- feux : s = position dans le cycle de l'axe ('u' : voitures qui roulent selon u, 'v' : selon v) ; 2 vert, 1 orange, 0 rouge
 function vieSOf(x, y, axis, t) { let s = (t + hash(x, y, 701) * VIE_CYC) % VIE_CYC; if (axis === 'v') s = (s + VIE_CYC / 2) % VIE_CYC; return s; }
@@ -22947,16 +22948,20 @@ function vieBuild() {   // réseau de marche, carrefours à feux, places de stat
     for (const q of SD) if (isRoad(x + q[0], y + q[1]) && roadMask(x + q[0], y + q[1]) === q[2]) { sd = q; break; }
     if (!sp && sd && hash(x, y, 707) < 0.55) {
       const c = { x, y, dx: sd[0], dy: sd[1], ax: sd[3], bays: [] }, rate = 0.65 + 0.2 * hash(x, y, 709);   // taux de remplissage propre à chaque rangée : 65 à 85 % des places
-      for (let k = 0; k < 4; k++) { const b = { k, u: 0, v: 0, m: null, t: null, hd: 0 }; if (hash(x, y, 711 + k) < rate) { b.occ = true; allB.push([c, b]); } c.bays.push(b); }
+      const r4 = 4 * rate, nOcc = Math.min(3, Math.floor(r4) + (hash(x, y, 708) < r4 - Math.floor(r4) ? 1 : 0)), ord = [0, 1, 2, 3].sort((a, b) => hash(x, y, 760 + a) - hash(x, y, 760 + b)), pick = new Set(ord.slice(0, nOcc));   // 2 ou 3 places occupées sur 4 (65 à 75 %), lesquelles : au hasard, jamais une rangée pleine
+      for (let k = 0; k < 4; k++) { const b = { k, u: 0, v: 0, m: null, t: null, hd: 0 }; if (pick.has(k)) { b.occ = true; allB.push([c, b]); } c.bays.push(b); }
       park.set(idx(x, y), c); continue;
     }
     plaza.add(idx(x, y));
     const H = (k, salt) => hash(x, y, 750 + salt + k * 7);
-    {   // mobilier de place : le long des rues qui bordent la place (jamais au milieu de dalles vides) ; le banc est parallèle au bord (sprite L : grand côté selon u, R : selon v), à 0,17 case de la bordure, espacé d'au moins 2,2 cases des autres bancs ; corbeille près d'un angle
+    {   // mobilier de place : un banc en face de chaque arbre d'alignement de la rue voisine (à l'ombre, aligné sur le tronc), parallèle au bord, espacé d'au moins 2,2 cases des autres ; corbeille à côté du banc, jamais à moins de 0,8 case d'un mât de feu
       const sides = [[0, -1, 'u'], [0, 1, 'u'], [-1, 0, 'v'], [1, 0, 'v']].filter(q => isRoad(x + q[0], y + q[1])); if (!sides.length) continue;
-      const q = sides[Math.floor(H(0, 1) * sides.length) % sides.length], al = 0.2 + 0.6 * H(0, 2), off = (q[0] + q[1] < 0) ? 0.17 : 0.83, pos = (a, o) => q[2] === 'u' ? [x + a, y + o] : [x + o, y + a];
-      if (H(0, 3) < (sp ? 0.34 : 0.4)) { const w = pos(al, off); if (!plB.some(b => Math.hypot(b[0] - w[0], b[1] - w[1]) < 2.2)) { plB.push(w); plz.set(idx(x, y), [{ k: 'bench', wx: w[0], wy: w[1], ax: q[2], f: q[2] === 'u' ? 'L' : 'R' }]); } }
-      else if (H(0, 4) < 0.2) { const w = pos(H(0, 5) < 0.5 ? 0.12 : 0.88, off); plz.set(idx(x, y), [{ k: 'bin', wx: w[0], wy: w[1] }]); }
+      const pos = (q, a, o) => q[2] === 'u' ? [x + a, y + o] : [x + o, y + a], offOf = q => (q[0] + q[1] < 0) ? 0.17 : 0.83, nearPole = w => { for (const J of lit.values()) { if (Math.abs(w[0] - J.x - 0.5) > 1.7 || Math.abs(w[1] - J.y - 0.5) > 1.7) continue; for (const cx of [0.09, 0.91]) for (const cy of [0.09, 0.91]) if (Math.hypot(w[0] - J.x - cx, w[1] - J.y - cy) < 0.8) return true; } return false; };
+      let done = false;
+      for (const q of sides) { const tr = terFurnPlan(x + q[0], y + q[1]).find(f => f.k === 'tree'); if (!tr) continue; const fr = q[2] === 'u' ? tr.wy - (y + q[1]) : tr.wx - (x + q[0]); if ((q[0] + q[1] < 0) !== (fr > 0.5)) continue;   // l'arbre est du côté de la place
+        const a = q[2] === 'u' ? tr.wx - x : tr.wy - y; if (a < 0.2 || a > 0.8) continue; const w = pos(q, a, offOf(q));
+        if (H(0, 3) < (sp ? 0.8 : 0.7) && !plB.some(b => Math.hypot(b[0] - w[0], b[1] - w[1]) < 2.2) && !nearPole(w)) { plB.push(w); const it = [{ k: 'bench', wx: w[0], wy: w[1], ax: q[2], f: q[2] === 'u' ? 'L' : 'R' }]; const wb = pos(q, a < 0.5 ? a + 0.34 : a - 0.34, offOf(q)); if (H(0, 4) < 0.7 && !nearPole(wb)) it.push({ k: 'bin', wx: wb[0], wy: wb[1] }); plz.set(idx(x, y), it); done = true; break; } }
+      if (!done && H(0, 5) < 0.1) { const q = sides[Math.floor(H(0, 1) * sides.length) % sides.length], w = pos(q, 0.5, offOf(q)); if (!nearPole(w)) plz.set(idx(x, y), [{ k: 'bin', wx: w[0], wy: w[1] }]); }
     }
   }
   // choix des véhicules (atlas 3D) : jamais deux voitures identiques (même modèle et même teinte) à moins de 1,3 case l'une de l'autre
@@ -22978,7 +22983,7 @@ function vieBuild() {   // réseau de marche, carrefours à feux, places de stat
     const A = m === 3 ? zl(x, y - 1) : zl(x - 1, y), B = m === 3 ? zl(x, y + 1) : zl(x + 1, y); if (!A && !B) continue; const s = m === 3 ? x : y, r = s & 3;
     const side = A && B ? hash(x, y, 742) < 0.5 : B, Wp = (f, par) => { const c = side ? 1 - f : f; return m === 3 ? [x + par, y + c] : [x + c, y + par]; };
     if (r === 3 && hash(x, y, 741) < 0.3) { const q = Wp(0.11, 0.5); furn.set(idx(x, y), { k: 'bench', wx: q[0], wy: q[1], ax: m === 3 ? 'u' : 'v', f: m === 3 ? 'L' : 'R' }); }
-    else if (r === 1 && hash(x, y, 311) >= 0.07 && hash(x, y, 743) < 0.35) { const q = Wp(0.12, 0.36); furn.set(idx(x, y), { k: 'bin', wx: q[0], wy: q[1] }); }
+    else if (r === 1 && hash(x, y, 311) >= 0.07 && hash(x, y, 743) < 0.35) { const q = Wp(0.12, 0.36); let nb = false; for (const J of lit.values()) for (const cx of [0.09, 0.91]) for (const cy of [0.09, 0.91]) if (Math.hypot(q[0] - J.x - cx, q[1] - J.y - cy) < 0.8) nb = true; if (!nb) furn.set(idx(x, y), { k: 'bin', wx: q[0], wy: q[1] }); }
   }
   VIE.nodes = nodes; VIE.edges = edges; VIE.lit = lit; VIE.park = park; VIE.furn = furn; VIE.plz = plz; VIE.plaza = plaza; VIE.occT = -99;
   VIE.bn = [];   // bancs où l'on peut s'asseoir : sur les trottoirs (case de route) et sur les places piétonnes ; chacun avec l'arête de trottoir la plus proche (point de départ du promeneur)
@@ -22989,7 +22994,7 @@ function vieBuild() {   // réseau de marche, carrefours à feux, places de stat
   furn.forEach((f, i) => addB(f, true, i)); plz.forEach((F, i) => F.forEach(f => addB(f, false, i)));
   edges.forEach(E => { if (E.ox == null) return; const A = nodes[E.a], B = nodes[E.b], mx = (A.x + B.x) / 2 + E.ox * 0.5, my = (A.y + B.y) / 2 + E.oy * 0.5; E.pz = plaza.has(idx(Math.floor(mx), Math.floor(my))) ? 1 : 0; });   // trottoir qui borde une place piétonne : davantage de monde
   VIE.tot = edges.reduce((a, e) => a + (e.x ? 0 : e.len * Math.min(2, e.w)), 0);
-  VIE.peds.length = 0; VIE.cx.clear();
+  VIE.peds.length = 0; VIE.cx.clear(); VIE.ne.clear();
 }
 function vieSig() {
   let nz = 0; for (let i = 0; i < N * N; i++) if (ZONE[i] === 1) nz++;
@@ -22998,14 +23003,32 @@ function vieSig() {
 }
 function vieFill() { let b = 0, n = 0; for (let i = 0; i < N * N; i++) if (ZONE[i] === 1 && !(S.grid[i] && S.grid[i].t === 'road')) { n++; if (S.grid[i]) b++; } return n ? b / n : 0; }
 const VIE_LOW = { road: 1, pylon: 1, cable: 1, pipeline: 1 };
+function vieReach(cx, cy, rc) {   // portée (cases le long de la diagonale) sur laquelle un bâtiment recouvre un pied : un pied à t cases derrière le coin d'un bâtiment de H px est sous son silhouette si t ≤ H / 66 ; plancher 1,8 (anciennes règles)
+  const a = rc.t === 'part' ? (anchorOf(rc) || rc) : rc; let H = 0;
+  try {
+    if (a.t === 'npc') {
+      if (a.k === 'mon') {
+        if (isMall(a)) return -1;   // le Mall est testé point par point (vieMallH), pas par case entière
+        H = 200;
+      } else if (a.k === 'park') H = 60; else H = (a.floors || 2) * 15 + 6;
+    } else { const fl = (a.t === 'res' || a.t === 'tech' || a.t === 'bank' || a.t === 'hq' || a.t === 'rd' || a.t === 'dc' || a.t === 'off' || a.t === 'sport' || a.t === 'tv') ? lvFloors(a) : (TYPES[a.t] && TYPES[a.t].capK ? 2 + 2 * (TYPES[a.t].w || 1) : 2) + 2 * (a.lvl || 0); H = fl * 15 + 6; }
+  } catch (e) { H = 120; }
+  return Math.max(1.8, H / 66 + 0.4);
+}
+function vieMallH(lu, lv) {   // hauteur (px) des volumes du Mall au point (lu, lv) du repère local 10 x 10 : tambour (jusqu'à l'enseigne, 384 px), socle (116 px), tour de parking (6 x 26 = 156 px), pavillons et passerelles ; 0 = sol libre
+  let H = 0; if (Math.hypot(lu - MBX.D[0], lv - MBX.D[1]) <= MBX.R1 + 0.1) H = MBX.ZK;
+  if (H < MBX.ZP && Math.pow(Math.abs(lu - MBX.PC[0]) / MBX.PR, MBX.PN) + Math.pow(Math.abs(lv - MBX.PC[1]) / MBX.PR, MBX.PN) <= 1) H = MBX.ZP;
+  for (const q of [[MB.T, 156], [MB.P1, 60], [MB.P2, 60], [MB.SB1, 50], [MB.SB2, 50]]) if (H < q[1] && lu >= q[0].u0 && lu <= q[0].u1 && lv >= q[0].v0 && lv <= q[0].v1) H = q[1];
+  return H;
+}
 function vieOcc(x, y) {   // le pied en (x, y) est-il caché par un bâtiment situé devant lui (vers +x +y, dessiné après lui) ? tri par ligne de sol du pied : ces piétons-là ne doivent jamais être visibles (ils semblaient coller à la façade ou léviter sur le toit)
-  for (let i = 1; i <= 90; i++) { const t = i * 0.02, cx = Math.floor(x + t), cy = Math.floor(y + t); if (!inb(cx, cy)) return false; const rc = S.grid[idx(cx, cy)]; if (rc && !VIE_LOW[rc.t]) return true; }
+  const R = VIE.reach; for (let i = 1; i <= 360; i++) { const t = i * 0.02, cx = Math.floor(x + t), cy = Math.floor(y + t); if (!inb(cx, cy)) return false; const k = idx(cx, cy), rc = S.grid[k]; if (rc && !VIE_LOW[rc.t]) { let r = R.get(k); if (r == null) { r = vieReach(cx, cy, rc); R.set(k, r); } if (r === -1) { const MP = mallPos(), H = MP ? vieMallH(x + t - MP.x, y + t - MP.y) : 0; if (H && t <= H / 66 + 0.15) return true; } else if (t <= r) return true; } }
   return false;
 }
 function vieRefreshOcc() {   // part de chaque arête dont le pied serait caché ; sert de poids de tirage (apparition, choix de la suite)
-  let tw = 0;
+  let tw = 0; VIE.reach.clear(); VIE.ind.clear();
   for (const e of VIE.edges) { const A = VIE.nodes[e.a], B = VIE.nodes[e.b]; let n = 0; for (let i = 0; i < 4; i++) { const f = (i + 0.5) / 4; if (vieOcc(A.x + (B.x - A.x) * f, A.y + (B.y - A.y) * f)) n++; } e.oc = n / 4; e.pw = e.x ? 0 : e.len * Math.min(2, e.w) * Math.pow(1 - e.oc, 3) * (e.pz ? 2 : 1); tw += e.pw; }
-  VIE.pw = tw; VIE.occT = VIE.t;
+  VIE.pw = tw; VIE.occT = VIE.t; VIE.pc.length = 0; VIE.plaza.forEach(k => { if (!S.grid[k] && !vieOcc((k % N) + 0.5, Math.floor(k / N) + 0.5)) VIE.pc.push(k); });
 }
 function viePickEdge() {
   let r = vieRnd() * VIE.pw; if (!(VIE.pw > 0)) return -1; for (let i = 0; i < VIE.edges.length; i++) { const e = VIE.edges[i]; if (e.x) continue; r -= e.pw; if (r <= 0) return i; }
@@ -23016,21 +23039,29 @@ function vieLookD(p, pi, tv) {   // distance écran (px monde) au plus proche so
   for (const o of VIE.peds) { if (o === p || o.pi !== pi || o.tv !== tv) continue; const w = iso(o.x, o.y), dd = Math.hypot(w.x - q.x, w.y - q.y); if (dd < best) best = dd; }
   return best;
 }
+function vieNearInd(x, y) {   // une usine ou une entreprise de BTP à moins de 3 cases ?
+  const cx = Math.floor(x), cy = Math.floor(y), k = idx(cx, cy); let r = VIE.ind.get(k); if (r != null) return r; r = false;
+  for (let j = -3; j <= 3 && !r; j++) for (let i = -3; i <= 3 && !r; i++) { if (!inb(cx + i, cy + j)) continue; let rc = S.grid[idx(cx + i, cy + j)]; if (!rc || rc.t === 'road') continue; if (rc.t === 'part') rc = anchorOf(rc) || rc; if (rc.t !== 'npc' && TYPES[rc.t] && (TYPES[rc.t].rec || rc.t === 'btp')) r = true; }
+  VIE.ind.set(k, r); return r;
+}
 function vieLook(p) {   // silhouette et teinte : tirage sans remise sur une fenêtre de 200 px (le plus éloigné de ses sosies parmi 16 tirages pondérés), et les silhouettes les moins représentées tout autour sont préférées
-  const T = VIE_PERSO.reduce((a, q) => a + q[1], 0); let bd = -1, bp = 0, bt = 0; const q0 = iso(p.x, p.y);
+  const T = VIE_PERSO.reduce((a, q) => a + q[1], 0); let bd = -1e9, bp = 0, bt = 0; const q0 = iso(p.x, p.y);
   const near = new Array(VIE_PERSO.length).fill(0); for (const o of VIE.peds) { if (o === p) continue; const w = iso(o.x, o.y); if (Math.abs(w.x - q0.x) < 260 && Math.abs(w.y - q0.y) < 200) near[o.pi]++; }
   for (let k = 0; k < 16; k++) {
     let r = vieRnd() * T, pi = 0; for (; pi < VIE_PERSO.length - 1; pi++) { r -= VIE_PERSO[pi][1]; if (r <= 0) break; }
+    if (VIE_WORK[pi] && !vieNearInd(p.x, p.y)) continue;   // pas d'ouvrier casqué sur une place civile
     const tv = Math.floor(vieRnd() * VIE_TINT.length), sc = vieLookD(p, pi, tv) - near[pi] * 12 + vieRnd() * 20; if (sc > bd) { bd = sc; bp = pi; bt = tv; }
   }
+  if (bd < -1e8) { for (let k = 0; k < 40; k++) { const pi = Math.floor(vieRnd() * VIE_PERSO.length); if (!VIE_WORK[pi]) { bp = pi; bt = Math.floor(vieRnd() * VIE_TINT.length); break; } } }
   p.pi = bp; p.tv = bt;
 }
 const VIE_FACE = { L: [0, 1], R: [1, 0] };   // banc_L : long côté selon u, dossier côté −v, regarde vers +v ; banc_R : long côté selon v, regarde vers +u
 function vieFree(b) { const o = b.taken; return !o || o.dead || o.bn !== b; }
 function vieLineOk(x0, y0, x1, y1, road) {   // le trajet en ligne droite ne traverse que des cases de place libre (ou la bande de trottoir au départ) et aucun pied caché derrière un bâtiment
-  const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.ceil(L / 0.1));
+  const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.ceil(L / 0.05));
   for (let i = 1; i <= n; i++) { const f = i / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, cx = Math.floor(x), cy = Math.floor(y); if (!inb(cx, cy)) return false; const k = idx(cx, cy);
-    if (road ? !isRoad(cx, cy) : (isRoad(cx, cy) ? f * L >= 0.3 : !(VIE.plaza.has(k) && !S.grid[k]))) return false; if (vieOcc(x, y)) return false; }
+    if (road ? !isRoad(cx, cy) : (isRoad(cx, cy) ? f * L >= 0.3 : !(VIE.plaza.has(k) && !S.grid[k]))) return false; if (!road) for (let q = 0; q < 4; q++) { const gx = Math.floor(x + (q & 1 ? 0.03 : -0.03)), gy = Math.floor(y + (q & 2 ? 0.03 : -0.03)); if (!inb(gx, gy)) return false; const gk = idx(gx, gy); if (!isRoad(gx, gy) && !(VIE.plaza.has(gk) && !S.grid[gk])) return false; }   // marge de 0,03 case : pas de frôlement d'un coin de case hors place
+    if (vieOcc(x, y)) return false; }
   return true;
 }
 function vieGo(p, tx, ty, b, wt) {   // le piéton quitte son trottoir pour (tx, ty) en ligne droite ; s'y assied (banc b) ou s'y arrête, puis revient exactement au même point
@@ -23040,25 +23071,59 @@ function vieGo(p, tx, ty, b, wt) {   // le piéton quitte son trottoir pour (tx,
 function vieSeek(p) {   // un banc libre à moins de 3,6 cases, accessible en ligne droite : on s'y assoit (silhouettes qui ont une planche « assis » seulement)
   if (!VIE_SIT[p.pi] || !VIE.bn.length) return false; const C = [];
   for (const b of VIE.bn) { const d = Math.hypot(b.wx - p.x, b.wy - p.y); if (d < 0.2 || d > 3.6 || !vieFree(b)) continue; if (!b.road && S.grid[idx(Math.floor(b.wx), Math.floor(b.wy))]) continue; if (VIE.peds.some(o => o !== p && (o.st === 'sit' || o.st === 'idle') && Math.hypot(o.x - b.wx, o.y - b.wy) < 0.2)) continue; C.push(b); }
-  for (let k = 0; k < 3 && C.length; k++) { const i = Math.floor(vieRnd() * C.length), b = C.splice(i, 1)[0]; if (!vieLineOk(p.x, p.y, b.wx, b.wy, b.road)) continue; vieGo(p, b.wx, b.wy, b, 8 + 22 * vieRnd()); return true; }
+  for (let k = 0; k < 3 && C.length; k++) { const i = Math.floor(vieRnd() * C.length), b = C.splice(i, 1)[0]; if (!vieLineOk(p.x, p.y, b.wx, b.wy, b.road)) continue; vieGo(p, b.wx, b.wy, b, 15 + 45 * vieRnd()); return true; }
   return false;
 }
 function vieWander(p, e) {   // traversée de la place : un point libre à 0,7 – 3,6 cases dans le lot voisin ; il s'y arrête (vitrine, téléphone, attente) puis revient
   for (let k = 0; k < 4; k++) { const dd = 0.7 + 2.9 * vieRnd(), lt = (vieRnd() - 0.5) * 1.6, tx = p.x + e.ox * dd - e.oy * lt, ty = p.y + e.oy * dd + e.ox * lt, cx = Math.floor(tx), cy = Math.floor(ty);
     if (!inb(cx, cy) || !VIE.plaza.has(idx(cx, cy)) || S.grid[idx(cx, cy)] || !vieLineOk(p.x, p.y, tx, ty, false)) continue; if (VIE.peds.some(o => o !== p && (o.st === 'idle' || o.st === 'sit' || o.st === 'go') && Math.hypot((o.T ? o.T[0] : o.x) - tx, (o.T ? o.T[1] : o.y) - ty) < 0.35)) continue;
-    vieGo(p, tx, ty, null, 3 + 9 * vieRnd()); return true; }
+    vieGo(p, tx, ty, null, 8 + 26 * vieRnd()); vieGroup(p, tx, ty); return true; }
   return false;
+}
+function vieGroup(p, tx, ty) {   // un compagnon qui marche tout près sur le même trottoir s'arrête avec lui : groupe de 2, à 0,17 case l'un de l'autre (jamais superposés)
+  if (vieRnd() > 0.55) return; const e = VIE.edges[p.e]; if (e.ox == null) return;
+  for (const o of VIE.peds) { if (o === p || o.e !== p.e || o.st !== 'walk' || o.fo || o.al < 0.5 || Math.hypot(o.x - p.x, o.y - p.y) > 0.8) continue;
+    const t2x = tx - e.oy * 0.17, t2y = ty + e.ox * 0.17, c2 = idx(Math.floor(t2x), Math.floor(t2y)); if (!inb(Math.floor(t2x), Math.floor(t2y)) || !VIE.plaza.has(c2) || S.grid[c2] || !vieLineOk(o.x, o.y, t2x, t2y, false)) return;
+    vieGo(o, t2x, t2y, null, p.sw); return; }
+}
+function vieLineStrict(x0, y0, x1, y1) {   // chaque point du trajet (et une marge de 0,03 case) est sur une case de route ou une case de place libre, sans exemption ; aucun pied caché
+  const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.ceil(L / 0.05));
+  for (let i = 0; i <= n; i++) { const f = i / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f; for (let q = 0; q < 4; q++) { const gx = Math.floor(x + (q & 1 ? 0.03 : -0.03)), gy = Math.floor(y + (q & 2 ? 0.03 : -0.03)); if (!inb(gx, gy)) return false; const gk = idx(gx, gy); if (!isRoad(gx, gy) && !(VIE.plaza.has(gk) && !S.grid[gk])) return false; } if (i > 0 && vieOcc(x, y)) return false; }
+  return true;
+}
+function vieNearEdge(cx, cy, tx, ty) {   // arête de trottoir (et abscisse) d'où une ligne droite libre mène au point (tx, ty) d'une place ; null si aucune à moins de 4,5 cases
+  const k = cy * N + cx; if (VIE.ne.has(k)) return VIE.ne.get(k); let best = null, bd = 4.5;
+  VIE.edges.forEach((E, ei) => { if (E.x || E.ox == null) return; const A = VIE.nodes[E.a], B = VIE.nodes[E.b], dx = B.x - A.x, dy = B.y - A.y, L = E.len || 1, sg = ((tx - A.x) * dx + (ty - A.y) * dy) / L; if (sg < 0.2 || sg > L - 0.2) return;
+    const px = A.x + dx / L * sg, py = A.y + dy / L * sg, d = Math.hypot(tx - px, ty - py); if (d >= bd || (tx - px) * E.ox + (ty - py) * E.oy < 0.25) return; if (!vieLineStrict(px, py, tx, ty)) return; bd = d; best = { e: ei, s: sg }; });
+  VIE.ne.set(k, best); return best;
+}
+function vieSpawnPlazaAt(inst) {   // un piéton déjà arrêté (ou assis) en un point libre de la place, tirage uniforme sur les cases libres : la place est peuplée partout, pas seulement devant les rares trottoirs qui la desservent
+  if (!VIE.pc.length) return false; const k = VIE.pc[Math.floor(vieRnd() * VIE.pc.length)], cx = k % N, cy = Math.floor(k / N); if (S.grid[k]) return false;
+  const tx = cx + 0.2 + 0.6 * vieRnd(), ty = cy + 0.2 + 0.6 * vieRnd(); if (vieOcc(tx, ty)) return false;
+  const q = iso(tx, ty), V = VIE.view, scr = !inst && V && q.x > V[0] - 40 && q.x < V[2] + 40 && q.y > V[1] - 40 && q.y < V[3] + 70;   // à l'écran en régime établi : apparition lente (fondu de 0,8 s), au plus un par image
+  if (scr && VIE.pcT === VIE.fr) return false; if (scr) VIE.pcT = VIE.fr;
+  if (VIE.peds.some(o => (o.st === 'idle' || o.st === 'sit') && Math.hypot(o.x - tx, o.y - ty) < 0.4)) return false;
+  { let n = 0; for (const o of VIE.peds) if ((o.st === 'idle' || o.st === 'sit' || o.st === 'go' || o.st === 'ret') && Math.hypot((o.T ? o.T[0] : o.x) - tx, (o.T ? o.T[1] : o.y) - ty) < 2.4) n++; if (n >= 3) return false; }   // densité locale : jusqu'à 3 piétons arrêtés dans un rayon de 2,4 cases, partout sur la place
+  const ne = vieNearEdge(cx, cy, tx, ty); if (!ne) return false;
+  const p = { e: ne.e, s: ne.s, d: 1, v: 0.17 + 0.08 * vieRnd(), off: 0, ph: vieRnd() * 2, pi: 0, tv: 0, st: 'walk', wt: 0, hx: 1, hy: 0, x: 0, y: 0, cross: false, nx: -1, seed: vieRnd() * 5, al: inst ? 1 : 0, fi: scr ? 1.2 : 2.5, lat: 0, lt: 0, dt: 1 + 2 * vieRnd(), jt: 0 };
+  vieSetPos(p); p.x = tx; p.y = ty; vieLook(p); vieGo(p, tx, ty, null, 10 + 40 * vieRnd()); p.P0 = [VIE.nodes[VIE.edges[ne.e].a].x, VIE.nodes[VIE.edges[ne.e].a].y]; { const E = VIE.edges[ne.e], A = VIE.nodes[E.a], B = VIE.nodes[E.b], L = E.len || 1; p.P0 = [A.x + (B.x - A.x) / L * ne.s, A.y + (B.y - A.y) / L * ne.s]; }
+  p.gl = Math.max(0.05, Math.hypot(tx - p.P0[0], ty - p.P0[1])); p.gf = 1; p.st = 'idle'; p.wt = 1 + p.sw * vieRnd(); p.hx = (tx - p.P0[0]) / p.gl; p.hy = (ty - p.P0[1]) / p.gl; VIE.peds.push(p); vieGroup2(p, tx, ty, inst, p.fi); return true;
+}
+function vieGroup2(p, tx, ty, inst, fi) {   // un deuxième piéton à côté (groupe de 2, 0,17 case d'écart)
+  if (vieRnd() > 0.55) return; const E = VIE.edges[p.e], c2x = tx - E.oy * 0.17, c2y = ty + E.ox * 0.17, k = idx(Math.floor(c2x), Math.floor(c2y)); if (!inb(Math.floor(c2x), Math.floor(c2y)) || !VIE.plaza.has(k) || S.grid[k] || vieOcc(c2x, c2y) || !vieLineStrict(p.P0[0], p.P0[1], c2x, c2y)) return;
+  const o = { e: p.e, s: p.s, d: 1, v: p.v, off: 0, ph: vieRnd() * 2, pi: 0, tv: 0, st: 'idle', wt: p.wt, hx: -p.hx, hy: -p.hy, x: c2x, y: c2y, cross: false, nx: -1, seed: vieRnd() * 5, al: inst ? 1 : 0, fi, lat: 0, lt: 0, dt: 1 + 2 * vieRnd(), jt: 0, P0: p.P0.slice(), T: [c2x, c2y], gl: Math.max(0.05, Math.hypot(c2x - p.P0[0], c2y - p.P0[1])), gf: 1, bn: null, sw: p.sw, road: false };
+  VIE.peds.push(o); vieLook(o);
 }
 function vieSpawnSit() {   // un piéton déjà assis sur un banc libre (la place n'est pas vide au chargement)
   const C = VIE.bn.filter(b => vieFree(b) && (b.road || !S.grid[idx(Math.floor(b.wx), Math.floor(b.wy))]) && !VIE.peds.some(o => Math.hypot(o.x - b.wx, o.y - b.wy) < 0.3)); if (!C.length) return false;
   const b = C[Math.floor(vieRnd() * C.length)];
   const p = { e: b.e, s: b.s, d: 1, v: 0.17 + 0.08 * vieRnd(), off: 0, ph: vieRnd() * 2, pi: 0, tv: 0, st: 'walk', wt: 0, hx: 1, hy: 0, x: 0, y: 0, cross: false, nx: -1, seed: vieRnd() * 5, al: 0, lat: 0, lt: 0, dt: 1 + 2 * vieRnd(), jt: 0 };
   vieSetPos(p); for (let k = 0; k < 30 && !VIE_SIT[p.pi]; k++) vieLook(p); if (!VIE_SIT[p.pi] || vieOcc(b.wx, b.wy)) return false;
-  vieGo(p, b.wx, b.wy, b, 8 + 22 * vieRnd()); p.gf = 1; vieStep0(p, 0); p.wt = 3 + p.sw * vieRnd(); VIE.peds.push(p); return true;
+  vieGo(p, b.wx, b.wy, b, 15 + 45 * vieRnd()); p.gf = 1; vieStep0(p, 0); p.wt = 3 + p.sw * vieRnd(); VIE.peds.push(p); return true;
 }
 function vieSpawn() {
   if (VIE.t - VIE.occT > 3 || !VIE.pw) vieRefreshOcc();
-  if (VIE.bn.length && vieRnd() < 0.16 && vieSpawnSit()) return;
+  if (VIE.bn.length && vieRnd() < 0.3 && vieSpawnSit()) return;
   for (let tr = 0; tr < 10; tr++) {
     const ei = viePickEdge(); if (ei < 0) return; const e = VIE.edges[ei];
     const p = { e: ei, s: vieRnd() * e.len, d: vieRnd() < 0.5 ? 1 : -1, v: 0.17 + 0.08 * vieRnd(), off: (vieRnd() - 0.5) * 2 * VIE_LAT, ph: vieRnd() * 2, pi: 0, tv: 0, st: 'walk', wt: 0, hx: 1, hy: 0, x: 0, y: 0, cross: false, nx: -1, seed: vieRnd() * 5, al: 0, lat: 0, lt: 0, dt: 1 + 2 * vieRnd(), jt: (vieRnd() - 0.5) * 0.16 };
@@ -23084,7 +23149,7 @@ function vieClear(e) {   // aucune voiture dans la rue qui débouche au passage 
   const A = VIE.nodes[e.a], B = VIE.nodes[e.b], M = iso((A.x + B.x) / 2, (A.y + B.y) / 2);
   for (const c of cars) { if (c.off != null || !((c.x === e.jx && c.y === e.jy) || (c.nx === e.jx && c.ny === e.jy))) continue; const g = carGeom(c), m = scrToMap(g.px - M.x, g.py - M.y); if (m[0] * m[0] + m[1] * m[1] < 0.09) return false; }   // une voiture à moins de 0,3 case du passage (virage compris)
   for (const c of cars) { if (c.off != null) continue;
-    if (c.nx === e.jx && c.ny === e.jy && c.x === e.arm[0] && c.y === e.arm[1] && c.t > carHoldOf(c) - VIE_BACK + 0.04) return false;   // a franchi la ligne d'arrêt des feux : il traverse le passage (les voitures arrêtées au rouge avant la ligne ne comptent pas)
+    if (c.nx === e.jx && c.ny === e.jy && c.x === e.arm[0] && c.y === e.arm[1] && c.t > carHoldOf(c) - vieBackOf(c) + 0.04) return false;   // a franchi la ligne d'arrêt des feux : il traverse le passage (les voitures arrêtées au rouge avant la ligne ne comptent pas)
     if (c.x === e.jx && c.y === e.jy && (c.nx !== c.x || c.ny !== c.y) && (c.nx === e.arm[0] && c.ny === e.arm[1]) && c.t < 0.5) return false;   // en sort
     if (c.x === e.jx && c.y === e.jy && c.nx === c.x && c.ny === c.y) return false;   // arrêté dans le carrefour
   }
@@ -23107,7 +23172,7 @@ function vieLeaveX(p) { const e = VIE.edges[p.e]; if (p.cross && e.x) { const k 
 function vieTryLot(p, e) {   // porte d'un bâtiment (le promeneur disparaît contre la façade) ou place piétonne (il s'y rend, s'y arrête, revient)
   const cx = Math.floor(p.x) + e.ox, cy = Math.floor(p.y) + e.oy; if (!inb(cx, cy) || isRoad(cx, cy)) return; const i = idx(cx, cy), rc = S.grid[i];
   if (rc) { if (!VIE_LOW[rc.t] && ZONE[i] === 1 && vieRnd() < 0.7) { p.st = 'out'; p.lt = 0.13; p.door = 1; } return; }
-  if (VIE.plaza.has(i)) { if (vieRnd() < 0.7 && vieWander(p, e)) return; p.st = 'out'; p.lt = 0.3 + 0.55 * vieRnd(); p.door = 0; }
+  if (VIE.plaza.has(i)) { if (vieRnd() < 0.92 && vieWander(p, e)) return; p.st = 'out'; p.lt = 0.3 + 0.55 * vieRnd(); p.door = 0; }
 }
 function vieCarBoxes() {   // emprise au sol (u, v, cap, demi-longueur) de chaque voiture en circulation, une fois par image
   const B = VIE.cb; B.length = 0;
@@ -23133,7 +23198,7 @@ function vieStep0(p, d) {
   let e = VIE.edges[p.e];
   if (!p.fo && vieOcc(p.x, p.y)) p.fo = 1;   // pied caché par un bâtiment : il s'efface
   if (p.lat > 0.17 && !p.fo) { const cx = Math.floor(p.x), cy = Math.floor(p.y); if (!isRoad(cx, cy) && S.grid[idx(cx, cy)]) p.fo = 1; }   // un bâtiment vient d'être posé sous lui
-  if (p.fo) { p.al -= d * 4; if (p.al <= 0) { p.dead = 1; return; } } else if (p.al < 1) p.al = Math.min(1, p.al + d * 2.5);
+  if (p.fo) { p.al -= d * 4; if (p.al <= 0) { p.dead = 1; return; } } else if (p.al < 1) p.al = Math.min(1, p.al + d * (p.fi || 2.5));
   if (p.st === 'out') { const lc = idx(Math.floor(p.x - e.ox * p.lat) + e.ox, Math.floor(p.y - e.oy * p.lat) + e.oy); if (!p.door && !VIE.plaza.has(lc)) { p.st = 'back'; return; }   // la case visée n'est plus une place libre (frontière de case franchie, bâtiment posé)
     p.lat += 0.28 * d; p.ph += 0.28 * d; if (p.lat >= p.lt) { p.lat = p.lt; p.st = 'stay'; if (p.door) p.fo = 1; else p.wt = 3 + 7 * vieRnd(); } vieSetPos(p); p.hx = e.ox; p.hy = e.oy; return; }
   if (p.st === 'go' || p.st === 'ret') {
@@ -23162,7 +23227,7 @@ function vieStep0(p, d) {
     return;
   }
   p.s += p.v * d; p.ph += p.v * d;
-  if ((p.dt -= d) <= 0) { p.dt = 1 + 2 * vieRnd(); if (!e.x && !p.fo && p.s > 0.15 && p.s < e.len - 0.15 && VIE_SIT[p.pi] && vieRnd() < 0.2 && vieSeek(p)) return; if (!e.x && e.ox != null && p.s > 0.2 && p.s < e.len - 0.2 && !p.fo && vieRnd() < (e.pz ? 0.45 : 0.22)) { vieTryLot(p, e); if (p.st === 'out') return; } }
+  if ((p.dt -= d) <= 0) { p.dt = 1 + 2 * vieRnd(); if (!e.x && !p.fo && p.s > 0.15 && p.s < e.len - 0.15 && VIE_SIT[p.pi] && vieRnd() < 0.2 && vieSeek(p)) return; if (!e.x && e.ox != null && p.s > 0.2 && p.s < e.len - 0.2 && !p.fo && vieRnd() < (e.pz ? (VIE.plN < VIE.plT ? 0.9 : 0.5) : 0.22)) { vieTryLot(p, e); if (p.st === 'out') return; } }
   if (p.s >= e.len) {
     const nid = p.d > 0 ? e.b : e.a; vieLeaveX(p);
     const ni = vieNext(p, nid), ne = VIE.edges[ni];
@@ -23182,6 +23247,7 @@ function vieUpdate(dt) {
   const sf = speedFactor(); if (sf) {
     const d = dt * sf; VIE.t += d;
     if ((VIE.fr % 120) === 1 || !VIE.target) VIE.target = Math.min(VIE_MAXP, Math.round(VIE.tot * 0.36 * (0.4 + 0.8 * vieFill())));
+    if (VIE.plN < VIE.target * 0.7) for (let k = 0; k < 6; k++) { const inst = !VIE.view || VIE.peds.length < VIE.target * 0.8; if (VIE.peds.length >= VIE.target) { const vc = VIE.peds.findIndex(o => o.st === 'walk' && !o.cross && VIE.view && (q => q.x < VIE.view[0] - 60 || q.x > VIE.view[2] + 60 || q.y < VIE.view[1] - 80 || q.y > VIE.view[3] + 100)(iso(o.x, o.y))); if (vc < 0) break; if (!vieSpawnPlazaAt(inst)) continue; VIE.peds[vc].dead = 1; VIE.peds.splice(vc, 1); } else vieSpawnPlazaAt(inst); }   // la place n'a pas sa part de piétons : on en pose directement dessus (hors écran en régime établi, en remplaçant un marcheur invisible)
     for (let k = 0; VIE.peds.length < VIE.target && k < 6; k++) vieSpawn();
     if (VIE.peds.length > VIE.target) { for (let i = VIE.target; i < VIE.peds.length; i++) VIE.peds[i].dead = 1; VIE.peds.length = VIE.target; }
     if (VIE.t - VIE.occT > 3) vieRefreshOcc();
@@ -23192,6 +23258,7 @@ function vieUpdate(dt) {
         if (off(Q[b])) vieLook(B); else if (off(Q[a])) vieLook(A);
         else if (A.st === 'walk' && B.st === 'walk' && Math.abs(A.x - B.x) < 0.25 && Math.abs(A.y - B.y) < 0.25 && A.hx * B.hx + A.hy * B.hy > 0.5) { B.v = clamp(B.v * (vieRnd() < 0.5 ? 0.6 : 1.55), 0.12, 0.36); B.tvc = 1; } } }
     }   // jumeaux qui marchent côte à côte : l'un change d'allure
+    { let n = 0; for (const p of VIE.peds) if (p.st === 'go' || p.st === 'idle' || p.st === 'sit' || p.st === 'ret') n++; VIE.plN = n; VIE.plT = Math.round(VIE.target * 0.3); }   // part des piétons sur les places : cible 30 % (davantage d'excursions tant qu'on est en dessous)
     for (let i = VIE.peds.length - 1; i >= 0; i--) { const p = VIE.peds[i]; vieStep(p, d); if (p.dead) { vieLeaveX(p); VIE.peds.splice(i, 1); } }
     if (VIE.cx.size && !VIE.peds.some(p => p.cross)) VIE.cx.clear();
   }
@@ -23199,7 +23266,7 @@ function vieUpdate(dt) {
 }
 function vieCarLim(c, hold, adv) {   // plafond d'avancement t d'un véhicule imposé par le feu ou par les piétons au carrefour d'arrivée ; 1e9 si libre
   const nd = c.ny * N + c.nx, J = VIE.lit.get(nd); if (!J) return 1e9;
-  const hr = hold - VIE_BACK;
+  const hr = hold - vieBackOf(c);
   if (viePhase(J.x, J.y, c.nx !== c.x ? 'u' : 'v', VIE.t) !== 2 && c.t <= hr + 0.02) return Math.max(c.t, hr - 1e-3);   // rouge ou orange : arrêt avant la ligne ; déjà au-delà : il dégage le carrefour
   if (VIE.cx.size && c.t + adv >= hold - 0.05) {   // piétons engagés sur la rue où il va tourner : il cède
     if (!c.q) c.q = carNext(c.x, c.y, c.nx, c.ny, c);
@@ -28216,7 +28283,7 @@ Object.assign(window.WSE, { net: { NET, st: () => S.net, s: netS, daily: netDail
 Object.assign(window.WSE, { edu: { st: () => S.edu, s: eduS, demM: eduDemM, camp: eduCamp, campWhy: eduCampWhy, campBud: eduCampBud, campAmp: eduCampAmp, campDay: eduCampDay, cut: eduCut, roll: eduRoll, shock: eduShock, cap: eduCap, capEff: eduCapEff, lead: eduLead, brand: eduBrand, fcast: eduFcast, sc: eduSc, lim: eduLim, ahead: eduAhead, step: eduStep, save: eduSave, san: eduSan, emp: eduEmp, report: eduReport, concepts: eduConcepts, render: renderEdu, show: eduShow, copy: eduCopy, act: eduAct, LAG: EDU_LAG, CAMP_D: EDU_CAMP_D, PEN_LOY: EDU_PEN_LOY, PEN_BC: EDU_PEN_BC, SHK: EDU_SHK } });   // passe 43 : outil d'apprentissage
 Object.assign(window.WSE, { ecom: { st: () => S.ecom, launch: ecLaunch, step: ecomStep, list: ewhList, site: ecSite, cat: ecCatalog, delay: ecDelay, attract: ecAttract, pool: ecPool, val: ecVal, tier: () => tierOf((S.stats && S.stats.worth) || 0), raise: ecRaise, set: ecSet, kpi: ecKpi, advice: ecAdvice, save: ecSave, san: ecSan, render: renderEcom, show: ecShow, html: ecomHTML, edu: ecEduHTML, shipCap: ecShipCap, storeCap: ecStoreCap, used: ecUsed, CLS: EC_CLS, MIX: EC_MIX, RET: EC_RET, WORLD: EC_WORLD, FREQ: EC_FREQ, BASKET: EC_BASKET, EL: EC_EL, SHIP: EC_SHIP, STORE: EC_STORE, HOST: EC_HOST, DC: EC_DC, RESV: EC_RESV, LAUNCH: EC_LAUNCH } });   // passe 46 : commerce en ligne
 Object.assign(window.WSE, { audit: { solo: auditSolo, before: auditBefore, iso, TW, TH, mkCell }, sign: { SIGN, SIGN_COVER, SIGN_ST, SIGN_SZ, txt: signTxt, key: signKey, get drawn() { return SG.drawn.slice(); }, get queued() { return SG.list.length; }, get hidden() { return SG.hidden; }, get lost() { return Object.assign({}, SG.lost); }, get ui() { return SG.ui.slice(); }, IMP: SIGN_IMP, minImp: signMinImp, get ms() { return SG.last || 0; }, get avg() { return SG.avg; }, get on() { return SG.on; }, set on(v) { SG.on = !!v; }, get cacheN() { return SG.cache.size; }, FACE: SIGN_FACE, FACE_MIN: SIGN_FACE_MIN, get faces() { return SG.faces; } } });   // passe 54 : enseignes dessinées par le code
-Object.assign(window.WSE, { vie: { on: VIE_ON, S: VIE, phase: viePhase, tick(sec, dt) { dt = dt || 0.05; for (let t = 0; t < sec; t += dt) { updateCars(dt); vieUpdate(dt); } }, rebuild() { VIE.S = null; vieSig(); }, cars: () => cars, owner: k => carOwn.get(k), sOf: vieSOf, geom: carGeom, toMap: scrToMap, iso: (x, y) => iso(x, y), VIE_LC, VIE_BACK, lit: () => Array.from(VIE.lit.values()), parkSlots: () => { const o = []; VIE.park.forEach((c, i) => c.bays.forEach(b => { if (b.occ) o.push({ cell: i, k: b.k, u: b.u, v: b.v, hd: b.hd, m: b.m, t: b.t, len: b.len, ax: c.ax, dx: c.dx, dy: c.dy }); })); return o; }, parkCells: () => Array.from(VIE.park.keys()), plaza: () => Array.from(VIE.plaza), plz: () => Array.from(VIE.plz.entries()).map(([i, F]) => ({ cell: i, items: F })), occ: (x, y) => vieOcc(x, y), furn: () => Array.from(VIE.furn.entries()).map(([i, f]) => Object.assign({ cell: i }, f)), cap: VIE_MAXP }, gfx: { use(g, fn) { const m = ctx; ctx = g; try { return fn(); } finally { ctx = m; } }, tile: drawTileOf, overlay: drawOverlay, dep: drawDeposit, depProc, spr: vvSpr, veh: vvVeh, drawFlat: vvDraw, field: drawField, forest: drawForest, tree: drawDecorTree, rock: vvRock, quay: drawQuayDecor, ship: drawShip, car: drawCar, crane: drawCrane, containers: drawContainers, gtTile, gtPatch, gtKind, iso, mkCell, ATLAS, P2_IMG, P2DIM, P2_DEP, P2_RECOL, CROP_SPR, recolor: p2Recolor, VV_FARM, VV_CARS, VV_GOODS, PROC_IND, SPEC_T, CROP_COL, CITY_IMG, HQ_IMG, FAC_IMG, mallPeople: p => mbPerson([p.x, p.y], 'h2', 'marche', false, MB_PH) && mbPerson([p.x + 20, p.y], 'f1', 'debout', true, MB_PH), mallPark: p => mbCar([p.x, p.y], 3, 'v', 30) } });   // passe 55 : audit visuel (tools/audit_visuel.js)
+Object.assign(window.WSE, { vie: { on: VIE_ON, S: VIE, phase: viePhase, tick(sec, dt) { dt = dt || 0.05; for (let t = 0; t < sec; t += dt) { updateCars(dt); vieUpdate(dt); } }, rebuild() { VIE.S = null; vieSig(); }, cars: () => cars, owner: k => carOwn.get(k), sOf: vieSOf, geom: carGeom, toMap: scrToMap, iso: (x, y) => iso(x, y), VIE_LC, VIE_BACK, backOf: vieBackOf, mallH: vieMallH, mallPos: () => mallPos(), lit: () => Array.from(VIE.lit.values()), parkSlots: () => { const o = []; VIE.park.forEach((c, i) => c.bays.forEach(b => { if (b.occ) o.push({ cell: i, k: b.k, u: b.u, v: b.v, hd: b.hd, m: b.m, t: b.t, len: b.len, ax: c.ax, dx: c.dx, dy: c.dy }); })); return o; }, parkCells: () => Array.from(VIE.park.keys()), plaza: () => Array.from(VIE.plaza), plz: () => Array.from(VIE.plz.entries()).map(([i, F]) => ({ cell: i, items: F })), occ: (x, y) => vieOcc(x, y), furn: () => Array.from(VIE.furn.entries()).map(([i, f]) => Object.assign({ cell: i }, f)), cap: VIE_MAXP, perso: VIE_PERSO.map(q => q[0]), nearEdge: vieNearEdge, free: () => VIE.pc.slice() }, gfx: { use(g, fn) { const m = ctx; ctx = g; try { return fn(); } finally { ctx = m; } }, tile: drawTileOf, overlay: drawOverlay, dep: drawDeposit, depProc, spr: vvSpr, veh: vvVeh, drawFlat: vvDraw, field: drawField, forest: drawForest, tree: drawDecorTree, rock: vvRock, quay: drawQuayDecor, ship: drawShip, car: drawCar, crane: drawCrane, containers: drawContainers, gtTile, gtPatch, gtKind, iso, mkCell, ATLAS, P2_IMG, P2DIM, P2_DEP, P2_RECOL, CROP_SPR, recolor: p2Recolor, VV_FARM, VV_CARS, VV_GOODS, PROC_IND, SPEC_T, CROP_COL, CITY_IMG, HQ_IMG, FAC_IMG, mallPeople: p => mbPerson([p.x, p.y], 'h2', 'marche', false, MB_PH) && mbPerson([p.x + 20, p.y], 'f1', 'debout', true, MB_PH), mallPark: p => mbCar([p.x, p.y], 3, 'v', 30) } });   // passe 55 : audit visuel (tools/audit_visuel.js)
 Object.assign(window.WSE, { batAAA: { pick: batiPick, spr: citySpr, cible: v => { const V = BATI_V[v]; return V && /^aaa_/.test(V[0]) ? V[0].slice(4) : null; } } });   // passe batiments AAA : outils de capture (tools/capture_batiments_aaa.js)
 Object.assign(window.WSE, { occ: { OCC, A: OCC_A, AX: OCC_AX, R: OCC_R, FADE: OCC_FADE, MODES: OCC_MODES, setMode: occSetMode, get mode() { return OCC.mode; }, box: occBox, key: occKey, obj: occObj, compute: occCompute,
   hover: (x, y) => { hover = x == null ? null : { x, y }; }, select: (x, y) => { selected = x == null ? null : { x, y }; }, alt: v => { OCC.alt = !!v; }, touch: (x, y, ms) => { OCC.touch = x == null ? null : { id: -1, x, y }; OCC.touchT = performance.now() + (ms || 1e9); },
