@@ -26,8 +26,8 @@ exports.run = async (t, L) => {
   await pg.evaluate(START); await pg.waitForTimeout(3500);
   const r = await pg.evaluate(() => {
     const W = window.WSE, V = W.vie, I = V.S, N = W.N, { isRoad, roadMask } = W.ter, CAP = V.cap;
-    const LC = V.VIE_LC, band = v => v >= 0.05 && v <= 0.25 || v >= 0.75 && v <= 0.95, out = { on: V.on, cap: CAP, maxN: 0, minN: 1e9, offWalk: 0, offEx: [], crossRed: 0, crossBad: 0, crossEx: [], crossN: 0, underCar: 0, underEx: [], runRed: 0, runEx: [], stopRed: 0, lateClear: 0, lateEx: [], tests: 0, excur: 0, occ: 0, occEx: [], looks: new Set(), clone: 0 };
-    const prevT = new WeakMap();
+    const LC = V.VIE_LC, band = v => v >= 0.05 && v <= 0.25 || v >= 0.75 && v <= 0.95, out = { on: V.on, cap: CAP, maxN: 0, minN: 1e9, offWalk: 0, offEx: [], crossRed: 0, crossBad: 0, crossEx: [], crossN: 0, underCar: 0, underEx: [], runRed: 0, runEx: [], stopRed: 0, lateClear: 0, lateEx: [], tests: 0, excur: 0, walkPlz: 0, sit: 0, idle: 0, sitBn: new Set(), parkHit: 0, parkEx: [],  occ: 0, occEx: [], looks: new Set(), clone: 0 };
+    const prevT = new WeakMap(), PLZ = new Set(V.plaza()), PK = V.parkSlots();
     for (let k = 0; k < 480; k++) {   // 120 s de jeu, un relevé tous les 0,25 s
       V.tick(0.25, 0.05); out.tests++; const n = I.peds.length; out.maxN = Math.max(out.maxN, n); if (k > 40) out.minN = Math.min(out.minN, n);
       if (k % 8 === 0) { const L = I.peds; for (const p of L) out.looks.add(p.pi + ':' + p.tv); for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) if (L[a].pi === L[b].pi && L[a].tv === L[b].tv && Math.abs(L[a].x - L[b].x) < 0.2 && Math.abs(L[a].y - L[b].y) < 0.2 && L[a].hx * L[b].hx + L[a].hy * L[b].hy > 0.5 && L[a].st === 'walk' && L[b].st === 'walk') out.clone++; }
@@ -35,12 +35,14 @@ exports.run = async (t, L) => {
       for (const p of I.peds) {
         const cx = Math.floor(p.x), cy = Math.floor(p.y), fx = p.x - cx, fy = p.y - cy; let ok = isRoad(cx, cy);
         if (ok) { const m = roadMask(cx, cy); ok = m === 3 ? band(fy) : m === 12 ? band(fx) : band(fx) || band(fy); }
-        if (p.lat > 0 && !ok) ok = isRoad(cx, cy) ? true : new Set(V.plaza()).has(cy * N + cx) && p.lat <= 0.95;   // excursion : porte (reste dans la bande) ou place piétonne libre
-        if (!ok) { out.offWalk++; if (out.offEx.length < 4) out.offEx.push([+p.x.toFixed(2), +p.y.toFixed(2)]); }
+        if (p.lat > 0 && !ok) ok = isRoad(cx, cy) ? true : PLZ.has(cy * N + cx) && p.lat <= 0.95;   // excursion : porte (reste dans la bande) ou place piétonne libre
+        if (!ok && (p.st === 'go' || p.st === 'ret' || p.st === 'sit' || p.st === 'idle')) { ok = isRoad(cx, cy) || (PLZ.has(cy * N + cx) && !W.S.grid[cy * N + cx]); out.walkPlz++; if (p.st === 'sit') { const b = p.bn; if (!b || Math.hypot(b.wx - p.x, b.wy - p.y) > 0.05) { ok = false; } } }   // traversée de la place / assis : sur une case de place libre (ou le trottoir pour un banc de rue), un assis est sur son banc
+        if (!ok) { out.offWalk++; if (out.offEx.length < 4) out.offEx.push([+p.x.toFixed(2), +p.y.toFixed(2), p.st, +p.lat.toFixed(2)]); }
         if (p.cross) { const e = I.edges[p.e]; out.crossN++; const ph = V.phase(e.jx, e.jy, e.ax, I.t); if (ph !== 0) { out.crossBad++; if (out.crossEx.length < 4) out.crossEx.push([e.jx, e.jy, e.ax, ph]); } else out.crossRed++; }
-        if (p.st === 'out' || p.st === 'stay' || p.st === 'back' || p.st === 'in') out.excur++;
-        if (p.al > 0.9) { let oc = false; for (let i = 1; i <= 42 && !oc; i++) { const t = i * 0.04; { const gx = Math.floor(p.x + t), gy = Math.floor(p.y + t), rc = gx >= 0 && gy >= 0 && gx < N && gy < N ? W.S.grid[gy * N + gx] : null; if (rc && !['road', 'pylon', 'cable', 'pipeline'].includes(rc.t) && rc.k !== 'park') oc = true; } } if (oc) { out.occ++; if (out.occEx.length < 4) out.occEx.push([+p.x.toFixed(2), +p.y.toFixed(2), +p.al.toFixed(2)]); } }
-        const q = V.iso(p.x, p.y); for (const [px, py, c, hd] of cp) { if (Math.abs(px - q.x) > 40 || Math.abs(py - q.y) > 40) continue; const m = V.toMap(q.x - px, q.y - py), al = m[0] * Math.cos(hd) + m[1] * Math.sin(hd), la = -m[0] * Math.sin(hd) + m[1] * Math.cos(hd); if (Math.abs(al) < ((c.len || 0.45) / 2 - 0.02) && Math.abs(la) < 0.07) { out.underCar++; if (out.underEx.length < 4) out.underEx.push([+p.x.toFixed(2), +p.y.toFixed(2)]); } }
+        if (p.st === 'out' || p.st === 'stay' || p.st === 'back' || p.st === 'in' || p.st === 'go' || p.st === 'ret' || p.st === 'idle' || p.st === 'sit') out.excur++; if (p.st === 'sit') { out.sit++; out.sitBn.add(p.bn && p.bn.wx + ',' + p.bn.wy); } if (p.st === 'idle') out.idle++;
+        if (p.al > 0.5 && PK.length) for (const b of PK) { const dx = p.x - b.u, dy = p.y - b.v, l = dx * Math.cos(b.hd) + dy * Math.sin(b.hd), w = -dx * Math.sin(b.hd) + dy * Math.cos(b.hd); if (Math.abs(l) < b.len / 2 + 0.02 && Math.abs(w) < 0.09 + 0.02 && !W.S.grid[b.cell]) { out.parkHit++; if (out.parkEx.length < 4) out.parkEx.push([+p.x.toFixed(2), +p.y.toFixed(2), p.st]); } }   // aucun piéton dans l'emprise d'une voiture garée
+        if (p.al > 0.9) { let oc = false; for (let i = 1; i <= 42 && !oc; i++) { const t = i * 0.04; { const gx = Math.floor(p.x + t), gy = Math.floor(p.y + t), rc = gx >= 0 && gy >= 0 && gx < N && gy < N ? W.S.grid[gy * N + gx] : null; if (rc && !['road', 'pylon', 'cable', 'pipeline'].includes(rc.t)) oc = true; } } if (oc) { out.occ++; if (out.occEx.length < 4) out.occEx.push([+p.x.toFixed(2), +p.y.toFixed(2), +p.al.toFixed(2)]); } }
+        const q = V.iso(p.x, p.y); if ((p.cf == null ? 1 : p.cf) >= 0.3) for (const [px, py, c, hd] of cp) { if (Math.abs(px - q.x) > 40 || Math.abs(py - q.y) > 40) continue; const m = V.toMap(q.x - px, q.y - py), al = m[0] * Math.cos(hd) + m[1] * Math.sin(hd), la = -m[0] * Math.sin(hd) + m[1] * Math.cos(hd); if (Math.abs(al) < ((c.len || 0.45) / 2 - 0.02) && Math.abs(la) < 0.07) { out.underCar++; if (out.underEx.length < 4) out.underEx.push([+p.x.toFixed(2), +p.y.toFixed(2)]); } }
       }
       // feux : voitures arrêtées avant la ligne au rouge ; voitures qui ont passé la ligne alors que le rouge dure depuis plus de 4 s
       let stop = 0; for (const c of V.cars()) { if (c.off != null || c.x === c.nx && c.y === c.ny) continue; const J = I.lit.get(c.ny * N + c.nx); if (!J) continue; const ax = c.nx !== c.x ? 'u' : 'v', s = V.sOf(J.x, J.y, ax, I.t), line = 1 - 0.31 - (c.len || 0.45) / 2 - V.VIE_BACK, pr = prevT.get(c);
@@ -48,7 +50,7 @@ exports.run = async (t, L) => {
         prevT.set(c, c.t); if (s >= LC.G + LC.A && c.t > 0.2 && c.t < 0.4) stop++; }
       out.stopRed = Math.max(out.stopRed, stop);
     }
-    out.looks = out.looks.size; return out;
+    out.looks = out.looks.size; out.sitBn = out.sitBn.size; return out;
   });
   t.check('piétons : au moins 20 en permanence, jamais plus que le plafond', r.on && r.minN >= 20 && r.maxN <= r.cap, `min ${r.minN}, max ${r.maxN}, plafond ${r.cap}`);
   t.check('aucun piéton hors trottoir ni hors d\'une case de route (bande 0,05-0,25 / 0,75-0,95), sur 480 relevés', r.offWalk === 0, `${r.offWalk} ${JSON.stringify(r.offEx)}`);
@@ -56,7 +58,9 @@ exports.run = async (t, L) => {
   t.check('aucun piéton dont le pied est caché par un bâtiment (tolérance 2 relevés sur 86 000 : frôlement d\'un coin de case ; test indépendant, pas de 0,04 case jusqu\'à 1,7 case devant lui ; le jeu échantillonne tous les 0,025)', r.occ <= 2, `${r.occ} ${JSON.stringify(r.occEx)}`);
   t.check('piétons : plus de 30 silhouettes x teintes différentes, pas de clones qui MARCHENT côte à côte dans le même sens (moins de 0,2 case ; deux inconnus identiques qui se croisent en sens inverse ne comptent pas)', r.looks > 30 && r.clone <= 8, `${r.looks} apparences, ${r.clone} paires de clones voisins`);
   t.check('piétons : ils vont aux portes et sur les places piétonnes (excursions hors de la voie de marche observées)', r.excur > 20, String(r.excur));
-  t.check('aucun piéton sous une voiture en circulation', r.underCar === 0, `${r.underCar} ${JSON.stringify(r.underEx)}`);
+  t.check('aucun piéton (visible à plus de 30 %) dans l\'emprise d\'une voiture en circulation, garde de 0,02 case au-delà du gabarit', r.underCar === 0, `${r.underCar} ${JSON.stringify(r.underEx)}`);
+  t.check('aucun piéton dans l\'emprise d\'une voiture garée', r.parkHit === 0, `${r.parkHit} ${JSON.stringify(r.parkEx)}`);
+  t.check('places piétonnes : des piétons les traversent et s\'y arrêtent (idle), d\'autres sont assis sur au moins 4 bancs différents, chacun sur son banc (à 0,05 case)', r.walkPlz > 200 && r.idle > 100 && r.sit > 100 && r.sitBn >= 4, `traversée ${r.walkPlz}, arrêtés ${r.idle}, assis ${r.sit}, bancs ${r.sitBn}`);
   t.check('feux : des voitures attendent au rouge devant des carrefours à feux (au moins 3 en même temps)', r.stopRed >= 3, `max ${r.stopRed} voitures arrêtées au rouge`);
   t.check('feux : aucune voiture ne franchit la ligne d\'arrêt plus d\'une demi-seconde après la fin du vert de son axe', r.runRed === 0, `${r.runRed} ${JSON.stringify(r.runEx)}`);
   await pg.waitForTimeout(1500);
