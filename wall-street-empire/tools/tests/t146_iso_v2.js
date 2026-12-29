@@ -33,7 +33,7 @@ exports.run = async (t, L) => {
   t.check('gabarit Blender : caméra ortho 60° / 45° => pente de dalle 0,500, largeur de losange = (l+p)/2 × ppc, 8,091 px/m vertical, pour 5 emprises (1×1, 2×1, 2×2, 3×3, 5×4)', gb.status === 0 && (gb.stdout.match(/ OK /g) || []).length === 5, (gb.stdout || gb.stderr || '').slice(-160));
 
   // ---- 3. Rendu par défaut inchangé
-  const p0 = await L.newPage({ wait: 3500 });
+  const p0 = await L.newPage({ wait: 3500, query: 'rendu=ancien' });   // le défaut du jeu est maintenant ?rendu=aaa (iso reste éteint de toute façon : jamais audité) ; ?rendu=ancien = ancien rendu à l'identique
   const D = await p0.evaluate(() => { const W = window.WSE, T = W.iso2.T, ks = Object.keys(T), P = W.p2;
     return { on: W.iso2.on, n: ks.length, toutImg: ks.every(k => !P.img[k] || !P.img[k].ok || P.img[k].im instanceof HTMLImageElement), dims: ks.filter(k => P.dim[k] && P.dim[k].length !== 12).length, aSy: ks.filter(k => (P.dim[k][9] || 1) < 1).length }; });
   t.check('défaut : interrupteur éteint, table ISO2 embarquée (≥ 30 sprites)', D.on === false && D.n >= 30, `${D.n} sprites`);

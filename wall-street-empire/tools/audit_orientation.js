@@ -74,7 +74,7 @@ function judge(list) {   // regroupe par entité : garés (axe de la place) et m
 }
 
 async function run(opts = {}) {
-  const pg = await L.newPage({ wait: 2200, w: 1280, h: 860 }); await L.setup(pg, { cash: 3e7 });
+  const pg = await L.newPage({ wait: 2200, w: 1280, h: 860, query: process.env.AUDIT_QUERY || 'rendu=ancien' });   // l'audit accroche le dessin des voitures d'origine (drawCar) : la circulation de la ville vivante (?vie, par défaut avec ?rendu=aaa) a son propre dessin et ses propres tests (t191) ; AUDIT_QUERY='' pour viser le rendu par défaut await L.setup(pg, { cash: 3e7 });
   await pg.addStyleTag({ content: '#modesel,#win,#endscr,#caste,#hint,.toast{display:none!important}' });
   await pg.evaluate(() => { const W = window.WSE; ['caste', 'hint', 'endscr', 'modesel', 'win'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); try { W.mk.act('close'); } catch (e) {} W.step(); W.setTool('view'); });
   const R = { version: opts.label || 'actuelle' };

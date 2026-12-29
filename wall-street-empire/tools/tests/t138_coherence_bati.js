@@ -7,7 +7,8 @@
 // logements du joueur dans le style de leur îlot, échelle d'une case ; sauvegarde wse-city-v8 relue avec le même tissu ; 0 erreur de page.
 exports.name = 'Cohérence du bâti résidentiel : quartiers, familles par îlot, palette';
 exports.run = async (t, L) => {
-  const pg = await L.newPage({ wait: 2500 }); await L.setup(pg, { cash: 5e10 }); await L.inject(pg);
+  // palette du bâti d'origine (variantes re-teintées en canvas) : ?rendu=ancien ; avec ?rendu=aaa les variantes sont des sprites AAA (images) : voir t192 et tools/integrer_rendu.py (cohérence FLUX / Blender mesurée)
+  const pg = await L.newPage({ wait: 2500, query: 'rendu=ancien' }); await L.setup(pg, { cash: 5e10 }); await L.inject(pg);
   await pg.evaluate(() => { const W = window.WSE; W.zoomTo(1, innerWidth / 2, innerHeight / 2, { x: 22, y: 22 }); W.centerOn(22, 22); });
   await pg.waitForTimeout(2500);
   const a = await pg.evaluate(() => {
@@ -50,7 +51,7 @@ exports.run = async (t, L) => {
   const re = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, B = W.bati, T = window.T; const c = T.put('res', 14, 20, 38, 44); if (!c) return { put: false };
     const sig = () => { let s = ''; for (let i = 0; i < N * N; i++) { const g = S.grid[i]; if (g && g.t === 'npc' && (g.k === 'house' || g.k === 'res') && g.x === i % N && g.y === ((i / N) | 0)) s += B.pick(g.x, g.y, g.k, g.k === 'house' ? 1 : g.floors, g.seed) || '-'; } return s; };
     W.save(); const sv = localStorage.getItem('wse-city-v8'); return { put: true, at: [c.x, c.y], sig: sig(), sv: !!sv && sv.indexOf('bt:') < 0 && sv.indexOf('bati') < 0 }; });
-  const p2 = await pg.context().newPage(); p2.errs = []; p2.on('pageerror', x => p2.errs.push(x.message)); await p2.goto(L.URL); await p2.waitForTimeout(2000);
+  const p2 = await pg.context().newPage(); p2.errs = []; p2.on('pageerror', x => p2.errs.push(x.message)); await p2.goto(L.URL + (L.URL.includes('?') ? '&' : '?') + 'rendu=ancien'); await p2.waitForTimeout(2000);
   const re2 = await p2.evaluate(at => { const W = window.WSE, S = W.S, N = W.N, B = W.bati; W.setSpeed(0); let s = ''; for (let i = 0; i < N * N; i++) { const g = S.grid[i]; if (g && g.t === 'npc' && (g.k === 'house' || g.k === 'res') && g.x === i % N && g.y === ((i / N) | 0)) s += B.pick(g.x, g.y, g.k, g.k === 'house' ? 1 : g.floors, g.seed) || '-'; }
     const c = at && S.grid[at[1] * N + at[0]]; return { sig: s, res: !!(c && c.t === 'res') }; }, re.at);
   t.check('sauvegarde wse-city-v8 : aucun champ nouveau ; partie rechargée avec le même tissu et ton immeuble', re.put && re.sv && re2.res && re2.sig === re.sig && re.sig.length > 300, JSON.stringify({ put: re.put, sv: re.sv, res: re2.res, same: re2.sig === re.sig, n: re.sig.length }));

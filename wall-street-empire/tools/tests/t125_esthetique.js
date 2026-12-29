@@ -6,7 +6,7 @@ const A = require('../audit_esthetique.js');
 const SCHOOLS = { lycee: ['lycee', [3, 2]], college: ['college', [2, 2]], maternelle: ['ecole_maternelle', [1, 1]], garderie: ['creche', [1, 1]] };
 const PROC = ['ecole_maternelle', 'creche', 'college', 'lycee', 'pharmacie_quartier', 'cafe_quartier', 'restaurant_quartier', 'boulangerie_quartier', 'boutique_quartier', 'hotel_de_ville', 'hopital_ville', 'commissariat_ville'];
 exports.run = async (t, L) => {
-  const pg = await L.newPage({ wait: 2500 });
+  const pg = await L.newPage({ wait: 2500, query: 'rendu=ancien' });   // ce test lit les pixels des sprites d'origine (canvas) : les sprites AAA, chargés depuis des fichiers, « tachent » le canvas en file:// ; il vise l'ancien rendu (le rendu par défaut est couvert par t192 et l'audit)
   const R = await A.audit(pg), by = {}; R.rows.forEach(r => { by[r.id] = r; });
   await pg.waitForFunction(() => Object.values(window.WSE.gfx.P2_IMG).every(e => e.ok), null, { timeout: 30000 }).catch(() => {});
   const info = await pg.evaluate(() => { const W = window.WSE; return { mon: W.vv.MON, fp: W.fp.MON_FP, dim: W.p2.dim, svc: W.vv.SPR, sf: W.aud.SIGN_FACE }; });

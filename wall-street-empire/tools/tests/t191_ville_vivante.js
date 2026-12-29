@@ -14,7 +14,7 @@ const RESET = `(() => { const V = window.WSE.vie; V.cars().length = 0; V.rebuild
 async function frozen(L, query) { const b = await L.browser(), ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); await ctx.addInitScript(HOLD); const p = await L.newPage({ ctx, wait: 2500, query }); await p.evaluate(START); await p.waitForTimeout(300); await p.evaluate(RESET); return p; }
 exports.run = async (t, L) => {
   // ---------- 1. interrupteur éteint
-  const pg0 = await L.newPage({ wait: 2500, w: 1280, h: 800 }); const req0 = []; pg0.on('request', r => { if (/humains_v2/.test(r.url())) req0.push(r.url()); });
+  const pg0 = await L.newPage({ wait: 2500, w: 1280, h: 800, query: 'rendu=ancien' }); const req0 = [];   /* ?rendu=aaa (défaut) allume la vie ; l'état éteint = ?rendu=ancien (ou ?vie=0) */ pg0.on('request', r => { if (/humains_v2/.test(r.url())) req0.push(r.url()); });
   await pg0.evaluate(START); await pg0.waitForTimeout(3500);
   const off = await pg0.evaluate(() => { const V = window.WSE.vie; return { on: V.on, peds: V.S.peds.length, drawn: V.S.drawn, parked: V.S.parked, lit: V.S.lit.size, t: V.S.t }; });
   t.check('interrupteur éteint : aucun piéton, rien de dessiné, aucun feu géré, horloge des feux à 0', !off.on && off.peds === 0 && off.drawn === 0 && off.parked === 0 && off.lit === 0 && off.t === 0, JSON.stringify(off));

@@ -33,9 +33,9 @@ exports.run = async (t, L) => {
     await pg.waitForTimeout(500); await pg.evaluate(() => window.WSE.centerOn(86.5, 30.5)); await pg.waitForTimeout(2500);
     info.dr = await pg.evaluate(() => window.__dr); const errs = pg.errs.slice(); await ctx.close(); info.errs = errs; return info;
   };
-  const d0 = await run(''), d2 = await run('?cn=v2');
-  t.check('défaut : interrupteur éteint, aucun sprite _v2 chargé, aucun sprite _v2 dessiné', d0.v2 === false && d0.loaded.length === 0 && Object.keys(d0.dr).length === 0, `chargés ${d0.loaded}, dessinés ${JSON.stringify(d0.dr)}`);
-  t.check('défaut : aucune erreur de page', d0.errs.length === 0, d0.errs.slice(0, 2).join(' | '));
+  const d0 = await run('?rendu=ancien'), d2 = await run('?cn=v2');   // ?rendu=aaa (défaut du jeu) allume aussi le chantier v2 : l'état « éteint » se teste avec ?rendu=ancien
+  t.check('?rendu=ancien : interrupteur éteint, aucun sprite _v2 chargé, aucun sprite _v2 dessiné', d0.v2 === false && d0.loaded.length === 0 && Object.keys(d0.dr).length === 0, `chargés ${d0.loaded}, dessinés ${JSON.stringify(d0.dr)}`);
+  t.check('?rendu=ancien : aucune erreur de page', d0.errs.length === 0, d0.errs.slice(0, 2).join(' | '));
   t.check('?cn=v2 : interrupteur allumé, les sprites _v2 / _v3 sont chargés', d2.v2 === true && NAMES.every(n => d2.loaded.includes(n)), `chargés ${d2.loaded}`);
   t.check('?cn=v2 : le remorqueur (au moins 1 par chantier visible), le chantier et l\'élévateur sont dessinés', (d2.dr['chantier_remorqueur_v3.png'] || 0) >= 2 && (d2.dr['chantier_naval_v2.png'] || 0) >= 2 && (d2.dr['chantier_travelift_v3.png'] || 0) >= 1 && (d2.dr['chantier_ponton_v3.png'] || 0) >= 2, JSON.stringify(d2.dr));
   t.check('?cn=v2 : aucune erreur de page', d2.errs.length === 0, d2.errs.slice(0, 2).join(' | '));

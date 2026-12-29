@@ -2136,6 +2136,23 @@ const TYPES = {
   sport:   { name: 'Équipement sportif', sub: 'Attractivité du quartier', cost: 3000000, color: '#7fe0a0', jobs: 3, upkeep: 2500, tier: 1 },
   npc:     { name: 'Immeuble',      sub: 'Ville existante', cost: 0,     color: '#8f9acb', jobs: 0,  upkeep: 0 }
 };
+/* ---------- RENDU PAR DÉFAUT « AAA » (interrupteur parapluie ?rendu=) ----------
+   ?rendu=aaa (implicite, aucun paramètre à passer) : le jeu s'ouvre avec le rendu amélioré. ?rendu=ancien : l'ancien rendu, à l'identique (aucune des fonctions ci-dessous ne s'exécute ; test t192).
+   Un seul endroit décide ce qui est actif par défaut : la table DEF. Règle d'entrée : un rendu n'y passe à true que s'il a un audit indépendant sans défaut critique non corrigé (assets/_apercus/audit/,
+   docs/RENDU_DEFAUT.md). Chaque ancien interrupteur individuel reste prioritaire sur le parapluie, dans les deux sens : ?terrain=aaa / ?terrain=ancien, ?batiments=aaa / ?batiments=ancien, ?vie=1 / ?vie=0,
+   ?cn=v2 / ?cn=ancien, ?iso=v2 / ?iso=ancien, ?flux=1 (sprites FLUX retenus) / ?flux=0 / ?flux=tout (aussi les candidats non audités). ?batiments=aaa passé explicitement = jeu complet de sprites (équipements,
+   spéciaux : port, usines, centrales...) ; implicite via ?rendu=aaa = familles auditées seulement (habitat, commerces de coin, bureaux, tours : RENDU.batSpe = false).
+   Au build, WSE_RENDU=ancien python3 wall-street-empire/tools/build.py fait de l'ancien rendu le défaut du fichier produit (mêmes paramètres d'URL ensuite). */
+const RENDU = (() => {
+  const DEF = { terrain: true, batiments: true, vie: false, cn: true, iso: false, flux: true };   // iso : jamais audité ; vie : audit 7,2 mais coût mesuré de 10 à 22 % d'images/s (> 15 %) au zoom moyen et fort (docs/RENDU_DEFAUT.md) : reste en option (?vie=1), un seul mot à changer pour l'allumer par défaut
+  const IND = { terrain: ['aaa', 'ancien'], batiments: ['aaa', 'ancien'], vie: ['1', '0'], cn: ['v2', 'ancien'], iso: ['v2', 'ancien'], flux: ['1', '0'] };
+  let p = null; try { p = new URLSearchParams(location.search); } catch (e) {}
+  const q = p ? p.get('rendu') : null, mode = q === 'ancien' || (q !== 'aaa' && '__RENDU_DEF__' === 'ancien') ? 'ancien' : 'aaa', R = { mode, def: DEF };
+  Object.keys(IND).forEach(k => { const v = p ? p.get(k) : null; R[k] = v === IND[k][0] ? true : v === IND[k][1] ? false : (mode === 'aaa' && DEF[k]); });
+  R.batSpe = !!(p && p.get('batiments') === 'aaa');   // sprites d'équipements et de bâtiments spéciaux : seulement si demandés explicitement
+  R.fluxTout = !!(p && p.get('flux') === 'tout'); if (R.fluxTout) R.flux = true;
+  return R;
+})();
 /* Nouvelles fermes d'élevage (cochons, poulets, bovins) : sprites 3D rendus à la projection du jeu, posés sur une emprise 6×6 (losange de 960 px pour 6 cases, 160 px par case),
    avec leur coupe intérieure. INTERRUPTEUR : ELEV_NV = true (nouveau rendu 6×6) ou false (ancien rendu 2×2, tout comme avant). Se règle au build (WSE_ELEVAGES=ancien python3 wall-street-empire/tools/build.py)
    ou à l'ouverture (city.html?elevages=ancien ou ?elevages=nouveau). Économie : le corps de ferme 6×6 vaut exactement l'ancien 2×2 (même prix, mêmes têtes, mêmes recettes ; T.ek = 4/36 ramène
@@ -20682,16 +20699,17 @@ const GT_NAMES = GT_GRASS.concat(GT_DIRT, GT_QUAI, ['sol_ville_pave', 'sol_port_
    variantes pour casser la répétition. Fichiers assets/terrain_aaa/ta_<nom>_<n>.webp chargés à la demande (rien n'est ajouté au poids de city.html). Une tuile non encore chargée
    retombe sur l'ancien sprite : aucun trou. Parcelles de ville : matière (béton / pavés / asphalte) choisie par un bruit lisse (îlots cohérents), variante par aléa ; joints alignés
    sur la grille : aucun raccord visible. Sous chaque bâtiment : occlusion de contact douce (terAO). Le défaut du jeu et les zones port / quai / eau ne changent pas. */
-const TER_AAA = (() => { try { return new URLSearchParams(location.search).get('terrain') === 'aaa'; } catch (e) { return false; } })();
+const TER_AAA = RENDU.terrain;   // ?rendu=aaa (défaut) ou ?terrain=aaa ; éteint par ?rendu=ancien ou ?terrain=ancien
 const TER_NV = {}; ROAD_SPR.forEach((n, m) => { TER_NV[n] = (m === 3 || m === 12) ? 6 : m === 15 ? 3 : m === 0 ? 2 : /^route_(t_|coude)/.test(n) ? 3 : 2; });
 const TER_LOT = { beton: 9, pave: 9, asphalte: 6, esplanade: 6, hopital: 5 };   // v2 : esplanade du Mall et abords de l'hôpital (tuiles dédiées)
 const TER_DIR = 'assets/terrain_aaa_v2/', TER_DIR0 = 'assets/terrain_aaa/';   // v2 d'abord (herbe refaite, palette réchauffée, lieux) ; repli sur la v1 pour toute tuile absente de la v2
 const TER_GISF = ['houille', 'roche', 'rouille', 'cuivre', 'or', 'sable', 'petrole'], TER_CHF = ['nu', 'ble_vert', 'ble_mur', 'mais', 'colza', 'plantation', 'vigne'];
 const TER_GISM = { coal: 'houille', graphite: 'houille', gravel: 'roche', limestone: 'roche', silica: 'roche', salt: 'roche', potash: 'roche', phosphate: 'roche', lithium: 'roche', sulfur: 'roche', rare: 'roche', chrome: 'roche', nickel: 'roche', zinc: 'roche', iron: 'rouille', bauxite: 'rouille', clay: 'rouille', copper: 'cuivre', gold: 'or', sand: 'sable', oil: 'petrole', gas: 'petrole' };
 const TER_ALL = [], TER_SET = new Set(); if (TER_AAA) { for (const n in TER_NV) for (let v = 0; v < TER_NV[n]; v++) TER_ALL.push('ta_' + n + '_' + v); [['herbe', 6], ['terre', 4], ['gravier', 4], ['beton', 9], ['pave', 9], ['asphalte', 6], ['esplanade', 6], ['hopital', 5]].forEach(q => { for (let v = 0; v < q[1]; v++) TER_ALL.push('ta_' + q[0] + '_' + v); }); TER_GISF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_gis_' + f + '_' + v); }); GT_NAMES.push.apply(GT_NAMES, TER_ALL); TER_CHF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_champ_' + f + '_' + v); }); TER_ALL.forEach(n => TER_SET.add(n)); }
+const TER_V1_RE = /^ta_(gis|champ)_/;   // gisements et champs n'existent qu'en v1 (assets/terrain_aaa) : on y va directement, sans 404 de repli
 const terOk = n => {   // tuile prête ? (chargée à la première demande : seules les tuiles réellement visibles sont téléchargées)
   if (typeof P2_IMG === 'undefined' || !TER_SET.has(n)) return false; let e = P2_IMG[n];
-  if (!e) { const im = new Image(); e = P2_IMG[n] = { im, ok: false }; im.onload = () => { e.ok = true; }; im.onerror = () => { if (!e.fb) { e.fb = 1; im.src = TER_DIR0 + n + '.webp'; } }; im.src = TER_DIR + n + '.webp'; }
+  if (!e) { const im = new Image(); e = P2_IMG[n] = { im, ok: false }; im.onload = () => { e.ok = true; }; im.onerror = () => { if (!e.fb) { e.fb = 1; im.src = (TER_V1_RE.test(n) ? TER_DIR : TER_DIR0) + n + '.webp'; } }; im.src = (TER_V1_RE.test(n) ? TER_DIR0 : TER_DIR) + n + '.webp'; }
   return e.ok;
 };
 const TER_ISLOT = /^(ta_(beton|pave|asphalte|esplanade|hopital)|sol_ville)/, TER_ISGRASS = /^ta_herbe/;
@@ -22903,7 +22921,7 @@ function drawCar0(c, g) {
    3. FEUX : cycle commun à toute la ville (vert 9 s, orange 1,6 s, tout rouge 1,4 s, puis l'autre axe), décalé par carrefour ; les voitures s'arrêtent à la ligne (VIE_BACK case avant la
       ligne habituelle) quand leur feu n'est pas vert, et cèdent aux piétons engagés sur le passage de la rue où elles tournent ; les piétons ne s'engagent qu'au rouge des voitures, carrefour vide.
    4. MOBILIER : bancs (atlas du Mall) et corbeilles (dessin vectoriel : aucun sprite de corbeille n'existe) sur les trottoirs des rues droites. Pas de fontaine : aucun sprite n'existe. */
-const VIE_ON = (() => { try { return new URLSearchParams(location.search).get('vie') === '1'; } catch (e) { return false; } })();
+const VIE_ON = RENDU.vie;   // ?vie=1 (éteint par défaut : coût FPS > 15 % mesuré) ; ?rendu=ancien ou ?vie=0 l'éteignent
 const VIE_MAXP = 240, VIE_LC = { G: 9, A: 1.6, R0: 1.4 }, VIE_CYC = 2 * (VIE_LC.G + VIE_LC.A + VIE_LC.R0), VIE_BACK = 0.16, vieBackOf = c => Math.max(0.08, Math.min(0.28, carHoldOf(c) - 0.06)), VIE_PSC = 1.25, VIE_STRIDE = 0.165, VIE_CROSS_MIN = 5.5, VIE_LANE = 0.18, VIE_LAT = 0.04, VIE_XO = 0.08;
 const VIE_PERSO = [['client', 3], ['cliente', 3], ['cadre_costume', 2], ['cadre_femme', 2], ['vendeuse', 1.5], ['caissier', 1], ['technicienne', 1], ['enfant', 1], ['ouvrier_usine', 0.8], ['ouvriere_usine', 0.8], ['cuisinier', 0.4], ['conducteur_camion', 0.7]];
 const VIE_NVAR = 5, VIE_VAR = VIE_PERSO.map(q => !/ouvri/.test(q[0]));   // variantes de vêtements et de cheveux (assets/humains_v2/<nom>~1..5, tools/humains_variantes.py) : 6 apparences par silhouette civile
@@ -26702,8 +26720,13 @@ function cityHouse(a) { const c = CITY_HOUSES.filter(n => CITY_IMG[n] && CITY_IM
    de variante sans équivalent AAA, comme les immeubles de 9 étages, garde son sprite d'origine). Mêmes emprises (1 case, dalle = losange de la case), mêmes étages que la variante remplacée : batiPick choisit comme avant.
    BAT_AAA_D (injecté par build.py) : id -> ancres + extension ; les images (assets/batiments_aaa/aaa_<id>.webp) ne sont téléchargées que si l'interrupteur est actif. Tant qu'un sprite AAA n'est pas chargé, le bâtiment
    d'origine est dessiné (aucun trou). Les ombres portées au sol sont celles de terAO (producteur terrain), activées aussi par cet interrupteur. */
-const BAT_AAA_ON = (() => { try { return new URLSearchParams(location.search).get('batiments') === 'aaa'; } catch (e) { return false; } })();
-const BAT_AAA_D = __BATAAA_JSON__;
+const BAT_AAA_ON = RENDU.batiments;   // ?rendu=aaa (défaut) ou ?batiments=aaa ; éteint par ?rendu=ancien ou ?batiments=ancien
+const BAT_AAA_D = __BATAAA_JSON__, BAT_AAA_D0 = {}, BAT_FLUX = __BATFLUX_JSON__;
+/* Sprites FLUX (assets/batiments_flux/, tools/integrer_rendu.py) : même id que le sprite Blender qu'ils remplacent (mêmes emprises, mêmes étages), ancres relues dans l'image. Défaut : seulement ceux qui ont un audit
+   indépendant >= 6,5 et une teinte cohérente avec le voisinage (BAT_FLUX[id].defaut) ; ?flux=tout ajoute les candidats non audités ; ?flux=0 les retire. Image absente : retour au sprite Blender (onerror). */
+if (BAT_AAA_ON && RENDU.flux) Object.keys(BAT_FLUX).forEach(id => { const f = BAT_FLUX[id]; if (!BAT_AAA_D[id] || !(f.defaut || RENDU.fluxTout)) return; BAT_AAA_D0[id] = BAT_AAA_D[id]; BAT_AAA_D[id] = { a: f.a, x: f.x, dim: f.dim, dir: 'assets/batiments_flux/' }; });
+const aaaSrc = id => (BAT_AAA_D[id].dir || 'assets/batiments_aaa/') + 'aaa_' + id + '.' + (BAT_AAA_D[id].x || 'webp');
+function aaaFallback(id, e) { const d0 = BAT_AAA_D0[id]; if (!d0 || e.fb) return; e.fb = 1; e.a = d0.a; if (P2DIM['aaa_' + id]) P2DIM['aaa_' + id] = d0.dim; e.im.src = 'assets/batiments_aaa/aaa_' + id + '.' + (d0.x || 'webp'); }
 const BAT_AAA_SLOTS = { hauss: 'hau6_a', ens_b: 'hau6_b', ens_be: 'hau6_pi_a', ens_a: 'rap5_en_a', lond: 'rap4_br_a', lond_e: 'rap4_en_a', mdv: 'mdv_br_a', mdv_e: 'mdv_en_a', imm_a: 'res5_ba_b', imm_n2: 'res6_lo_c', imm_b: 'rap5_en_b', imm_n1: 'rap5_br_a', imm_n1e: 'rap5_pi_a',
   hlm: 'res5_ba_a', rmod: 'res5_lo_a', bur_v: 'bur4_a', cube: 'mai_cube_b', mai_n3: 'mai_cube_c',
   mai_a: 'mai_cr_a', mai_b: 'mai_bg_a', mai_c: 'mai_gar_a', mai_n2: 'mai_pgx_a', pav_a: 'mai_pgy_a', mai_n1a: 'mai_bow_a',
@@ -26748,7 +26771,7 @@ const P2_EXT = { well: 'puits_petrole', gwell: 'puits_gaz', miron: 'mine_fer', m
    au-dessus (volume) facteur su calculé par sprite au build (tools/factory_ai/iso_geom.py, validé sur rendus synthétiques : tools/tests/t146_iso_v2.js) ; flanc de terre « diorama »
    (sous l'arête basse de la dalle, teinte ocre) effacé. ISO2[nom] = paramètres + nouvelle entrée P2DIM (dim, px d'origine) ; le sprite chargé est remplacé par un canevas remappé,
    P2DIM[nom] par la nouvelle entrée (sy = 1) : tout le reste du dessin est inchangé. Les sprites lus en pixels par le jeu (fermes, enseignes de façade) ne sont pas touchés. */
-const ISO2 = __ISO2_JSON__, ISO2_ON = (() => { try { return new URLSearchParams(location.search).get('iso') === 'v2'; } catch (e) { return false; } })();
+const ISO2 = __ISO2_JSON__, ISO2_ON = RENDU.iso;
 function isoV2Apply(n, e) {
   const q = ISO2[n]; if (!ISO2_ON || !q || P2DIM[n] == null) return false;
   if (typeof SIGN_FACE !== 'undefined' && Object.keys(SIGN_FACE).some(t => SIGN_FACE[t] && SIGN_FACE[t][n])) return false;   // enseigne de façade en fractions de l'image : non remappée
@@ -26770,7 +26793,7 @@ Object.keys(P2HD).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, o
 /* Chantier naval v2 (INTERRUPTEUR ?cn=v2, désactivé par défaut : sans lui, rien ci-dessous ne s'exécute et le rendu est celui d'avant). Retour de Rémy : « une espèce de bateau sous un ponton »
    (coque amarrée contre la tête du quai), remorqueur « amarré à l'arrière » qui ne ressemble pas à un remorqueur. Sprites _v2 chargés depuis assets/phase2_hd (jamais embarqués dans city.html) ;
    entrées P2DIM calculées par tools/sprites_procedural/pack_chantier_v2.py. */
-const CN2_ON = (() => { try { return new URLSearchParams(location.search).get('cn') === 'v2'; } catch (e) { return false; } })();
+const CN2_ON = RENDU.cn;   // ?rendu=aaa (défaut) ou ?cn=v2 ; éteint par ?rendu=ancien ou ?cn=ancien
 const CN2_DIM = { chantier_naval_v2: [1200, 912, 6, 6, 1194, 905, 6, 1194, 570.4, 1.0, -1, -1], chantier_remorqueur_v3: [610, 355, 68, 6, 585, 299, 6.1, 603.9, 202.2, 1.0, -1, -1], chantier_ponton_v3: [1200, 850, 123, 6, 1164, 778, 6, 1194, 522.0, 1.0, -1, -1], chantier_travelift_v3: [408, 348, 25, 6, 382, 341, 6, 402, 244.9, 1.0, -1, -1], coque_yacht_3_v3: [614, 334, 77, 6, 573, 292, 6, 608, 200.4, 1.0, -1, -1], coque_yacht_4_v3: [614, 333, 77, 6, 573, 292, 6, 608, 200.2, 1.0, -1, -1] };
 if (CN2_ON) Object.keys(CN2_DIM).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; P2DIM[n] = CN2_DIM[n]; im.onload = () => { e.ok = true; }; im.src = '../assets/phase2_hd/' + n + '.png'; });
 // Grille stricte : le centre de la dalle détecté au build (rangée la plus large) est parfois une avancée de toit ou un auvent, très au-dessus du sol ; le bâtiment serait alors dessiné
@@ -26986,7 +27009,7 @@ const BATI_FAM = {   // quartier/matière : variantes (une variante peut revenir
 const BATI_MAX = 11;   // au-delà : tours (gratte-ciel du quartier d'affaires, inchangés)
 if (BAT_AAA_ON) {   // ?batiments=aaa : chargement des sprites présents, remplacement variante par variante, variantes ajoutées aux familles de quartier
   const used = new Set(Object.values(BAT_AAA_SLOTS)); Object.values(BAT_AAA_EXTRA).forEach(l => l.forEach(q => used.add(q[0]))); ['bur4_b', 'bur4_c'].forEach(q => used.add(q));   // équipements, tours et spéciaux : chargés plus bas par aaaLoad (BAT_AAA_P2, BAT_AAA_CITY)
-  Object.keys(BAT_AAA_D).filter(id => used.has(id)).forEach(id => { const im = new Image(), e = CITY_IMG['aaa_' + id] = { im, ok: false, a: BAT_AAA_D[id].a }; im.onload = () => { e.ok = true; }; im.src = 'assets/batiments_aaa/aaa_' + id + '.' + (BAT_AAA_D[id].x || 'webp'); });
+  Object.keys(BAT_AAA_D).filter(id => used.has(id)).forEach(id => { const im = new Image(), e = CITY_IMG['aaa_' + id] = { im, ok: false, a: BAT_AAA_D[id].a }; im.onload = () => { e.ok = true; }; im.onerror = () => aaaFallback(id, e); im.src = aaaSrc(id); });
   Object.keys(BAT_AAA_SLOTS).forEach(k => { const id = BAT_AAA_SLOTS[k]; if (BATI_V[k] && BAT_AAA_D[id]) BATI_V[k] = ['aaa_' + id, 'c', '', BATI_V[k][3]]; });
   Object.keys(BAT_AAA_EXTRA).forEach(f => BAT_AAA_EXTRA[f].forEach(([id, fl]) => {
     if (!BAT_AAA_D[id] || !BATI_FAM[f]) return; if (BATI_FAM[f].v.some(v => BATI_V[v][0] === 'aaa_' + id)) return;   // pas de doublon dans une famille
@@ -27015,9 +27038,14 @@ const BAT_AAA_P2 = {
 const BAT_AAA_CITY = {   // tours de la ville (CITY_MAP) : nom d'origine -> id AAA
   gratte_ciel_25_etages_a: 'tw25_a', gratte_ciel_25_etages_b: 'tw25_b', gratte_ciel_40_etages_a: 'tw40_a', gratte_ciel_40_etages_b: 'tw40_b', gratte_ciel_60_etages_a: 'tw60_a', gratte_ciel_60_etages_b: 'tw60_b',
   tour_bureaux_12_etages_a: 'tw12_a', tour_bureaux_12_etages_b: 'tw12_b', immeuble_bureaux_vitre: 'tw_vitre_a', tour_de_verre: 'tw_verre_a', immeuble_residentiel_moderne: 'tw_log_a', banque_neoclassique: 'eq_banque_a', hotel_de_luxe: 'spc_hotel_a' };
+/* RENDU : sprites refusés par Rémy (architecture invraisemblable, à régénérer) : jamais utilisés, même avec ?batiments=aaa ; sans ?batiments=aaa explicite, seules les familles auditées restent
+   (habitat, commerces de coin, bureaux : BAT_AAA_SLOTS / BAT_AAA_EXTRA ; tours : tour_* et BAT_AAA_CITY) ; équipements et spéciaux (port, usines, centrales, hôtel...) gardent leur sprite d'avant. */
+const BAT_AAA_REFUSE = ['eq_banque_a', 'eq_rd_a'];
+Object.keys(BAT_AAA_P2).forEach(k => { BAT_AAA_P2[k] = BAT_AAA_P2[k].filter(id => BAT_AAA_REFUSE.indexOf(id) < 0); if (!BAT_AAA_P2[k].length || (!RENDU.batSpe && !/^tour_/.test(k))) delete BAT_AAA_P2[k]; });
+Object.keys(BAT_AAA_CITY).forEach(k => { if (BAT_AAA_REFUSE.indexOf(BAT_AAA_CITY[k]) >= 0 || (!RENDU.batSpe && /^(banque_|hotel_)/.test(k))) delete BAT_AAA_CITY[k]; });
 function aaaLoad(id) {   // charge un sprite AAA une seule fois : CITY_IMG['aaa_id'] (tours, bâti) et P2_IMG['aaa_id'] (équipements) partagent la même image
   const d = BAT_AAA_D[id], q = 'aaa_' + id; if (!d) return; let e = CITY_IMG[q];
-  if (!e) { e = CITY_IMG[q] = { im: new Image(), ok: false, a: d.a, key: q }; e.im.onload = () => { e.ok = true; }; e.im.src = 'assets/batiments_aaa/aaa_' + id + '.' + (d.x || 'webp'); }
+  if (!e) { e = CITY_IMG[q] = { im: new Image(), ok: false, a: d.a, key: q }; e.im.onload = () => { e.ok = true; }; e.im.onerror = () => aaaFallback(id, e); e.im.src = aaaSrc(id); }
   e.key = q; if (P2_IMG[q]) return; const pe = P2_IMG[q] = { im: e.im, ok: e.ok }; P2DIM[q] = d.dim; if (!pe.ok) e.im.addEventListener('load', () => { pe.ok = true; });
 }
 if (BAT_AAA_ON) { Object.values(BAT_AAA_P2).forEach(l => l.forEach(aaaLoad)); Object.values(BAT_AAA_CITY).forEach(aaaLoad); ['eq_lycee_a', 'eq_lycee_b'].forEach(id => { VV_MON_FULL['aaa_' + id] = 1; }); }
@@ -28352,6 +28380,7 @@ Object.assign(window.WSE, { edu: { st: () => S.edu, s: eduS, demM: eduDemM, camp
 Object.assign(window.WSE, { ecom: { st: () => S.ecom, launch: ecLaunch, step: ecomStep, list: ewhList, site: ecSite, cat: ecCatalog, delay: ecDelay, attract: ecAttract, pool: ecPool, val: ecVal, tier: () => tierOf((S.stats && S.stats.worth) || 0), raise: ecRaise, set: ecSet, kpi: ecKpi, advice: ecAdvice, save: ecSave, san: ecSan, render: renderEcom, show: ecShow, html: ecomHTML, edu: ecEduHTML, shipCap: ecShipCap, storeCap: ecStoreCap, used: ecUsed, CLS: EC_CLS, MIX: EC_MIX, RET: EC_RET, WORLD: EC_WORLD, FREQ: EC_FREQ, BASKET: EC_BASKET, EL: EC_EL, SHIP: EC_SHIP, STORE: EC_STORE, HOST: EC_HOST, DC: EC_DC, RESV: EC_RESV, LAUNCH: EC_LAUNCH } });   // passe 46 : commerce en ligne
 Object.assign(window.WSE, { audit: { solo: auditSolo, before: auditBefore, iso, TW, TH, mkCell }, sign: { SIGN, SIGN_COVER, SIGN_ST, SIGN_SZ, txt: signTxt, key: signKey, get drawn() { return SG.drawn.slice(); }, get queued() { return SG.list.length; }, get hidden() { return SG.hidden; }, get lost() { return Object.assign({}, SG.lost); }, get ui() { return SG.ui.slice(); }, IMP: SIGN_IMP, minImp: signMinImp, get ms() { return SG.last || 0; }, get avg() { return SG.avg; }, get on() { return SG.on; }, set on(v) { SG.on = !!v; }, get cacheN() { return SG.cache.size; }, FACE: SIGN_FACE, FACE_MIN: SIGN_FACE_MIN, get faces() { return SG.faces; } } });   // passe 54 : enseignes dessinées par le code
 Object.assign(window.WSE, { vie: { on: VIE_ON, S: VIE, phase: viePhase, tick(sec, dt) { dt = dt || 0.05; for (let t = 0; t < sec; t += dt) { updateCars(dt); vieUpdate(dt); } }, rebuild() { VIE.S = null; vieSig(); }, cars: () => cars, owner: k => carOwn.get(k), sOf: vieSOf, geom: carGeom, toMap: scrToMap, iso: (x, y) => iso(x, y), VIE_LC, VIE_BACK, backOf: vieBackOf, mallH: vieMallH, mallPos: () => mallPos(), lit: () => Array.from(VIE.lit.values()), parkSlots: () => { const o = []; VIE.park.forEach((c, i) => c.bays.forEach(b => { if (b.occ) o.push({ cell: i, k: b.k, u: b.u, v: b.v, hd: b.hd, m: b.m, t: b.t, len: b.len, ax: c.ax, dx: c.dx, dy: c.dy }); })); return o; }, parkCells: () => Array.from(VIE.park.keys()), plaza: () => Array.from(VIE.plaza), plz: () => Array.from(VIE.plz.entries()).map(([i, F]) => ({ cell: i, items: F })), occ: (x, y) => vieOcc(x, y), furn: () => Array.from(VIE.furn.entries()).map(([i, f]) => Object.assign({ cell: i }, f)), cap: VIE_MAXP, vehFrames: () => VEH_META ? Object.keys(VEH_META.frames) : [], front: vieFront, vehWhite: () => { if (!VIE_VEH) return null; const g = VIE_VEH.getContext('2d'); let mx = 0, n = 0, hi = 0; for (const k in VEH_META.frames) { if (k.indexOf('_blanc_') < 0) continue; const f = VEH_META.frames[k], d = g.getImageData(f[0], f[1], f[2], f[3]).data; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; const m = Math.max(d[i], d[i + 1], d[i + 2]); n++; if (m > mx) mx = m; if (m >= 242) hi++; } } return { max: mx, n, hi }; }, obs: () => VIE.ob, OBC: VIE_OBC, lm: () => VIE.lm.slice(), lp: () => VIE.lp.slice(), cvs: () => cvs, perso: VIE_PERSO.map(q => q[0]), nearEdge: vieNearEdge, free: () => VIE.pc.slice() }, gfx: { use(g, fn) { const m = ctx; ctx = g; try { return fn(); } finally { ctx = m; } }, tile: drawTileOf, overlay: drawOverlay, dep: drawDeposit, depProc, spr: vvSpr, veh: vvVeh, drawFlat: vvDraw, field: drawField, forest: drawForest, tree: drawDecorTree, rock: vvRock, quay: drawQuayDecor, ship: drawShip, car: drawCar, crane: drawCrane, containers: drawContainers, gtTile, gtPatch, gtKind, iso, mkCell, ATLAS, P2_IMG, P2DIM, P2_DEP, P2_RECOL, CROP_SPR, recolor: p2Recolor, VV_FARM, VV_CARS, VV_GOODS, PROC_IND, SPEC_T, CROP_COL, CITY_IMG, HQ_IMG, FAC_IMG, mallPeople: p => mbPerson([p.x, p.y], 'h2', 'marche', false, MB_PH) && mbPerson([p.x + 20, p.y], 'f1', 'debout', true, MB_PH), mallPark: p => mbCar([p.x, p.y], 3, 'v', 30) } });   // passe 55 : audit visuel (tools/audit_visuel.js)
+window.WSE.rendu = RENDU;   // état du parapluie ?rendu= (mode, terrain, batiments, vie, cn, iso, flux, batSpe, def) : lu par t192 et les captures
 Object.assign(window.WSE, { batAAA: { pick: batiPick, spr: citySpr, cible: v => { const V = BATI_V[v]; return V && /^aaa_/.test(V[0]) ? V[0].slice(4) : null; } } });   // passe batiments AAA : outils de capture (tools/capture_batiments_aaa.js)
 Object.assign(window.WSE, { occ: { OCC, A: OCC_A, AX: OCC_AX, R: OCC_R, FADE: OCC_FADE, MODES: OCC_MODES, setMode: occSetMode, get mode() { return OCC.mode; }, box: occBox, key: occKey, obj: occObj, compute: occCompute,
   hover: (x, y) => { hover = x == null ? null : { x, y }; }, select: (x, y) => { selected = x == null ? null : { x, y }; }, alt: v => { OCC.alt = !!v; }, touch: (x, y, ms) => { OCC.touch = x == null ? null : { id: -1, x, y }; OCC.touchT = performance.now() + (ms || 1e9); },
