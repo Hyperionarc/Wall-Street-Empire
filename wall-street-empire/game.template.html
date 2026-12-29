@@ -22721,9 +22721,9 @@ const carEdgeK = (x, y, nx, ny) => (y * N + x) * N * N + ny * N + nx, carEdge = 
 const CAR_BOX = 0.31, CAR_CLEAR = 0.22;
 const carGapOf = (a, b) => Math.max(CAR_GAP, ((a.len || 0.45) + (b.len || 0.45)) / 2 + (VIE_ON ? 0.2 : 0.12)), carHoldOf = c => 1 - CAR_BOX - (c.len || 0.45) / 2, carExitOf = c => (c.len || 0.45) / 2 + CAR_CLEAR;
 function carFree(x, y) { for (const o of cars) if ((o.x === x && o.y === y && (o.t < CAR_GAP || (o.x === o.nx && o.y === o.ny))) || (o.nx === x && o.ny === y && o.t > 1 - CAR_GAP)) return false; return true; }
-function carPlace(c) {   // pose la voiture, à l'arrêt, sur une case de route libre (au plus 12 essais) ; false si aucune
+function carPlace(c, pick) {   // pose la voiture, à l'arrêt, sur une case de route libre (au plus 12 essais) ; false si aucune
   const src = urbanRoads.length ? urbanRoads : roadList; if (!src.length) return false;
-  for (let k = 0; k < 12; k++) { const r = src[Math.floor(carRnd() * src.length)]; if (!carFree(r[0], r[1])) continue;
+  for (let k = 0; k < 12; k++) { const r = pick ? pick(src) : src[Math.floor(carRnd() * src.length)]; if (!r || !carFree(r[0], r[1])) continue;
     const q = carNext(-9, -9, r[0], r[1]); if (!q || cars.some(o => o !== c && ((o.x === r[0] && o.y === r[1] && o.nx === q[0] && o.ny === q[1]) || (o.x === q[0] && o.y === q[1] && o.nx === r[0] && o.ny === r[1] && o.t > 0.2) || (o.nx === r[0] && o.ny === r[1] && o.t > 0.5)))) continue;
     c.x = r[0]; c.y = r[1]; c.nx = q[0]; c.ny = q[1]; c.px = c.py = -1; c.t = 0.5; c.q = null; c.wait = 0; c.ap = null; c.off = null; return true; }   // Responsable Véhicules : apparaît au milieu d'une rue libre, dans sa voie (plus de glissement de côté depuis le centre de la case)
   return false;
@@ -22795,7 +22795,7 @@ function updateCars(dt) {
         const turn = c.q && (c.q[0] - c.nx !== c.nx - c.x || c.q[1] - c.ny !== c.ny - c.y);
         const sweep = turn && (c.len || 0.45) > 0.5 && cars.some(o => o !== c && o.nx === c.nx && o.ny === c.ny && (o.x !== o.nx || o.y !== o.ny) && !(o.x === c.x && o.y === c.y) && o.t + (o.len || 0.45) / 2 > 1 - CAR_BOX - (c.len - 0.4));   // poids lourd qui tourne : attend que les véhicules des autres rues soient en retrait (balayage de son virage)
         if ((c.q && !startFree(c.nx, c.ny, c.q, c)) || sweep) lim = Math.min(lim, Math.max(c.t, (c.t <= hold + 0.02 ? hold : hold0) - 1e-3));
-        else if (lim >= hold0 && c.t + adv >= hold0) carOwn.set(nd, c);
+        else if (lim >= hold0) carOwn.set(nd, c);   // propriétaire dès la ligne d'arrêt (et non plus 0,19 case plus loin, au point d'attente d'origine) : une voiture qui a franchi la ligne ne se fait plus couper la route et geler en travers du passage piéton
       }
     }
     let nt = Math.max(c.t, Math.min(c.t + adv, lim));
@@ -22912,7 +22912,7 @@ const VIE_SIT = VIE_PERSO.map(q => q[0] === 'cadre_costume' || q[0] === 'cadre_f
 const VIE_TINT = [null, 'hue-rotate(26deg) saturate(1.05)', 'hue-rotate(-34deg)', 'brightness(0.8) saturate(0.92)', 'saturate(0.45) brightness(1.12)', 'contrast(1.22) brightness(0.9) saturate(1.1)', 'brightness(1.22) saturate(0.78) hue-rotate(10deg)', 'hue-rotate(-18deg) brightness(0.95)', 'hue-rotate(14deg) saturate(1.3) brightness(0.95)', 'sepia(0.35) brightness(1.05)', 'saturate(0.7) contrast(1.15) brightness(1.05)', 'brightness(0.66) saturate(1.05)'];   // variantes de vêtements (filtre de teinte sur le sprite : aucune image nouvelle) ; 12 silhouettes x 12 teintes
 // voitures garées : modèle de l'atlas 3D des véhicules, poids ; teintes pondérées (le blanc ne dépasse pas ~12 % pour les berlines : la teinte uniforme de l'atlas donnait 1/9 de blanc, 1/3 pour les utilitaires)
 const VIE_CARS = [['citadine', 24], ['berline', 22], ['suv', 16], ['pickup', 6], ['camionnette', 6], ['fourgon', 4], ['taxi', 2], ['police', 0.7]], VIE_TW = { blanc: 0.1, noir: 0.16, anthracite: 0.14, argent: 0.16, bleu: 0.14, rouge: 0.1, vert: 0.08, beige: 0.06, bleugris: 0.06 };
-const VIE = { mute: false, spr: { m: new Map(), sc: 0 }, t: 0, sig: '', S: null, nodes: [], edges: [], lit: new Map(), peds: [], cx: new Map(), park: new Map(), furn: new Map(), plz: new Map(), plaza: new Set(), pw: 0, occT: -99, rs: 0x9e3779b9, ms: { up: 0, dr: 0, pk: 0, n: 0 }, drawn: 0, parked: 0, imgs: {}, target: 0, fr: 0, tot: 0, cb: [], lm: [], view: null, fd: 0, bn: [], reach: new Map(), ind: new Map(), plN: 0, plT: 0, lp: [], ne: new Map(), pc: [], pcT: -1 };
+const VIE = { mute: false, spr: { m: new Map(), sc: 0 }, t: 0, sig: '', S: null, nodes: [], edges: [], lit: new Map(), peds: [], cx: new Map(), park: new Map(), furn: new Map(), plz: new Map(), plaza: new Set(), pw: 0, occT: -99, rs: 0x9e3779b9, ms: { up: 0, dr: 0, pk: 0, n: 0 }, drawn: 0, parked: 0, imgs: {}, target: 0, fr: 0, tot: 0, cb: [], lm: [], view: null, fd: 0, bn: [], reach: new Map(), ind: new Map(), plN: 0, plT: 0, lp: [], ne: new Map(), pc: [], pcT: -1, ob: new Map(), ring: false, ringF: -1 };
 const vieRnd = () => { let t = (VIE.rs += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 // ---- feux : s = position dans le cycle de l'axe ('u' : voitures qui roulent selon u, 'v' : selon v) ; 2 vert, 1 orange, 0 rouge
 function vieSOf(x, y, axis, t) { let s = (t + hash(x, y, 701) * VIE_CYC) % VIE_CYC; if (axis === 'v') s = (s + VIE_CYC / 2) % VIE_CYC; return s; }
@@ -22954,9 +22954,9 @@ function vieBuild() {   // réseau de marche, carrefours à feux, places de stat
     if (ZONE[idx(x, y)] !== 1 || isRoad(x, y)) continue; const sp = terSpecial(x, y); let sd = null;
     for (const q of SD) if (isRoad(x + q[0], y + q[1]) && roadMask(x + q[0], y + q[1]) === q[2]) { sd = q; break; }
     if (!sp && sd && hash(x, y, 707) < 0.55) {
-      const c = { x, y, dx: sd[0], dy: sd[1], ax: sd[3], bays: [] }, rate = 0.65 + 0.2 * hash(x, y, 709);   // taux de remplissage propre à chaque rangée : 65 à 85 % des places
-      const r4 = 3 * rate, nOcc = Math.min(3, Math.floor(r4) + (hash(x, y, 708) < r4 - Math.floor(r4) ? 1 : 0)), ord = [0, 1, 2].sort((a, b) => hash(x, y, 760 + a) - hash(x, y, 760 + b)), pick = new Set(ord.slice(0, nOcc));   // 3 places de 0,33 case (une voiture de 1,6 m de large en occupe 0,16 : 1,7 m d'air entre deux) ; 2 ou 3 occupées (65 à 85 %), lesquelles : au hasard
-      for (let k = 0; k < 3; k++) { const b = { k, u: 0, v: 0, m: null, t: null, hd: 0 }; if (pick.has(k)) { b.occ = true; allB.push([c, b]); } c.bays.push(b); }
+      const c = { x, y, dx: sd[0], dy: sd[1], ax: sd[3], bays: [] }, rate = 0.55 + 0.2 * hash(x, y, 709);   // taux de remplissage propre à chaque rangée : 55 à 75 % des places
+      const r4 = 2 * rate, nOcc = Math.min(2, Math.floor(r4) + (hash(x, y, 708) < r4 - Math.floor(r4) ? 1 : 0)), ord = [0, 1].sort((a, b) => hash(x, y, 760 + a) - hash(x, y, 760 + b)), pick = new Set(ord.slice(0, nOcc));   // 2 places de 0,5 case (une voiture de 1,6 m de large en occupe 0,16 : plus de 3 m d'air entre deux carrosseries, y compris d'une case à l'autre) ; 1 ou 2 occupées, lesquelles : au hasard
+      for (let k = 0; k < 2; k++) { const b = { k, u: 0, v: 0, m: null, t: null, hd: 0 }; if (pick.has(k)) { b.occ = true; allB.push([c, b]); } c.bays.push(b); }
       park.set(idx(x, y), c); continue;
     }
     plaza.add(idx(x, y));
@@ -22978,7 +22978,7 @@ function vieBuild() {   // réseau de marche, carrefours à feux, places de stat
   const done = [];
   allB.forEach(([c, b]) => {
     const seed0 = Math.floor(hash(c.x, c.y, 720 + b.k) * 1e6); let v = pk(seed0), ps = null;
-    const al = 1 / 6 + b.k / 3; b.u = c.dy ? c.x + al : 0; b.v = c.dy ? 0 : c.y + al; if (c.dy) b.v = c.y + (c.dy < 0 ? 0.25 : 0.75); else b.u = c.x + (c.dx < 0 ? 0.25 : 0.75);
+    const al = 1 / 4 + b.k / 2; b.u = c.dy ? c.x + al : 0; b.v = c.dy ? 0 : c.y + al; if (c.dy) b.v = c.y + (c.dy < 0 ? 0.25 : 0.75); else b.u = c.x + (c.dx < 0 ? 0.25 : 0.75);
     const gr = t => t === 'argent' || t === 'anthracite' || t === 'bleugris';   // deux places voisines : jamais la même couleur, jamais deux gabarits gris, jamais le même modèle et la même teinte à moins de 1,3 case
     for (let i = 1; i < 24; i++) { if (!done.some(o => { const d = Math.hypot(o.u - b.u, o.v - b.v); return (d < 0.6 && (o.t === v[1] || (gr(o.t) && gr(v[1])) || o.m === v[0])) || (d < 1.3 && o.m === v[0] && o.t === v[1]); })) break; v = pk(seed0 + i * 7919); }
     b.m = v[0]; b.t = v[1]; b.len = vehLen(b.m); const dep = 0.05 + b.len / 2; if (c.dy) b.v = c.y + (c.dy < 0 ? dep : 1 - dep); else b.u = c.x + (c.dx < 0 ? dep : 1 - dep);
@@ -22994,6 +22994,12 @@ function vieBuild() {   // réseau de marche, carrefours à feux, places de stat
     else if (r === 1 && hash(x, y, 311) >= 0.07 && hash(x, y, 743) < 0.35) { const q = Wp(0.12, 0.36); let nb = false; for (const J of lit.values()) for (const cx of [0.09, 0.91]) for (const cy of [0.09, 0.91]) if (Math.hypot(q[0] - J.x - cx, q[1] - J.y - cy) < 0.8) nb = true; if (!nb) furn.set(idx(x, y), { k: 'bin', wx: q[0], wy: q[1] }); }
   }
   VIE.nodes = nodes; VIE.edges = edges; VIE.lit = lit; VIE.park = park; VIE.furn = furn; VIE.plz = plz; VIE.plaza = plaza; VIE.occT = -99;
+  { const ob = new Map(), add = (wx, wy, hx, hy, k) => { if (!inb(Math.floor(wx), Math.floor(wy))) return; const i = idx(Math.floor(wx), Math.floor(wy)); let L = ob.get(i); if (!L) ob.set(i, L = []); L.push({ wx, wy, hx, hy, k }); };   // emprises au sol (demi-côtés u, v) du mobilier : banc, corbeille, tronc d'arbre, lampadaire, abribus ; un piéton ne s'y tient jamais (sauf assis sur ce banc)
+    const fi = f => { if (f.k === 'bench') add(f.wx, f.wy, f.ax === 'u' ? 0.085 : 0.03, f.ax === 'u' ? 0.03 : 0.085, 'bench'); else if (f.k === 'bin') add(f.wx, f.wy, 0.03, 0.03, 'bin'); };
+    furn.forEach(fi); plz.forEach(F => F.forEach(fi));
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (!isRoad(x, y)) continue; const m = roadMask(x, y); if (m !== 3 && m !== 12) continue;
+      terFurnPlan(x, y).forEach(f => { if (f.k === 'tree') add(f.wx, f.wy, 0.04, 0.04, 'tree'); else if (f.k === 'lamp') add(f.wx, f.wy, 0.025, 0.025, 'lamp'); else if (f.k === 'shelter') add(f.wx, f.wy, m === 3 ? 0.16 : 0.06, m === 3 ? 0.06 : 0.16, 'shelter'); }); }
+    VIE.ob = ob; }
   VIE.bn = [];   // bancs où l'on peut s'asseoir : sur les trottoirs (case de route) et sur les places piétonnes ; chacun avec l'arête de trottoir la plus proche (point de départ du promeneur)
   const addB = (f, road, cell) => { if (f.k !== 'bench') return; const b = { wx: f.wx, wy: f.wy, f: f.f, road, cell, taken: null, e: -1, s: 0 }; let bd = road ? 0.6 : 4.2;
     edges.forEach((E, ei) => { if (E.x) return; const A = nodes[E.a], B = nodes[E.b], dx = B.x - A.x, dy = B.y - A.y, L = E.len || 1, s = ((f.wx - A.x) * dx + (f.wy - A.y) * dy) / L; if (s < 0.1 || s > L - 0.1) return;
@@ -23131,12 +23137,32 @@ function vieSpawnSit() {   // un piéton déjà assis sur un banc libre (la plac
   vieSetPos(p); for (let k = 0; k < 30 && !VIE_SIT[p.pi]; k++) vieLook(p); if (!VIE_SIT[p.pi] || vieOcc(b.wx, b.wy)) return false;
   vieGo(p, b.wx, b.wy, b, 15 + 45 * vieRnd()); p.gf = 1; vieStep0(p, 0); p.wt = 3 + p.sw * vieRnd(); VIE.peds.push(p); return true;
 }
+const vieInR = (q, m) => { const V = VIE.view; return q.x > V[0] - m && q.x < V[2] + m && q.y > V[1] - m && q.y < V[3] + m + 40; };
+function vieRingEdge() {   // un trottoir juste hors de l'écran (couronne de 25 à 170 px) : le piéton qui y apparaît entre dans le cadre en quelques secondes
+  const E = VIE.edges; for (let k = 0; k < 40; k++) { const i = Math.floor(vieRnd() * E.length), e = E[i]; if (e.x) continue; const A = VIE.nodes[e.a], B = VIE.nodes[e.b], f = vieRnd(), q = iso(A.x + (B.x - A.x) * f, A.y + (B.y - A.y) * f); if (vieInR(q, 170) && !vieInR(q, 25)) { VIE.ringF = f; return i; } }
+  VIE.ringF = -1; return viePickEdge();
+}
+function vieTopUp() {   // densité autour de la caméra : au zoom serré la ville ne doit pas paraître vide parce que ses 240 piétons et ses voitures sont répartis sur toute la carte
+  const V = VIE.view, ar = (V[2] - V[0]) * (V[3] - V[1]);
+  let nv = 0; for (const p of VIE.peds) if (p.al > 0.5 && vieInR(iso(p.x, p.y), 0)) nv++;
+  const want = Math.min(Math.round(ar * 4.5e-5), Math.round(VIE.target * 0.5));
+  for (let k = 0; k < 4 && nv < want; k++) {
+    const vc = VIE.peds.findIndex(o => o.st === 'walk' && !o.cross && !vieInR(iso(o.x, o.y), 260)); if (vc < 0) break;
+    VIE.peds[vc].dead = 1; VIE.peds.splice(vc, 1); VIE.ring = true; try { vieSpawn(); } finally { VIE.ring = false; } nv++;
+  }
+  let nc = 0; for (const c of cars) if (c.off == null && vieInR(iso(c.x, c.y), 0)) nc++;
+  if (nc < Math.min(60, Math.round(ar * 2.6e-5))) {
+    const c = cars.find(o => o.off == null && !o.ap && !vieInR(iso(o.x, o.y), 300) && ![...carOwn.values()].includes(o));
+    if (c) carPlace(c, src => { for (let k = 0; k < 30; k++) { const r = src[Math.floor(vieRnd() * src.length)], q = iso(r[0], r[1]); if (vieInR(q, 170) && !vieInR(q, 40)) return r; } return null; });
+  }
+}
 function vieSpawn() {
   if (VIE.t - VIE.occT > 3 || !VIE.pw) vieRefreshOcc();
   if (VIE.bn.length && vieRnd() < 0.3 && vieSpawnSit()) return;
   for (let tr = 0; tr < 10; tr++) {
-    const ei = viePickEdge(); if (ei < 0) return; const e = VIE.edges[ei];
+    const ei = VIE.ring ? vieRingEdge() : viePickEdge(); if (ei < 0) return; const e = VIE.edges[ei];
     const p = { e: ei, s: vieRnd() * e.len, d: vieRnd() < 0.5 ? 1 : -1, v: 0.17 + 0.08 * vieRnd(), off: (vieRnd() - 0.5) * 2 * VIE_LAT, ph: vieRnd() * 2, pi: 0, tv: 0, st: 'walk', wt: 0, hx: 1, hy: 0, x: 0, y: 0, cross: false, nx: -1, seed: vieRnd() * 5, al: 0, lat: 0, lt: 0, dt: 1 + 2 * vieRnd(), jt: (vieRnd() - 0.5) * 0.16 };
+    if (VIE.ring && VIE.ringF >= 0) p.s = VIE.ringF * e.len;   // couronne : à l'abscisse tirée hors écran, pas n'importe où sur la longue arête
     vieSetPos(p); if (vieOcc(p.x, p.y)) continue;
     if (VIE.view && VIE.peds.length > VIE.target * 0.8) { const q = iso(p.x, p.y), V = VIE.view; if (q.x > V[0] - 20 && q.x < V[2] + 20 && q.y > V[1] - 20 && q.y < V[3] + 50) continue; }   // régime établi : on n'apparaît jamais à l'écran (pas de fantôme qui se forme sous les yeux)
     vieLook(p);
@@ -23148,11 +23174,27 @@ function vieSpawn() {
     VIE.peds.push(p); return;
   }
 }
+const VIE_OBC = 0.05;   // dégagement entre le pied d'un piéton et l'emprise d'un banc, d'une corbeille, d'un tronc ou d'un lampadaire
+function vieAvoid(p) {   // le piéton contourne le mobilier : sur un trottoir il passe côté chaussée (écart complet dans l'emprise agrandie, progressif sur les 0,06 case qui la précèdent : pas de saut), ailleurs il est repoussé hors de l'emprise
+  if (p.st === 'sit' || !VIE.ob.size) return; const cx = Math.floor(p.x), cy = Math.floor(p.y), e = VIE.edges[p.e], wk = e && e.ox != null && !p.lat && (p.st === 'walk' || p.st === 'pause' || p.st === 'wait');
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!inb(cx + dx, cy + dy)) continue; const L = VIE.ob.get(idx(cx + dx, cy + dy)); if (!L) continue;
+    for (const o of L) {
+      if (p.bn && Math.abs(o.wx - p.bn.wx) < 0.01 && Math.abs(o.wy - p.bn.wy) < 0.01) continue;   // le banc où il va s'asseoir
+      if (wk) { const lx = e.ox !== 0, per = lx ? (p.x - o.wx) * e.ox : (p.y - o.wy) * e.oy, par = lx ? p.y - o.wy : p.x - o.wx, hp = lx ? o.hx : o.hy, hl = lx ? o.hy : o.hx, dl = -per, need = hp + VIE_OBC - dl, k = clamp((hl + VIE_OBC + 0.06 - Math.abs(par)) / 0.06, 0, 1);
+        if (Math.abs(dl) < 0.15 && need > 0 && k > 0) { p.x -= e.ox * need * k; p.y -= e.oy * need * k; } continue; }
+      const ax = p.x - o.wx, ay = p.y - o.wy, px = o.hx + VIE_OBC - Math.abs(ax), py = o.hy + VIE_OBC - Math.abs(ay);
+      if (px > 0 && py > 0) { if (px < py) p.x += (ax < 0 ? -px : px); else p.y += (ay < 0 ? -py : py); } } }
+}
+function vieObNear(x, y, e) {   // un meuble sur la trajectoire d'une excursion vers le lot (même case, mêmes abscisses à 0,17 case près)
+  const L = VIE.ob.get(idx(Math.floor(x), Math.floor(y))); if (!L) return false; const lx = e.ox !== 0;
+  for (const o of L) { const par = lx ? y - o.wy : x - o.wx, hl = lx ? o.hy : o.hx; if (Math.abs(par) < hl + VIE_OBC + 0.12) return true; } return false;
+}
 function vieSetPos(p) {   // position monde et cap (vecteur u, v) d'après l'arête et l'avancement
   const e = VIE.edges[p.e], A = VIE.nodes[e.a], B = VIE.nodes[e.b], f = clamp(p.s / e.len, 0, 1), g = p.d > 0 ? f : 1 - f, dx = B.x - A.x, dy = B.y - A.y, L = e.len || 1;
   const ramp = clamp(Math.min(p.s, e.len - p.s) / (e.len < 0.5 ? e.len / 2 : 0.25), 0, 1) * p.off * (e.x ? 0.5 : 1);
   const jt = p.st === 'wait' ? p.jt : 0;   // ceux qui attendent au bord du passage ne se superposent pas
   p.x = A.x + dx * g - dy / L * ramp + (e.ox || 0) * p.lat - dx / L * Math.abs(jt) * p.d; p.y = A.y + dy * g + dx / L * ramp + (e.oy || 0) * p.lat - dy / L * Math.abs(jt) * p.d; p.hx = dx / L * p.d; p.hy = dy / L * p.d;
+  vieAvoid(p);
 }
 function vieClear(e) {   // aucune voiture dans la rue qui débouche au passage ni dans le carrefour
   const jn = e.jy * N + e.jx; if (carOwn.has(jn)) return false;
@@ -23180,7 +23222,7 @@ function vieEnter(p, ei, nid) {   // engage le piéton sur l'arête ei depuis le
 }
 function vieLeaveX(p) { const e = VIE.edges[p.e]; if (p.cross && e.x) { const k = (e.jy * N + e.jx) * 4 + e.ai, c = (VIE.cx.get(k) || 1) - 1; if (c > 0) VIE.cx.set(k, c); else VIE.cx.delete(k); } p.cross = false; }
 function vieTryLot(p, e) {   // porte d'un bâtiment (le promeneur disparaît contre la façade) ou place piétonne (il s'y rend, s'y arrête, revient)
-  const cx = Math.floor(p.x) + e.ox, cy = Math.floor(p.y) + e.oy; if (!inb(cx, cy) || isRoad(cx, cy)) return; const i = idx(cx, cy), rc = S.grid[i];
+  const cx = Math.floor(p.x) + e.ox, cy = Math.floor(p.y) + e.oy; if (!inb(cx, cy) || isRoad(cx, cy) || vieObNear(p.x, p.y, e)) return; const i = idx(cx, cy), rc = S.grid[i];
   if (rc) { if (!VIE_LOW[rc.t] && ZONE[i] === 1 && vieRnd() < 0.7) { p.st = 'out'; p.lt = 0.13; p.door = 1; } return; }
   if (VIE.plaza.has(i)) { if (vieRnd() < 0.92 && vieWander(p, e)) return; p.st = 'out'; p.lt = 0.3 + 0.55 * vieRnd(); p.door = 0; }
 }
@@ -23195,6 +23237,7 @@ function vieCarHit(x, y, mg) {   // le point (x, y) du sol est-il dans l'emprise
 function vieStep(p, d) {
   const s0 = p.s, ph0 = p.ph, st0 = p.st, e0 = p.e, hb = p.hb; vieStep0(p, d);
   if (p.dead) return;
+  vieAvoid(p);
   if (!p.fo && vieOcc(p.x, p.y)) { p.fo = 1; p.al = Math.min(p.al, 0.8); }   // le pied vient d'entrer derrière un bâtiment : il s'efface dès cette image
   if (VIE.cb.length) {
     const hit = vieCarHit(p.x, p.y, 0.08);
@@ -23217,7 +23260,7 @@ function vieStep0(p, d) {
     const sg = p.st === 'go' ? 1 : -1; p.gf += sg * p.v * 1.15 * d / p.gl; p.ph += p.v * 1.15 * d;
     if (p.gf >= 1) { p.gf = 1; if (p.bn) { p.st = 'sit'; p.wt = p.sw; } else { p.st = 'idle'; p.wt = p.sw; } }
     else if (p.gf <= 0) { p.gf = 0; if (p.bn && p.bn.taken === p) p.bn.taken = null; p.bn = null; p.st = 'walk'; vieSetPos(p); return; }
-    p.x = p.P0[0] + (p.T[0] - p.P0[0]) * p.gf; p.y = p.P0[1] + (p.T[1] - p.P0[1]) * p.gf;
+    p.x = p.P0[0] + (p.T[0] - p.P0[0]) * p.gf; p.y = p.P0[1] + (p.T[1] - p.P0[1]) * p.gf; vieAvoid(p);
     if (p.st === 'go' || p.st === 'ret') { p.hx = sg * (p.T[0] - p.P0[0]) / p.gl; p.hy = sg * (p.T[1] - p.P0[1]) / p.gl; }
     else if (p.bn) { const F = VIE_FACE[p.bn.f] || VIE_FACE.L; p.hx = F[0]; p.hy = F[1]; }
     return;
@@ -23261,6 +23304,7 @@ function vieUpdate(dt) {
     for (let k = 0; VIE.peds.length < VIE.target && k < 6; k++) vieSpawn();
     if (VIE.peds.length > VIE.target) { for (let i = VIE.target; i < VIE.peds.length; i++) VIE.peds[i].dead = 1; VIE.peds.length = VIE.target; }
     if (VIE.t - VIE.occT > 3) vieRefreshOcc();
+    if (VIE.view && (VIE.fr % 15) === 7) vieTopUp();
     if (((VIE.fr) % 20) === 0) {
       const L = VIE.peds, Q = L.map(p => iso(p.x, p.y)), V = VIE.view;
       for (let a = 0; a < L.length; a++) { const A = L[a]; for (let b = a + 1; b < L.length; b++) { const B = L[b]; if (B.pi !== A.pi || B.tv !== A.tv || B.vr !== A.vr) continue;
@@ -23354,11 +23398,11 @@ function vieLotCars(x, y) {   // lot libre : rangée de places marquées (avec s
   const i = idx(x, y), c = VIE.park.get(i); if (S.grid[i]) return;
   if (!c) { const F = VIE.plz.get(i); if (F) for (const f of F) vieFurnDraw(f); return; }
   const t0 = performance.now(), fr = (a, b) => inb(a, b) && ZONE[idx(a, b)] === 1 && !isRoad(a, b) && !S.grid[idx(a, b)];
-  const lo = c.ax === 'u' ? fr(x - 1, y) : fr(x, y - 1), hi = c.ax === 'u' ? fr(x + 1, y) : fr(x, y + 1), k0 = lo ? 0 : 1, k1 = hi ? 3 : 2;   // une place voisine d'un bâtiment est supprimée
+  const lo = c.ax === 'u' ? fr(x - 1, y) : fr(x, y - 1), hi = c.ax === 'u' ? fr(x + 1, y) : fr(x, y + 1), k0 = 0, k1 = 2;   // 2 places de 0,5 case par case (écart de 3 m entre deux carrosseries, y compris d'une case à l'autre)
   const pt = (a, dep) => c.dy ? iso(x + a, y + (c.dy < 0 ? dep : 1 - dep)) : iso(x + (c.dx < 0 ? dep : 1 - dep), y + a);
   ctx.save(); ctx.strokeStyle = 'rgba(246,246,238,.78)'; ctx.lineWidth = Math.max(0.8, 1.1); ctx.beginPath();
-  for (let k = k0; k <= k1; k++) { const A = pt(k / 3, 0.02), B = pt(k / 3, 0.52); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); }
-  { const A = pt(k0 / 3, 0.52), B = pt(k1 / 3, 0.52); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); }
+  for (let k = k0; k <= k1; k++) { const A = pt(k / 2, 0.02), B = pt(k / 2, 0.52); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); }
+  { const A = pt(k0 / 2, 0.52), B = pt(k1 / 2, 0.52); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); }
   ctx.stroke(); ctx.restore();
   for (let k = k0; k < k1; k++) { const b = c.bays[k]; if (!b.occ) continue; if (z < 0.55 && ((x * 7 + y * 13 + k * 5) % 10) / 10 > z / 0.55) continue; const q = iso(b.u, b.v); vieCarShadow(b.u, b.v, b.hd, b.len); if (vehDraw(b.m, b.t, b.hd, q.x, q.y, 1, 'parc') != null) VIE.parked++; }
   VIE.ms.pk += performance.now() - t0;
@@ -27473,19 +27517,28 @@ const VV_CARS = [['veh_argent', 0], ['veh_blanc', 0], ['veh_bleu', 0], ['veh_jau
 const VEH_META = __VEHMETA_JSON__, VEH_IMG = new Image(); let VEH_OK = false;
 if (VEH_META && VEH_META.frames) { VEH_IMG.onload = () => { VEH_OK = true; }; VEH_IMG.src = '__VEHATLAS_DATA__'; }
 const VEH_REC = { on: false, list: [] };   // relevé des véhicules dessinés (audit visuel, t127) : rempli seulement quand l'audit l'active
+let VIE_VEH = null;
+function vieWhiteAtlas() {   // ?vie=1 : la peinture blanche des véhicules est ramenée à 237 sur 255 avec une courbe de contraste (gamma 1,25) : plus de dalle blanche pure, les volumes (caisse, cabine, flancs à l'ombre) se lisent ; copie de l'atlas, l'original n'est pas touché
+  try { const cv = document.createElement('canvas'); cv.width = VEH_IMG.naturalWidth; cv.height = VEH_IMG.naturalHeight; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(VEH_IMG, 0, 0);
+    for (const k in VEH_META.frames) { if (k.indexOf('_blanc_') < 0) continue; const f = VEH_META.frames[k], im = g.getImageData(f[0], f[1], f[2], f[3]), d = im.data; for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; for (let c = 0; c < 3; c++) d[i + c] = Math.round(255 * 0.93 * Math.pow(d[i + c] / 255, 1.25)); } g.putImageData(im, f[0], f[1]); }
+    VIE_VEH = cv; } catch (e) { VIE_VEH = null; }
+}
+if (VIE_ON && VEH_META && VEH_META.frames) { const o0 = VEH_IMG.onload; VEH_IMG.onload = () => { if (o0) o0(); vieWhiteAtlas(); }; }
 // parc roulant de la ville : [modèle, poids] ; la teinte est tirée parmi celles du modèle (hash, déterministe)
 const VEH_MIX = [['citadine', 27], ['berline', 25], ['suv', 16], ['taxi', 4], ['pickup', 5], ['camionnette', 9], ['fourgon', 6], ['camion', 3], ['bus', 2], ['police', 1.2], ['ambulance', 0.9], ['pompiers', 0.5]];
 const VEH_OF = { veh_argent: ['berline', 'argent'], veh_blanc: ['citadine', 'blanc'], veh_bleu: ['suv', 'bleu'], veh_jaune: ['taxi', 'jaune_taxi'], veh_noir: ['berline', 'noir'], veh_orange: ['citadine', 'beige'], veh_rouge: ['citadine', 'rouge'],
   veh_vert: ['suv', 'vert'], voiture_ville_a: ['berline', 'rouge'], voiture_ville_b: ['citadine', 'bleugris'], veh_pickup: ['pickup', 'argent'], veh_camionnette: ['camionnette', 'blanc'], camion_ville: ['camion', 'blanc'] };   // anciens noms (aéroport, mall, concession) -> nouveau modèle
 function vehPick(seed) {   // [modèle, teinte] du parc roulant pour une graine entière
   const T = VEH_MIX.reduce((s, q) => s + q[1], 0); let r = hash(seed, 7, 93) * T, m = VEH_MIX[0][0]; for (const q of VEH_MIX) { if ((r -= q[1]) < 0) { m = q[0]; break; } }
-  const ts = (VEH_META && VEH_META.teintes && VEH_META.teintes[m]) || ['blanc']; return [m, ts[Math.floor(hash(seed, 11, 97) * ts.length) % ts.length]];
+  const ts = (VEH_META && VEH_META.teintes && VEH_META.teintes[m]) || ['blanc']; let t = ts[Math.floor(hash(seed, 11, 97) * ts.length) % ts.length];
+  if (VIE_ON && t === 'blanc' && (m === 'pickup' || m === 'camionnette' || m === 'fourgon' || m === 'camion')) { const alt = ts.filter(q => q !== 'blanc'); if (alt.length) t = alt[Math.floor(hash(seed, 13, 99) * alt.length) % alt.length]; }   // ?vie=1 : pas d'utilitaire blanc en circulation (grandes faces plates, lues comme des dalles)
+  return [m, t];
 }
 const vehLen = m => ((VEH_META && VEH_META.dim && VEH_META.dim[m]) || [4.5])[0] / 10;   // longueur en cases (1 case = 10 m)
 function vehDraw(m, t, hd, px, py, k, tag) {   // véhicule m de teinte t, cap hd (radians, plan u, v), centre au sol en (px, py) monde ; k : échelle (1 = réelle) ; renvoie le cap dessiné ou null
   if (!VEH_OK) return null; const dir = vvDirOf(hd), f = VEH_META.frames[m + '_' + t + '_' + dir] || VEH_META.frames[m + '_' + VEH_META.teintes[m][0] + '_' + dir]; if (!f) return null;
   const s = (k || 1) / VEH_META.s, x = px - f[4] * s, y = py - f[5] * s;
-  ctx.drawImage(VEH_IMG, f[0], f[1], f[2], f[3], x, y, f[2] * s, f[3] * s); VV.n++;
+  ctx.drawImage(VIE_VEH || VEH_IMG, f[0], f[1], f[2], f[3], x, y, f[2] * s, f[3] * s); VV.n++;
   if (VEH_REC.on) VEH_REC.list.push({ tag: tag || '', m, t, dir, hd, px, py, x, y, w: f[2] * s, h: f[3] * s, M: ctx.getTransform() });
   return VV_HD[dir];
 }
@@ -28298,7 +28351,7 @@ Object.assign(window.WSE, { net: { NET, st: () => S.net, s: netS, daily: netDail
 Object.assign(window.WSE, { edu: { st: () => S.edu, s: eduS, demM: eduDemM, camp: eduCamp, campWhy: eduCampWhy, campBud: eduCampBud, campAmp: eduCampAmp, campDay: eduCampDay, cut: eduCut, roll: eduRoll, shock: eduShock, cap: eduCap, capEff: eduCapEff, lead: eduLead, brand: eduBrand, fcast: eduFcast, sc: eduSc, lim: eduLim, ahead: eduAhead, step: eduStep, save: eduSave, san: eduSan, emp: eduEmp, report: eduReport, concepts: eduConcepts, render: renderEdu, show: eduShow, copy: eduCopy, act: eduAct, LAG: EDU_LAG, CAMP_D: EDU_CAMP_D, PEN_LOY: EDU_PEN_LOY, PEN_BC: EDU_PEN_BC, SHK: EDU_SHK } });   // passe 43 : outil d'apprentissage
 Object.assign(window.WSE, { ecom: { st: () => S.ecom, launch: ecLaunch, step: ecomStep, list: ewhList, site: ecSite, cat: ecCatalog, delay: ecDelay, attract: ecAttract, pool: ecPool, val: ecVal, tier: () => tierOf((S.stats && S.stats.worth) || 0), raise: ecRaise, set: ecSet, kpi: ecKpi, advice: ecAdvice, save: ecSave, san: ecSan, render: renderEcom, show: ecShow, html: ecomHTML, edu: ecEduHTML, shipCap: ecShipCap, storeCap: ecStoreCap, used: ecUsed, CLS: EC_CLS, MIX: EC_MIX, RET: EC_RET, WORLD: EC_WORLD, FREQ: EC_FREQ, BASKET: EC_BASKET, EL: EC_EL, SHIP: EC_SHIP, STORE: EC_STORE, HOST: EC_HOST, DC: EC_DC, RESV: EC_RESV, LAUNCH: EC_LAUNCH } });   // passe 46 : commerce en ligne
 Object.assign(window.WSE, { audit: { solo: auditSolo, before: auditBefore, iso, TW, TH, mkCell }, sign: { SIGN, SIGN_COVER, SIGN_ST, SIGN_SZ, txt: signTxt, key: signKey, get drawn() { return SG.drawn.slice(); }, get queued() { return SG.list.length; }, get hidden() { return SG.hidden; }, get lost() { return Object.assign({}, SG.lost); }, get ui() { return SG.ui.slice(); }, IMP: SIGN_IMP, minImp: signMinImp, get ms() { return SG.last || 0; }, get avg() { return SG.avg; }, get on() { return SG.on; }, set on(v) { SG.on = !!v; }, get cacheN() { return SG.cache.size; }, FACE: SIGN_FACE, FACE_MIN: SIGN_FACE_MIN, get faces() { return SG.faces; } } });   // passe 54 : enseignes dessinées par le code
-Object.assign(window.WSE, { vie: { on: VIE_ON, S: VIE, phase: viePhase, tick(sec, dt) { dt = dt || 0.05; for (let t = 0; t < sec; t += dt) { updateCars(dt); vieUpdate(dt); } }, rebuild() { VIE.S = null; vieSig(); }, cars: () => cars, owner: k => carOwn.get(k), sOf: vieSOf, geom: carGeom, toMap: scrToMap, iso: (x, y) => iso(x, y), VIE_LC, VIE_BACK, backOf: vieBackOf, mallH: vieMallH, mallPos: () => mallPos(), lit: () => Array.from(VIE.lit.values()), parkSlots: () => { const o = []; VIE.park.forEach((c, i) => c.bays.forEach(b => { if (b.occ) o.push({ cell: i, k: b.k, u: b.u, v: b.v, hd: b.hd, m: b.m, t: b.t, len: b.len, ax: c.ax, dx: c.dx, dy: c.dy }); })); return o; }, parkCells: () => Array.from(VIE.park.keys()), plaza: () => Array.from(VIE.plaza), plz: () => Array.from(VIE.plz.entries()).map(([i, F]) => ({ cell: i, items: F })), occ: (x, y) => vieOcc(x, y), furn: () => Array.from(VIE.furn.entries()).map(([i, f]) => Object.assign({ cell: i }, f)), cap: VIE_MAXP, vehFrames: () => VEH_META ? Object.keys(VEH_META.frames) : [], front: vieFront, lm: () => VIE.lm.slice(), lp: () => VIE.lp.slice(), cvs: () => cvs, perso: VIE_PERSO.map(q => q[0]), nearEdge: vieNearEdge, free: () => VIE.pc.slice() }, gfx: { use(g, fn) { const m = ctx; ctx = g; try { return fn(); } finally { ctx = m; } }, tile: drawTileOf, overlay: drawOverlay, dep: drawDeposit, depProc, spr: vvSpr, veh: vvVeh, drawFlat: vvDraw, field: drawField, forest: drawForest, tree: drawDecorTree, rock: vvRock, quay: drawQuayDecor, ship: drawShip, car: drawCar, crane: drawCrane, containers: drawContainers, gtTile, gtPatch, gtKind, iso, mkCell, ATLAS, P2_IMG, P2DIM, P2_DEP, P2_RECOL, CROP_SPR, recolor: p2Recolor, VV_FARM, VV_CARS, VV_GOODS, PROC_IND, SPEC_T, CROP_COL, CITY_IMG, HQ_IMG, FAC_IMG, mallPeople: p => mbPerson([p.x, p.y], 'h2', 'marche', false, MB_PH) && mbPerson([p.x + 20, p.y], 'f1', 'debout', true, MB_PH), mallPark: p => mbCar([p.x, p.y], 3, 'v', 30) } });   // passe 55 : audit visuel (tools/audit_visuel.js)
+Object.assign(window.WSE, { vie: { on: VIE_ON, S: VIE, phase: viePhase, tick(sec, dt) { dt = dt || 0.05; for (let t = 0; t < sec; t += dt) { updateCars(dt); vieUpdate(dt); } }, rebuild() { VIE.S = null; vieSig(); }, cars: () => cars, owner: k => carOwn.get(k), sOf: vieSOf, geom: carGeom, toMap: scrToMap, iso: (x, y) => iso(x, y), VIE_LC, VIE_BACK, backOf: vieBackOf, mallH: vieMallH, mallPos: () => mallPos(), lit: () => Array.from(VIE.lit.values()), parkSlots: () => { const o = []; VIE.park.forEach((c, i) => c.bays.forEach(b => { if (b.occ) o.push({ cell: i, k: b.k, u: b.u, v: b.v, hd: b.hd, m: b.m, t: b.t, len: b.len, ax: c.ax, dx: c.dx, dy: c.dy }); })); return o; }, parkCells: () => Array.from(VIE.park.keys()), plaza: () => Array.from(VIE.plaza), plz: () => Array.from(VIE.plz.entries()).map(([i, F]) => ({ cell: i, items: F })), occ: (x, y) => vieOcc(x, y), furn: () => Array.from(VIE.furn.entries()).map(([i, f]) => Object.assign({ cell: i }, f)), cap: VIE_MAXP, vehFrames: () => VEH_META ? Object.keys(VEH_META.frames) : [], front: vieFront, vehWhite: () => { if (!VIE_VEH) return null; const g = VIE_VEH.getContext('2d'); let mx = 0, n = 0, hi = 0; for (const k in VEH_META.frames) { if (k.indexOf('_blanc_') < 0) continue; const f = VEH_META.frames[k], d = g.getImageData(f[0], f[1], f[2], f[3]).data; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; const m = Math.max(d[i], d[i + 1], d[i + 2]); n++; if (m > mx) mx = m; if (m >= 242) hi++; } } return { max: mx, n, hi }; }, obs: () => VIE.ob, OBC: VIE_OBC, lm: () => VIE.lm.slice(), lp: () => VIE.lp.slice(), cvs: () => cvs, perso: VIE_PERSO.map(q => q[0]), nearEdge: vieNearEdge, free: () => VIE.pc.slice() }, gfx: { use(g, fn) { const m = ctx; ctx = g; try { return fn(); } finally { ctx = m; } }, tile: drawTileOf, overlay: drawOverlay, dep: drawDeposit, depProc, spr: vvSpr, veh: vvVeh, drawFlat: vvDraw, field: drawField, forest: drawForest, tree: drawDecorTree, rock: vvRock, quay: drawQuayDecor, ship: drawShip, car: drawCar, crane: drawCrane, containers: drawContainers, gtTile, gtPatch, gtKind, iso, mkCell, ATLAS, P2_IMG, P2DIM, P2_DEP, P2_RECOL, CROP_SPR, recolor: p2Recolor, VV_FARM, VV_CARS, VV_GOODS, PROC_IND, SPEC_T, CROP_COL, CITY_IMG, HQ_IMG, FAC_IMG, mallPeople: p => mbPerson([p.x, p.y], 'h2', 'marche', false, MB_PH) && mbPerson([p.x + 20, p.y], 'f1', 'debout', true, MB_PH), mallPark: p => mbCar([p.x, p.y], 3, 'v', 30) } });   // passe 55 : audit visuel (tools/audit_visuel.js)
 Object.assign(window.WSE, { batAAA: { pick: batiPick, spr: citySpr, cible: v => { const V = BATI_V[v]; return V && /^aaa_/.test(V[0]) ? V[0].slice(4) : null; } } });   // passe batiments AAA : outils de capture (tools/capture_batiments_aaa.js)
 Object.assign(window.WSE, { occ: { OCC, A: OCC_A, AX: OCC_AX, R: OCC_R, FADE: OCC_FADE, MODES: OCC_MODES, setMode: occSetMode, get mode() { return OCC.mode; }, box: occBox, key: occKey, obj: occObj, compute: occCompute,
   hover: (x, y) => { hover = x == null ? null : { x, y }; }, select: (x, y) => { selected = x == null ? null : { x, y }; }, alt: v => { OCC.alt = !!v; }, touch: (x, y, ms) => { OCC.touch = x == null ? null : { id: -1, x, y }; OCC.touchT = performance.now() + (ms || 1e9); },

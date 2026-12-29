@@ -8,6 +8,10 @@
 //  6. le sol de l'économie n'est pas touché (trésorerie et jour identiques avec et sans l'interrupteur après le même nombre de pas).
 exports.name = 'Ville vivante ?vie=1 : piétons, voitures garées, feux, mobilier (interrupteur éteint = rien)';
 const START = `(() => { const W = window.WSE; W.showModes(); W.startMode('round', { start: 'moyenne' }); W.S.noEv = true; W.setCaste('industriel'); W.setSpeed(1); ['caste', 'hint', 'endscr', 'modesel', 'win'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); })()`;
+// Page « gelée » : la boucle d'affichage (requestAnimationFrame) est retenue dès le chargement, seul WSE.vie.tick fait avancer la simulation, avec une graine remise à zéro ; l'état ne dépend ni de la vitesse de la machine ni de sa charge (les mesures de simulation y sont exactement reproductibles)
+const HOLD = `(() => { const r = window.requestAnimationFrame.bind(window); window.__hold = true; window.requestAnimationFrame = f => window.__hold ? (window.__q = f, 0) : r(f); })()`;
+const RESET = `(() => { const V = window.WSE.vie; V.cars().length = 0; V.rebuild(); V.S.rs = 0x9e3779b9; V.S.t = 0; V.S.fr = 0; V.S.target = 0; V.S.view = null; })()`;
+async function frozen(L, query) { const b = await L.browser(), ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); await ctx.addInitScript(HOLD); const p = await L.newPage({ ctx, wait: 2500, query }); await p.evaluate(START); await p.waitForTimeout(300); await p.evaluate(RESET); return p; }
 exports.run = async (t, L) => {
   // ---------- 1. interrupteur éteint
   const pg0 = await L.newPage({ wait: 2500, w: 1280, h: 800 }); const req0 = []; pg0.on('request', r => { if (/humains_v2/.test(r.url())) req0.push(r.url()); });
@@ -24,9 +28,10 @@ exports.run = async (t, L) => {
   // ---------- 2. interrupteur allumé
   const pg = await L.newPage({ wait: 2500, w: 1280, h: 800, query: 'vie=1' }); const req = []; pg.on('request', r => { if (/humains_v2/.test(r.url())) req.push(r.url()); });
   await pg.evaluate(START); await pg.waitForTimeout(3500);
-  const r = await pg.evaluate(() => {
+  const pf = await frozen(L, 'vie=1');   // toute la simulation mesurée ici tourne sur la page gelée
+  const r = await pf.evaluate(() => {
     const W = window.WSE, V = W.vie, I = V.S, N = W.N, { isRoad, roadMask } = W.ter, CAP = V.cap;
-    const LC = V.VIE_LC, band = v => v >= 0.05 && v <= 0.25 || v >= 0.75 && v <= 0.95, out = { on: V.on, cap: CAP, maxN: 0, minN: 1e9, offWalk: 0, offEx: [], crossRed: 0, crossBad: 0, crossEx: [], crossN: 0, underCar: 0, underEx: [], zebraStop: 0, zebraEx: [], zebraExit: 0, runRed: 0, runEx: [], stopRed: 0, lateClear: 0, lateEx: [], tests: 0, excur: 0, walkPlz: 0, sit: 0, idle: 0, sitBn: new Set(), parkHit: 0, parkEx: [],  occ: 0, occEx: [], looks: new Set(), clone: 0 };
+    const LC = V.VIE_LC, band = v => v >= 0.05 && v <= 0.25 || v >= 0.75 && v <= 0.95, out = { on: V.on, cap: CAP, maxN: 0, minN: 1e9, offWalk: 0, offEx: [], crossRed: 0, crossBad: 0, crossEx: [], crossN: 0, underCar: 0, underEx: [], zebraStop: 0, zebraEx: [], obHit: 0, obEx: [], runRed: 0, runEx: [], stopRed: 0, lateClear: 0, lateEx: [], tests: 0, excur: 0, walkPlz: 0, sit: 0, idle: 0, sitBn: new Set(), parkHit: 0, parkEx: [],  occ: 0, occEx: [], looks: new Set(), clone: 0 };
     const prevT = new WeakMap(), prevE = new WeakMap(), stillT = new WeakMap(); let PLZ = new Set(V.plaza()); const PK = V.parkSlots();
     for (let k = 0; k < 480; k++) {   // 120 s de jeu, un relevé tous les 0,25 s
       V.tick(0.25, 0.05); out.tests++; PLZ = new Set(V.plaza());   // l'ensemble des places est relu à chaque relevé : la ville peut raser et rebâtir un lot pendant la mesure
@@ -34,6 +39,7 @@ exports.run = async (t, L) => {
       if (k % 8 === 0) { const L = I.peds; for (const p of L) out.looks.add(p.pi + ':' + p.tv); for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) if (L[a].pi === L[b].pi && L[a].tv === L[b].tv && Math.abs(L[a].x - L[b].x) < 0.2 && Math.abs(L[a].y - L[b].y) < 0.2 && L[a].hx * L[b].hx + L[a].hy * L[b].hy > 0.5 && L[a].st === 'walk' && L[b].st === 'walk') out.clone++; }
       const cp = []; for (const c of V.cars()) { if (c.off != null) continue; const g = V.geom(c), o = 0; cp.push([g.px, g.py, c, g.hd]); }
       for (const p of I.peds) {
+        if (p.st !== 'sit' && p.al > 0.3) { const OB = V.obs(), ox0 = Math.floor(p.x), oy0 = Math.floor(p.y); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const Lb = OB.get((oy0 + dy) * N + ox0 + dx); if (!Lb) continue; for (const o of Lb) { if (p.bn && Math.abs(o.wx - p.bn.wx) < 0.01 && Math.abs(o.wy - p.bn.wy) < 0.01) continue; if (Math.abs(p.x - o.wx) < o.hx + V.OBC - 0.015 && Math.abs(p.y - o.wy) < o.hy + V.OBC - 0.015) { out.obHit++; if (out.obEx.length < 4) out.obEx.push([+p.x.toFixed(3), +p.y.toFixed(3), p.st, o.k, +o.wx.toFixed(2), +o.wy.toFixed(2)]); } } } }   // emprise du mobilier (banc, corbeille, tronc, lampadaire, abribus) agrandie de 0,035 case : personne dedans, sauf assis sur son banc
         const cx = Math.floor(p.x), cy = Math.floor(p.y), fx = p.x - cx, fy = p.y - cy; let ok = isRoad(cx, cy);
         if (ok) { const m = roadMask(cx, cy); ok = m === 3 ? band(fy) : m === 12 ? band(fx) : band(fx) || band(fy); }
         if (p.lat > 0 && !ok) ok = isRoad(cx, cy) ? true : PLZ.has(cy * N + cx) && p.lat <= 0.95;   // excursion : porte (reste dans la bande) ou place piétonne libre
@@ -50,9 +56,9 @@ exports.run = async (t, L) => {
       let stop = 0; for (const c of V.cars()) { if (c.off != null || c.x === c.nx && c.y === c.ny) continue; const J = I.lit.get(c.ny * N + c.nx); if (!J) continue; const ax = c.nx !== c.x ? 'u' : 'v', s = V.sOf(J.x, J.y, ax, I.t), line = 1 - 0.31 - (c.len || 0.45) / 2 - V.backOf(c), ek = c.x + ',' + c.y + ',' + c.nx + ',' + c.ny, pr = prevE.get(c) === ek ? prevT.get(c) : undefined;   // même tronçon d'une relève à l'autre (pas de saut dû à un changement de tronçon)
         if (pr != null && pr <= line + 0.02 && c.t > line + 0.02 && s >= LC.G + 0.5) { out.runRed++; if (out.runEx.length < 4) out.runEx.push([J.x, J.y, ax, +pr.toFixed(2), +c.t.toFixed(2), +s.toFixed(1)]); }   // franchit la ligne d'arrêt plus d'une demi-seconde après la fin du vert
         prevT.set(c, c.t); prevE.set(c, ek); if (s >= LC.G + LC.A && c.t > 0.2 && c.t < 0.4) stop++; }
-      for (const c of V.cars()) { if (c.off != null) continue; const pe = stillT.get(c), key = c.x + ',' + c.y + ',' + c.nx + ',' + c.ny;   // voitures arrêtées plus de 1,5 s : jamais sur les bandes d'un passage piéton (0,08 case à l'intérieur de chaque bord de la case du carrefour : t de 0,42 à 0,58 de leur tronçon)
-        if (pe && pe.key === key && Math.abs(c.t - pe.t) < 0.003) pe.s += 0.25; else stillT.set(c, { key, t: c.t, s: 0 });
-        const q = stillT.get(c); if (q.s >= 1.5) { const hl = (c.len || 0.45) / 2, lo = c.t - hl, hi = c.t + hl, a = I.lit.get(c.y * N + c.x), b = I.lit.get(c.ny * N + c.nx); const jn = (x, y) => { const m = roadMask(x, y); return m !== 3 && m !== 12; }; if (b && !jn(c.x, c.y) && hi > 0.5 && lo < 0.58) { out.zebraStop++; if (out.zebraEx.length < 3) out.zebraEx.push([c.x, c.y, c.nx, c.ny, +c.t.toFixed(2), +hl.toFixed(2)]); } if (a && !jn(c.nx, c.ny) && hi > 0.42 && lo < 0.5) out.zebraExit++; } }
+      for (const c of V.cars()) { if (c.off != null) continue; const pe = stillT.get(c), key = c.x + ',' + c.y + ',' + c.nx + ',' + c.ny;   // ÉVÉNEMENT = une voiture qui s'immobilise plus de 1,5 s (relevés de 0,25 s) avec sa carrosserie sur les bandes du passage d'arrivée d'un carrefour à feux ; un seul événement par arrêt ; les 20 premières secondes (mise en place des voitures par le jeu de base) ne comptent pas
+        if (pe && pe.key === key && Math.abs(c.t - pe.t) < 0.003) pe.s += 0.25; else stillT.set(c, { key, t: c.t, s: 0, done: 0 });
+        const q = stillT.get(c); if (q.s >= 1.5 && !q.done) { const hl = (c.len || 0.45) / 2, lo = c.t - hl, hi = c.t + hl, b = I.lit.get(c.ny * N + c.nx); if (b && hi > 0.5 && lo < 0.58) { q.done = 1; if (k >= 80) { out.zebraStop++; if (out.zebraEx.length < 3) out.zebraEx.push([c.x, c.y, c.nx, c.ny, +c.t.toFixed(2), +hl.toFixed(2), c.vm && c.vm[0], c.q]); } } } }
       out.stopRed = Math.max(out.stopRed, stop);
     }
     out.looks = out.looks.size; out.sitBn = out.sitBn.size; return out;
@@ -67,7 +73,10 @@ exports.run = async (t, L) => {
   t.check('aucun piéton dans l\'emprise d\'une voiture garée', r.parkHit === 0, `${r.parkHit} ${JSON.stringify(r.parkEx)}`);
   t.check('places piétonnes : des piétons les traversent et s\'y arrêtent (idle), d\'autres sont assis sur au moins 4 bancs différents, chacun sur son banc (à 0,05 case)', r.walkPlz > 200 && r.idle > 100 && r.sit > 100 && r.sitBn >= 4, `traversée ${r.walkPlz}, arrêtés ${r.idle}, assis ${r.sit}, bancs ${r.sitBn}`);
   t.check('feux : des voitures attendent au rouge devant des carrefours à feux (au moins 3 en même temps)', r.stopRed >= 3, `max ${r.stopRed} voitures arrêtées au rouge`);
-  t.check('feux : aucune voiture arrêtée plus de 1,5 s sur les bandes du passage piéton d\'ARRIVÉE d\'un carrefour à feux (hors carrefours contigus, où la géométrie l\'impose)', r.zebraStop <= 120, `${r.zebraStop} relevés de 0,25 s ${JSON.stringify(r.zebraEx)} ; file qui déborde sur le passage de SORTIE du carrefour précédent (non bloquant, informatif) : ${r.zebraExit} relevés`);
+  t.check('feux : aucun ÉVÉNEMENT « voiture immobilisée plus de 1,5 s sur les bandes du passage piéton d\'arrivée d\'un carrefour à feux » (tous rangs de file, simulation à graine fixe, horloge du jeu gelée ; seuil 0 ; les 20 premières secondes de mise en place ne comptent pas)', r.zebraStop === 0, `${r.zebraStop} événements ${JSON.stringify(r.zebraEx)}`);
+  const wh = await pg.evaluate(() => { const V = window.WSE.vie, o = V.vehWhite(), cs = V.cars(); let wu = 0; for (const c of cs) if (c.vm && c.vm[1] === 'blanc' && ['pickup', 'camionnette', 'fourgon', 'camion'].includes(c.vm[0])) wu++; return { o, wu, n: cs.length }; });
+  t.check('véhicules blancs : plus de blanc pur (aucun pixel de peinture blanche au-dessus de 241 sur 255 dans l\'atlas retouché) et aucun utilitaire (pickup, camionnette, fourgon, camion) blanc en circulation', wh.o && wh.o.n > 10000 && wh.o.max <= 241 && wh.o.hi === 0 && wh.wu === 0, JSON.stringify(wh));
+  t.check('mobilier : aucun piéton (hors assis sur son banc) dans l\'emprise d\'un banc, d\'une corbeille, d\'un tronc d\'arbre, d\'un lampadaire ou d\'un abribus (emprise + 0,035 case), sur 480 relevés', r.obHit === 0, `${r.obHit} ${JSON.stringify(r.obEx)}`);
   t.check('feux : aucune voiture ne franchit la ligne d\'arrêt plus d\'une demi-seconde après la fin du vert de son axe', r.runRed === 0, `${r.runRed} ${JSON.stringify(r.runEx)}`);
   await pg.waitForTimeout(1500);
   t.check('humains_v2 : les images des piétons sont demandées à la demande (et seulement avec ?vie=1)', req.length > 0, req.length + ' demandes');
@@ -112,8 +121,8 @@ exports.run = async (t, L) => {
   const r4 = await pg.evaluate(() => {
     const W = window.WSE, V = W.vie, I = V.S, N = W.N, sl = V.parkSlots(), cells = V.parkCells(), per = new Map();
     sl.forEach(q => per.set(q.cell, (per.get(q.cell) || 0) + 1));
-    const freeCells = cells.filter(c => !W.S.grid[c]); let max = 0, full = 0, tot = 0; freeCells.forEach(c => { const n = per.get(c) || 0; max = Math.max(max, n); if (n >= 3) full++; tot += n; });
-    const fill = tot / Math.max(1, freeCells.length * 3);
+    const freeCells = cells.filter(c => !W.S.grid[c]); let max = 0, full = 0, tot = 0; freeCells.forEach(c => { const n = per.get(c) || 0; max = Math.max(max, n); if (n >= 2) full++; tot += n; });
+    const fill = tot / Math.max(1, freeCells.length * 2);
     const F = V.furn(), poles = V.lit(); let binPole = 0, minD = 9; F.forEach(f => { if (f.k !== 'bin') return; poles.forEach(J => { for (const cx of [0.09, 0.91]) for (const cy of [0.09, 0.91]) { const d = Math.hypot(f.wx - J.x - cx, f.wy - J.y - cy); minD = Math.min(minD, d); if (d < 0.8) binPole++; } }); });
     P: for (const c of V.plz()) for (const f of c.items) if (f.k === 'bin') poles.forEach(J => { for (const cx of [0.09, 0.91]) for (const cy of [0.09, 0.91]) { const d = Math.hypot(f.wx - J.x - cx, f.wy - J.y - cy); minD = Math.min(minD, d); if (d < 0.8) binPole++; } });
     // ouvriers : aucun sur le parvis (états go / idle / sit / ret), mesuré sur 90 s
@@ -124,11 +133,11 @@ exports.run = async (t, L) => {
       if (MP && p.al > 0.3) for (let t = 0.02; t <= 156 / 66 + 0.3; t += 0.02) { const lu = p.x + t - MP.x, lv = p.y + t - MP.y; if (lu >= 7.25 && lu <= 9.3 && lv >= 0.35 && lv <= 3.05 && t <= 156 / 66) { siloHid++; if (siloEx.length < 3) siloEx.push([+p.x.toFixed(2), +p.y.toFixed(2), +t.toFixed(2)]); break; } } } }
     return { max, full, fill, nCells: freeCells.length, binPole, minD, workPlz, wk, plzN, tot2, siloHid, siloEx };
   });
-  t.check('voitures garées : trois places de 0,33 case par case, au plus 30 % de cases pleines, remplissage moyen entre 55 et 85 %', r4.max <= 3 && r4.full <= r4.nCells * 0.3 && r4.fill >= 0.55 && r4.fill <= 0.85, `max ${r4.max}/3, cases pleines ${r4.full}, remplissage ${(r4.fill * 100).toFixed(0)} % sur ${r4.nCells} cases`);
+  t.check('voitures garées : deux places de 0,5 case par case (3 m d\'air entre carrosseries), au plus 40 % de cases pleines, remplissage moyen entre 50 et 80 %', r4.max <= 2 && r4.full <= r4.nCells * 0.4 && r4.fill >= 0.5 && r4.fill <= 0.8, `max ${r4.max}/2, cases pleines ${r4.full}, remplissage ${(r4.fill * 100).toFixed(0)} % sur ${r4.nCells} cases`);
   t.check('mobilier : aucune corbeille à moins de 0,8 case d\'un poteau de feu', r4.binPole === 0, `${r4.binPole} collées ; distance mini ${r4.minD.toFixed(2)}`);
   t.check('piétons : aucun ouvrier (casque, gilet) sur le parvis civil (ils sont réservés aux abords des usines et chantiers)', r4.workPlz === 0, `${r4.workPlz} relevés d'ouvriers en état de place sur ${r4.wk} relevés d'ouvriers (${r4.plzN} relevés de place)`);
   t.check('silo du parking du Mall (156 px) : aucun piéton visible dont le pied serait derrière le silo (silhouette tête / torse au-dessus du bord du toit), sur 90 s', r4.siloHid === 0, `${r4.siloHid} ${JSON.stringify(r4.siloEx)}`);
-  const dn = await pg.evaluate(async () => { const W = window.WSE, V = W.vie, I = V.S; W.zoomTo(1.3, innerWidth / 2, innerHeight / 2, { x: 30, y: 20 }); W.centerOn(30, 20); await new Promise(r => setTimeout(r, 1500)); let sum = 0, n = 0; for (let k = 0; k < 160; k++) { V.tick(0.5, 0.1); if (k < 60) continue; n++; for (const p of I.peds) { if (p.al < 0.5) continue; const X = (p.x - p.y) * 66, Y = (p.x + p.y) * 33, c = W.cam ? W.cam() : null; const sx = (X - 660) * 1.3 + 640, sy = (Y - 1673) * 1.3 + 450; if (sx >= 700 && sx <= 1000 && sy >= 590 && sy <= 800) sum++; } } return sum / n; });
+  const dn = await pf.evaluate(() => { const V = window.WSE.vie, I = V.S; V.tick(20, 0.1); let sum = 0, n = 0; for (let k = 0; k < 100; k++) { V.tick(0.5, 0.1); n++; for (const p of I.peds) { if (p.al < 0.5) continue; const X = (p.x - p.y) * 66, Y = (p.x + p.y) * 33; if (X >= 706 && X <= 937 && Y >= 1781 && Y <= 1942) sum++; } } return sum / n; });   // même rectangle que la capture 1280 x 900 à z = 1,3 centrée en (30, 20), exprimé en coordonnées monde : indépendant de la caméra et du rythme d'affichage
   const cl = await pg.evaluate(async () => { const W = window.WSE, V = W.vie, I = V.S, wait = ms => new Promise(r => setTimeout(r, ms)); W.setSpeed(1); W.zoomTo(1.3, innerWidth / 2, innerHeight / 2, { x: 30, y: 20 }); W.centerOn(30, 20); await wait(1500);
     let pairs = 0, n = 0, frames = 0, maxN = 0, distinctMin = 1e9, ex = []; const isoXY = p => { const s = W.tileToScreen(p.x - 0.5, p.y - 0.5); return s; };
     for (let k = 0; k < 200; k++) { V.tick(0.5, 0.1); if (k < 40 || k % 4) continue; const vis = I.peds.filter(p => { if (p.al < 0.3) return false; const s = isoXY(p); return s.x > 0 && s.x < innerWidth && s.y > 0 && s.y < innerHeight; }); frames++; n += vis.length; maxN = Math.max(maxN, vis.length);
@@ -136,6 +145,9 @@ exports.run = async (t, L) => {
     return { pairs, frames, avg: n / frames, maxN, ex, nLooks: new Set(I.peds.map(p => p.pi + '/' + (p.vr || 0) + '/' + p.tv)).size, nPeds: I.peds.length }; });
   t.check('piétons : aucune apparence (silhouette, variante de vêtements et de cheveux, teinte) répétée parmi les piétons visibles d\'un même cadre (mesuré sur 40 cadres, ~' + cl.avg.toFixed(0) + ' piétons visibles) ; au moins 100 apparences différentes dans la ville', cl.pairs <= 1 && cl.nLooks >= 100, `${cl.pairs} doublons visibles sur ${cl.frames} cadres (max ${cl.maxN} visibles) ${JSON.stringify(cl.ex)} ; ${cl.nLooks} apparences pour ${cl.nPeds} piétons`);
   t.check('parvis : la moitié droite (x 700-1000, y 590-800 de la capture 1280 x 900 à z = 1,3 centrée en (30, 20)) n\'est plus vide : au moins 1 piéton en moyenne', dn >= 1, dn.toFixed(2) + ' piétons en moyenne');
+  // densité autour de la caméra (zoom 2,0 : cadre de 640 x 400 px monde) : la caméra est posée successivement sur 3 quartiers ; la fenêtre visible est fixée à la main (page gelée) pour que la mise à niveau locale (WSE.vie : piétons et voitures ramenés vers le cadre) tourne
+  const dl = await pf.evaluate(() => { const V = window.WSE.vie, I = V.S, res = []; for (const cen of [[35, 35], [25, 25], [50, 50]]) { const c = V.iso(cen[0], cen[1]), view = [c.x - 320, c.y - 200, c.x + 320, c.y + 200]; I.view = view; V.tick(40, 0.05); let sp = 0, sc = 0, n = 0; for (let k = 0; k < 60; k++) { V.tick(0.5, 0.05); I.view = view; n++; for (const q of I.peds) { const s = V.iso(q.x, q.y); if (q.al > 0.5 && s.x > view[0] && s.x < view[2] && s.y > view[1] && s.y < view[3]) sp++; } for (const q of V.cars()) { if (q.off != null) continue; const s = V.iso(q.x, q.y); if (s.x > view[0] && s.x < view[2] && s.y > view[1] && s.y < view[3]) sc++; } } res.push([cen.join(','), +(sp / n).toFixed(1), +(sc / n).toFixed(1)]); } I.view = null; return res; });
+  t.check('densité locale (zoom 2,0, cadre de 640 x 400 px monde, 3 quartiers) : en moyenne au moins 6 piétons et 5 voitures dans le cadre, et jamais moins de 3 piétons ni de 3 voitures dans un quartier', dl.reduce((a, q) => a + q[1], 0) / 3 >= 6 && dl.reduce((a, q) => a + q[2], 0) / 3 >= 5 && dl.every(q => q[1] >= 3 && q[2] >= 3), JSON.stringify(dl));
 
   // ---------- 4 ter. passe 5 : profondeur mât de feu / véhicule long (le mât dont le pied est plus près de la caméra passe DEVANT le camion)
   await pg.evaluate(() => { const W = window.WSE; W.setSpeed(0); W.vie.S.target = 0; W.vie.S.peds.length = 0; for (const c of W.vie.cars()) c.off = 1; });
@@ -157,11 +169,10 @@ exports.run = async (t, L) => {
   t.check('profondeur : un camion de pompiers dont le pied est derrière le pied d\'un mât de feu ne le cache pas (mât redessiné devant, pixel du mât identique avec et sans camion)', dep.length >= 2 && depBad.length === 0, `${dep.length} configurations ; ${depBad.length} mâts masqués ${JSON.stringify(depBad.slice(0, 3))}`);
 
   // ---------- 5. déterminisme : même ville, mêmes positions
-  const sig = async () => { const p = await L.newPage({ wait: 2500, w: 1280, h: 800, query: 'vie=1' }); await p.evaluate(START); await p.waitForTimeout(2500); const s = await p.evaluate(() => { const V = window.WSE.vie; V.rebuild(); V.S.view = null; V.S.rs = 0x9e3779b9;   // vue de la caméra remise à zéro : la fenêtre visible dépend du rythme d'affichage (machine chargée), pas de la graine
-    V.S.t = 0; V.S.fr = 0; V.S.target = 0; V.tick(1.5, 0.05); return V.S.peds.slice(0, 100).map(q => q.e + ':' + q.s.toFixed(2)); }); await p.context().close(); return s; };
-  const a = await sig(), b = await sig(); let same = 0; a.forEach((v, i) => { if (b[i] === v) same++; });
-  t.check('déterminisme : deux parties identiques donnent les mêmes piétons (même rue, même avancement) 1,5 s après la graine', a.length >= 60 && same >= a.length * 0.95, `${same}/${a.length} identiques`);
+  const sig = async () => { const p = await frozen(L, 'vie=1'); const s = await p.evaluate(() => { const V = window.WSE.vie; V.tick(20, 0.05); return { peds: V.S.peds.map(q => q.e + ':' + q.s.toFixed(3) + ':' + q.pi + ':' + (q.vr || 0) + ':' + q.tv + ':' + q.st).join('|'), cars: V.cars().map(c => [c.x, c.y, c.nx, c.ny, c.t.toFixed(3), c.vm && c.vm.join('_')].join(',')).join('|'), n: V.S.peds.length, nc: V.cars().length }; }); await p.context().close(); return s; };
+  const a = await sig(), b = await sig();
+  t.check('déterminisme : deux parties identiques (page gelée, même graine) donnent exactement les mêmes piétons (arête, avancement, silhouette, tenue, état) et les mêmes voitures (tronçon, avancement, modèle) après 20 s', a.n > 100 && a.nc > 100 && a.peds === b.peds && a.cars === b.cars, `${a.n} piétons, ${a.nc} voitures ; piétons ${a.peds === b.peds ? 'identiques' : 'DIFFÉRENTS'}, voitures ${a.cars === b.cars ? 'identiques' : 'DIFFÉRENTES'}`);
 
-  const errs = pg.errs.filter(e => !/ERR_FILE_NOT_FOUND/.test(e)); t.check('aucune erreur de page avec ?vie=1', errs.length === 0, errs.slice(0, 2).join(' | '));
-  await pg.context().close();
+  const errs = pg.errs.concat(pf.errs).filter(e => !/ERR_FILE_NOT_FOUND/.test(e)); t.check('aucune erreur de page avec ?vie=1', errs.length === 0, errs.slice(0, 2).join(' | '));
+  await pg.context().close(); await pf.context().close();
 };
