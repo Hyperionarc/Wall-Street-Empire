@@ -73,9 +73,9 @@ def empreinte(p):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ vaches
-ANATOMIE_VACHE = ("a realistic adult Holstein dairy cow, anatomically exact: four legs ending in two cloven hooves each, a full pink udder with four teats between the hind legs, "
+ANATOMIE_VACHE = ("a realistic adult Holstein dairy cow, anatomically exact: four legs ending in two cloven hooves each, ONE single pink udder with exactly FOUR teats between the hind legs (never two udders, never six or eight teats), exactly one head with two ears, exactly one tail and exactly four legs with nothing extra, merged or ghost-like, "
                   "short smooth hair with natural fine sheen, a long muzzle with a moist wet nose and nostrils, a cow's eye with a dark iris and long lashes, "
-                  "two ears, a long tail with a tuft, visible hip bones and spine, healthy and sturdy. HEAD: always the same head, a black head with ONE narrow white blaze down the front of the face and a pink muzzle with a thin dark rim; the mouth is CLOSED, no tongue, no teeth, no drool, no saliva; "
+                  "two ears, a long tail with a tuft, well covered with flesh, hip bones not protruding. BODY: a robust, heavy, well-fed adult dairy cow in prime condition, deep barrel-shaped body with a deep chest and ribcage, broad wide rump, full heavy udder, thick sturdy strong legs, thick neck; never thin, never lean, never bony, never slender or leggy. HEAD: always the same broad head, black with a white blaze down the front of the face and a pink muzzle; the mouth is CLOSED, no tongue, no teeth, no drool, no saliva; one udder only, four teats only, no extra limb, no second udder, no second head or ear; "
                   "one yellow ear tag on one ear only; the broad white patch on the flank is part of the coat pattern, not an ear or a wing")
 ROBES_TXT = {
     'r01': "classic black and white Holstein coat with sharp irregular patches, white legs and white tail tip",
@@ -102,7 +102,7 @@ POSES_TXT = {
 def prompt_vache(pose='debout', robe='r01', avec_ref_heros=False):
     """Vache : mêmes mots que le cochon héros (« same pose as the template »), anatomie détaillée. avec_ref_heros : 2e image = le héros retenu (même animal, même peau, même lumière)."""
     sujet = (ANATOMIE_VACHE + ", " + ROBES_TXT.get(robe, ROBES_TXT['r01']) + ", " + POSES_TXT.get(pose, '') + ", same pose and same heading as the template")
-    coh = ("It is the SAME animal as in the second reference image (same coat pattern, same colour, same ears, same body, same lighting). " if avec_ref_heros else "")
+    coh = ("It is the SAME animal as in the second reference image (same coat pattern, same colour, same head, same ears, same robust body, same lighting). IMPORTANT: the second image gives ONLY the identity of the animal; the camera angle, the heading of the body and the pose MUST be copied exactly from the FIRST image (the template), never from the second image. " if avec_ref_heros else "")
     return TETE + "Subject: " + sujet + ". " + coh + GARDE_GEOMETRIE.replace("every wall, window, door, balcony, chimney and roof shape", "every leg position, head angle and body line") + STYLE_COMMUN
 
 

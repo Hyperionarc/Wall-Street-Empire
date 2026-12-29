@@ -293,7 +293,15 @@ def teinte_conservee(gab_rgb, gab_m, out_rgb):
 SEUILS_ALPHA = dict(hors_gab_pct=(None, 0.8), manque_gab_pct=(None, 6.0), panneau_pct=(None, 0.25), halo_pct=(None, 30.0), nettete=(12.0, None), alpha_vide=(None, 0), fragments_pct=(None, 1.5), composantes_grises=(None, 0))
 
 
-def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None):
+def corpulence(m):
+    """Silhouette grêle ? Rapport hauteur de pattes / profondeur du corps (lignes dont la largeur >= 45 % de la largeur max) et profondeur / hauteur totale. Rémy a refusé les vaches « maigres, pattes grêles » : s11, debout_E, marchef0_E donnent 0,80-0,81 ; les validées 0,50-0,80 : le critère ne départage pas finement, seuil large 0,85."""
+    ys, xs = np.nonzero(m)
+    if len(ys) < 1000: return None
+    y0, y1 = ys.min(), ys.max(); H = y1 - y0 + 1; lw = m.sum(1)[y0:y1 + 1]; corps = np.nonzero(lw >= 0.45 * lw.max())[0]; depth = corps.max() - corps.min() + 1
+    return round(float((H - 1 - corps.max()) / depth), 2), round(float(depth / H), 2)
+
+
+def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None, avec_corpulence=False):
     """Contrôle du sprite RGBA final (plein cadre, avant rognage) contre la silhouette du gabarit : alpha hors gabarit, silhouette manquante, PANNEAU opaque (composante connexe opaque hors gabarit),
     halo gris clair sur le bord, netteté (variance du laplacien dans la silhouette : détecte un rendu mou). Rejet = ne pas copier dans final/."""
     from scipy import ndimage as ndi
@@ -316,6 +324,16 @@ def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None):
     m['composantes_grises'] = g_
     lab2, n2 = ndi.label(al); m['fragments_pct'] = round(100 * (al.sum() - np.bincount(lab2.ravel())[1:].max()) / max(1, al.sum()), 2) if n2 else 0.0
     raisons = []
+    if avec_corpulence:
+        rs = rgb; mm = al; r_, g_, b_ = rs[..., 0], rs[..., 1], rs[..., 2]; vv = rs.max(-1) / 255; ss = (rs.max(-1) - rs.min(-1)) / (rs.max(-1) + 1e-9)
+        rose = mm & (r_ > g_ + 22) & (r_ > b_ + 8) & (vv > 0.55) & (ss > 0.10) & (ss < 0.55); rose = ndi.binary_opening(rose, iterations=2); lb, nb = ndi.label(rose)
+        gros = [int(x) for x in (np.bincount(lb.ravel())[1:] if nb else []) if x >= 0.008 * mm.sum()]; m['pis_composantes'] = len(gros)
+        if len(gros) >= 3: raisons.append(f'anatomie:{len(gros)} grandes masses roses (double pis ?) : contrôle visuel obligatoire')
+        cp = corpulence(al)
+        if cp:
+            m['pattes_sur_corps'], m['corps_sur_hauteur'] = cp
+            if cp[0] > 0.85: raisons.append(f'corpulence:pattes_sur_corps={cp[0]} > 0.85 (vache grêle, pattes longues)')
+            if cp[1] < 0.50: raisons.append(f'corpulence:corps_sur_hauteur={cp[1]} < 0.50 (tonneau peu profond)')
     for k, (lo, hi) in {**SEUILS_ALPHA, **(seuils or {})}.items():
         v = m[k]
         if hi is not None and v > hi: raisons.append(f'alpha:{k}={v} > {hi}')

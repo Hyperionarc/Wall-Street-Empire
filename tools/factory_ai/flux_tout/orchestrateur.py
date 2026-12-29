@@ -34,7 +34,9 @@ LOT_PRIO = {'vache': 10, 'habitat': 20, 'commerces': 30, 'bureaux': 32, 'tours':
 PILOTE = {   # une image par famille visuelle : identifiant de job
     'herbe': 'ta_herbe_0', 'route': 'ta_route_croix_0', 'maison': 'aaa_mai_h_a', 'tour': 'aaa_tw25_a', 'equipement': 'aaa_eq_police_a', 'port': 'aaa_spc_port_a', 'vache': 'vache_heros_s11',
 }
-PILOTE_EXTRA = []       # 2 graines pour le héros (le choix compte)
+PILOTE_EXTRA = []
+HERO_REF = {'E': 'choix/heros_vache.png', 'SE': 'choix/heros_vache_SE.png'}       # 2e référence : celle dont le cap est le plus proche (un héros de profil E imposait son cap et son décor aux vues NE : constaté)
+RETOUCHES = {'vache_broute_E': [(585, 565, 665, 630)]}       # brindille plantée dans le sabot (audit lot 1) : ouverture 11x11 dans la boîte (x0, y0, x1, y1)       # 2 graines pour le héros (le choix compte)
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ utilitaires
@@ -92,17 +94,14 @@ def construire_jobs():
         jobs.append(dict(id=r['id'], famille='sol_route' if route else 'terrain', lot=lot, prio=LOT_PRIO[lot] + (0 if fam in ('herbe', 'route_droite_ne', 'route_droite_nw', 'asphalte') else 1), src=src, prompt=SV.prompt_terrain_texture(fam) if not route else SV.prompt_terrain(fam),
                          seeds=[42, 143, 777], refs_extra=[], attend=[], wh=list(wh), nrefs=1, qc='sol_route' if route else 'terrain', post='C', tuile_famille=fam, contexte=False, texture=not route))
     # --- vaches : héros (4 graines, choix humain), poses et directions (2 images de référence : gabarit + héros)
-    for sd in (11,):          # UN SEUL héros (audit : s11 et s12 avaient des têtes différentes) ; s11 retenu, mêmes jobs pour les poses via choix/heros_vache.png
-        
-        jobs.append(dict(id=f'vache_heros_s{sd}', famille='vache', lot='vache', prio=10, src=[os.path.join(REFS_VACHES, 'gab_debout_SE_r01_alpha.png')], prompt=SV.prompt_vache('debout', 'r01'), seeds=[sd], refs_extra=[], attend=[],
-                         wh=[1024, 768], nrefs=1, qc='vache', heros=True))
-    order = [('debout', None, ['NE', 'E', 'S', 'N']), ('broute', None, ['SE', 'NE', 'E', 'S', 'N']), ('couchee', None, ['SE', 'NE', 'E', 'S', 'N']), ('marche', 0, ['SE', 'NE', 'E', 'S', 'N']), ('marche', 6, ['SE'])]
+    # héros : retenu par Rémy parmi les rendus (broute_E, costaude) -> travail/choix/heros_vache.png ; s11 (grêle) refusé le 29/12
+    order = [('debout', None, ['SE', 'NE', 'E', 'S', 'N']), ('broute', None, ['SE', 'NE', 'E', 'S', 'N']), ('couchee', None, ['SE', 'NE', 'E', 'S', 'N']), ('marche', 0, ['SE', 'NE', 'E', 'S', 'N']), ('marche', 6, ['SE'])]
     k = 0
     for pose, fr, dirs in order:
         for d in dirs:
             nomref = f"gab_{pose}{'' if fr is None else 'f%d' % fr}_{d}_r01"; k += 1
-            jobs.append(dict(id=f"vache_{pose}{'' if fr is None else 'f%d' % fr}_{d}", famille='vache', lot='vache', prio=11 + (0 if d in ('SE', 'NE', 'E') else 1), src=[os.path.join(REFS_VACHES, nomref + '_alpha.png')],
-                             prompt=SV.prompt_vache(pose, 'r01', avec_ref_heros=True), seeds=[21, 22, 23], refs_extra=['choix/heros_vache.png'], attend=['choix/heros_vache.png'], wh=[1024, 768], nrefs=2, qc='vache' if pose == 'debout' else 'vache_pose', pose=pose, cap=d))
+            jobs.append(dict(id=f"vache_{pose}{'' if fr is None else 'f%d' % fr}_{d}", famille='vache', lot='vache', prio=11 + (0 if d in ('SE', 'E') else 4), src=[os.path.join(REFS_VACHES, nomref + '_alpha.png')],
+                             prompt=SV.prompt_vache(pose, 'r01', avec_ref_heros=True), seeds=[21, 22, 23], refs_extra=[HERO_REF.get(d, HERO_REF['SE'])], attend=[HERO_REF.get(d, HERO_REF['SE'])], wh=[1024, 768], nrefs=2, qc='vache_pose', pose=pose, cap=d))
     for d in ('SO', 'NO', 'O'):       # option : caps miroirs rendus par FLUX (lumière haut-gauche correcte) au lieu du miroir d'image
         jobs.append(dict(id=f'vache_debout_{d}', famille='vache', lot='vache', prio=80, src=[os.path.join(REFS_VACHES, f'gab_debout_{d}_r01_alpha.png')], prompt=SV.prompt_vache('debout', 'r01', True), seeds=[21, 22, 23],
                          refs_extra=['choix/heros_vache.png'], attend=['choix/heros_vache.png'], wh=[1024, 768], nrefs=2, qc='vache', pose='debout', cap=d, option=True))
@@ -222,6 +221,7 @@ def finaliser(j, brut, meta, essai=None):
     """Sprite final RGBA : détourage guidé borné au gabarit (bâtiments, vaches). Contrôle de l'alpha BLOQUANT : écrit candidats/<id>_s<graine>.png (toujours) ; l'appelant le copie dans final/ + final_hd/ SEULEMENT si tout est OK.
     Renvoie (rgba_hd_rogne, rapport_alpha)."""
     import numpy as np, controle_geometrie as CG
+    from scipy import ndimage as ndi
     from PIL import Image
     g, ga = gab_paths(j); gaim = Image.open(ga).convert('RGBA'); ox, oy = meta['decalage']; w0, h0 = meta['taille_source']
     if j['famille'] in ('terrain', 'sol_route'):
@@ -230,7 +230,10 @@ def finaliser(j, brut, meta, essai=None):
     else:
         import declinaison as DC
         im, _ = DC.detourer(Image.open(brut), gaim, marge=40 if j['qc'] == 'vache_pose' else 2 if j['famille'] == 'vache' else 3)
-    ra = CG.controle_alpha(gaim, im, seuils=dict(hors_gab_pct=(None, 40.0), manque_gab_pct=(None, 25.0), panneau_pct=(None, 40.0)) if j['qc'] == 'vache_pose' else None)
+    for bx in RETOUCHES.get(j['id'], []):          # retouches locales décidées après audit (ex. brindille au sabot)
+        a_ = np.asarray(im).copy(); x0, y0, x1, y1 = bx; ouv = ndi.binary_opening(a_[..., 3] > 127, structure=np.ones((11, 11))); zone = np.zeros(ouv.shape, bool); zone[y0:y1, x0:x1] = True
+        a_[..., 3][zone & ~ndi.binary_dilation(ouv, iterations=1)] = 0; im = Image.fromarray(a_, 'RGBA')
+    ra = CG.controle_alpha(gaim, im, avec_corpulence=(j['famille'] == 'vache' and j.get('pose') != 'couchee'), seuils=dict(hors_gab_pct=(None, 40.0), manque_gab_pct=(None, 25.0), panneau_pct=(None, 40.0)) if j['qc'] == 'vache_pose' else None)
     s = meta['echelle']; w, h = round(w0 * s), round(h0 * s)
     return im.crop((ox, oy, ox + w, oy + h)), ra
 
