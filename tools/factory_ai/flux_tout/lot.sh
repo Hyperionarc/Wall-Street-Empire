@@ -8,6 +8,7 @@ export TMPDIR=${TMPDIR:-/dev/shm}
 while [ ! -e flux_tout/travail/STOP ]; do
   nice -n 10 "$PY" flux_tout/orchestrateur.py run --moteur "$MOTEUR" --max "$N" "$@"; rc=$?
   nice -n 10 "$PY" flux_tout/orchestrateur.py decouper          # poses de vache : détourage BiRefNet entre deux tranches FLUX (jamais ensemble : RAM)
+  nice -n 10 "$PY" flux_tout/orchestrateur.py planche_finale > flux_tout/travail/familles.log 2>&1      # travail/planche.png + travail/etat_familles.txt (ok / a_revoir par lot) à chaque tranche
   [ $rc -eq 3 ] && { echo "lot terminé (plus rien d'éligible)"; break; }
   [ $rc -ne 0 ] && { echo "arrêt, code $rc"; break; }
 done

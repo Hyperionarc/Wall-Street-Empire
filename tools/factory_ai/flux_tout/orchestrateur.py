@@ -30,12 +30,26 @@ REFS_VACHES = os.path.join(ICI, 'vaches', 'refs')
 # Deux images de référence (gabarit + héros) : x2,2 (mesuré au conteneur : ~350 s au lieu de ~160 s).
 S_PAR_MPX = dict(mac=90.0, conteneur=250.0); FACTEUR_2_REFS = 2.2; SURCOUT_PROCESSUS_S = 12.0; TAUX_REJET_PRIOR = 0.25
 PREP = {'batiment': dict(cote_max=1536, mp_max=1.05, s_max=2.0), 'vache': dict(cote_max=1024, mp_max=0.80, s_max=1.0), 'terrain': dict(cote_max=1600, mp_max=0.5, s_max=1.0), 'sol_route': dict(cote_max=1600, mp_max=0.5, s_max=1.0)}
-LOT_PRIO = {'vache': 10, 'habitat': 20, 'commerces': 30, 'bureaux': 32, 'tours': 40, 'equipements': 50, 'speciaux': 60, 'terrain_base': 200, 'terrain_route': 201, 'terrain_champ': 202, 'terrain_gis': 203}      # ordre du 29/12 : vaches, habitat, commerces, bureaux, tours, équipements, spéciaux ; port en dernier
+LOT_PRIO = {'vache': 90, 'habitat': 20, 'commerces': 10, 'bureaux': 12, 'tours': 14, 'equipements': 16, 'speciaux': 18, 'terrain_base': 200, 'terrain_route': 201, 'terrain_champ': 202, 'terrain_gis': 203}      # ordre du 29/12 : vaches, habitat, commerces, bureaux, tours, équipements, spéciaux ; port en dernier
 PILOTE = {   # une image par famille visuelle : identifiant de job
     'herbe': 'ta_herbe_0', 'route': 'ta_route_croix_0', 'maison': 'aaa_mai_h_a', 'tour': 'aaa_tw25_a', 'equipement': 'aaa_eq_police_a', 'port': 'aaa_spc_port_a', 'vache': 'vache_heros_s11',
 }
 PILOTE_EXTRA = []
 HERO_REF = {'E': 'choix/heros_vache.png', 'SE': 'choix/heros_vache_SE.png'}       # 2e référence : celle dont le cap est le plus proche (un héros de profil E imposait son cap et son décor aux vues NE : constaté)
+def ref_vache(pose, d):
+    """[ABANDONNÉ hors cap E : un 2e réf. de pose E était recopiée telle quelle (cap et pose), constaté 29/12] 2e référence d'une vache : identité (même animal) SANS imposer une pose étrangère. Profil E : héros broute_E ; autres caps : le sprite VALIDÉ de la MÊME pose vu de profil (E), sur gris uni
+    (un héros d'une autre pose faisait copier ses pattes avant aux 4 poses SE : audit v3). Construit par fixer_ref_E() dès que le sprite E existe."""
+    return 'choix/heros_vache.png' if d == 'E' else f'choix/ref_{pose}_E.png'
+
+
+def fixer_ref_E():
+    from PIL import Image
+    for pose in ('debout', 'broute', 'couchee', 'marche'):
+        src = os.path.join(T, 'final_hd', f"vache_{pose}{'f0' if pose == 'marche' else ''}_E.png"); dst = os.path.join(T, 'choix', f'ref_{pose}_E.png')
+        if os.path.exists(src) and not os.path.exists(dst):
+            f = Image.open(src).convert('RGBA'); g = Image.new('RGB', (1024, 768), (205, 205, 205)); g.paste(f, ((1024 - f.width) // 2, (768 - f.height) // 2), f); os.makedirs(os.path.dirname(dst), exist_ok=True); g.save(dst)
+
+
 RETOUCHES = {'vache_broute_E': [(585, 565, 665, 630)]}       # brindille plantée dans le sabot (audit lot 1) : ouverture 11x11 dans la boîte (x0, y0, x1, y1)       # 2 graines pour le héros (le choix compte)
 
 
@@ -100,8 +114,8 @@ def construire_jobs():
     for pose, fr, dirs in order:
         for d in dirs:
             nomref = f"gab_{pose}{'' if fr is None else 'f%d' % fr}_{d}_r01"; k += 1
-            jobs.append(dict(id=f"vache_{pose}{'' if fr is None else 'f%d' % fr}_{d}", famille='vache', lot='vache', prio=11 + (0 if d in ('SE', 'E') else 4), src=[os.path.join(REFS_VACHES, nomref + '_alpha.png')],
-                             prompt=SV.prompt_vache(pose, 'r01', avec_ref_heros=True), seeds=[21, 22, 23], refs_extra=[HERO_REF.get(d, HERO_REF['SE'])], attend=[HERO_REF.get(d, HERO_REF['SE'])], wh=[1024, 768], nrefs=2, qc='vache_pose', pose=pose, cap=d))
+            jobs.append(dict(id=f"vache_{pose}{'' if fr is None else 'f%d' % fr}_{d}", famille='vache', lot='vache', prio=90 + (0 if d in ('SE', 'E') else 20), src=[os.path.join(REFS_VACHES, nomref + '_alpha.png')],
+                             prompt=SV.prompt_vache(pose, 'r01', avec_ref_heros=(d == 'E')), seeds=([21, 22, 23, 24, 25] if d == 'SE' else [21, 22, 23]), refs_extra=([ref_vache(pose, d)] if d == 'E' else []), attend=([ref_vache(pose, d)] if d == 'E' else []), wh=[1024, 768], nrefs=(2 if d == 'E' else 1), qc='vache_pose', pose=pose, cap=d))
     for d in ('SO', 'NO', 'O'):       # option : caps miroirs rendus par FLUX (lumière haut-gauche correcte) au lieu du miroir d'image
         jobs.append(dict(id=f'vache_debout_{d}', famille='vache', lot='vache', prio=80, src=[os.path.join(REFS_VACHES, f'gab_debout_{d}_r01_alpha.png')], prompt=SV.prompt_vache('debout', 'r01', True), seeds=[21, 22, 23],
                          refs_extra=['choix/heros_vache.png'], attend=['choix/heros_vache.png'], wh=[1024, 768], nrefs=2, qc='vache', pose='debout', cap=d, option=True))
@@ -233,7 +247,19 @@ def finaliser(j, brut, meta, essai=None):
     for bx in RETOUCHES.get(j['id'], []):          # retouches locales décidées après audit (ex. brindille au sabot)
         a_ = np.asarray(im).copy(); x0, y0, x1, y1 = bx; ouv = ndi.binary_opening(a_[..., 3] > 127, structure=np.ones((11, 11))); zone = np.zeros(ouv.shape, bool); zone[y0:y1, x0:x1] = True
         a_[..., 3][zone & ~ndi.binary_dilation(ouv, iterations=1)] = 0; im = Image.fromarray(a_, 'RGBA')
-    ra = CG.controle_alpha(gaim, im, avec_corpulence=(j['famille'] == 'vache' and j.get('pose') != 'couchee'), seuils=dict(hors_gab_pct=(None, 40.0), manque_gab_pct=(None, 25.0), panneau_pct=(None, 40.0)) if j['qc'] == 'vache_pose' else None)
+    ra = CG.controle_alpha(gaim, im, avec_corpulence=(j['famille'] == 'vache' and j.get('pose') != 'couchee'), cap=(j.get('cap') if j['famille'] == 'vache' else None), pose=j.get('pose'), seuils=dict(hors_gab_pct=(None, 40.0), manque_gab_pct=(None, 25.0), panneau_pct=(None, 40.0)) if j['qc'] == 'vache_pose' else None)
+    if j['famille'] == 'vache' and j.get('cap'):                  # unicité inter-poses : deux poses d'une même direction ne doivent pas être la même silhouette (doublon debout_SE / broute_SE, IoU 0,99)
+        import glob
+        a1 = np.asarray(im)[..., 3] > 127; u = 0.0; avec = ''
+        for q in glob.glob(os.path.join(T, 'final_hd', 'vache_*_%s.png' % j['cap'])):
+            ident = os.path.basename(q)[:-4]
+            if ident == j['id']: continue
+            a2 = np.asarray(Image.open(q).convert('RGBA'))[..., 3] > 127
+            if a2.shape != a1.shape: continue
+            iou = float((a1 & a2).sum() / max(1, (a1 | a2).sum()))
+            if iou > u: u, avec = iou, ident
+        ra['mesures']['iou_autre_pose'] = round(u, 3)
+        if u >= 0.90: ra['raisons'].append(f'unicite:silhouette identique à {avec} (IoU {u:.3f} >= 0.90)'); ra['ok'] = False
     s = meta['echelle']; w, h = round(w0 * s), round(h0 * s)
     return im.crop((ox, oy, ox + w, oy + h)), ra
 
@@ -326,6 +352,7 @@ def cmd_run(a):
     except OSError: print('Un orchestrateur tourne déjà (verrou travail/verrou.lock) : un seul FLUX à la fois.'); sys.exit(2)
     try: os.nice(10)
     except OSError: pass
+    fixer_ref_E()
     for f in glob.glob(os.path.join(T, 'brut', '*.tmp.png')) + glob.glob(os.path.join(T, '*', '*.tmp.png')): os.remove(f)       # restes d'une coupure
     if os.path.exists(STOP_F) and not a.garde_stop: os.remove(STOP_F)
     jobs = lit_json(JOBS_F, None) or construire_jobs(); ecrit_json(JOBS_F, jobs); etat = lit_json(ETAT_F, {})
@@ -487,6 +514,31 @@ def cmd_calibrer(a):
     ecrit_json(os.path.join(ICI, 'seuils_calibres.json'), out); print(json.dumps(out, indent=1)); print('écrit seuils_calibres.json (chargé automatiquement par controle_geometrie)')
 
 
+def cmd_planche_finale(a):
+    """travail/planche.png : planche-contact de TOUS les sprites bâtiments finaux (final_hd), groupés par famille/lot, bordure verte = ok, orange = ok_humain, rouge = a_revoir ; + travail/etat_familles.txt (ok / a_revoir par lot)."""
+    from PIL import Image, ImageDraw
+    jobs = lit_json(JOBS_F, None) or construire_jobs(); etat = lit_json(ETAT_F, {}); lots = {}
+    for j in jobs:
+        if j['famille'] != 'batiment': continue
+        e = etat.get(j['id'], {}); lots.setdefault(j['lot'], []).append((j, e.get('statut', 'a_faire')))
+    lignes = []; cell = 300; cols = 6; ordre = sorted(lots, key=lambda l: LOT_PRIO.get(l, 999)); tuiles = []
+    for lot in ordre:
+        st = {}
+        for j, s in lots[lot]: st[s] = st.get(s, 0) + 1
+        lignes.append(f"{lot} ({len(lots[lot])}) : " + ', '.join(f'{k} {v}' for k, v in sorted(st.items())) + ' | a_revoir : ' + (', '.join(j['id'] for j, s in lots[lot] if s == 'a_revoir') or '-'))
+        for j, s in lots[lot]:
+            p = os.path.join(T, 'final_hd', j['id'] + '.png')
+            if s in ('ok', 'ok_humain') and os.path.exists(p): tuiles.append((lot, j['id'], s, p))
+    open(os.path.join(T, 'etat_familles.txt'), 'w').write('\n'.join(lignes) + '\n'); print('\n'.join(lignes))
+    if not tuiles: return
+    rows = -(-len(tuiles) // cols); pl = Image.new('RGB', (cols * cell, rows * (cell + 16)), (40, 40, 44)); d = ImageDraw.Draw(pl)
+    for k, (lot, ident, s, p) in enumerate(tuiles):
+        im = Image.open(p).convert('RGBA'); bb = im.getbbox() or (0, 0) + im.size; im = im.crop(bb); sc = min((cell - 8) / im.width, (cell - 8) / im.height); im = im.resize((max(1, round(im.width * sc)), max(1, round(im.height * sc))))
+        x, y = (k % cols) * cell, (k // cols) * (cell + 16); b = Image.new('RGBA', (cell, cell), (205, 205, 205, 255)); b.alpha_composite(im, ((cell - im.width) // 2, (cell - im.height) // 2)); pl.paste(b.convert('RGB'), (x, y + 16))
+        d.text((x + 3, y + 2), f'{ident[4:]} [{lot}]' + (' *' if s == 'ok_humain' else ''), fill=(230, 230, 230))
+    pl.save(os.path.join(T, 'planche.png.tmp.png')); os.replace(os.path.join(T, 'planche.png.tmp.png'), os.path.join(T, 'planche.png'))
+
+
 def cmd_planche(a):
     from PIL import Image, ImageDraw
     jobs = lit_json(JOBS_F, None) or construire_jobs(); etat = lit_json(ETAT_F, {}); lignes = []
@@ -536,9 +588,9 @@ def main():
     sp.add_parser('decouper'); ac = sp.add_parser('accepter'); ac.add_argument('jobs', nargs='+')
     q = sp.add_parser('requalifier'); q.add_argument('--pilote', action='store_true')
     c = sp.add_parser('choisir'); c.add_argument('job'); k = sp.add_parser('calibrer'); k.add_argument('--bons', required=True)
-    p = sp.add_parser('planche'); p.add_argument('--pilote', action='store_true')
+    p = sp.add_parser('planche'); p.add_argument('--pilote', action='store_true'); sp.add_parser('planche_finale')
     a = ap.parse_args()
-    {'env': cmd_env, 'jobs': cmd_jobs, 'etat': cmd_etat, 'estime': cmd_estime, 'run': cmd_run, 'choisir': cmd_choisir, 'requalifier': cmd_requalifier, 'decouper': cmd_decouper, 'accepter': cmd_accepter, 'calibrer': cmd_calibrer, 'planche': cmd_planche}[a.cmd](a)
+    {'planche_finale': cmd_planche_finale, 'env': cmd_env, 'jobs': cmd_jobs, 'etat': cmd_etat, 'estime': cmd_estime, 'run': cmd_run, 'choisir': cmd_choisir, 'requalifier': cmd_requalifier, 'decouper': cmd_decouper, 'accepter': cmd_accepter, 'calibrer': cmd_calibrer, 'planche': cmd_planche}[a.cmd](a)
 
 
 if __name__ == '__main__':

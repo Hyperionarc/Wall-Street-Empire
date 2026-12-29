@@ -31,10 +31,12 @@ def main():
     ap.add_argument('--sortie', default=os.path.join(ICI, 'refs')); ap.add_argument('--poses', default=','.join(POSES)); ap.add_argument('--dirs', default=','.join(DIRS))
     ap.add_argument('--robes', default='r01'); ap.add_argument('--samples', type=int, default=24); ap.add_argument('--voxel', type=float, default=0.012)
     ap.add_argument('--apercu', action='store_true', help='échantillons réduits, pour essai'); ap.add_argument('--refaire', action='store_true')
-    ap.add_argument('--profil', default='vache_g2', help='gabarit de corpulence de blender_vaches_v8 (vache_g1..g4 ou vache)')
+    ap.add_argument('--bosse', type=float, default=None, help='remplace le paramètre « bosse » du profil (0 = sans bosse de hanche)'); ap.add_argument('--profil', default='vache_g2', help='gabarit de corpulence de blender_vaches_v8 (vache_g1..g4 ou vache)')
     a = ap.parse_args()
     os.makedirs(a.sortie, exist_ok=True)
     import blender_vaches_v8 as V
+    V.PROFILS['vache_g5'] = dict(sx=1.06, sy=1.15, sz=1.07, tete=0.98, oreille=0.97, pis=True, bosse=0.0, queue_ax=-4, queue_lift=-2, oreilles=(-2, 2), label='robuste (tonneau profond, 2,5 m x 1,5 m) : audit 29/12 corpulence')
+    if a.bosse is not None: V.PROFILS[a.profil]['bosse'] = a.bosse
     poses = a.poses.split(','); dirs = a.dirs.split(','); robes = a.robes.split(',')
     idx_f = os.path.join(a.sortie, 'index.json'); idx = json.load(open(idx_f)) if os.path.exists(idx_f) else {}
     a_faire = [(r, p, fi, d) for r in robes for p in poses for fi in POSES[p][1] for d in dirs

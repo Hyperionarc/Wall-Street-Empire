@@ -301,7 +301,34 @@ def corpulence(m):
     return round(float((H - 1 - corps.max()) / depth), 2), round(float(depth / H), 2)
 
 
-def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None, avec_corpulence=False):
+def _disque(r):
+    y, x = np.ogrid[-r:r + 1, -r:r + 1]; return x * x + y * y <= r * r
+
+
+def queue_visible(al, v):
+    """Longueur (rapportée à la diagonale de la silhouette) du plus long élément FIN et SOMBRE (queue noire). Calibré : poses E 0,08-0,15 ; poses SE sans queue 0,004-0,013."""
+    from scipy import ndimage as ndi
+    ys, xs = np.nonzero(al)
+    if len(ys) < 1000: return 0.0
+    W = xs.max() - xs.min() + 1; H = ys.max() - ys.min() + 1
+    thin = al & ~ndi.binary_dilation(ndi.binary_opening(al, structure=_disque(7)), iterations=2)
+    lab, n = ndi.label(thin & (v < 0.45), structure=np.ones((3, 3))); best = 0.0
+    for sl in ndi.find_objects(lab): best = max(best, float(np.hypot(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start)))
+    return round(best / float(np.hypot(W, H)), 3)
+
+
+def depassement_dos(al, ga):
+    """Excroissance dorsale : hauteur max (rapportée à la hauteur de la silhouette) dont le bord HAUT du sprite dépasse celui du gabarit, sur les colonnes centrales du corps (15-80 % de la largeur du gabarit). Bosse de hanche peinte par FLUX = 0,03-0,05."""
+    ys, xs = np.nonzero(ga)
+    if len(ys) < 1000 or not al.any(): return 0.0
+    x0, x1 = xs.min(), xs.max(); W = x1 - x0 + 1; H = ys.max() - ys.min() + 1; d = []
+    for x in range(int(x0 + 0.15 * W), int(x0 + 0.8 * W)):
+        if ga[:, x].any() and al[:, x].any(): d.append(int(np.argmax(ga[:, x])) - int(np.argmax(al[:, x])))
+    if not d: return 0.0
+    return round((max(d) - float(np.median(d))) / H, 3)      # pic local par rapport au décalage médian (le sprite peut être globalement plus grand ou décalé)
+
+
+def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None, avec_corpulence=False, cap=None, pose=None):
     """Contrôle du sprite RGBA final (plein cadre, avant rognage) contre la silhouette du gabarit : alpha hors gabarit, silhouette manquante, PANNEAU opaque (composante connexe opaque hors gabarit),
     halo gris clair sur le bord, netteté (variance du laplacien dans la silhouette : détecte un rendu mou). Rejet = ne pas copier dans final/."""
     from scipy import ndimage as ndi
@@ -324,6 +351,13 @@ def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None, avec_corpulenc
     m['composantes_grises'] = g_
     lab2, n2 = ndi.label(al); m['fragments_pct'] = round(100 * (al.sum() - np.bincount(lab2.ravel())[1:].max()) / max(1, al.sum()), 2) if n2 else 0.0
     raisons = []
+    if cap:                                                                         # anatomie des vaches : excroissance dorsale (SE/NE/N/S), queue visible (E/SE)
+        if cap in ('SE', 'NE', 'N', 'S'):
+            dd = depassement_dos(al, ga); m['depassement_dos'] = dd
+            if dd > 0.03: raisons.append(f'anatomie:excroissance_dorsale={dd} > 0.03 (bosse sur le dos)')
+        if cap in ('E', 'SE') and pose != 'couchee':
+            q = queue_visible(al, rgb.max(-1) / 255); m['queue_visible'] = q
+            if q < 0.05: raisons.append(f'anatomie:queue_visible={q} < 0.05 (queue absente ou réduite à un moignon)')
     if avec_corpulence:
         rs = rgb; mm = al; r_, g_, b_ = rs[..., 0], rs[..., 1], rs[..., 2]; vv = rs.max(-1) / 255; ss = (rs.max(-1) - rs.min(-1)) / (rs.max(-1) + 1e-9)
         rose = mm & (r_ > g_ + 22) & (r_ > b_ + 8) & (vv > 0.55) & (ss > 0.10) & (ss < 0.55); rose = ndi.binary_opening(rose, iterations=2); lb, nb = ndi.label(rose)
@@ -332,8 +366,9 @@ def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None, avec_corpulenc
         cp = corpulence(al)
         if cp:
             m['pattes_sur_corps'], m['corps_sur_hauteur'] = cp
-            if cp[0] > 0.85: raisons.append(f'corpulence:pattes_sur_corps={cp[0]} > 0.85 (vache grêle, pattes longues)')
-            if cp[1] < 0.50: raisons.append(f'corpulence:corps_sur_hauteur={cp[1]} < 0.50 (tonneau peu profond)')
+            lim = (0.85, 0.50) if cap in (None, 'E') else (0.95, 0.42)      # vues de dessus (SE/NE/N/S) : la profondeur du corps est raccourcie et la tête basse allonge la hauteur ; seuils calibrés sur les SE acceptées (0,48/0,58) et un SE jugé maigre (0,82/0,46 = limite)
+            if cp[0] > lim[0]: raisons.append(f'corpulence:pattes_sur_corps={cp[0]} > {lim[0]} (vache grêle, pattes longues)')
+            if cp[1] < lim[1]: raisons.append(f'corpulence:corps_sur_hauteur={cp[1]} < {lim[1]} (tonneau peu profond)')
     for k, (lo, hi) in {**SEUILS_ALPHA, **(seuils or {})}.items():
         v = m[k]
         if hi is not None and v > hi: raisons.append(f'alpha:{k}={v} > {hi}')

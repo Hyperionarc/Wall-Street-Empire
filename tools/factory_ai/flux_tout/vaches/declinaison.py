@@ -127,14 +127,20 @@ def miroir(rgba, ancre):
 
 # ------------------------------------------------------------------------------------------------------------------------------ robes
 def zones(rgba):
-    """Poids de la zone SOMBRE (1 = tache / robe sombre) et masque de protection (rose du mufle et du pis, sabots, oeil, ombres très profondes)."""
+    """Poids de la zone SOMBRE (1 = tache / robe sombre) et masque de protection (peau rose du mufle et du pis, sabots, oeil, noirs très profonds).
+    Révision 29/12 (audit vaches v3) : frontière tache/blanc plus NETTE (plus de liseré orange), protection des seuls tons rosés/bruns (a* > 6 : les reflets olive/kaki de la lumière chaude sur le noir ne sont plus protégés, donc recolorés),
+    sabots = petites composantes sombres isolées, conservées telles quelles."""
     a = np.asarray(rgba).astype(float); rgb = a[..., :3]; m = a[..., 3] > 127
-    lin = _lin(rgb); L = lin @ np.array([0.2126, 0.7152, 0.0722]); Lb = ndi.gaussian_filter(L, 2.0)
-    sombre = 1 - np.clip((Lb - 0.05) / (0.34 - 0.05), 0, 1); sombre = sombre * sombre * (3 - 2 * sombre)
+    lin = _lin(rgb); L = lin @ np.array([0.2126, 0.7152, 0.0722]); Lb = ndi.gaussian_filter(L, 0.9)
+    sombre = 1 - np.clip((Lb - 0.10) / (0.22 - 0.10), 0, 1); sombre = sombre * sombre * (3 - 2 * sombre)
     lab = CG.srgb_lab(rgb); chroma = np.hypot(lab[..., 1], lab[..., 2])
-    rose = np.clip((chroma - 14) / 10.0, 0, 1)                     # peau rose (mufle, pis, intérieur des oreilles) ou sabot brun : chroma élevé : intact
+    rose = np.clip((chroma - 14) / 10.0, 0, 1) * np.clip((lab[..., 1] - 3) / 5.0, 0, 1)            # peau rose / sabot brun (a* positif) : intact
     profond = np.clip((0.012 - L) / 0.006, 0, 1)                   # noirs profonds (oeil, narines, creux d'ombre) : intacts
-    protege = np.clip(np.maximum(rose, profond), 0, 1) * m
+    lab_c, n = ndi.label((sombre > 0.5) & m); sabots = np.zeros(m.shape, float)
+    if n:
+        t = np.bincount(lab_c.ravel()); petit = np.nonzero((t < 2600) & (np.arange(len(t)) > 0))[0]
+        if len(petit): sabots = np.isin(lab_c, petit).astype(float); sabots = ndi.binary_dilation(sabots > 0, iterations=3).astype(float)
+    protege = np.clip(np.maximum(np.maximum(rose, profond), sabots), 0, 1) * m
     return sombre, protege, m
 
 
@@ -154,7 +160,8 @@ def recolore_robe(rgba, robe):
     else:
         for cible, sel, w in ((cs, sel_s, sombre), (cc, sel_c, clair)):
             if cible is None or sel.sum() < 50: continue
-            Lm = float(np.median(L[sel])); k = np.clip(L / max(Lm, 1e-4), 0.0, 3.5)[..., None]
+            Lm = float(np.median(L[sel])); k = np.clip(L / max(Lm, 1e-4), 0.0, 3.5)
+            k = np.where(k > 1, 1 + 0.55 * np.log1p(k - 1), k)[..., None]            # reflets du poil adoucis (le noir brillant donnait un cuivre métallique)
             nouv = _lin(cible)[None, None, :] * k
             out = out * (1 - w[..., None]) + nouv * w[..., None]
     out = out * (1 - protege[..., None]) + lin * protege[..., None]

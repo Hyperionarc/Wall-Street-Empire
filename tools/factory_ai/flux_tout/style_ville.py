@@ -102,8 +102,9 @@ POSES_TXT = {
 def prompt_vache(pose='debout', robe='r01', avec_ref_heros=False):
     """Vache : mêmes mots que le cochon héros (« same pose as the template »), anatomie détaillée. avec_ref_heros : 2e image = le héros retenu (même animal, même peau, même lumière)."""
     sujet = (ANATOMIE_VACHE + ", " + ROBES_TXT.get(robe, ROBES_TXT['r01']) + ", " + POSES_TXT.get(pose, '') + ", same pose and same heading as the template")
+    s_extra = (" TOPLINE: the back is a smooth continuous line from withers to rump, with NO lump, NO fin, NO extra bone or second head shape sticking out of the back. TAIL: one long thin black tail with a white tuft at the end hangs clearly visible at the rear of the rump, never cut short, never a stub. LEGS: copy the position of every leg exactly from the template, the front legs too.")
     coh = ("It is the SAME animal as in the second reference image (same coat pattern, same colour, same head, same ears, same robust body, same lighting). IMPORTANT: the second image gives ONLY the identity of the animal; the camera angle, the heading of the body and the pose MUST be copied exactly from the FIRST image (the template), never from the second image. " if avec_ref_heros else "")
-    return TETE + "Subject: " + sujet + ". " + coh + GARDE_GEOMETRIE.replace("every wall, window, door, balcony, chimney and roof shape", "every leg position, head angle and body line") + STYLE_COMMUN
+    return TETE + "Subject: " + sujet + ". " + s_extra + " " + coh + GARDE_GEOMETRIE.replace("every wall, window, door, balcony, chimney and roof shape", "every leg position, head angle and body line") + STYLE_COMMUN
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ terrain
