@@ -26,16 +26,20 @@ exports.run = async (t, L) => {
   await pg.evaluate(START); await pg.waitForTimeout(3500);
   const r = await pg.evaluate(() => {
     const W = window.WSE, V = W.vie, I = V.S, N = W.N, { isRoad, roadMask } = W.ter, CAP = V.cap;
-    const LC = V.VIE_LC, band = v => v >= 0.05 && v <= 0.25 || v >= 0.75 && v <= 0.95, out = { on: V.on, cap: CAP, maxN: 0, minN: 1e9, offWalk: 0, offEx: [], crossRed: 0, crossBad: 0, crossEx: [], crossN: 0, underCar: 0, underEx: [], runRed: 0, runEx: [], stopRed: 0, lateClear: 0, lateEx: [], tests: 0 };
+    const LC = V.VIE_LC, band = v => v >= 0.05 && v <= 0.25 || v >= 0.75 && v <= 0.95, out = { on: V.on, cap: CAP, maxN: 0, minN: 1e9, offWalk: 0, offEx: [], crossRed: 0, crossBad: 0, crossEx: [], crossN: 0, underCar: 0, underEx: [], runRed: 0, runEx: [], stopRed: 0, lateClear: 0, lateEx: [], tests: 0, excur: 0, occ: 0, occEx: [], looks: new Set(), clone: 0 };
     const prevT = new WeakMap();
     for (let k = 0; k < 480; k++) {   // 120 s de jeu, un relevé tous les 0,25 s
       V.tick(0.25, 0.05); out.tests++; const n = I.peds.length; out.maxN = Math.max(out.maxN, n); if (k > 40) out.minN = Math.min(out.minN, n);
+      if (k % 8 === 0) { const L = I.peds; for (const p of L) out.looks.add(p.pi + ':' + p.tv); for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) if (L[a].pi === L[b].pi && L[a].tv === L[b].tv && Math.abs(L[a].x - L[b].x) < 0.2 && Math.abs(L[a].y - L[b].y) < 0.2 && L[a].hx * L[b].hx + L[a].hy * L[b].hy > 0.5 && L[a].st === 'walk' && L[b].st === 'walk') out.clone++; }
       const cp = []; for (const c of V.cars()) { if (c.off != null) continue; const g = V.geom(c), o = 0; cp.push([g.px, g.py, c, g.hd]); }
       for (const p of I.peds) {
         const cx = Math.floor(p.x), cy = Math.floor(p.y), fx = p.x - cx, fy = p.y - cy; let ok = isRoad(cx, cy);
         if (ok) { const m = roadMask(cx, cy); ok = m === 3 ? band(fy) : m === 12 ? band(fx) : band(fx) || band(fy); }
+        if (p.lat > 0 && !ok) ok = isRoad(cx, cy) ? true : new Set(V.plaza()).has(cy * N + cx) && p.lat <= 0.95;   // excursion : porte (reste dans la bande) ou place piétonne libre
         if (!ok) { out.offWalk++; if (out.offEx.length < 4) out.offEx.push([+p.x.toFixed(2), +p.y.toFixed(2)]); }
         if (p.cross) { const e = I.edges[p.e]; out.crossN++; const ph = V.phase(e.jx, e.jy, e.ax, I.t); if (ph !== 0) { out.crossBad++; if (out.crossEx.length < 4) out.crossEx.push([e.jx, e.jy, e.ax, ph]); } else out.crossRed++; }
+        if (p.st === 'out' || p.st === 'stay' || p.st === 'back' || p.st === 'in') out.excur++;
+        if (p.al > 0.9) { let oc = false; for (let i = 1; i <= 42 && !oc; i++) { const t = i * 0.04; { const gx = Math.floor(p.x + t), gy = Math.floor(p.y + t), rc = gx >= 0 && gy >= 0 && gx < N && gy < N ? W.S.grid[gy * N + gx] : null; if (rc && !['road', 'pylon', 'cable', 'pipeline'].includes(rc.t) && rc.k !== 'park') oc = true; } } if (oc) { out.occ++; if (out.occEx.length < 4) out.occEx.push([+p.x.toFixed(2), +p.y.toFixed(2), +p.al.toFixed(2)]); } }
         const q = V.iso(p.x, p.y); for (const [px, py, c, hd] of cp) { if (Math.abs(px - q.x) > 40 || Math.abs(py - q.y) > 40) continue; const m = V.toMap(q.x - px, q.y - py), al = m[0] * Math.cos(hd) + m[1] * Math.sin(hd), la = -m[0] * Math.sin(hd) + m[1] * Math.cos(hd); if (Math.abs(al) < ((c.len || 0.45) / 2 - 0.02) && Math.abs(la) < 0.07) { out.underCar++; if (out.underEx.length < 4) out.underEx.push([+p.x.toFixed(2), +p.y.toFixed(2)]); } }
       }
       // feux : voitures arrêtées avant la ligne au rouge ; voitures qui ont passé la ligne alors que le rouge dure depuis plus de 4 s
@@ -44,11 +48,14 @@ exports.run = async (t, L) => {
         prevT.set(c, c.t); if (s >= LC.G + LC.A && c.t > 0.2 && c.t < 0.4) stop++; }
       out.stopRed = Math.max(out.stopRed, stop);
     }
-    return out;
+    out.looks = out.looks.size; return out;
   });
   t.check('piétons : au moins 20 en permanence, jamais plus que le plafond', r.on && r.minN >= 20 && r.maxN <= r.cap, `min ${r.minN}, max ${r.maxN}, plafond ${r.cap}`);
   t.check('aucun piéton hors trottoir ni hors d\'une case de route (bande 0,05-0,25 / 0,75-0,95), sur 480 relevés', r.offWalk === 0, `${r.offWalk} ${JSON.stringify(r.offEx)}`);
   t.check('traversées : des piétons traversent, et toujours quand les voitures de la rue traversée ont rouge', r.crossN > 50 && r.crossBad === 0, `${r.crossN} relevés en traversée, ${r.crossBad} hors rouge ${JSON.stringify(r.crossEx)}`);
+  t.check('aucun piéton dont le pied est caché par un bâtiment (tolérance 2 relevés sur 86 000 : frôlement d\'un coin de case ; test indépendant, pas de 0,04 case jusqu\'à 1,7 case devant lui ; le jeu échantillonne tous les 0,025)', r.occ <= 2, `${r.occ} ${JSON.stringify(r.occEx)}`);
+  t.check('piétons : plus de 30 silhouettes x teintes différentes, pas de clones qui MARCHENT côte à côte dans le même sens (moins de 0,2 case ; deux inconnus identiques qui se croisent en sens inverse ne comptent pas)', r.looks > 30 && r.clone <= 8, `${r.looks} apparences, ${r.clone} paires de clones voisins`);
+  t.check('piétons : ils vont aux portes et sur les places piétonnes (excursions hors de la voie de marche observées)', r.excur > 20, String(r.excur));
   t.check('aucun piéton sous une voiture en circulation', r.underCar === 0, `${r.underCar} ${JSON.stringify(r.underEx)}`);
   t.check('feux : des voitures attendent au rouge devant des carrefours à feux (au moins 3 en même temps)', r.stopRed >= 3, `max ${r.stopRed} voitures arrêtées au rouge`);
   t.check('feux : aucune voiture ne franchit la ligne d\'arrêt plus d\'une demi-seconde après la fin du vert de son axe', r.runRed === 0, `${r.runRed} ${JSON.stringify(r.runEx)}`);
@@ -57,22 +64,25 @@ exports.run = async (t, L) => {
   const sim1 = await pg.evaluate(SIM);
   t.check('la simulation économique n\'est pas touchée : même variation de trésorerie et de jours sur 40 pas avec et sans l\'interrupteur', sim0.dday === sim1.dday && sim0.dcash === sim1.dcash, `sans ${JSON.stringify(sim0)} / avec ${JSON.stringify(sim1)}`);
 
-  // ---------- 3. voitures garées
+  // ---------- 3. voitures garées : places marquées en épi le long du bord de trottoir
   const pk = await pg.evaluate(() => {
-    const W = window.WSE, V = W.vie, S = W.S, N = W.N, { isRoad, roadMask, ZONE } = W.ter, sl = V.parkSlots(); let bad = [], ov = 0;
-    sl.forEach(q => { const x = q.cell % N, y = Math.floor(q.cell / N), hl = 0.225, hw = 0.09, ur = q.ax === 'u' ? hl : hw, vr = q.ax === 'u' ? hw : hl;
-      const inCell = q.u - ur >= x && q.u + ur <= x + 1 && q.v - vr >= y && q.v + vr <= y + 1;
-      const adj = [[0, -1, 3], [0, 1, 3], [-1, 0, 12], [1, 0, 12]].some(d => isRoad(x + d[0], y + d[1]) && roadMask(x + d[0], y + d[1]) === d[2]);
-      if (!(ZONE[q.cell] === 1 && !isRoad(x, y) && inCell && adj)) bad.push([x, y, q.u, q.v]); });
-    for (let i = 0; i < sl.length; i++) for (let j = i + 1; j < sl.length; j++) { const a = sl[i], b = sl[j]; if (Math.abs(a.u - b.u) < 0.18 && Math.abs(a.v - b.v) < 0.18 && a.cell === b.cell) ov++; }
-    const fr = sl.filter(q => !S.grid[q.cell]), cell = fr.length ? fr[Math.floor(fr.length / 2)].cell : -1; /* lot encore libre : les lots déjà bâtis ne montrent pas leurs voitures */ return { n: sl.length, nFree: fr.length, bad: bad.slice(0, 4), nBad: bad.length, ov, cell, cx: cell % N, cy: Math.floor(cell / N), nCell: sl.filter(q => q.cell === cell).length };
+    const W = window.WSE, V = W.vie, S = W.S, N = W.N, { isRoad, roadMask, ZONE, special } = W.ter, sl = V.parkSlots(); let bad = [], ov = 0, white = 0; const models = {}, clones = [];
+    sl.forEach(q => { const x = q.cell % N, y = Math.floor(q.cell / N), hl = q.len / 2, perp = q.dy ? Math.abs(q.v - y - (q.dy < 0 ? 0 : 1)) : Math.abs(q.u - x - (q.dx < 0 ? 0 : 1));   // distance du centre au bord de trottoir
+      const nose = Math.abs(Math.cos(q.hd - Math.atan2(q.dy, q.dx))) > 0.99, along = q.dy ? q.u - x : q.v - y;   // dans l'axe perpendiculaire à la rue
+      const adj = isRoad(x + q.dx, y + q.dy) && roadMask(x + q.dx, y + q.dy) === (q.dy ? 3 : 12);
+      if (!(ZONE[q.cell] === 1 && !isRoad(x, y) && !special(x, y) && adj && nose && perp - hl >= 0.04 && perp + hl <= 0.52 && along >= 0.06 && along <= 0.94)) bad.push([x, y, +perp.toFixed(2), +along.toFixed(2)]);
+      models[q.m] = (models[q.m] || 0) + 1; if (q.t === 'blanc') white++; });
+    for (let i = 0; i < sl.length; i++) for (let j = i + 1; j < sl.length; j++) { const a = sl[i], b = sl[j], d = Math.hypot(a.u - b.u, a.v - b.v); if (d < 0.2) ov++; if (a.m === b.m && a.t === b.t && d < 1.3) clones.push([a.cell, b.cell]); }
+    const fr = sl.filter(q => !S.grid[q.cell]), cell = fr.length ? fr[Math.floor(fr.length / 2)].cell : -1;
+    return { n: sl.length, nFree: fr.length, bad: bad.slice(0, 4), nBad: bad.length, ov, models, white: white / Math.max(1, sl.length), clones: clones.length, cells: V.parkCells().length, cell, cx: cell % N, cy: Math.floor(cell / N), nCell: sl.filter(q => q.cell === cell).length };
   });
-  t.check('voitures garées : places créées, toutes sur un lot libre de la ville, dans la case, contre une rue droite', pk.n > 100 && pk.nBad === 0, `${pk.n} places (dont ${pk.nFree} sur lots encore libres) ; ${pk.nBad} hors règle ${JSON.stringify(pk.bad)}`);
-  t.check('voitures garées : aucun chevauchement entre deux places', pk.ov === 0, String(pk.ov));
+  t.check('voitures garées : en épi dans des places marquées contre le bord de trottoir (jamais sur le parvis, ni hors de la case)', pk.n > 100 && pk.nBad === 0, `${pk.n} voitures dans ${pk.cells} cases ; ${pk.nBad} hors règle ${JSON.stringify(pk.bad)}`);
+  t.check('voitures garées : aucun chevauchement entre deux voitures', pk.ov === 0, String(pk.ov));
+  t.check('voitures garées : au moins 7 gabarits différents, blanc au plus 20 %, aucun clone (même modèle et même teinte) à moins de 1,3 case', Object.keys(pk.models).length >= 7 && pk.white <= 0.2 && pk.clones === 0, `${JSON.stringify(pk.models)} ; blanc ${(pk.white * 100).toFixed(1)} % ; ${pk.clones} clones voisins`);
   // une case construite perd ses voitures : on pose sur un lot la référence d'un bâtiment existant (case occupée) et on compte les voitures garées dessinées avant / après
-  await pg.evaluate(({ x, y }) => { const W = window.WSE; W.setSpeed(1); W.zoomTo(1.3, innerWidth / 2, innerHeight / 2, { x, y }); W.centerOn(x, y); }, { x: pk.cx, y: pk.cy }); await pg.waitForTimeout(1500);
-  const dr = await pg.evaluate(async ({ cell }) => { const W = window.WSE, S = W.S, V = W.vie.S, wait = () => new Promise(r => setTimeout(r, 2200)); await wait(); const a = V.parked, g0 = S.grid[cell]; const ref = S.grid.find(c => c && c.t === 'npc') || S.grid.find(c => c && c.t !== 'road'); S.grid[cell] = ref; await wait(); const b = V.parked; S.grid[cell] = g0; await wait(); const c = V.parked; return { a, b, c, hadRef: !!ref }; }, { cell: pk.cell });
-  t.check('voitures garées : la case qui reçoit un bâtiment perd ses voitures, et les retrouve si elle se libère', dr.hadRef && dr.a - dr.b === pk.nCell && dr.c === dr.a && dr.a > 0, `avant ${dr.a}, case occupée ${dr.b} (attendu ${dr.a - pk.nCell}), libérée ${dr.c}`);
+  await pg.evaluate(({ x, y }) => { const W = window.WSE; W.setSpeed(0); W.zoomTo(1.3, innerWidth / 2, innerHeight / 2, { x, y }); W.centerOn(x, y); }, { x: pk.cx, y: pk.cy }); await pg.waitForTimeout(1500);
+  const dr = await pg.evaluate(async ({ cell }) => { const W = window.WSE, S = W.S, V = W.vie.S, wait = () => new Promise(r => setTimeout(r, 1800)); await wait(); const a = V.parked, g0 = S.grid[cell]; const ref = S.grid.find(c => c && c.t === 'npc') || S.grid.find(c => c && c.t !== 'road'); S.grid[cell] = ref; await wait(); const b = V.parked; S.grid[cell] = g0; await wait(); const c = V.parked; return { a, b, c, hadRef: !!ref }; }, { cell: pk.cell });
+  t.check('voitures garées : la case qui reçoit un bâtiment perd ses voitures, et les retrouve si elle se libère', dr.hadRef && dr.a - dr.b >= pk.nCell && dr.a - dr.b <= pk.nCell + 8 && dr.c === dr.a && dr.a > 0, `avant ${dr.a}, case occupée ${dr.b} (au moins ${pk.nCell} voitures de moins : celles de la case, et les places d\'extrémité des cases voisines), libérée ${dr.c}`);
 
   // ---------- 4. mobilier
   const fu = await pg.evaluate(() => {
@@ -84,8 +94,12 @@ exports.run = async (t, L) => {
   });
   t.check('mobilier : bancs et corbeilles présents, tous sur le trottoir d\'une rue droite, côté lot de la ville, jamais sur la chaussée ni dans la voie', fu.ben >= 5 && fu.bin >= 5 && fu.nBad === 0, JSON.stringify(fu));
 
+  const pz = await pg.evaluate(() => { const W = window.WSE, V = W.vie, N = W.N, { special, isRoad, ZONE } = W.ter, P = V.plz(), pl = new Set(V.plaza()); let bad = 0, sp = 0, n = 0; P.forEach(c => c.items.forEach(f => { n++; const x = c.cell % N, y = Math.floor(c.cell / N); if (!(pl.has(c.cell) && ZONE[c.cell] === 1 && !isRoad(x, y) && Math.floor(f.wx) === x && Math.floor(f.wy) === y)) bad++; if (special(x, y)) sp++; })); return { n, bad, sp, cars: V.cars().length }; });
+  t.check('places piétonnes : au moins 8 bancs et corbeilles, dont 4 sur le parvis du Mall, tous dans leur case de lot libre', pz.n >= 8 && pz.sp >= 4 && pz.bad === 0, JSON.stringify(pz));
+  t.check('circulation : au moins 60 voitures en service avec ?vie=1 (les rues du plan large ne sont plus vides)', pz.cars >= 60, `${pz.cars} voitures`);
+
   // ---------- 5. déterminisme : même ville, mêmes positions
-  const sig = async () => { const p = await L.newPage({ wait: 2500, w: 1280, h: 800, query: 'vie=1' }); await p.evaluate(START); await p.waitForTimeout(2500); const s = await p.evaluate(() => { const V = window.WSE.vie; V.rebuild(); V.S.rs = 0x9e3779b9; V.S.t = 0; V.tick(1.5, 0.05); return V.S.peds.slice(0, 100).map(q => q.e + ':' + q.s.toFixed(2)); }); await p.context().close(); return s; };
+  const sig = async () => { const p = await L.newPage({ wait: 2500, w: 1280, h: 800, query: 'vie=1' }); await p.evaluate(START); await p.waitForTimeout(2500); const s = await p.evaluate(() => { const V = window.WSE.vie; V.rebuild(); V.S.rs = 0x9e3779b9; V.S.t = 0; V.S.fr = 0; V.S.target = 0; V.tick(1.5, 0.05); return V.S.peds.slice(0, 100).map(q => q.e + ':' + q.s.toFixed(2)); }); await p.context().close(); return s; };
   const a = await sig(), b = await sig(); let same = 0; a.forEach((v, i) => { if (b[i] === v) same++; });
   t.check('déterminisme : deux parties identiques donnent les mêmes piétons (même rue, même avancement) 1,5 s après la graine', a.length >= 60 && same >= a.length * 0.95, `${same}/${a.length} identiques`);
 
