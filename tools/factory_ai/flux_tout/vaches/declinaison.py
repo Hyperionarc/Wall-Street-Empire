@@ -56,7 +56,26 @@ def masque_birefnet(flux_rgb):
     m = np.asarray(remove(flux_rgb.convert('RGB'), session=_SESSION['S'], only_mask=True)) > 127
     lab, n = ndi.label(m)
     if n > 1: m = lab == (1 + np.argmax(np.bincount(lab.ravel())[1:]))
-    return ndi.binary_fill_holes(m)
+    return m
+
+
+def nettoyer_masque(m, rgb0, bg):
+    """Audit lot 1 : (a) trous INTÉRIEURS qui sont du fond gris (boucle de queue, entre les pattes) : laissés transparents, les autres trous sont comblés ; (b) brindilles / échardes (< 5 px de large) retirées par ouverture 5x5
+    (reconstruction bornée à 2 px) ; (c) composantes isolées grises ou < 0,5 % de la silhouette retirées."""
+    chroma = rgb0.max(-1) - rgb0.min(-1); lum = rgb0.mean(-1); fond = (chroma < 16) & (np.abs(lum - bg) < 30)
+    pleins = ndi.binary_fill_holes(m); trous = pleins & ~m; lab, n = ndi.label(trous)
+    for i in range(1, n + 1):
+        z = lab == i
+        if z.sum() < 15 or fond[z].mean() < 0.6: m = m | z
+    o = ndi.binary_opening(m, structure=np.ones((5, 5)))
+    m = m & ndi.binary_dilation(o, iterations=2) if o.sum() > 0.5 * m.sum() else m
+    lab, n = ndi.label(m)
+    if n > 1:
+        aires = np.bincount(lab.ravel())[1:]; gros = aires.max()
+        for i in range(n):
+            z = lab == i + 1
+            if aires[i] < 0.005 * gros or (aires[i] < 0.2 * gros and fond[z].mean() > 0.5): m = m & ~z
+    return m
 
 
 def detourer(flux_rgb, gab_alpha_rgba, marge=3):
@@ -65,8 +84,8 @@ def detourer(flux_rgb, gab_alpha_rgba, marge=3):
     ga = np.asarray(gab_alpha_rgba)[..., 3] > 127
     rgb0 = np.asarray(flux_rgb.convert('RGB')).astype(float)
     if marge > 10:                       # poses libres (la silhouette FLUX s'écarte du gabarit) : masque d'objet BiRefNet, sans borne gabarit
-        m = masque_birefnet(flux_rgb); m = ndi.binary_erosion(m, iterations=1)
-        rgb = rgb0.copy(); inner = ndi.binary_erosion(m, iterations=2); bord = m & ~inner
+        m = masque_birefnet(flux_rgb); bg0 = float(np.median(rgb0[~ndi.binary_dilation(m, iterations=25)].mean(-1))); m = nettoyer_masque(m, rgb0, bg0); m = ndi.binary_erosion(m, iterations=1)
+        rgb = rgb0.copy(); inner = ndi.binary_erosion(m, iterations=3); bord = m & ~inner
         if bord.any():
             idx = ndi.distance_transform_edt(~inner, return_distances=False, return_indices=True); rgb[bord] = rgb[idx[0][bord], idx[1][bord]]
         al = ndi.gaussian_filter(m.astype(float), 0.7)
@@ -84,10 +103,12 @@ def detourer(flux_rgb, gab_alpha_rgba, marge=3):
         m = m & ~fond_like
     m = ndi.binary_opening(m, structure=np.ones((2, 2)))
     m |= ndi.binary_erosion(ga, iterations=2)          # l'intérieur du gabarit fait foi (pas de trou)
+    m = nettoyer_masque(m, rgb0, float(np.median(rgb0[~ndi.binary_dilation(ga, iterations=25)].mean(-1)))) if marge <= 2 else m
+    m = ndi.binary_erosion(m, iterations=1) | ndi.binary_erosion(ga, iterations=3)          # audit : érosion de 1 px du liseré, l'intérieur sûr est gardé
     al = ndi.gaussian_filter(m.astype(float), 0.7)
     rgb = rgb0.copy()
     # décontamination du liseré gris de fond sur le bord : on remplace la couleur des pixels de bord par celle de l'intérieur proche
-    inner = ndi.binary_erosion(m, iterations=2); bord = m & ~inner
+    inner = ndi.binary_erosion(m, iterations=3); bord = m & ~inner
     if bord.any():
         idx = ndi.distance_transform_edt(~inner, return_distances=False, return_indices=True)
         rgb[bord] = rgb[idx[0][bord], idx[1][bord]]

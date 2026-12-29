@@ -75,7 +75,8 @@ def empreinte(p):
 # ------------------------------------------------------------------------------------------------------------------------------ vaches
 ANATOMIE_VACHE = ("a realistic adult Holstein dairy cow, anatomically exact: four legs ending in two cloven hooves each, a full pink udder with four teats between the hind legs, "
                   "short smooth hair with natural fine sheen, a long muzzle with a moist wet nose and nostrils, a cow's eye with a dark iris and long lashes, "
-                  "two ears, a long tail with a tuft, visible hip bones and spine, healthy and sturdy")
+                  "two ears, a long tail with a tuft, visible hip bones and spine, healthy and sturdy. HEAD: always the same head, a black head with ONE narrow white blaze down the front of the face and a pink muzzle with a thin dark rim; the mouth is CLOSED, no tongue, no teeth, no drool, no saliva; "
+                  "one yellow ear tag on one ear only; the broad white patch on the flank is part of the coat pattern, not an ear or a wing")
 ROBES_TXT = {
     'r01': "classic black and white Holstein coat with sharp irregular patches, white legs and white tail tip",
     'r02': "brown and white coat with a white blaze on the face",
@@ -154,6 +155,7 @@ def prompt_terrain_texture(famille):
 BAT_TXT = [
     ('hau6_pi', "a six-storey Parisian stone apartment building, cream limestone facade, wrought-iron balconies, zinc mansard roof with dormers"),
     ('hau6', "a six-storey Parisian apartment building, facade with tall windows, wrought-iron balconies, zinc mansard roof with dormers and brick chimneys"),
+    ('hab_', "a residential apartment building with a pitched roof, many windows and balconies"),
     ('mai_', "a small single-family house with a pitched roof, windows and a front door"),
     ('mdv_', "a three-storey town building with shops or apartments, pitched roof"),
     ('rap3_', "a three-storey apartment block"), ('rap4_co', "a four-storey building with a shop on the ground floor"), ('rap4_', "a four-storey apartment block"), ('rap5_', "a five-storey apartment block"),
@@ -189,9 +191,10 @@ EXTRA_BAT = [
     ('tw', "Every window bay of the facade is IDENTICAL: a regular grid of glass panes in thin frames, all the same glass colour as in the template, DARK glass with only faint sky reflections (if the template glass is dark navy it stays deep navy blue, never light green, never turquoise, never beige), no curtains, no blinds, no colour variation from one bay to the next, "
            "no balconies. Keep the glass facade colour and the base exactly as in the template: do not turn the glass beige, brown or teal. Keep the thin antenna at the top if the template has one. "),
     ('eq_police', "Keep the lit warm-yellow window and the glass shopfront at the entrance, keep the dark canopy over the door, the blue band under the first floor and the blue flag on its pole on the roof; "
-                  "it is a civic building with a blue band along the ground floor and a blue lantern by the door, with no letters. No black triangles or stray dark shapes on the walls. "),
+                  "it is a civic building with a blue band along the ground floor, a blue rotating beacon light on a bracket above the entrance door and a round blue and white shield emblem on the wall beside the door, with no letters at all. No black triangles or stray dark shapes on the walls. "),
     ('spc_port', "The quay cranes are painted BLUE steel and stay blue steel frames with thin legs (never concrete, never beige). Keep the colourful shipping containers, each in its own colour. "
                  "The slim white lamp post stays a plain lamp post: no radar, no lattice mast, no antenna. The ground between the crane legs is the same flat quay ground, nothing is added there. "),
+    ('hab_', "All windows and curved bay windows have real glass panes with soft sky reflections, glazing bars and curtains behind them, never plain black voids. Weathering varies naturally from one part of the facade to another: only light random staining, no repeated identical rust streaks. "),
     ('mai_', "Keep every window and shutter of the template; keep the thin roof antenna. "),
 ]
 

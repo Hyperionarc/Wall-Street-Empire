@@ -306,7 +306,7 @@ def tentative(j, seed, moteur, qc_mode, avec_ref_style):
 
 def eligible(j, etat, args):
     e = etat.get(j['id'], {})
-    if e.get('statut') in ('ok', 'a_revoir', 'qc_mesure', 'brut_ok', 'ok_humain'): return False
+    if e.get('statut') in ('ok', 'a_revoir', 'qc_mesure', 'brut_ok', 'ok_humain', 'gabarit_a_refaire'): return False
     if args.pilote and not j['pilote']: return False
     if not args.pilote and j.get('option') and not args.options: return False
     if args.famille and j['famille'] != args.famille: return False
@@ -410,6 +410,7 @@ def cmd_requalifier(a):
         j = jobs.get(ident)
         if not j or (a.pilote and not j['pilote']):
             continue
+        if e.get('statut') == 'gabarit_a_refaire': continue
         meta = preparer(j); ok_x = None
         for x in e['essais']:
             if not x.get('brut'): continue

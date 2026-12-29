@@ -40,3 +40,7 @@ Estimation : ~120 bâtiments x ~120 s + ~40 vaches x ~250 s + 25 % de reprises =
 - Détecteur de fenêtres inventées : inactif sur les façades vitrées (tours, bureaux) ; la régularité des travées est tenue par le prompt et par l'oeil.
 - Robes par recoloration : bicolores propres ; unies (r03 r07 r10 r12) gardent un fantôme des taches (jobs optionnels `--options`).
 - Seuils du QC calibrés sur ~10 rendus FLUX seulement.
+
+## Audit du lot 1 (29/12) : ce qui a été corrigé et ce qui reste
+Corrigé : détourage (érosion 1 px, defringe 3 px, trous de fond gris laissés transparents, composantes grises et brindilles retirées, `composantes_grises` bloquant au QC alpha) ; prompt vache : tête unique (noire, liste étroite, mufle rose), bouche fermée, ni langue ni bave ; prompt habitat (baies vitrées avec reflets, patine variée) et commissariat (gyrophare, écusson sans lettre) ; vaches couchee_E/NE/SE, debout_E/NE, marchef0_NE régénérées.
+Reste : `tete_vache.py` + `vaches/tetes_refs.py` (position de la tête par gabarit) mesurent blanc/mufle/langue mais NE SONT PAS bloquants (mal calibrés : le héros lui-même échoue au critère « mufle rose ») ; identité de tête encore variable à l'oeil ; brindille de `vache_broute_E` non retirée ; port : gabarit à refaire (portique réel, quai, navire) avant toute régénération, statut `gabarit_a_refaire`.

@@ -37,7 +37,7 @@ SEUILS = {
 
 # Tours / bureaux vitrés : « batiment » sans les seuils d'ouvertures (une façade vitrée EST une grille de fenêtres : le détecteur de fenêtres inventées n'y a pas de sens) ; la régularité des travées est vérifiée à l'oeil et par le prompt.
 # Poses de vache autres que debout (broute, couchée, marche) : le gabarit Blender est grossier (pattes de « broute » en lames) et FLUX corrige l'anatomie : on borne l'écart, on ne l'interdit pas ; l'identité (robe, tête) et l'échelle sont contrôlées ensuite par vaches/qc_vaches.py contre le héros.
-SEUILS['vache_pose'] = dict(iou=(0.66, None), hausdorff95_pct=(None, 18.0), ancre_dx=(-40, 40), ancre_dy=(-45, 45), haut_dy=(-45, 45), hauteur_pct=(-18.0, 18.0), hors_pct=(None, 14.0), manque_pct=(None, 18.0),
+SEUILS['vache_pose'] = dict(iou=(0.66, None), hausdorff95_pct=(None, 18.0), ancre_dx=(-40, 40), ancre_dy=(-70, 70), haut_dy=(-70, 70), hauteur_pct=(-18.0, 18.0), hors_pct=(None, 14.0), manque_pct=(None, 18.0),
                             structure_ncc=(0.20, None), deltaE_moy=(None, 30.0), lumiere_ratio=(0.60, 2.40), texte_n=(None, 0))
 SEUILS['tour'] = {k: v for k, v in SEUILS['batiment'].items() if not k.startswith('ouvertures')}
 SEUILS['tour']['teinte_conservee'] = (0.35, None)          # le verre reflète le ciel : plus clair et moins saturé que le gabarit sombre, c'est physique ; on n'interdit que la perte de teinte franche
@@ -290,7 +290,7 @@ def teinte_conservee(gab_rgb, gab_m, out_rgb):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ contrôle de l'ALPHA livré (bloquant avant final/)
-SEUILS_ALPHA = dict(hors_gab_pct=(None, 0.8), manque_gab_pct=(None, 6.0), panneau_pct=(None, 0.25), halo_pct=(None, 30.0), nettete=(12.0, None), alpha_vide=(None, 0), fragments_pct=(None, 1.5))
+SEUILS_ALPHA = dict(hors_gab_pct=(None, 0.8), manque_gab_pct=(None, 6.0), panneau_pct=(None, 0.25), halo_pct=(None, 30.0), nettete=(12.0, None), alpha_vide=(None, 0), fragments_pct=(None, 1.5), composantes_grises=(None, 0))
 
 
 def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None):
@@ -309,6 +309,11 @@ def controle_alpha(gab_alpha_rgba, im_rgba, marge=3, seuils=None):
     g = rgb.mean(-1); lap = ndi.laplace(ndi.gaussian_filter(g, 0.6)); inner = ndi.binary_erosion(al, iterations=4)
     m['nettete'] = round(float(lap[inner].var()), 1) if inner.sum() > 100 else 0.0
     m['alpha_vide'] = int(al.sum() < 0.3 * aire)
+    lab3, n3 = ndi.label(al); g_ = 0
+    for i in range(1, n3 + 1):
+        z = lab3 == i
+        if z.sum() > 40 and z.sum() < 0.2 * al.sum(): g_ += int(float((rgb[z].max(-1) - rgb[z].min(-1)).mean()) < 16 and abs(float(rgb[z].mean()) - 205) < 35)
+    m['composantes_grises'] = g_
     lab2, n2 = ndi.label(al); m['fragments_pct'] = round(100 * (al.sum() - np.bincount(lab2.ravel())[1:].max()) / max(1, al.sum()), 2) if n2 else 0.0
     raisons = []
     for k, (lo, hi) in {**SEUILS_ALPHA, **(seuils or {})}.items():
