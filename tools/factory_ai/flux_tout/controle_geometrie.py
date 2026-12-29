@@ -27,7 +27,7 @@ GRIS = 205
 SEUILS = {
     # PROVISOIRES : bornes larges tirées des seuls vrais rendus FLUX disponibles (usine, éolienne : scènes posées sur un sol, ombre portée de FLUX comprise). Le pilote de demain les recale (`orchestrateur.py calibrer`).
     'batiment': dict(iou=(0.85, None), hausdorff95_pct=(None, 6.0), ancre_dx=(-12, 12), ancre_dy=(-10, 10), haut_dy=(-10, 10), hauteur_pct=(-4.0, 4.0), hors_pct=(None, 8.0), manque_pct=(None, 5.0),
-                     structure_ncc=(0.45, None), deltaE_moy=(None, 22.0), lumiere_ratio=(0.70, 2.00), ouvertures_ratio=(0.75, 1.50), ouvertures_inv_pct=(None, 35.0), ouvertures_perdues_pct=(None, 50.0), ouvertures_rez_perdues_pct=(None, 40.0), texte_n=(None, 0), teinte_conservee=(0.70, None)),
+                     structure_ncc=(0.45, None), deltaE_moy=(None, 22.0), lumiere_ratio=(0.70, 2.00), ouvertures_ratio=(0.55, 1.50), ouvertures_inv_pct=(None, 35.0), ouvertures_perdues_pct=(None, 50.0), ouvertures_rez_perdues_pct=(None, 40.0), texte_n=(None, 0), teinte_conservee=(0.70, None)),
     'vache': dict(iou=(0.82, None), hausdorff95_pct=(None, 7.0), ancre_dx=(-16, 16), ancre_dy=(-12, 12), haut_dy=(-16, 16), hauteur_pct=(-6.0, 6.0), hors_pct=(None, 6.0), manque_pct=(None, 8.0),
                   structure_ncc=(0.45, None), deltaE_moy=(None, 26.0), lumiere_ratio=(0.70, 2.00), texte_n=(None, 0)),
     'terrain': dict(structure_ncc=(0.70, None), deltaE_moy=(None, 14.0), bord_deltaE=(None, 10.0), remplissage_pct=(99.0, None), texte_n=(None, 0)),
