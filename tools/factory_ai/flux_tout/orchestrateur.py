@@ -21,7 +21,7 @@ import style_ville as SV
 T = os.environ.get('FLUX_TOUT_TRAVAIL', os.path.join(ICI, 'travail'))
 JOBS_F, ETAT_F, JOURNAL_F, LOCK_F, STOP_F = [os.path.join(T, n) for n in ('jobs.json', 'etat.json', 'journal.jsonl', 'verrou.lock', 'STOP')]
 HOME = os.path.expanduser('~')
-RENDUS_BAT = [os.environ.get('U2_RENDUS_BATIMENTS', ''), os.path.join(HOME, 'Documents', 'u2-rendus', 'batiments'), os.path.join(HOME, 'Documents', 'u2-rendus', 'batiments', 'png')]
+RENDUS_BAT = [os.environ.get('U2_RENDUS_BATIMENTS', ''), os.path.join(ICI, 'gabarits_v3'), os.path.join(HOME, 'Documents', 'u2-rendus', 'batiments'), os.path.join(HOME, 'Documents', 'u2-rendus', 'batiments', 'png')]
 RENDUS_TER = [os.environ.get('U2_RENDUS_TERRAIN', ''), os.path.join(HOME, 'Documents', 'u2-rendus', 'terrain', 'png'), os.path.join(HOME, 'Documents', 'u2-rendus', 'terrain')]
 REPO_BAT = os.path.join(REPO, 'wall-street-empire', 'assets', 'batiments_aaa'); REPO_TER = os.path.join(REPO, 'wall-street-empire', 'assets', 'terrain_aaa')
 REFS_VACHES = os.path.join(ICI, 'vaches', 'refs')
@@ -346,6 +346,24 @@ def eligible(j, etat, args):
     return True
 
 
+def migrer_gabarits_v3(jobs, etat):
+    """Port : le gabarit v3 (quai, eau, navire, deux portiques, parc de conteneurs ; flux_tout/gabarits_v3/aaa_spc_port_a.png, produit par batiments_aaa_paquet/src/blender_port_v3.py) remplace l'ancien gabarit
+    rejeté par l'audit (portiques « tables à 4 pieds »). Quand le fichier existe ET que le job est encore `gabarit_a_refaire` : source, prompt et taille du job sont mis à jour, les anciens bruts archivés dans
+    travail/avant_port_v3/, le gabarit mis en cache effacé, statut -> a_faire. Une seule fois (le statut change) ; tourne sous le verrou, au début d'une tranche : aucune course avec le lot en cours."""
+    ident = 'aaa_spc_port_a'; f = os.path.join(ICI, 'gabarits_v3', ident + '.png'); e = etat.get(ident)
+    j = next((x for x in jobs if x['id'] == ident), None)
+    if not (os.path.exists(f) and e and e.get('statut') == 'gabarit_a_refaire' and j): return False
+    from PIL import Image
+    j['src'] = [f] + [x for x in j['src'] if x != f]; j['prompt'] = SV.prompt_batiment('spc_port_a', 1); j['wh'] = list(dims_prevues(Image.open(f).size, 'batiment'))
+    arch = os.path.join(T, 'avant_port_v3'); os.makedirs(arch, exist_ok=True)
+    for pat in (f'brut/{ident}_s*', f'candidats/{ident}_s*', f'rejets/{ident}_s*', f'final/{ident}.png', f'final_hd/{ident}.png'):
+        for x in glob.glob(os.path.join(T, pat)): shutil.move(x, os.path.join(arch, os.path.basename(x)))
+    for x in glob.glob(os.path.join(T, 'gabarits', ident + '_gab*')): os.remove(x)
+    ecrit_json(os.path.join(arch, 'etat_ancien.json'), e); etat[ident] = dict(statut='a_faire', essais=[])
+    ecrit_json(JOBS_F, jobs); journal(evt='migration_gabarit_v3', job=ident, wh=j['wh'])
+    print(f'{ident} : gabarit v3 pris en compte ({j["wh"][0]}x{j["wh"][1]}), statut a_faire (anciens essais : travail/avant_port_v3/)', flush=True); return True
+
+
 def cmd_run(a):
     os.makedirs(T, exist_ok=True); lock = open(LOCK_F, 'w')
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -356,6 +374,7 @@ def cmd_run(a):
     for f in glob.glob(os.path.join(T, 'brut', '*.tmp.png')) + glob.glob(os.path.join(T, '*', '*.tmp.png')): os.remove(f)       # restes d'une coupure
     if os.path.exists(STOP_F) and not a.garde_stop: os.remove(STOP_F)
     jobs = lit_json(JOBS_F, None) or construire_jobs(); ecrit_json(JOBS_F, jobs); etat = lit_json(ETAT_F, {})
+    if migrer_gabarits_v3(jobs, etat): ecrit_json(ETAT_F, etat)
     moteur = {'factice': moteur_factice, 'diffusers': moteur_diffusers}.get(a.moteur, moteur_mflux)
     qc_mode = 'strict' if a.qc in ('auto', 'strict') else 'mesure'       # BLOQUANT par défaut, pilote compris (audit du 29/12)
     if a.moteur == 'diffusers':           # textes de TOUS les jobs éligibles encodés d'abord (l'encodeur est libéré ensuite), puis le transformeur reste en mémoire
