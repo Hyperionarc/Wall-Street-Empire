@@ -12,8 +12,8 @@ Familles actives par défaut avec `?rendu=aaa` : habitat, commerces_coin, bureau
 
 | famille FLUX | ok | a_revoir | a_faire |
 |---|---|---|---|
-| bureaux | 1 | 0 | 6 |
-| commerces | 5 | 9 | 1 |
+| bureaux | 2 | 0 | 5 |
+| commerces | 5 | 10 | 0 |
 | equipements | 0 | 0 | 19 |
 | habitat | 1 | 0 | 65 |
 | speciaux | 0 | 0 | 26 |
@@ -25,6 +25,7 @@ Familles actives par défaut avec `?rendu=aaa` : habitat, commerces_coin, bureau
 |---|---|---|---|---|---|---|---|
 | aaa_bou3_c | commerces_coin | 7.5 GARDER | -10.3 | -0.2 | 0.986 | OUI |  |
 | aaa_bou3_d | commerces_coin | 6.5 RETOUCHER | -10.3 | -11.7 | 0.971 | non | verdict RETOUCHER; sprite modifié après l'audit (image du 29/12 20:14, audit du 12-29 13:33) : à re-auditer |
+| aaa_bur4_a | bureaux | 7.5 GARDER | -10.3 | -14.0 | 0.983 | non | sprite modifié après l'audit (image du 29/12 21:41, audit du 12-29 03:01) : à re-auditer |
 | aaa_bur4_c | bureaux | aucun | -9.6 | 2.3 | 0.994 | non | pas d'audit indépendant (candidat) |
 | aaa_eq_agence_a | commerces_equip | 4.5 REGENERER | -10.3 | 13.1 | 0.983 | non | audit 4.5 < 6.5; verdict REGENERER; sprite modifié après l'audit (image du 29/12 20:28, audit du 12-29 13:33) : à re-auditer |
 | aaa_eq_mall_a | commerces_equip | 6.5 RETOUCHER | -8.1 | -23.2 | 0.988 | non | verdict RETOUCHER; sprite modifié après l'audit (image du 29/12 20:56, audit du 12-29 13:33) : à re-auditer |
@@ -50,7 +51,7 @@ Familles actives par défaut avec `?rendu=aaa` : habitat, commerces_coin, bureau
 | variante_habitat | imm_n1e | rap5_pi_a | habitat | blender | oui |
 | variante_habitat | hlm | res5_ba_a | habitat | blender | oui |
 | variante_habitat | rmod | res5_lo_a | habitat | blender | oui |
-| variante_habitat | bur_v | bur4_a | bureaux | blender | oui |
+| variante_habitat | bur_v | bur4_a | bureaux | blender (flux candidat) | oui |
 | variante_habitat | cube | mai_cube_b | habitat | blender | oui |
 | variante_habitat | mai_n3 | mai_cube_c | habitat | blender | oui |
 | variante_habitat | mai_a | mai_cr_a | habitat | blender | oui |

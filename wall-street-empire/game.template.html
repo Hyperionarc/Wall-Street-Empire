@@ -1766,6 +1766,9 @@ body.cmp .hud-in .stats{flex:1 1 auto}
     <h3>CARTE</h3>
     <p class="note">Calque d'implantation (fréquentation, foncier, demande…) et transparence des bâtiments placés devant.</p>
     <div class="actions" id="vnMapBox"></div>
+    <h3>QUALITÉ GRAPHIQUE</h3>
+    <p class="note">Ombres au sol du rendu amélioré. En « Auto », le jeu baisse tout seul d'un cran si les images deviennent lentes et s'en souvient.</p>
+    <div class="seg2" id="vnQual"><button class="btn sec" data-q="3" type="button">Élevée</button><button class="btn sec" data-q="2" type="button">Standard</button><button class="btn sec" data-q="1" type="button">Légère</button><button class="btn sec" data-q="0" type="button">Minimale</button><button class="btn sec" data-q="auto" type="button" id="vnQualAuto">Auto : oui</button></div>
     <h3>ÉVÉNEMENTS ALÉATOIRES</h3>
     <p class="note">Grèves, krachs, incendies, opportunités... Une décision à prendre tous les 20 à 35 jours.</p>
     <div class="seg2" id="evtoggle"><button class="btn sec" data-ev2="1">Oui</button><button class="btn sec" data-ev2="0">Non</button></div>
@@ -2151,7 +2154,27 @@ const RENDU = (() => {
   Object.keys(IND).forEach(k => { const v = p ? p.get(k) : null; R[k] = v === IND[k][0] ? true : v === IND[k][1] ? false : (mode === 'aaa' && DEF[k]); });
   R.batSpe = !!(p && p.get('batiments') === 'aaa');   // sprites d'équipements et de bâtiments spéciaux : seulement si demandés explicitement
   R.fluxTout = !!(p && p.get('flux') === 'tout'); if (R.fluxTout) R.flux = true;
+  R.gisAaa = !!(p && p.get('gisements') === 'aaa');   // audit du 29/12 : 22 minerais pour 7 tuiles de sol = illisible ; par défaut les gisements gardent leur sprite par minerai (distinct) ; ?gisements=aaa = tuiles de sol AAA
   return R;
+})();
+/* ---------- QUALITÉ GRAPHIQUE (ombres au sol AAA) : 0 Minimale (aucune ombre au sol AAA), 1 Légère (une seule teinte d'ombre), 2 Standard (défaut : contacts réduits, coupés en vue large), 3 Élevée (tout, dès z 0,35) ----------
+   Gouverneur : si le temps entre deux images dépasse 28 ms (40 ms en Légère) pendant 2,5 s, le niveau baisse d'un cran ; le niveau est mémorisé (localStorage wse-qualite) et réglable dans Menu > Réglages et partie.
+   Jamais actif sous automate (navigator.webdriver : captures et tests) sauf ?qualite=auto. ?qualite=0..3 force un niveau et coupe le gouverneur. ?rendu=ancien : sans effet (terAO n'est jamais appelé). */
+const QUAL = (() => {
+  const Q = { lvl: 2, auto: true, names: ['Minimale', 'Légère', 'Standard', 'Élevée'], ema: 0, over: 0, last: 0, t0: 0, forced: false };
+  let p = null; try { p = new URLSearchParams(location.search); } catch (e) {}
+  try { const st = JSON.parse(localStorage.getItem('wse-qualite') || 'null'); if (st && st.lvl >= 0 && st.lvl <= 3) { Q.lvl = st.lvl | 0; Q.auto = st.auto !== false; } } catch (e) { /* facultatif */ }
+  const u = p ? p.get('qualite') : null; if (u != null && /^[0-3]$/.test(u)) { Q.lvl = +u; Q.auto = false; Q.forced = true; }
+  Q.on = Q.auto && !Q.forced && (u === 'auto' || !(typeof navigator !== 'undefined' && navigator.webdriver));
+  Q.save = () => { try { localStorage.setItem('wse-qualite', JSON.stringify({ lvl: Q.lvl, auto: Q.auto })); } catch (e) { /* facultatif */ } };
+  Q.set = (l, auto) => { Q.lvl = Math.max(0, Math.min(3, l | 0)); if (auto != null) Q.auto = !!auto; Q.on = Q.auto && !Q.forced && (u === 'auto' || !(typeof navigator !== 'undefined' && navigator.webdriver)); Q.over = 0; Q.t0 = performance.now(); Q.save(); };
+  Q.tick = now => {   // appelé à chaque image : moyenne glissante de l'intervalle entre images
+    const d = now - Q.last; Q.last = now; if (!Q.on || !(d > 0) || d > 250 || document.visibilityState === 'hidden') { Q.over = 0; return; }   // pause, onglet caché, chargement : on ne compte pas
+    Q.ema = Q.ema ? Q.ema * 0.88 + d * 0.12 : d; if (!Q.t0) Q.t0 = now; if (now - Q.t0 < 6000) return;   // 6 s de grâce (cuisson du sol, chargement des tuiles)
+    const thr = Q.lvl <= 1 ? 40 : 28;
+    if (Q.lvl > 0 && Q.ema > thr) { Q.over += d; if (Q.over > 2500) { Q.set(Q.lvl - 1); try { say('Qualité graphique abaissée automatiquement : ' + Q.names[Q.lvl] + ' (réglable dans Menu > Réglages et partie).'); } catch (e) { /* facultatif */ } } } else Q.over = Math.max(0, Q.over - d);
+  };
+  return Q;
 })();
 /* Nouvelles fermes d'élevage (cochons, poulets, bovins) : sprites 3D rendus à la projection du jeu, posés sur une emprise 6×6 (losange de 960 px pour 6 cases, 160 px par case),
    avec leur coupe intérieure. INTERRUPTEUR : ELEV_NV = true (nouveau rendu 6×6) ou false (ancien rendu 2×2, tout comme avant). Se règle au build (WSE_ELEVAGES=ancien python3 wall-street-empire/tools/build.py)
@@ -20705,7 +20728,7 @@ const TER_LOT = { beton: 9, pave: 9, asphalte: 6, esplanade: 6, hopital: 5 };   
 const TER_DIR = 'assets/terrain_aaa_v2/', TER_DIR0 = 'assets/terrain_aaa/';   // v2 d'abord (herbe refaite, palette réchauffée, lieux) ; repli sur la v1 pour toute tuile absente de la v2
 const TER_GISF = ['houille', 'roche', 'rouille', 'cuivre', 'or', 'sable', 'petrole'], TER_CHF = ['nu', 'ble_vert', 'ble_mur', 'mais', 'colza', 'plantation', 'vigne'];
 const TER_GISM = { coal: 'houille', graphite: 'houille', gravel: 'roche', limestone: 'roche', silica: 'roche', salt: 'roche', potash: 'roche', phosphate: 'roche', lithium: 'roche', sulfur: 'roche', rare: 'roche', chrome: 'roche', nickel: 'roche', zinc: 'roche', iron: 'rouille', bauxite: 'rouille', clay: 'rouille', copper: 'cuivre', gold: 'or', sand: 'sable', oil: 'petrole', gas: 'petrole' };
-const TER_ALL = [], TER_SET = new Set(); if (TER_AAA) { for (const n in TER_NV) for (let v = 0; v < TER_NV[n]; v++) TER_ALL.push('ta_' + n + '_' + v); [['herbe', 6], ['terre', 4], ['gravier', 4], ['beton', 9], ['pave', 9], ['asphalte', 6], ['esplanade', 6], ['hopital', 5]].forEach(q => { for (let v = 0; v < q[1]; v++) TER_ALL.push('ta_' + q[0] + '_' + v); }); TER_GISF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_gis_' + f + '_' + v); }); GT_NAMES.push.apply(GT_NAMES, TER_ALL); TER_CHF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_champ_' + f + '_' + v); }); TER_ALL.forEach(n => TER_SET.add(n)); }
+const TER_ALL = [], TER_SET = new Set(); if (TER_AAA) { for (const n in TER_NV) for (let v = 0; v < TER_NV[n]; v++) TER_ALL.push('ta_' + n + '_' + v); [['herbe', 6], ['terre', 4], ['gravier', 4], ['beton', 9], ['pave', 9], ['asphalte', 6], ['esplanade', 6], ['hopital', 5]].forEach(q => { for (let v = 0; v < q[1]; v++) TER_ALL.push('ta_' + q[0] + '_' + v); }); if (RENDU.gisAaa) TER_GISF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_gis_' + f + '_' + v); }); GT_NAMES.push.apply(GT_NAMES, TER_ALL); TER_CHF.forEach(f => { for (let v = 0; v < 2; v++) TER_ALL.push('ta_champ_' + f + '_' + v); }); TER_ALL.forEach(n => TER_SET.add(n)); }
 const TER_V1_RE = /^ta_(gis|champ)_/;   // gisements et champs n'existent qu'en v1 (assets/terrain_aaa) : on y va directement, sans 404 de repli
 const terOk = n => {   // tuile prête ? (chargée à la première demande : seules les tuiles réellement visibles sont téléchargées)
   if (typeof P2_IMG === 'undefined' || !TER_SET.has(n)) return false; let e = P2_IMG[n];
@@ -20855,51 +20878,65 @@ function terSilOf(im) {   // silhouette uniforme (alpha du sprite, teinte d'ombr
   const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgb(22,24,44)'; g.fillRect(0, 0, c.width, c.height); TER_SILC.set(im, c); return c;
 }
 function terShadowImg(im, bx, by, dx, dy, w, h, al) {   // ombre portée d'un sprite posé (arbre, rocher) : silhouette cisaillée par la hauteur depuis son pied (bx, by) ; v3 : même axe que les arêtes d'ombre des bâtiments (axe iso, ~26 degrés), longueur et opacité variées, tronc raccordé au pied
+  if (QUAL.lvl <= 1 || z < (QUAL.lvl >= 3 ? 0.3 : 1.0)) return;   // pas d'ombre d'arbre en qualité Légère ; en Standard seulement de près (z >= 1) ; en Élevée dès z 0,3 (silhouette cisaillée par arbre et par image : coûteuse)
   const sc = im && terSilOf(im); if (!sc) return; const vr = (Math.sin(bx * 12.9898 + by * 78.233) * 43758.5453) % 1, f = 0.8 + 0.4 * Math.abs(vr), SU = 0.1143, kx = SU * 66 / 8.99 * f, ky = SU * 33 / 8.99 * f, H = Math.min(h, by - dy);
   ctx.save(); ctx.globalAlpha *= al * 0.55; ctx.fillStyle = 'rgb(22,24,44)'; ctx.beginPath(); ctx.ellipse(bx + w * 0.07, by + 1, w * 0.22, w * 0.085, 0, 0, 7); ctx.fill(); ctx.restore();   // ombre de contact (pied)
   ctx.save(); ctx.globalAlpha *= al * 0.8; ctx.strokeStyle = 'rgb(22,24,44)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2.2, w * 0.07); ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + kx * H * 0.5, by + ky * H * 0.5); ctx.stroke(); ctx.restore();   // ombre du tronc : relie le pied à celle de la couronne
   ctx.save(); ctx.transform(1, 0, -kx, -ky, kx * by, (1 + ky) * by); ctx.globalAlpha *= al * (0.85 + 0.3 * Math.abs(vr)); ctx.drawImage(sc, 0, 0, sc.width, sc.height * Math.min(1, Math.max(0.05, (by - dy) / h)), dx, dy, w, H); ctx.restore();
 }
 function terAO(vr) {   // ombres portées au sol (soleil du jeu : propagation (0,80 ; 0,35 ; -0,70) -> par mètre de hauteur 0,114 case en u et -0,050 en v) + occlusion de contact au pied de chaque bâtiment
-  const seen = new Set(), e = Array.from({ length: 16 }, (_, i) => 0.015 + 0.19 * Math.pow(1 - i / 16, 1.5)), SU = 0.1143, SV = -0.05, items = [];
+  // v5 (audit du 29/12) : (1) un sprite ANCIEN (sans silhouette retenue par terSS) n'a plus d'enveloppe géante tirée de sa hauteur de repli : ombre plafonnée à la moitié de son emprise ; (2) les couches de contact sont regroupées (un seul fill par couche pour tous les bâtiments de l'image) et allégées par zoom et par niveau de qualité (QUAL) : ~22 fill par bâtiment avant, ~10 par image maintenant.
+  const L = QUAL.lvl; if (L <= 0 || z < 0.2) return;
+  const seen = new Set(), SU = 0.1143, SV = -0.05, items = [];
   eachVisible(vr, (x, y) => {
     const rc = S.grid[idx(x, y)]; if (!rc || rc.t === 'road' || rc.t === 'pylon' || rc.t === 'cable' || rc.t === 'pipeline') return;
     const a = anchorOf(rc); if (!a || seen.has(a) || a.t === 'road') return; seen.add(a);
     if ((a.t === 'npc' && (a.k === 'park' || a.k === 'mon')) || (typeof farmOn === 'function' && farmOn(a)) || monMulti(a) || isMall(a)) return;
     items.push(a);
   });
+  const lo_z = z < 0.6, flat = L <= 1 || lo_z, sil = (L >= 3 && z >= 0.35) || (L === 2 && z >= 1.0), full = L >= 3 && z >= 0.35;   // flat : une seule teinte d'ombre, un seul fill pour tous les bâtiments
+  const iq = (q, x0, y0, x1, y1) => { const A = iso(x0, y0), B = iso(x1, y0), Cc = iso(x1, y1), D = iso(x0, y1); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(Cc.x, Cc.y); ctx.lineTo(D.x, D.y); ctx.closePath(); };
   ctx.save();
+  const hullOf = (a, w, h, Hm) => {
+    const dx = SU * Hm, dy = SV * Hm, C = [[a.x, a.y], [a.x + w, a.y], [a.x + w, a.y + h], [a.x, a.y + h]], P = [];
+    C.forEach(c => { P.push(iso(c[0], c[1])); P.push(iso(c[0] + dx, c[1] + dy)); });
+    P.sort((m, n) => m.x - n.x || m.y - n.y); const cr = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x), lo = [], up = [];
+    P.forEach(p => { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); });
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    return { hull: lo.slice(0, -1).concat(up.slice(0, -1)), dx, dy };
+  };
+  const path = hull => { hull.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); };
+  const flatH = [], flatC = [];   // enveloppes à fond uni (tout l'écran en un fill) : normales / plafonnées
   items.forEach(a => {
     const w = a.w || 1, h = a.h || 1, gy = iso(a.x + w / 2, a.y + h / 2).y; let Hm = Number.isFinite(a._top) ? (gy - a._top) / 8.09 * 0.9 : (a.floors ? a.floors * 3.3 : 8);
     Hm = Math.max(0, Math.min(Hm, 42));
     const ss = a._ss, sc = ss && ss.im && terSilOf(ss.im), yTop = iso(a.x, a.y).y, H0 = (w + h) * 16.5 / 8.99;   // v2 : au-dessus de la parcelle, l'ombre suit la silhouette réelle du sprite (cisaillement par la hauteur) ; l'enveloppe convexe ne couvre plus que la base (H0)
-    const capped = !!sc && Hm > H0 + 1, HmH = capped ? H0 : Hm;
-    if (HmH >= 3 || capped) {   // ombre portée : enveloppe convexe de l'emprise et de sa translatée, dégradé vers l'extrémité
-      const Hm = HmH, dx = SU * Hm, dy = SV * Hm, C = [[a.x, a.y], [a.x + w, a.y], [a.x + w, a.y + h], [a.x, a.y + h]], P = [];
-      C.forEach(c => { P.push(iso(c[0], c[1])); P.push(iso(c[0] + dx, c[1] + dy)); });
-      P.sort((m, n) => m.x - n.x || m.y - n.y); const cr = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x), lo = [], up = [];
-      P.forEach(p => { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); });
-      for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
-      const hull = lo.slice(0, -1).concat(up.slice(0, -1)), c0 = iso(a.x + w / 2, a.y + h / 2), c1 = iso(a.x + w / 2 + dx, a.y + h / 2 + dy), gr = ctx.createLinearGradient(c0.x, c0.y, c1.x, c1.y);
-      if (capped) { gr.addColorStop(0, 'rgba(22,24,44,.25)'); gr.addColorStop(1, 'rgba(22,24,44,.17)'); } else { gr.addColorStop(0, 'rgba(22,24,44,.27)'); gr.addColorStop(0.7, 'rgba(22,24,44,.17)'); gr.addColorStop(1, 'rgba(22,24,44,.05)'); }
-      ctx.fillStyle = gr; ctx.beginPath(); hull.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.fill();
+    const capped = !!sc && Hm > H0 + 1, old = !sc, HmH = capped ? H0 : old ? Math.min(Hm, H0 * 0.5) : Hm;   // old : sprite ancien (aucune silhouette) : ombre courte, jamais tirée de sa hauteur dessinée
+    if (HmH >= 3 || capped || (old && HmH >= 1.5)) {   // ombre portée : enveloppe convexe de l'emprise et de sa translatée, dégradé vers l'extrémité
+      const o = hullOf(a, w, h, HmH);
+      if (flat) { (capped || old ? flatC : flatH).push(o.hull); }
+      else {
+        const c0 = iso(a.x + w / 2, a.y + h / 2), c1 = iso(a.x + w / 2 + o.dx, a.y + h / 2 + o.dy), gr = ctx.createLinearGradient(c0.x, c0.y, c1.x, c1.y);
+        if (capped) { gr.addColorStop(0, 'rgba(22,24,44,.25)'); gr.addColorStop(1, 'rgba(22,24,44,.17)'); } else if (old) { gr.addColorStop(0, 'rgba(22,24,44,.2)'); gr.addColorStop(1, 'rgba(22,24,44,.08)'); } else { gr.addColorStop(0, 'rgba(22,24,44,.27)'); gr.addColorStop(0.7, 'rgba(22,24,44,.17)'); gr.addColorStop(1, 'rgba(22,24,44,.05)'); }
+        ctx.fillStyle = gr; ctx.beginPath(); path(o.hull); ctx.fill();
+      }
     }
-    if (sc && yTop > ss.y + 2) {   // silhouette : pixel à h px au-dessus du centre de l'emprise -> décalage au sol (1,2 h ; 0,236 h) en px écran (soleil du jeu, 8,99 px par mètre)
-      const gy = iso(a.x + w / 2, a.y + h / 2).y, kx = (SU - SV) * 66 / 8.99, ky = (SU + SV) * 33 / 8.99, cut = Math.min(1, (yTop - ss.y) / ss.h);
-      ctx.save(); ctx.transform(1, 0, -kx, -ky, kx * gy, (1 + ky) * gy); ctx.globalAlpha = 0.24;
+    if (sil && sc && yTop > ss.y + 2) {   // silhouette : pixel à h px au-dessus du centre de l'emprise -> décalage au sol (1,2 h ; 0,236 h) en px écran (soleil du jeu, 8,99 px par mètre)
+      const gy2 = iso(a.x + w / 2, a.y + h / 2).y, kx = (SU - SV) * 66 / 8.99, ky = (SU + SV) * 33 / 8.99, cut = Math.min(1, (yTop - ss.y) / ss.h);
+      ctx.save(); ctx.transform(1, 0, -kx, -ky, kx * gy2, (1 + ky) * gy2); ctx.globalAlpha = 0.24;
       ctx.drawImage(sc, 0, 0, sc.width, sc.height * cut, ss.x, ss.y, ss.w, ss.h * cut); ctx.restore();
     }
-    for (let i = 0; i < 6; i++) {   // v4 : occlusion de contact serrée au pied des murs (0,08 case, ~0,3 d'opacité au contact)
-      const q = 0.012 + 0.07 * Math.pow(1 - i / 6, 1.5), x0 = a.x - q + 0.03, y0 = a.y - q - 0.015, x1 = a.x + w + q + 0.03, y1 = a.y + h + q - 0.015;
-      ctx.fillStyle = 'rgba(28,24,30,0.05)'; ctx.beginPath(); const A = iso(x0, y0), B = iso(x1, y0), Cc = iso(x1, y1), D = iso(x0, y1);
-      ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(Cc.x, Cc.y); ctx.lineTo(D.x, D.y); ctx.closePath(); ctx.fill();
-    }
-    for (let i = 0; i < e.length; i++) {   // contact : 7 couches, ~0,5 d'opacité cumulée au pied
-      const q = e[i], x0 = a.x - q + 0.06, y0 = a.y - q - 0.03, x1 = a.x + w + q + 0.06, y1 = a.y + h + q - 0.03;
-      ctx.fillStyle = 'rgba(30,27,36,' + (i === e.length - 1 ? 0.04 : 0.017) + ')'; ctx.beginPath(); const A = iso(x0, y0), B = iso(x1, y0), Cc = iso(x1, y1), D = iso(x0, y1);
-      ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(Cc.x, Cc.y); ctx.lineTo(D.x, D.y); ctx.closePath(); ctx.fill();
-    }
   });
+  if (flatH.length) { ctx.fillStyle = 'rgba(22,24,44,.2)'; ctx.beginPath(); flatH.forEach(path); ctx.fill(); }
+  if (flatC.length) { ctx.fillStyle = 'rgba(22,24,44,.2)'; ctx.beginPath(); flatC.forEach(path); ctx.fill(); }
+  // occlusion de contact : couches imbriquées, UN fill par couche pour tous les bâtiments (chemin unique)
+  if (L >= 2 && z >= 0.35) {
+    const tight = full ? [0, 1, 2, 3, 4, 5].map(i => [0.012 + 0.07 * Math.pow(1 - i / 6, 1.5), 0.05]) : z >= 0.6 ? [0, 2, 4].map(i => [0.012 + 0.07 * Math.pow(1 - i / 6, 1.5), 0.085]) : [[0.03, 0.14]];
+    const e = Array.from({ length: 16 }, (_, i) => 0.015 + 0.19 * Math.pow(1 - i / 16, 1.5));
+    const cont = full ? e.map((q, i) => [q, i === 15 ? 0.04 : 0.017]) : z >= 0.6 ? [0, 3, 6, 9, 12, 15].map(i => [e[i], i === 15 ? 0.04 : 0.05]) : [[e[4], 0.06], [e[15], 0.04]];
+    tight.forEach(l => { const q = l[0]; ctx.fillStyle = 'rgba(28,24,30,' + l[1] + ')'; ctx.beginPath(); items.forEach(a => iq(q, a.x - q + 0.03, a.y - q - 0.015, a.x + (a.w || 1) + q + 0.03, a.y + (a.h || 1) + q - 0.015)); ctx.fill(); });
+    cont.forEach(l => { const q = l[0]; ctx.fillStyle = 'rgba(30,27,36,' + l[1] + ')'; ctx.beginPath(); items.forEach(a => iq(q, a.x - q + 0.06, a.y - q - 0.03, a.x + (a.w || 1) + q + 0.06, a.y + (a.h || 1) + q - 0.03)); ctx.fill(); });
+  }
   ctx.restore();
 }
 function terRoad(x, y, m) {   // nom de la tuile de route AAA (variante par aléa ; passage piéton au milieu d'un îlot, espacé) ou null
@@ -20936,7 +20973,7 @@ function terLot(x, y) {   // matière de parcelle : îlots cohérents (bruit lis
   return terOk(n) ? n : null;
 }
 function terGis(k, x, y) {   // sol de gisement AAA (butte de blocs 3D) : famille par minerai, variante par aléa ; null tant que la tuile n'est pas chargée
-  const f = TER_GISM[k]; if (!f) return null; const n = 'ta_gis_' + f + '_' + Math.floor(hash(x, y, 137) * 2); return terOk(n) ? n : null;
+  const f = RENDU.gisAaa && TER_GISM[k]; if (!f) return null; const n = 'ta_gis_' + f + '_' + Math.floor(hash(x, y, 137) * 2); return terOk(n) ? n : null;
 }
 function terChamp(d) {   // parcelle cultivée AAA selon la culture et la phase du calendrier (rangs, plants 3D) ; null si la tuile n'est pas prête
   const k = d.k, st = AGC[k] ? (d.st || agStage({ g: k })) : null; let f = null;
@@ -22512,8 +22549,8 @@ function drawHouse(a, p, now, grow) {
   const tr = PP(x + 0.2, y + 0.82, 0); ctx.fillStyle = '#6b4a2a'; ctx.fillRect(tr[0] - 1.5, tr[1] - 12, 3, 12); ctx.fillStyle = variant % 2 ? '#2f7a45' : '#3f9a55'; ctx.beginPath(); ctx.arc(tr[0], tr[1] - 17, 9, 0, 7); ctx.fill();
   a._top = PP(hx, hy + hh, rz + pk)[1] - 6;
 }
-function roofTop(a, p, now) {
-  if (a.lm) return;
+function roofTop(a, p, now, hs) {   // objets de toit dessinés en primitives à a._top + 26 : calés sur l'ancien sprite ; un sprite AAA (Blender) porte déjà ses propres équipements de toit et sa marge transparente n'est pas celle de l'ancien : le mât flotterait (audit du 29/12)
+  if (a.lm || (hs && /^aaa_/.test(hs.key || ''))) return;
   const f = lvFloors(a), k = Math.floor(a.seed * 997) % 6, cx = p.x, ry = a._top + 26;
   const box = (dx, dy, bw, bh, col) => { ctx.fillStyle = shade(col, 0.82); ctx.fillRect(cx + dx - bw / 2, ry + dy - bh, bw, bh); ctx.fillStyle = shade(col, 1.1); ctx.fillRect(cx + dx - bw / 2, ry + dy - bh, bw, 4); };
   if (f >= 30) { box(0, 0, 44, 22, '#9aa4c0'); ctx.strokeStyle = '#cfd6ee'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx, ry - 22); ctx.lineTo(cx, ry - 70); ctx.stroke(); if (Math.sin(now / 400 + a.seed * 7) > 0) { ctx.fillStyle = '#ff5a5f'; ctx.beginPath(); ctx.arc(cx, ry - 72, 3.5, 0, 7); ctx.fill(); } return; }
@@ -22564,13 +22601,13 @@ function drawTileOf(a, x, y, ox, oy, o) {
   } else if (a.t === 'npc') {
     const k = Math.floor(a.seed * 997), name = a.k === 'res' ? 'res' + (k % 9) : ['tech0', 'tech1', 'bank0'][k % 3], s = SP[name];
     const by = p.y - 27, hs = citySpr(a);
-    if (hs) { const q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y, q.w, q.h); a._top = q.y; terSS(a, hs.im, q.x, q.y, q.w, q.h); roofTop(a, p, o.now); }
+    if (hs) { const q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y, q.w, q.h); a._top = q.y; terSS(a, hs.im, q.x, q.y, q.w, q.h); roofTop(a, p, o.now, hs); }
     else if (s) for (let i = 0; i < a.floors; i++) {
       const sc = a.lm ? 1 - i * 0.0095 : 1;
       ctx.drawImage(ATLAS, s[0], s[1], s[2], s[3], p.x - s[2] * sc / 2, by + s[3] * (1 - sc) - i * FH, s[2] * sc, s[3] * sc);
     }
     if (!hs) { a._top = by - (a.floors - 1) * FH; roofTop(a, p, o.now); }
-    if (a.lm) {
+    if (a.lm && !(hs && /^aaa_/.test(hs.key || ''))) {
       ctx.strokeStyle = '#f2b84b'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p.x, a._top + 30); ctx.lineTo(p.x, a._top - 50); ctx.stroke();
       ctx.shadowColor = '#ff5a5f'; ctx.shadowBlur = 12; ctx.fillStyle = '#ff5a5f'; ctx.beginPath(); ctx.arc(p.x, a._top - 52, 4, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
     }
@@ -22596,7 +22633,7 @@ function drawTileOf(a, x, y, ox, oy, o) {
     else if (vw || vl) a._top = vvDraw(vw ? 'chantier_petit' : vl, p, 1, null, [1, 1]);
     else if (hs) { const q = cityBox(hs, p); ctx.drawImage(hs.im, q.x, q.y + (1 - grow) * 30, q.w, q.h * grow); a._top = q.y; if (grow >= 1) terSS(a, hs.im, q.x, q.y, q.w, q.h); }
     else { for (let i = 0; i < floors; i++) blit(name, bx, by - i * FH); a._top = by - (floors - 1) * FH; }
-    if (!vw && !vl && !bd) roofTop(a, p, o.now);
+    if (!vw && !vl && !bd) roofTop(a, p, o.now, hs);
     if (a.works) drawWorksOver(a, p, bx, by, floors, o.now);
   } else {
     const hdx = P2_EXT[a.t] && P2_IMG[P2_EXT[a.t]] && P2_IMG[P2_EXT[a.t]].ok, name = hdx ? null : tileSprite(a, ox, oy), s = name && SP[name];   // passe 57 : extracteur en HD, plus de bloc de l'atlas dessous (il débordait sur les cases voisines)
@@ -23711,6 +23748,7 @@ function frame(now) {
   if (S && now - (frame.tipT || 0) > 120) { frame.tipT = now; try { updateSiteTip(); } catch (e) {} }
   requestAnimationFrame(frame);
   if (!S) return;
+  QUAL.tick(now);   // gouverneur de qualité graphique (n'agit que si les images sont lentes, jamais sous automate)
   const dt = Math.min(0.1, (now - (frame.last || now)) / 1000); frame.last = now;
   if (speed) { frame.acc = (frame.acc || 0) + dt * 1000 * (speed === 3 ? 3 : 1); let g = 0; while (frame.acc >= dayMs() && g++ < 5) { frame.acc -= dayMs(); step(); } }
   updateCars(dt); updateShips(dt);
@@ -26795,7 +26833,7 @@ Object.keys(P2HD).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, o
    entrées P2DIM calculées par tools/sprites_procedural/pack_chantier_v2.py. */
 const CN2_ON = RENDU.cn;   // ?rendu=aaa (défaut) ou ?cn=v2 ; éteint par ?rendu=ancien ou ?cn=ancien
 const CN2_DIM = { chantier_naval_v2: [1200, 912, 6, 6, 1194, 905, 6, 1194, 570.4, 1.0, -1, -1], chantier_remorqueur_v3: [610, 355, 68, 6, 585, 299, 6.1, 603.9, 202.2, 1.0, -1, -1], chantier_ponton_v3: [1200, 850, 123, 6, 1164, 778, 6, 1194, 522.0, 1.0, -1, -1], chantier_travelift_v3: [408, 348, 25, 6, 382, 341, 6, 402, 244.9, 1.0, -1, -1], coque_yacht_3_v3: [614, 334, 77, 6, 573, 292, 6, 608, 200.4, 1.0, -1, -1], coque_yacht_4_v3: [614, 333, 77, 6, 573, 292, 6, 608, 200.2, 1.0, -1, -1] };
-if (CN2_ON) Object.keys(CN2_DIM).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; P2DIM[n] = CN2_DIM[n]; im.onload = () => { e.ok = true; }; im.src = '../assets/phase2_hd/' + n + '.png'; });
+if (CN2_ON) Object.keys(CN2_DIM).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; P2DIM[n] = CN2_DIM[n]; im.onload = () => { e.ok = true; }; im.onerror = () => { if (!e.fb) { e.fb = 1; im.src = '../assets/phase2_hd/' + n + '.png'; } }; im.src = 'assets/chantier_naval_v2/' + n + '.png'; });   // copie sous wall-street-empire/assets (servie en ligne, comprise dans l'image Docker) ; repli sur assets/phase2_hd à la racine du dépôt
 // Grille stricte : le centre de la dalle détecté au build (rangée la plus large) est parfois une avancée de toit ou un auvent, très au-dessus du sol ; le bâtiment serait alors dessiné
 // une demi-case trop bas, « au milieu de 4 cases ». Pour les sprites de bâtiments, le centre de la dalle est recalculé depuis le bas de la silhouette (sommet avant du losange) quand l'écart dépasse 20 % de sa largeur.
 const P2_FIXC = {};
@@ -28380,7 +28418,7 @@ Object.assign(window.WSE, { edu: { st: () => S.edu, s: eduS, demM: eduDemM, camp
 Object.assign(window.WSE, { ecom: { st: () => S.ecom, launch: ecLaunch, step: ecomStep, list: ewhList, site: ecSite, cat: ecCatalog, delay: ecDelay, attract: ecAttract, pool: ecPool, val: ecVal, tier: () => tierOf((S.stats && S.stats.worth) || 0), raise: ecRaise, set: ecSet, kpi: ecKpi, advice: ecAdvice, save: ecSave, san: ecSan, render: renderEcom, show: ecShow, html: ecomHTML, edu: ecEduHTML, shipCap: ecShipCap, storeCap: ecStoreCap, used: ecUsed, CLS: EC_CLS, MIX: EC_MIX, RET: EC_RET, WORLD: EC_WORLD, FREQ: EC_FREQ, BASKET: EC_BASKET, EL: EC_EL, SHIP: EC_SHIP, STORE: EC_STORE, HOST: EC_HOST, DC: EC_DC, RESV: EC_RESV, LAUNCH: EC_LAUNCH } });   // passe 46 : commerce en ligne
 Object.assign(window.WSE, { audit: { solo: auditSolo, before: auditBefore, iso, TW, TH, mkCell }, sign: { SIGN, SIGN_COVER, SIGN_ST, SIGN_SZ, txt: signTxt, key: signKey, get drawn() { return SG.drawn.slice(); }, get queued() { return SG.list.length; }, get hidden() { return SG.hidden; }, get lost() { return Object.assign({}, SG.lost); }, get ui() { return SG.ui.slice(); }, IMP: SIGN_IMP, minImp: signMinImp, get ms() { return SG.last || 0; }, get avg() { return SG.avg; }, get on() { return SG.on; }, set on(v) { SG.on = !!v; }, get cacheN() { return SG.cache.size; }, FACE: SIGN_FACE, FACE_MIN: SIGN_FACE_MIN, get faces() { return SG.faces; } } });   // passe 54 : enseignes dessinées par le code
 Object.assign(window.WSE, { vie: { on: VIE_ON, S: VIE, phase: viePhase, tick(sec, dt) { dt = dt || 0.05; for (let t = 0; t < sec; t += dt) { updateCars(dt); vieUpdate(dt); } }, rebuild() { VIE.S = null; vieSig(); }, cars: () => cars, owner: k => carOwn.get(k), sOf: vieSOf, geom: carGeom, toMap: scrToMap, iso: (x, y) => iso(x, y), VIE_LC, VIE_BACK, backOf: vieBackOf, mallH: vieMallH, mallPos: () => mallPos(), lit: () => Array.from(VIE.lit.values()), parkSlots: () => { const o = []; VIE.park.forEach((c, i) => c.bays.forEach(b => { if (b.occ) o.push({ cell: i, k: b.k, u: b.u, v: b.v, hd: b.hd, m: b.m, t: b.t, len: b.len, ax: c.ax, dx: c.dx, dy: c.dy }); })); return o; }, parkCells: () => Array.from(VIE.park.keys()), plaza: () => Array.from(VIE.plaza), plz: () => Array.from(VIE.plz.entries()).map(([i, F]) => ({ cell: i, items: F })), occ: (x, y) => vieOcc(x, y), furn: () => Array.from(VIE.furn.entries()).map(([i, f]) => Object.assign({ cell: i }, f)), cap: VIE_MAXP, vehFrames: () => VEH_META ? Object.keys(VEH_META.frames) : [], front: vieFront, vehWhite: () => { if (!VIE_VEH) return null; const g = VIE_VEH.getContext('2d'); let mx = 0, n = 0, hi = 0; for (const k in VEH_META.frames) { if (k.indexOf('_blanc_') < 0) continue; const f = VEH_META.frames[k], d = g.getImageData(f[0], f[1], f[2], f[3]).data; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; const m = Math.max(d[i], d[i + 1], d[i + 2]); n++; if (m > mx) mx = m; if (m >= 242) hi++; } } return { max: mx, n, hi }; }, obs: () => VIE.ob, OBC: VIE_OBC, lm: () => VIE.lm.slice(), lp: () => VIE.lp.slice(), cvs: () => cvs, perso: VIE_PERSO.map(q => q[0]), nearEdge: vieNearEdge, free: () => VIE.pc.slice() }, gfx: { use(g, fn) { const m = ctx; ctx = g; try { return fn(); } finally { ctx = m; } }, tile: drawTileOf, overlay: drawOverlay, dep: drawDeposit, depProc, spr: vvSpr, veh: vvVeh, drawFlat: vvDraw, field: drawField, forest: drawForest, tree: drawDecorTree, rock: vvRock, quay: drawQuayDecor, ship: drawShip, car: drawCar, crane: drawCrane, containers: drawContainers, gtTile, gtPatch, gtKind, iso, mkCell, ATLAS, P2_IMG, P2DIM, P2_DEP, P2_RECOL, CROP_SPR, recolor: p2Recolor, VV_FARM, VV_CARS, VV_GOODS, PROC_IND, SPEC_T, CROP_COL, CITY_IMG, HQ_IMG, FAC_IMG, mallPeople: p => mbPerson([p.x, p.y], 'h2', 'marche', false, MB_PH) && mbPerson([p.x + 20, p.y], 'f1', 'debout', true, MB_PH), mallPark: p => mbCar([p.x, p.y], 3, 'v', 30) } });   // passe 55 : audit visuel (tools/audit_visuel.js)
-window.WSE.rendu = RENDU;   // état du parapluie ?rendu= (mode, terrain, batiments, vie, cn, iso, flux, batSpe, def) : lu par t192 et les captures
+window.WSE.qual = QUAL; window.WSE.rendu = RENDU;   // état du parapluie ?rendu= (mode, terrain, batiments, vie, cn, iso, flux, batSpe, def) : lu par t192 et les captures
 Object.assign(window.WSE, { batAAA: { pick: batiPick, spr: citySpr, cible: v => { const V = BATI_V[v]; return V && /^aaa_/.test(V[0]) ? V[0].slice(4) : null; } } });   // passe batiments AAA : outils de capture (tools/capture_batiments_aaa.js)
 Object.assign(window.WSE, { occ: { OCC, A: OCC_A, AX: OCC_AX, R: OCC_R, FADE: OCC_FADE, MODES: OCC_MODES, setMode: occSetMode, get mode() { return OCC.mode; }, box: occBox, key: occKey, obj: occObj, compute: occCompute,
   hover: (x, y) => { hover = x == null ? null : { x, y }; }, select: (x, y) => { selected = x == null ? null : { x, y }; }, alt: v => { OCC.alt = !!v; }, touch: (x, y, ms) => { OCC.touch = x == null ? null : { id: -1, x, y }; OCC.touchT = performance.now() + (ms || 1e9); },
@@ -28858,6 +28896,8 @@ function vnBuild() {
   let x0 = false; try { x0 = localStorage.getItem('wse-vnx') === '1'; } catch (e) { /* facultatif */ } vnExpand(x0);
   // Réglages : calque et transparence quittent le HUD pour Menu > Réglages et partie (mêmes boutons, mêmes identifiants)
   const mb = el('vnMapBox'); ['lyr', 'occb'].forEach(id => { const b = el(id); if (b && mb) { b.classList.remove('ibtn'); b.classList.add('btn', 'sec'); mb.appendChild(b); } });
+  const qb = el('vnQual'); if (qb) { const qsync = () => { qb.querySelectorAll('button[data-q]').forEach(b => { const k = b.dataset.q; if (k === 'auto') { b.textContent = 'Auto : ' + (QUAL.auto ? 'oui' : 'non'); b.setAttribute('aria-pressed', QUAL.auto ? 'true' : 'false'); } else b.setAttribute('aria-pressed', +k === QUAL.lvl ? 'true' : 'false'); }); }; qsync();
+    qb.addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (!b) return; const k = b.dataset.q; if (k === 'auto') QUAL.set(QUAL.lvl, !QUAL.auto); else QUAL.set(+k, QUAL.auto); qsync(); }); setInterval(qsync, 1500); }
   el('vnSave').onclick = () => { try { save(); say('Partie sauvegardée.', 'good'); } catch (e) { /* facultatif */ } };
   el('vnNew').onclick = () => { el('rst').click(); };
   // fenêtre : plein écran et largeur réglable (mémorisés)

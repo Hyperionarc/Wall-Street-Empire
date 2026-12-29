@@ -7,6 +7,12 @@ COPY server/package.json server/package-lock.json server/
 RUN npm ci --prefix server --omit=dev --no-audit --no-fund
 COPY server/server.js server/
 COPY city*.html ./
+# Images du rendu amélioré (liste blanche côté serveur : server.js, ASSET_RE) ; ~15 Mo. Les sprites de ville vivante (assets/humains_v2, 47 Mo) ne sont pas copiés.
+COPY assets/terrain_aaa assets/terrain_aaa/
+COPY assets/terrain_aaa_v2 assets/terrain_aaa_v2/
+COPY assets/batiments_aaa assets/batiments_aaa/
+COPY assets/batiments_flux assets/batiments_flux/
+COPY assets/chantier_naval_v2 assets/chantier_naval_v2/
 ENV NODE_ENV=production PORT=8080
 EXPOSE 8080
 USER node

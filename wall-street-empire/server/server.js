@@ -2,7 +2,7 @@
 'use strict';
 /* Wall Street Empire : serveur de salle (multijoueur phase 1, « course parallèle »).
    Un seul fichier, une seule dépendance (ws). Il fait deux choses :
-     1. il sert le jeu (city.html) en statique sur / (compressé gzip si le navigateur l'accepte) ;
+     1. il sert le jeu (city.html) en statique sur / (compressé gzip si le navigateur l'accepte) et, en liste blanche stricte, les images du rendu amélioré sous /assets/ ;
      2. il gère des salles de 2 à 6 humains sur /ws (WebSocket) : code court, réglages de l'hôte, caste unique par joueur,
         prêt / départ synchronisé, relais de l'état résumé (≈ 1 message/s par joueur), classement commun, fin de manche commune.
    Chaque joueur fait tourner SA simulation dans son navigateur (même graine, mêmes réglages) : le serveur ne simule rien.
@@ -31,6 +31,22 @@ function cityFile() {
   if (st.mtimeMs !== cache.mt) { const raw = fs.readFileSync(CITY); cache = { mt: st.mtimeMs, raw, gz: zlib.gzipSync(raw, { level: 6 }), etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"' }; }
   return cache;
 }
+// Images du rendu amélioré (/assets/...) : LISTE BLANCHE stricte. Un seul niveau de dossier parmi ASSET_DIRS, un nom de fichier sans « / », extension png, webp, jpg ou json ; tout le reste (traversée « .. », « %2e », autres dossiers, listage) répond 404.
+// Dossiers servis : tuiles de sol AAA (v1 et v2), sprites Blender, sprites FLUX retenus, chantier naval v2. Les sprites de la ville vivante (humains_v2, 47 Mo) ne sont pas servis en ligne.
+const ASSET_RE = /^\/assets\/(terrain_aaa|terrain_aaa_v2|batiments_aaa|batiments_flux|chantier_naval_v2)\/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*)\.(webp|png|jpg|json)$/;
+const ASSET_TYPES = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', json: 'application/json; charset=utf-8' };
+const ASSETS = path.join(ROOT, 'assets');
+function serveAsset(req, res, u) {
+  const m = ASSET_RE.exec(u); if (!m || u.indexOf('..') >= 0) return false;
+  const f = path.join(ASSETS, m[1], m[2] + '.' + m[3]); if (f.indexOf(ASSETS + path.sep) !== 0) return false;
+  let st; try { st = fs.statSync(f); } catch (e) { return false; } if (!st.isFile()) return false;
+  const et = '"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
+  const h = { 'content-type': ASSET_TYPES[m[3]], etag: et, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' };
+  if (req.headers['if-none-match'] === et) { res.writeHead(304, h); res.end(); return true; }
+  h['content-length'] = st.size; res.writeHead(200, h);
+  if (req.method === 'HEAD') { res.end(); return true; }
+  const rs = fs.createReadStream(f); rs.on('error', () => { try { res.destroy(); } catch (e) { /* fermé */ } }); rs.pipe(res); return true;
+}
 const server = http.createServer((req, res) => {
   const u = (req.url || '/').split('?')[0];
   if (u === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }); res.end('ok ' + rooms.size + ' salle(s)'); return; }
@@ -44,6 +60,7 @@ const server = http.createServer((req, res) => {
     if (req.method === 'HEAD') res.end(); else res.end(body);
     return;
   }
+  if (u.startsWith('/assets/') && serveAsset(req, res, u)) return;
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('introuvable');
 });
 

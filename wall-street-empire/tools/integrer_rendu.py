@@ -121,7 +121,7 @@ def main():
     for i in ok_ids:
         p = os.path.join(src_dir, i + '.png'); sid = i[4:]
         if not os.path.exists(p): sprites[i] = {'statut_flux': 'ok', 'probleme': 'fichier %s absent' % p}; continue
-        if sid in refuses: sprites[i] = {'statut_flux': 'ok', 'defaut': False, 'raison': 'refusé par Rémy : ' + refuses[sid]}; continue
+        if sid in refuses: sprites[i] = {'statut_flux': 'ok', 'defaut': False, 'raison': 'refusé par Rémy'}; continue
         w = os.path.join(DST, i + '.webp'); h = sha1(p) + ('' if a.brut else '+h1'); a_jour = os.path.exists(w) and anc.get(i) == h
         if a_jour: skip += 1
         else:

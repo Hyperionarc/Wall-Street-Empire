@@ -5,7 +5,8 @@ const URL = process.env.WSE_URL || 'file://' + path.resolve(__dirname, '..', '..
 const BOT_SRC = require('fs').readFileSync(path.resolve(__dirname, '..', 'bot_lib.js'), 'utf8');
 
 let _browser = null;
-async function browser() { return _browser || (_browser = await chromium.launch()); }
+// --allow-file-access-from-files : en file:// Chrome refuse getImageData sur les images voisines (canvas « tainted ») ; le jeu servi en http (serveur, python -m http.server) ne l'a pas : les tests prennent donc les mêmes chemins de code que le jeu en ligne
+async function browser() { return _browser || (_browser = await chromium.launch({ args: ['--allow-file-access-from-files'] })); }
 async function closeBrowser() { if (_browser) { await _browser.close(); _browser = null; } }
 
 // Ouvre une page neuve (nouveau contexte : localStorage vierge) et collecte les erreurs.
