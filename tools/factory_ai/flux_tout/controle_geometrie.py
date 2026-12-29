@@ -27,7 +27,7 @@ GRIS = 205
 SEUILS = {
     # PROVISOIRES : bornes larges tirées des seuls vrais rendus FLUX disponibles (usine, éolienne : scènes posées sur un sol, ombre portée de FLUX comprise). Le pilote de demain les recale (`orchestrateur.py calibrer`).
     'batiment': dict(iou=(0.85, None), hausdorff95_pct=(None, 6.0), ancre_dx=(-12, 12), ancre_dy=(-10, 10), haut_dy=(-10, 10), hauteur_pct=(-4.0, 4.0), hors_pct=(None, 8.0), manque_pct=(None, 5.0),
-                     structure_ncc=(0.45, None), deltaE_moy=(None, 22.0), lumiere_ratio=(0.70, 2.00), ouvertures_ratio=(0.75, 1.50), ouvertures_inv_pct=(None, 35.0), ouvertures_perdues_pct=(None, 50.0), texte_n=(None, 0), teinte_conservee=(0.70, None)),
+                     structure_ncc=(0.45, None), deltaE_moy=(None, 22.0), lumiere_ratio=(0.70, 2.00), ouvertures_ratio=(0.75, 1.50), ouvertures_inv_pct=(None, 35.0), ouvertures_perdues_pct=(None, 50.0), ouvertures_rez_perdues_pct=(None, 40.0), texte_n=(None, 0), teinte_conservee=(0.70, None)),
     'vache': dict(iou=(0.82, None), hausdorff95_pct=(None, 7.0), ancre_dx=(-16, 16), ancre_dy=(-12, 12), haut_dy=(-16, 16), hauteur_pct=(-6.0, 6.0), hors_pct=(None, 6.0), manque_pct=(None, 8.0),
                   structure_ncc=(0.45, None), deltaE_moy=(None, 26.0), lumiere_ratio=(0.70, 2.00), texte_n=(None, 0)),
     'terrain': dict(structure_ncc=(0.70, None), deltaE_moy=(None, 14.0), bord_deltaE=(None, 10.0), remplissage_pct=(99.0, None), texte_n=(None, 0)),
@@ -207,7 +207,10 @@ def _compare_blobs(gab_rgb, gab_m, out_rgb, out_m):
     if ng == 0: return dict(ouvertures_gab=0, ouvertures_inventees=int(no), ouvertures_perdues=0)
     dg = ndi.binary_dilation(bg_, iterations=10); do = ndi.binary_dilation(bo_, iterations=10)
     inv = sum(1 for k in range(1, no + 1) if not (dg & (lo == k)).any()); perdu = sum(1 for k in range(1, ng + 1) if not (do & (lg == k)).any())
-    return dict(ouvertures_gab=int(ng), ouvertures_inventees=int(inv), ouvertures_perdues=int(perdu), ouvertures_ratio=round(no / ng, 3), ouvertures_inv_pct=round(100.0 * inv / ng, 1), ouvertures_perdues_pct=round(100.0 * perdu / ng, 1))
+    # rez-de-chaussée : vitrines / portes du gabarit dans la bande basse de la silhouette (audit commerces 29/12 : devantures perdues, agences « sans commerce »)
+    ys = np.nonzero(gab_m.any(1))[0]; y0, y1 = ys.min(), ys.max(); b0, b1 = y0 + 0.50 * (y1 - y0), y0 + 0.93 * (y1 - y0)
+    rez = [k for k in range(1, ng + 1) if b0 <= np.nonzero(lg == k)[0].mean() <= b1]; rez_perdu = sum(1 for k in rez if not (do & (lg == k)).any())
+    return dict(ouvertures_gab=int(ng), ouvertures_inventees=int(inv), ouvertures_perdues=int(perdu), ouvertures_ratio=round(no / ng, 3), ouvertures_inv_pct=round(100.0 * inv / ng, 1), ouvertures_perdues_pct=round(100.0 * perdu / ng, 1), ouvertures_rez_gab=len(rez), ouvertures_rez_perdues_pct=round(100.0 * rez_perdu / max(1, len(rez)), 1))
 
 
 def _clair_lr(rgb, m):

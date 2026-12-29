@@ -573,6 +573,9 @@ def b_super(B, M, rng, p, grand=False):   # grande surface en L : halle à toit 
     Fy, Fx = masse(B, M, rng, m); W = m['x1'] - m['x0']
     pv = dict(x0=m['x0'] + 0.6, x1=m['x0'] + 0.6 + (7.0 if not grand else 9.0), y0=m['y0'] - 2.8, y1=m['y0'], nf=1, hf=5.2, hr=5.2, style='rideau', mur=None, toit='pignon_y', rise=1.6, corniche=False)
     masse(B, M, rng, pv); boite_f(B, M.panneau2, Fy, 0.4, 0.4 + (7.0 if not grand else 9.0), 5.4, 6.4, -2.9, -2.7) if False else None
+    pw = 9.0 if grand else 7.0; ux = m['x0'] + 0.6 + pw + 0.6 - m['x0']       # vitrine de façade (verre sombre + montants) à côté du pavillon d'entrée : le rez n'est plus un mur plein
+    boite_f(B, M.v_sombre, Fy, 0.6 + pw + 0.6, W * 0.52, 0.2, 3.4, -0.10, 0.05)
+    for q in range(int((W * 0.52 - (0.6 + pw + 0.6)) / 1.5) + 1): u = 0.6 + pw + 0.6 + q * 1.5; boite_f(B, M.alu_c, Fy, u - 0.05, u + 0.05, 0.2, 3.5, -0.13, 0.0)
     enseigne(B, M, Fy, (W * 0.55), W * 0.55 + 5.0, hr - 1.5, hr - 0.4, M.blanc_p, 0.25); boite_f(B, M.panneau2, Fy, W * 0.55 - 0.2, W - 0.4, hr - 2.2, hr - 1.6, -0.25, 0.0)
     parking(B, M, rng, m['x0'] + 9.0 if False else -h + 2.0, h - 0.4, -h + 0.6, m['y0'] - 3.4, 1 if not grand else 2, 2.8, 0.5)
     B.barre(M.alu_c, (-h + 1.0, m['y0'] - 4.0, 0), (-h + 1.0, m['y0'] - 4.0, 8.0 if not grand else 11.0), 0.2); B.cub(M.panneau2, -h + 0.4, -h + 1.6, m['y0'] - 4.2, m['y0'] - 3.8, 6.4 if not grand else 9.4, 8.0 if not grand else 11.2)
@@ -612,8 +615,11 @@ def b_agence(B, M, rng, p):      # agence d'angle à toit mansardé et vitrine d
     parcelle_n(B, M, 1, 1)
     m = dict(x0=-3.8, x1=3.4, y0=-3.0, y1=3.2, nf=3, hf=3.1, hr=4.0, pas=2.6, lw=0.65, marge=1.1, sock=0.0, toit='ardoise', rise=2.4, ins=1.0, chem=True, mur=M.mur, saute=((0, 0), (0, 1), (0, 2)), corniche=True)
     Fy, Fx = masse(B, M, rng, m)
-    B.qo(M.verre_f, [Fy.p(0.3, 0.35, 0.1), Fy.p(6.9, 0.35, 0.1), Fy.p(6.9, 3.5, 0.1), Fy.p(0.3, 3.5, 0.1)], Fy.n)
-    for k in range(7): u = 0.3 + k * 1.1; boite_f(B, M.alu, Fy, u - 0.04, u + 0.04, 0.3, 3.55, -0.1, 0.1)
+    boite_f(B, M.v_sombre, Fy, 0.3, 6.9, 0.35, 3.5, -0.10, 0.05)       # vitrine en verre sombre lisible (audit : l'ancien verre clair se lisait « panneaux aveugles »)
+    for k in range(7): u = 0.3 + k * 1.1; boite_f(B, M.alu_c, Fy, u - 0.05, u + 0.05, 0.3, 3.55, -0.1, 0.1)
+    boite_f(B, M.v_porte, Fy, 2.9, 4.3, 0.0, 2.9, -0.12, 0.05)         # porte d'entrée vitrée (verre plus clair que la vitrine)
+    for u in (2.9, 3.6, 4.3): boite_f(B, M.alu_c, Fy, u - 0.06, u + 0.06, 0.0, 2.95, -0.14, 0.0)
+    boite_f(B, M.alu_c, Fy, 2.9, 4.3, 2.9, 3.0, -0.14, 0.0)
     auvent(B, M, Fy, 0.2, 7.0, 3.7, 1.2, 0.15, M.panneau2); enseigne(B, M, Fy, 0.3, 6.9, 3.9, 4.4, M.panneau2, 0.18)
     buisson(B, M, 3.7, -3.6, 0.38, rng, [M.fleur_r]); arbre(B, M, 3.85, 2.4, 3.2, 0.65, rng, 'feuillu'); p['_top'] = m['_top']
 

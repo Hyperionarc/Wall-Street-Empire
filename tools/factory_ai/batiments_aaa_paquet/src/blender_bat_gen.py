@@ -749,7 +749,7 @@ CATALOGUE.update({
     'spc_solar_a': _s(1, 'energie', cx=5, cy=4, centrale='solar', mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
     'spc_puits_a': _s(1, 'puits', puits='oil', mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
     'spc_gaz_a': _s(1, 'puits', puits='gaz', mat='enduit', teinte='gris', pierre='grise', cadre='anthracite', toit=_ARD),
-    'eq_mall_a': _s(2, 'mall', cx=2, cy=2, mat='enduit', teinte='creme', pierre='creme', cadre='anthracite', toit=_ARD, panneau=(0.90, 0.86, 0.78), panneau2=(0.34, 0.14, 0.40)),
+    'eq_mall_a': _s(2, 'mall', cx=2, cy=2, mat='enduit', teinte='creme', pierre='creme', cadre='anthracite', toit=_ARD, panneau=(0.90, 0.86, 0.78), panneau2=(0.55, 0.38, 0.16)),
     'spc_tv_a': _s(2, 'tv', mat='enduit', teinte='blanc', pierre='grise', cadre='anthracite', toit=_ARD, panneau=(0.88, 0.88, 0.90), panneau2=(0.14, 0.18, 0.40)),
 })
 

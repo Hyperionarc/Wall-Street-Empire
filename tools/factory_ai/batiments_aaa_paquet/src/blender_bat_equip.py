@@ -2,7 +2,7 @@
 Même langage que blender_bat_gen.py (matériaux, soleil, caméra, étalonnage) : un bâtiment = des MASSES (blocs avec fenêtres, toit) + des ACCESSOIRES (portique à colonnes, tour d'horloge, auvent,
 croix d'hôpital, parking, mât, arbres). Repère : centré sur l'emprise (cx × cy cases de 10 m) ; façade gauche visible = −Y (longueur 10·cx), façade droite = +X (longueur 10·cy) ; le soleil vient de la
 gauche : une annexe ou une tour posée à droite (+X) reste dans l'ombre du corps principal. Appelé depuis blender_bat_gen.py (moteur 'eq')."""
-import math, random
+import os, math, random
 from mathutils import Vector as V
 import blender_iso_commun as C
 import blender_bat_lib as L
@@ -28,7 +28,10 @@ def grille(W, pas, marge):
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------- éléments
 def voiture(B, M, x, y, cap, coul, rng):
-    """Voiture simple (caisse, habitacle vitré, roues) ; cap = 'x' ou 'y' ; coul = matériau de carrosserie."""
+    """Voiture simple (caisse, habitacle vitré, roues) ; cap = 'x' ou 'y' ; coul = matériau de carrosserie.
+    NON RENDUE par défaut (audit commerces 29/12 : FLUX transforme ces voitures low-poly en blocs de béton en escalier ; la ville vivante dessine ses propres voitures) : parking vide avec marquage.
+    Pour les rendre : U2_VOITURES=1."""
+    if os.environ.get('U2_VOITURES') != '1': return
     lx, ly = (4.2, 1.8) if cap == 'x' else (1.8, 4.2)
     B.cub(coul, x - lx / 2, x + lx / 2, y - ly / 2, y + ly / 2, 0.22, 0.85)
     if cap == 'x': B.cub(coul, x - 1.1, x + 1.0, y - 0.82, y + 0.82, 0.85, 1.38); B.cub(M.v_sombre, x - 1.0, x + 0.9, y - 0.84, y + 0.84, 0.88, 1.32, sans='zZ')
@@ -422,8 +425,8 @@ def r_supermarche(B, M, rng, p, grand=False):
     Fy, Fx = masse(B, M, rng, m); W = xb - xa
     # façade : bandeau coloré, vitrine, entrée sous auvent, enseigne vierge
     boite_f(B, M.panneau2, Fy, 0, W, hr - 1.6, hr, -0.2, 0.0)
-    B.qo(M.verre_f, [Fy.p(1.0, 0.5, 0.1), Fy.p(W * 0.55, 0.5, 0.1), Fy.p(W * 0.55, hr - 1.8, 0.1), Fy.p(1.0, hr - 1.8, 0.1)], Fy.n)
-    for k in range(int(W * 0.55 / 1.5) + 1): u = 1.0 + k * (W * 0.55 - 1.0) / max(1, int(W * 0.55 / 1.5)); boite_f(B, M.alu, Fy, u - 0.04, u + 0.04, 0.4, hr - 1.8, -0.1, 0.1)
+    boite_f(B, M.v_sombre, Fy, 1.0, W * 0.55, 0.5, hr - 1.8, -0.10, 0.05)       # vitrine en verre sombre (voir r_agence)
+    for k in range(int(W * 0.55 / 1.5) + 1): u = 1.0 + k * (W * 0.55 - 1.0) / max(1, int(W * 0.55 / 1.5)); boite_f(B, M.alu_c, Fy, u - 0.05, u + 0.05, 0.4, hr - 1.8, -0.14, 0.05)
     boite_f(B, M.alu, Fy, 1.0, W * 0.55, hr - 1.9, hr - 1.8, -0.1, 0.1)
     auvent(B, M, Fy, W * 0.58, W * 0.58 + 6.0 if not grand else W * 0.58 + 7.0, 3.9, 3.8, 0.25, M.panneau2); L.vitre(B, M, Fy, W * 0.6, W * 0.6 + 4.2, 0.2, 3.4, 0.2, 'allumee', rng)
     enseigne(B, M, Fy, 1.0, W * 0.5, hr - 1.45, hr - 0.4, M.blanc_p, 0.25)
@@ -468,8 +471,9 @@ def r_siege(B, M, rng, p):
 def r_agence(B, M, rng, p):
     parcelle_n(B, M, 1, 1)
     m = dict(x0=-3.8, x1=3.4, y0=-3.0, y1=3.2, nf=3, hf=3.1, hr=4.0, pas=2.6, lw=0.65, marge=1.1, sock=0.0, toit='plat', mur=M.mur, saute=((0, 0), (0, 1), (0, 2)), corniche=True); Fy, Fx = masse(B, M, rng, m)
-    B.qo(M.verre_f, [Fy.p(0.3, 0.35, 0.1), Fy.p(6.9, 0.35, 0.1), Fy.p(6.9, 3.5, 0.1), Fy.p(0.3, 3.5, 0.1)], Fy.n)
-    for k in range(6): u = 0.3 + k * 1.1; boite_f(B, M.alu, Fy, u - 0.04, u + 0.04, 0.3, 3.55, -0.1, 0.1)
+    boite_f(B, M.v_sombre, Fy, 0.3, 6.9, 0.35, 3.5, -0.10, 0.05)       # vitrine en verre sombre (l'ancien quad de verre était derrière le mur : le rez se lisait « panneaux aveugles » : audit 29/12)
+    for k in range(7): u = 0.3 + k * 1.1; boite_f(B, M.alu_c, Fy, u - 0.05, u + 0.05, 0.3, 3.55, -0.14, 0.05)
+    boite_f(B, M.v_porte, Fy, 2.9, 4.3, 0.0, 2.9, -0.12, 0.05); boite_f(B, M.alu_c, Fy, 2.9, 4.3, 2.9, 3.0, -0.15, 0.0)       # porte d'entrée vitrée
     enseigne(B, M, Fy, 0.3, 6.9, 3.6, 4.2, M.panneau2, 0.18); buisson(B, M, 3.7, -3.6, 0.38, rng, [M.fleur_j]); arbre(B, M, 3.85, 2.4, 3.2, 0.65, rng, 'feuillu')
 
 

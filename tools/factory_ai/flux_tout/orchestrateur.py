@@ -364,6 +364,46 @@ def migrer_gabarits_v3(jobs, etat):
     print(f'{ident} : gabarit v3 pris en compte ({j["wh"][0]}x{j["wh"][1]}), statut a_faire (anciens essais : travail/avant_port_v3/)', flush=True); return True
 
 
+def migrer_gabarits(jobs, etat):
+    """Migration générique de gabarits (audit commerces 29/12 : voitures de parking en blocs de béton, devantures vitrées absentes). `gabarits_v3/migrations.json` = {"ids": ["aaa_eq_super_a", ...]} ;
+    pour chaque id dont le gabarit `gabarits_v3/<id>.png` existe et n'a pas encore été pris en compte (clé id@date du fichier dans travail/migrations_faites.json) : source, taille et prompt du job sont mis à jour,
+    anciens bruts/finals archivés dans travail/avant_migration/, gabarit en cache effacé, statut -> a_faire. Tourne sous le verrou, au début d'une tranche (aucune course avec le lot).
+    Rafraîchit aussi le prompt de tous les jobs bâtiment encore jamais lancés (les changements d'EXTRA_BAT ne passaient pas, jobs.json étant mis en cache)."""
+    from PIL import Image
+    chg = False; man = {('aaa_' + r['id']): r for r in json.load(open(os.path.join(FA, 'batiments_aaa_paquet', 'manifeste.json')))['rendus']}
+    for j in jobs:
+        if j['famille'] == 'batiment' and not (etat.get(j['id']) or {}).get('essais') and j['id'] in man and not j['id'].startswith('aaa_spc_port'):
+            p = SV.prompt_batiment(man[j['id']]['id'], man[j['id']].get('etages_visibles'))
+            if p != j['prompt']: j['prompt'] = p; chg = True
+    mf = os.path.join(ICI, 'gabarits_v3', 'migrations.json'); fait_f = os.path.join(T, 'migrations_faites.json'); fait = lit_json(fait_f, {})
+    ids = (lit_json(mf, {}) or {}).get('ids', [])
+    for ident in ids:
+        f = os.path.join(ICI, 'gabarits_v3', ident + '.png'); j = next((x for x in jobs if x['id'] == ident), None)
+        if not (os.path.exists(f) and j): continue
+        cle = '%s@%d' % (ident, os.path.getmtime(f))
+        if fait.get(ident) == cle: continue
+        j['src'] = [f] + [x for x in j['src'] if x != f]; j['wh'] = list(dims_prevues(Image.open(f).size, 'batiment')); j['prompt'] = SV.prompt_batiment(man[ident]['id'], man[ident].get('etages_visibles'))
+        arch = os.path.join(T, 'avant_migration'); os.makedirs(arch, exist_ok=True)
+        for pat in (f'brut/{ident}_s*', f'candidats/{ident}_s*', f'rejets/{ident}_s*', f'final/{ident}.png', f'final_hd/{ident}.png'):
+            for x in glob.glob(os.path.join(T, pat)): shutil.move(x, os.path.join(arch, os.path.basename(x)))
+        for x in glob.glob(os.path.join(T, 'gabarits', ident + '_gab*')): os.remove(x)
+        if etat.get(ident): ecrit_json(os.path.join(arch, ident + '_etat_ancien.json'), etat[ident])
+        etat[ident] = dict(statut='a_faire', essais=[]); fait[ident] = cle; chg = True
+        journal(evt='migration_gabarit', job=ident, wh=j['wh']); print(f'{ident} : nouveau gabarit pris en compte ({j["wh"][0]}x{j["wh"][1]}), statut a_faire (anciens fichiers : travail/avant_migration/)', flush=True)
+    for ident in (lit_json(mf, {}) or {}).get('regenerer', []):          # régénération SANS nouveau gabarit (prompt renforcé : enseigne vide, teintes nommées) : une seule fois par id
+        j = next((x for x in jobs if x['id'] == ident), None)
+        if not j or fait.get('regen:' + ident): continue
+        arch = os.path.join(T, 'avant_migration'); os.makedirs(arch, exist_ok=True)
+        for pat in (f'brut/{ident}_s*', f'candidats/{ident}_s*', f'rejets/{ident}_s*', f'final/{ident}.png', f'final_hd/{ident}.png'):
+            for x in glob.glob(os.path.join(T, pat)): shutil.move(x, os.path.join(arch, os.path.basename(x)))
+        for x in glob.glob(os.path.join(T, 'gabarits', ident + '_gab*')): os.remove(x)
+        if etat.get(ident): ecrit_json(os.path.join(arch, ident + '_etat_ancien.json'), etat[ident])
+        j['prompt'] = SV.prompt_batiment(man[ident]['id'], man[ident].get('etages_visibles')); etat[ident] = dict(statut='a_faire', essais=[]); fait['regen:' + ident] = 1; chg = True
+        journal(evt='regeneration', job=ident); print(f'{ident} : régénération demandée (prompt renforcé), statut a_faire', flush=True)
+    if chg: ecrit_json(JOBS_F, jobs); ecrit_json(fait_f, fait)
+    return chg
+
+
 def cmd_run(a):
     os.makedirs(T, exist_ok=True); lock = open(LOCK_F, 'w')
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -375,6 +415,7 @@ def cmd_run(a):
     if os.path.exists(STOP_F) and not a.garde_stop: os.remove(STOP_F)
     jobs = lit_json(JOBS_F, None) or construire_jobs(); ecrit_json(JOBS_F, jobs); etat = lit_json(ETAT_F, {})
     if migrer_gabarits_v3(jobs, etat): ecrit_json(ETAT_F, etat)
+    if migrer_gabarits(jobs, etat): ecrit_json(ETAT_F, etat)
     moteur = {'factice': moteur_factice, 'diffusers': moteur_diffusers}.get(a.moteur, moteur_mflux)
     qc_mode = 'strict' if a.qc in ('auto', 'strict') else 'mesure'       # BLOQUANT par défaut, pilote compris (audit du 29/12)
     if a.moteur == 'diffusers':           # textes de TOUS les jobs éligibles encodés d'abord (l'encodeur est libéré ensuite), puis le transformeur reste en mémoire
