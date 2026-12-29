@@ -72,9 +72,9 @@ def hopital_tile(var):
     dj, cid, ci, ri, fx, fy = C.slabs(sx, sx, 0.025, 181)
     mot = ext(fbm(5, 5, 1811)); fine = ext(vnoise(460, 1812)); mid = ext(fbm(50, 3, 1813))
     if clean:
-        base = rgb('#bcb9b0'); tint = np.where((cid > 0.6)[..., None], rgb('#c4bfb2')[None, None], base[None, None])
+        base = rgb('#a09d95'); tint = np.where((cid > 0.6)[..., None], rgb('#a8a398')[None, None], base[None, None])   # v3 : béton proche du ton de l'enrobé voisin (plus de plage claire à bord franc)
     else:
-        base = rgb('#827f7b'); tint = np.where((cid > 0.6)[..., None], rgb('#8b8780')[None, None], base[None, None])   # enrobé clair propre
+        base = rgb('#8a8783'); tint = np.where((cid > 0.6)[..., None], rgb('#908c86')[None, None], base[None, None])   # enrobé clair propre
     a = tint * lerp(0.96, 1.04, ((cid * 977) % 1.0))[..., None] * (0.95 + 0.08 * mot[..., None]) * (1 + (fine[..., None] - 0.5) * 0.08) * (1 + (mid[..., None] - 0.5) * 0.06)
     jt = 1 - smoothstep(0.008, 0.026, dj)
     a = lerp(a, (rgb('#7b776e') if clean else rgb('#5e5c5a'))[None, None] * (0.85 + 0.3 * fine[..., None]), (0.55 * jt)[..., None])
@@ -83,8 +83,8 @@ def hopital_tile(var):
         yb = -4.5 if var == 2 else 0.0
         for i in range(-2, 3):
             xl = i * 2.5
-            if var == 2: paint = np.maximum(paint, ((np.abs(X - xl) < 0.05) & (Y > yb) & (Y < yb + 4.5) & (np.abs(X) < 4.99)).astype(np.float32))
-            else: paint = np.maximum(paint, ((np.abs(Y - xl) < 0.05) & (X > yb) & (X < yb + 4.5) & (np.abs(Y) < 4.99)).astype(np.float32))
+            if var == 2: paint = np.maximum(paint, ((np.abs(X - xl) < 0.08) & (Y > yb) & (Y < yb + 4.5) & (np.abs(X) < 4.99)).astype(np.float32))
+            else: paint = np.maximum(paint, ((np.abs(Y - xl) < 0.08) & (X > yb) & (X < yb + 4.5) & (np.abs(Y) < 4.99)).astype(np.float32))
         if var == 2: paint = np.maximum(paint, ((np.abs(Y - (yb + 4.5)) < 0.05) & (np.abs(X) < 4.99)).astype(np.float32))
         else: paint = np.maximum(paint, ((np.abs(X - (yb + 4.5)) < 0.05) & (np.abs(Y) < 4.99)).astype(np.float32))
         # une place réservée : aplat bleu (sans pictogramme)

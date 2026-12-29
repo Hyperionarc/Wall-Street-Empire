@@ -72,7 +72,7 @@ def pick(spacing, seed, var, keepf=None, jit=0.9, shared_only=False):
 
 
 # ---------------------------------------------------------------- palette (sRGB, avant le gain du pilote 1,10)
-GREEN_BASE = rgb('#3f6422'); GREEN_MID = rgb('#72a432'); GREEN_TIP = rgb('#a2cc4e'); GREEN_COOL = rgb('#5ea54c')
+GREEN_BASE = rgb('#445f2a'); GREEN_MID = rgb('#6c9a3a'); GREEN_TIP = rgb('#98bd5a'); GREEN_COOL = rgb('#5f9c52')   # v3 : vert moins saturé
 YEL_TIP = rgb('#d2c868'); DRY_BASE = rgb('#6d5c30'); DRY_TIP = rgb('#b3a35c')
 SOIL = rgb('#5d4a30'); SOIL_LIGHT = rgb('#7a6444')
 
@@ -179,8 +179,8 @@ def herbe_tile(var, gain=1.10):
             cx, cy = r2.uniform(-2.8, 2.8, 2)
             d = np.hypot(XN - cx, YN - cy) / r2.uniform(0.35, 0.7)
             bare = np.maximum(bare, np.clip(1 - d, 0, 1) * (0.6 + 0.8 * (fbm(14, 3, 8210 + var + k) - 0.5)))
-        bare = np.clip(bare * (1 - QN), 0, 1)
-    dens = np.clip(0.97 + (thin - 0.5) * 3.2, 0.30, 1.0) * (1 - 0.92 * smoothstep(0.15, 0.55, bare))
+        bare = np.clip(bare * (1 - QN) * 0.7, 0, 1)
+    dens = np.clip(0.97 + (thin - 0.5) * 2.4, 0.40, 1.0) * (1 - 0.92 * smoothstep(0.15, 0.55, bare))
     # ---------- sol
     soilc = lerp(lerp(SOIL_LIGHT, DRY_TIP * 0.75, 0.5)[None, None], SOIL[None, None], smoothstep(0.45, 0.8, fineF)[..., None] * 0.5) * (0.85 + 0.25 * pfield(40, 3, 8160, var)[..., None])
     col = soilc.astype(np.float32); cov = np.zeros((NB, NB), np.float32)
@@ -193,7 +193,7 @@ def herbe_tile(var, gain=1.10):
     clumps = {}
     for li, (nm, sp, (r0, r1), ns, (l0, l1), wd) in enumerate(LAY):
         x, y, u = pick(sp, 8300 + li * 11, var, keepf=lambda x, y: np.clip(samp(dens, x, y) * (1.25 if li == 0 else 0.72 if li == 3 else 1.0), 0, 1) ** (1.0 if li < 2 else 0.8))
-        n = len(x); R = lerp(r0, r1, rng.random(n)); tone = rng.uniform(0.88, 1.14, n) * (0.80 + 0.40 * samp(big, x, y)) * (0.93 + 0.14 * samp(big2, x, y)) * (1 + 0.10 * samp(cmask, x, y))
+        n = len(x); R = lerp(r0, r1, rng.random(n)); tone = rng.uniform(0.88, 1.14, n) * (0.90 + 0.20 * samp(big, x, y)) * (0.95 + 0.10 * samp(big2, x, y)) * (1 + 0.10 * samp(cmask, x, y))
         Yc = np.clip(samp(Yel, x, y) + rng.normal(0, 0.10, n), 0, 1); cc = np.clip(samp(cool, x, y) + rng.normal(0, 0.15, n), 0, 1)
         clumps[nm] = dict(x=x, y=y, R=R, tone=tone, Y=Yc, cool=cc)
         # traits : s par touffe
@@ -236,7 +236,7 @@ def herbe_tile(var, gain=1.10):
     col = col * (0.84 + 0.24 * cov[..., None]) * (1 + (slow - 0.5) * 1.5)[..., None]
     col = col * (1 + (fineF[..., None] - 0.5) * 0.10)
     mott = pfield(26, 3, 8170, var); mott2 = pfield(58, 2, 8180, var)   # moucheté de 20 à 60 cm : lisible au zoom du jeu (touffes, creux)
-    col = col * (0.84 + 0.32 * smoothstep(0.25, 0.75, mott))[..., None] * (0.93 + 0.14 * mott2)[..., None]
+    col = col * (0.90 + 0.20 * smoothstep(0.25, 0.75, mott))[..., None] * (0.95 + 0.10 * mott2)[..., None]   # v3 : moins de contraste propre à la tuile (la variation vient du monde, sinon damier à la période de la tuile)
     # ---------- relief (m)
     hf = pfield(34, 3, 8500, var); hf2 = pfield(130, 2, 8510, var)
     h = 0.032 * (hf - 0.5) + 0.006 * (hf2 - 0.5) - 0.03 * bare
