@@ -578,3 +578,102 @@ def preparer(cam, echantillons=96, force_soleil=5.0, force_ciel=0.03, exposition
     for l in list(bg.inputs['Strength'].links): nt.links.remove(l)
     nt.links.new(mu.outputs[0], bg.inputs['Strength'])
     return sc, co
+
+
+# ================================================================================================================================================================
+# OBJETS DE TOIT : contact obligatoire avec la membrane + emprise à l'intérieur de l'acrotère (retour client : panneaux et climatiseurs « en lévitation gravitationnelle »)
+# Cause d'origine : les recettes posaient ces objets à la hauteur du SOMMET de l'acrotère / de l'édicule (m['_top']) au lieu de la membrane (m['_zc']).
+# Règle : tout objet de toit est créé par ces fonctions ; chacune l'enregistre (nom, face basse, emprise) ; controle_toit() échoue si |z_bas - z_toit| > 0,02 m ou si l'emprise sort de la zone utile.
+# ================================================================================================================================================================
+TOIT_TOL = 0.02       # m : écart toléré entre la face basse d'un objet de toit et la membrane
+TOIT_MARGE = 0.4      # m : distance minimale entre un objet de toit et le bord intérieur de l'acrotère
+ACROTERE = 0.3        # m : épaisseur de l'acrotère (toit_plat, imm_g, moderne_g)
+
+
+class Toit:
+    """Un toit plat : z = hauteur de la membrane ; (x0, x1, y0, y1) = contour extérieur du toit ; zone utile = contour - acrotère - marge."""
+    def __init__(s, B, nom, z, x0, x1, y0, y1, acrotere=ACROTERE, marge=TOIT_MARGE):
+        s.B = B; s.nom = nom; s.z = z; s.cont = (x0, x1, y0, y1); m = acrotere + marge; s.zone = (x0 + m, x1 - m, y0 + m, y1 - m)
+        B.__dict__.setdefault('_toits', []).append(s); s.objets = []
+
+    def reg(s, nom, zmin, x0, x1, y0, y1):
+        s.objets.append((nom, zmin, x0, x1, y0, y1))
+
+
+def toit_def(B, nom, z, x0, x1, y0, y1, acrotere=ACROTERE):
+    return Toit(B, nom, z, x0, x1, y0, y1, acrotere)
+
+
+def poser(B, R, nom, mat, x0, x1, y0, y1, h, socle=0.0, mat_socle=None):
+    """Boîte posée sur la membrane (face basse = R.z). socle > 0 : plot/longrine visible de hauteur `socle` sous la boîte. Renvoie le sommet."""
+    z = R.z
+    if socle > 0: B.cub(mat_socle or mat, x0 + 0.04, x1 - 0.04, y0 + 0.04, y1 - 0.04, z, z + socle)
+    B.cub(mat, x0, x1, y0, y1, z + socle, z + socle + h); R.reg(nom, z, x0, x1, y0, y1); return z + socle + h
+
+
+def clim_toit(B, M, R, nom, x, y, orient='X', w=0.9, h=0.6, e=0.7, socle=0.14):
+    """Groupe de climatisation de toiture : 2 longrines/plots bétonnés sur la membrane, caisson dessus, grille de ventilateur sur le dessus. (x, y) = centre."""
+    x0, x1, y0, y1 = (x - e / 2, x + e / 2, y - w / 2, y + w / 2) if orient == 'X' else (x - w / 2, x + w / 2, y - e / 2, y + e / 2)
+    z = R.z
+    if orient == 'X': B.cub(M.beton, x0 + 0.05, x0 + 0.17, y0, y1, z, z + socle); B.cub(M.beton, x1 - 0.17, x1 - 0.05, y0, y1, z, z + socle)
+    else: B.cub(M.beton, x0, x1, y0 + 0.05, y0 + 0.17, z, z + socle); B.cub(M.beton, x0, x1, y1 - 0.17, y1 - 0.05, z, z + socle)
+    B.cub(M.clim, x0, x1, y0, y1, z + socle, z + socle + h)
+    B.cyl(M.fer, (x0 + x1) / 2, (y0 + y1) / 2, z + socle + h, z + socle + h + 0.02, min(w, e) * 0.36, 12)
+    R.reg(nom, z, x0, x1, y0, y1); return z + socle + h
+
+
+def gaine_toit(B, M, R, nom, p0, p1, r=0.05, mat=None):
+    """Gaine ou tuyau posé à même la membrane entre deux points (x, y) ; face basse = R.z."""
+    mat = mat or M.alu_c; zc = R.z + r
+    B.barre(mat, (p0[0], p0[1], zc), (p1[0], p1[1], zc), 2 * r)
+    R.reg(nom, R.z, min(p0[0], p1[0]) - r, max(p0[0], p1[0]) + r, min(p0[1], p1[1]) - r, max(p0[1], p1[1]) + r)
+
+
+def edicule_toit(B, M, R, nom, x0, x1, y0, y1, h=1.6):
+    """Local technique (ascenseur / ventilation) : béton nu, couronnement fin, porte et grille sur les faces visibles (-Y et +X)."""
+    z = R.z; B.cub(M.beton, x0, x1, y0, y1, z, z + h); B.cub(M.beton, x0 - 0.06, x1 + 0.06, y0 - 0.06, y1 + 0.06, z + h, z + h + 0.08)
+    B.cub(M.fer, x0 + 0.25, x0 + min(1.0, (x1 - x0) * 0.5) + 0.25, y0 - 0.025, y0, z, z + min(1.9, h - 0.15))       # porte, face avant (-Y)
+    for k in range(4): B.cub(M.fer, x1, x1 + 0.025, y0 + 0.3, y1 - 0.3, z + h * 0.55 + k * 0.1, z + h * 0.55 + k * 0.1 + 0.04)   # grille de ventilation, face +X
+    R.reg(nom, z, x0 - 0.06, x1 + 0.06, y0 - 0.06, y1 + 0.06); return z + h + 0.08
+
+
+def pv_champ(B, M, R, nom, x0, y0, ncol, nrow, pw=1.5, pd=1.1, ecart=0.06, pas_rang=None, bas=0.22, pente=0.22):
+    """Champ photovoltaïque régulier : ncol x nrow panneaux contigus (écart constant), alignés sur les murs, inclinés de `pente` (m de dénivelé), sur longrines de béton
+    visibles : une longrine AVANT (hauteur `bas`) et une ARRIERE (hauteur bas+pente) par rangée, toutes deux posées sur la membrane. (x0, y0) = angle avant-gauche du champ."""
+    z = R.z; pas_rang = pas_rang or (pd + 0.55)
+    for j in range(nrow):
+        ya = y0 + j * pas_rang; xa0 = x0; xa1 = x0 + ncol * pw + (ncol - 1) * ecart
+        B.cub(M.beton, xa0, xa1, ya, ya + 0.08, z, z + bas); B.cub(M.beton, xa0, xa1, ya + pd - 0.08, ya + pd, z, z + bas + pente)
+        for i in range(ncol):
+            xa = x0 + i * (pw + ecart)
+            B.plaque_haut(M.pv, M.alu_c, [(xa, ya, z + bas), (xa + pw, ya, z + bas), (xa + pw, ya + pd, z + bas + pente), (xa, ya + pd, z + bas + pente)], 0.04)
+        R.reg('%s_rang%d' % (nom, j), z, xa0, xa1, ya, ya + pd)
+    return z + bas + pente
+
+
+def antenne_toit(B, M, R, nom, x, y, h=1.6):
+    """Mât d'antenne fin sur platine posée sur la membrane."""
+    z = R.z; B.cub(M.alu_c, x - 0.12, x + 0.12, y - 0.12, y + 0.12, z, z + 0.04); antenne_tv(B, M, x, y, z + 0.04, h); R.reg(nom, z, x - 0.12, x + 0.12, y - 0.12, y + 0.12); return z + 0.04 + h
+
+
+def mat_toit(B, M, R, nom, x, y, h=5.0, mat_drap=None, haut_drap=1.2):
+    """Mât à drapeau sur platine posée sur la membrane (contact contrôlé) ; le drapeau flotte vers +X."""
+    z = R.z; B.cub(M.alu_c, x - 0.12, x + 0.12, y - 0.12, y + 0.12, z, z + 0.04); B.barre(M.alu_c, (x, y, z + 0.04), (x, y, z + h), 0.08)
+    B.cub(mat_drap or M.bleu_p, x, x + 1.2, y - 0.02, y + 0.02, z + h - haut_drap, z + h - 0.1); R.reg(nom, z, x - 0.12, x + 0.12, y - 0.12, y + 0.12)
+
+
+def controle_toit(B, ident, sortie=None):
+    """Contrôle automatique de contact et d'emprise de tous les objets de toit enregistrés. Écrit un rapport JSON ; lève RuntimeError au moindre défaut."""
+    import json
+    rap = []; mauvais = []
+    for R in getattr(B, '_toits', []):
+        zx0, zx1, zy0, zy1 = R.zone
+        for (nom, zmin, x0, x1, y0, y1) in R.objets:
+            dz = round(zmin - R.z, 4); dedans = (x0 >= zx0 - 1e-6 and x1 <= zx1 + 1e-6 and y0 >= zy0 - 1e-6 and y1 <= zy1 + 1e-6)
+            r = dict(toit=R.nom, objet=nom, dz=dz, contact=abs(dz) <= TOIT_TOL, emprise=bool(dedans)); rap.append(r)
+            if not (r['contact'] and r['emprise']): mauvais.append(r)
+    if sortie:
+        try: json.dump(dict(id=ident, n=len(rap), defauts=mauvais, objets=rap), open(sortie, 'w'), indent=1)
+        except Exception: pass
+    if mauvais: raise RuntimeError('CONTROLE TOIT %s : %d objet(s) hors contact/emprise : %s' % (ident, len(mauvais), mauvais[:6]))
+    return len(rap)

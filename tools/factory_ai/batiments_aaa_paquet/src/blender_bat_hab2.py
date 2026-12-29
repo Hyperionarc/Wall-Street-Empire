@@ -63,7 +63,7 @@ def p_barre(B, M, rng, p):
     """Barre de 4 à 5 niveaux : coursives-balcons filants, cages d'escalier vitrées en saillie, toit-terrasse."""
     parcelle_n(B, M, 1, 1); murs(M, p); nf = p.get('nf', 5); hf = 3.0; hr = 3.4
     jardin_bord(B, M, rng, -4.0, 4.0, -4.0, -3.0)
-    b = blk(-4.0, 3.9, -2.6, 2.2, nf, M.murs[0], sock=0.0, pas=2.2, lw=0.55, marge=0.8, hf=hf, hr=hr, bandeaux=False, chainage=False, porte=None, nu=False, **p.get('bk', {}))
+    b = blk(-4.0, 3.9, -2.6, 2.2, nf, M.murs[0], sock=0.0, pas=2.2, lw=0.55, marge=0.8, hf=hf, hr=hr, bandeaux=False, chainage=False, porte=None, nu=True, **p.get('bk', {}))
     Fy, Fx = masse(B, M, rng, b)
     nc = 2
     for k in range(nc):
@@ -74,10 +74,9 @@ def p_barre(B, M, rng, p):
             if c - a < 0.6: continue
             balcon_dalle(B, M, Fy, a, c, z, 0.95, 0.14, M.beton, False); boite_f(B, p.get('gc', M.verre_garde), Fy, a, c, z, z + 0.95, -0.95, -0.9)
     boite_f(B, M.panneau2, Fy, 0.0, 7.9, hr - 0.05, hr + 0.18, -0.12, 0.0)
-    for k in range(3):   # champ régulier de panneaux à plat (jamais un panneau isolé), retrait de 0,8 m du bord
-        for j in range(3):
-            xa = -3.0 + k * 2.0; ya = -1.9 + j * 1.3; zp = b['_top']
-            B.plaque_haut(M.pv, M.alu_c, [(xa, ya, zp + 0.12), (xa + 1.7, ya, zp + 0.12), (xa + 1.7, ya + 1.0, zp + 0.24), (xa, ya + 1.0, zp + 0.24)], 0.04)
+    R = b['_R']; zx0, zx1, zy0, zy1 = R.zone   # champ photovoltaïque régulier sur longrines, posé sur la membrane, à l'intérieur de l'acrotère
+    pw_, pd_, ec_, pas_ = 1.4, 0.95, 0.06, 1.35; ncol_ = int((zx1 - zx0 + ec_) / (pw_ + ec_)); nrow_ = int((zy1 - zy0 - pd_) / pas_) + 1
+    L.pv_champ(B, M, R, 'pv', zx0 + (zx1 - zx0 - (ncol_ * pw_ + (ncol_ - 1) * ec_)) / 2, zy0 + (zy1 - zy0 - ((nrow_ - 1) * pas_ + pd_)) / 2, ncol_, nrow_, pw_, pd_, ec_, pas_)
     arbre(B, M, 3.9, -3.5, 3.0, 0.6, rng, 'feuillu'); arbre(B, M, -3.6, 3.4, 3.0, 0.6, rng, 'conifere'); p['_top'] = b['_top']
 
 
@@ -139,9 +138,10 @@ def p_loft(B, M, rng, p):
     b = blk(-3.8, 3.7, -3.0, 3.0, 4, M.murs[0], pas=2.7, lw=0.95, marge=0.7, hf=3.5, hr=4.2, sock=0.0, porte=(5.4, 1.8, 3.2), toit='plat', corniche=False, bandeaux=True, encadre=True, nu=True)
     Fy, Fx = masse(B, M, rng, b); porte(B, M, Fy, 4.5, 6.3, 3.2, 2)
     B.frustum(M.brique_i if hasattr(M, 'brique_i') else M.brique, 3.0, 2.2, 0.0, b['_zt'] + 5.0, 0.62, 0.45, 12)
-    zt = b['_top']; B.cub(M.mat_bois_p, -3.6, 0.6, -2.8, 1.2, zt, zt + 0.1)
-    for k in range(4): B.barre(M.mat_bois_p, (-3.5 + k * 1.2, -2.7, zt), (-3.5 + k * 1.2, -2.7, zt + 2.2), 0.1)
-    B.cub(M.mat_bois_p, -3.6, 0.6, -2.8, -2.6, zt + 2.2, zt + 2.35)
+    R = b['_R']; zt = R.z   # terrasse en bois et pergola : posées sur la membrane, à l'intérieur de l'acrotère
+    B.cub(M.mat_bois_p, -3.0, 0.6, -2.3, 1.2, zt, zt + 0.1); R.reg('terrasse', zt, -3.0, 0.6, -2.3, 1.2)
+    for k in range(4): B.barre(M.mat_bois_p, (-2.9 + k * 1.15, -2.2, zt), (-2.9 + k * 1.15, -2.2, zt + 2.2), 0.1); R.reg('poteau', zt, -2.95 + k * 1.15, -2.85 + k * 1.15, -2.25, -2.15)
+    B.cub(M.mat_bois_p, -3.0, 0.6, -2.3, -2.1, zt + 2.2, zt + 2.35)
     p['_top'] = zt + 2.4
 
 

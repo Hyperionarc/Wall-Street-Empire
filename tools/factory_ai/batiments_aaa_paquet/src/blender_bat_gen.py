@@ -423,13 +423,17 @@ def imm_g(B, M, rng, p):
         fenetre(B, M, Fy, W / 2 - 0.5, W / 2 + 0.5, zt + 1.0, zt + 2.1, 0.2, rng, croisillons=1, traverse=0.0)
         for (cx_, cy_, h_, w_, n_) in p.get('chem', [(x1 - 1.3, (y0 + y1) / 2 + 0.6, 2.0, 0.9, 2)]): cheminee(B, M, cx_, cy_, zr - 1.6, h_, w_, 0.6, n_)
         top = zr + 2.0
-    else:   # plat : acrotère, local technique, climatisations, pergola/terrasse
+    else:   # plat : acrotère, local technique, climatisations (tout est POSÉ sur la membrane : L.controle_toit)
         B.cub(M.mur, x0 - 0.02, x1 - pr, y0 + pr, y1, zt + 0.5, zp + 0.1, sans='zZ')
-        B.cub(M.pierre_l, x0 - 0.1, x1 + 0.0, y0 - 0.1, y1 + 0.1, zp + 0.1, zp + 0.28, sans='z')
-        B.cub(M.membrane, x0 + 0.3, x1 - 0.6, y0 + 0.6, y1 - 0.3, zp + 0.1, zp + 0.14)
-        B.cub(M.beton, x0 + 0.7, x0 + 2.3, y1 - 2.6, y1 - 1.2, zp + 0.14, zp + 1.7); B.cub(M.beton, x0 + 0.6, x0 + 2.4, y1 - 2.7, y1 - 1.1, zp + 1.7, zp + 1.78)   # édicule d'ascenseur bas, au fond du toit, béton nu (jamais de capot coloré)
-        for k in range(3): clim(B, M, x1 - 1.6 + 0.0, y0 + 1.3 + k * 1.0, zp + 0.3, 'X', 0.8, 0.6, 0.3)
-        for (cx_, cy_, h_, w_, n_) in p.get('chem', [(x1 - 1.2, y1 - 1.0, 1.6, 0.9, 2)]): cheminee(B, M, cx_, cy_, zp + 0.1, h_, w_, 0.6, n_)
+        mx0, mx1, my0, my1 = x0 + 0.3, x1 - 0.6, y0 + 0.6, y1 - 0.3          # membrane
+        B.cub(M.pierre_l, x0 - 0.1, x1 + 0.0, y0 - 0.1, my0, zp + 0.1, zp + 0.5, sans='z'); B.cub(M.pierre_l, x0 - 0.1, x1 + 0.0, my1, y1 + 0.1, zp + 0.1, zp + 0.5, sans='z')
+        B.cub(M.pierre_l, x0 - 0.1, mx0, my0, my1, zp + 0.1, zp + 0.5, sans='z'); B.cub(M.pierre_l, mx1, x1 + 0.0, my0, my1, zp + 0.1, zp + 0.5, sans='z')
+        B.cub(M.membrane, mx0, mx1, my0, my1, zp + 0.1, zp + 0.14)
+        R = L.Toit(B, 'imm_plat', zp + 0.14, mx0, mx1, my0, my1, acrotere=0.0)
+        top = L.edicule_toit(B, M, R, 'edicule', x0 + 0.85, x0 + 2.65, y1 - 2.4, y1 - 1.0, 1.6)
+        for k in range(2): L.clim_toit(B, M, R, 'clim%d' % k, x1 - 1.5 - 0.0, y0 + 1.7 + k * 1.2, 'X')
+        for (cx_, cy_, h_, w_, n_) in p.get('chem', [(x1 - 1.7, y1 - 1.15, 1.6, 0.9, 2)]):
+            cheminee(B, M, cx_, cy_, zp + 0.14, h_, w_, 0.6, n_); R.reg('cheminee', zp + 0.14, cx_ - w_ / 2, cx_ + w_ / 2, cy_ - 0.3, cy_ + 0.3)
         top = zp + 2.8
     # descentes, équipements, pied
     descente(B, M, x0 + 0.14, y0 - 0.06, 0.05, zt - 0.2, 0.055); descente(B, M, x1 + 0.07, y1 - 0.5, 0.05, zt - 0.2, 0.055)
@@ -558,15 +562,17 @@ def moderne_g(B, M, rng, p):
         B.cub(M.gazon, x0 + 0.6, x1 - 1.4, y0 + 3.4, y1 - 0.6, zr0 + 0.04, zr0 + 0.12)
         top = zr0 + 2.8
     else:
+        # toit-terrasse : TOUT est posé sur la membrane (L.controle_toit) ; édicule + climatiseur sur plots au fond à droite, champ photovoltaïque régulier sur longrines devant
+        if att: rx0, rx1, ry0, ry1, zrm = x0 + 0.9, x1 - ra, y0 + 0.9, y1 - 0.9, zr0
+        else: rx0, rx1, ry0, ry1, zrm = x0 + 0.1, x1 - 0.2, y0 + 0.2, y1 - 0.1, zr0 + 0.04
+        R = L.Toit(B, 'mod_toit', zrm, rx0, rx1, ry0, ry1, acrotere=0.0); zx0, zx1, zy0, zy1 = R.zone
+        ex1 = zx1 - 0.06; ex0 = ex1 - 1.7; ey1 = zy1 - 0.06; ey0 = ey1 - 1.4
+        te = L.edicule_toit(B, M, R, 'edicule', ex0, ex1, ey0, ey1, 1.7); yc_ = (ey0 + ey1) / 2
+        L.clim_toit(B, M, R, 'clim', ex0 - 1.2, yc_, 'X'); L.gaine_toit(B, M, R, 'gaine', (ex0 - 0.85, yc_), (ex0, yc_))
         if p.get('pv', True):
-            for k in range(3):
-                for j in range(2):
-                    xa = x0 + 0.6 + k * 1.55; ya = y0 + 2.9 + j * 1.5
-                    B.plaque_haut(M.pv, M.alu_c, [(xa, ya, zr0 + 0.35), (xa + 1.4, ya, zr0 + 0.35), (xa + 1.4, ya + 1.2, zr0 + 0.85), (xa, ya + 1.2, zr0 + 0.85)], 0.04)
-        B.cub(M.beton, x1 - 2.8, x1 - 1.1, y1 - 2.6, y1 - 1.0, zr0, zr0 + 2.3); B.cub(M.alu_c, x1 - 2.85, x1 - 1.05, y1 - 2.65, y1 - 0.95, zr0 + 2.3, zr0 + 2.38)
-        clim(B, M, x0 + 0.7, y0 + 1.2, zr0 + 0.04, 'X', 0.8, 0.8, 0.5) if False else None
-        B.cyl(M.alu_c, x0 + 1.0, y1 - 1.2, zr0, zr0 + 1.2, 0.35, 12)
-        top = zr0 + 2.5 if not att else zt + 2.5
+            pw_, pd_, ec_, pas_ = 1.4, 0.95, 0.06, 1.35; ncol_ = int((zx1 - zx0 + ec_) / (pw_ + ec_)); nrow_ = int((ey0 - 0.4 - zy0 - pd_) / pas_) + 1 if ey0 - 0.4 - zy0 >= pd_ else 0
+            if ncol_ >= 2 and nrow_ >= 1: L.pv_champ(B, M, R, 'pv', zx0 + (zx1 - zx0 - (ncol_ * pw_ + (ncol_ - 1) * ec_)) / 2, zy0, ncol_, nrow_, pw_, pd_, ec_, pas_)
+        top = te + 0.4 if not att else te + 0.4
     if p.get('mat_lat'): pass
     # pied : massifs, arbres d'alignement, vélos
     sol_plat(B, M.gazon, x1 + 0.0, 4.05, y0 + 0.9, 4.05, 0.01)
@@ -808,6 +814,8 @@ def construire_scene(id_, ppc, samples, hm, soleil, ciel):
         fn, _ = V1.TYPES[cat['typ']]; fn(B, M, rng, cat['var'])
     else:
         cat['id'] = id_; fn = {'maison': maison_g, 'imm': imm_g, 'mod': moderne_g, 'eq': eq_g, 'eq2': eq2_g, 'hab2': hab2_g}[eng]; fn(B, M, rng, cat)
+    n_toit = L.controle_toit(B, id_, os.path.join(os.environ['U2_CONTROLE_TOIT'], id_ + '.json') if os.environ.get('U2_CONTROLE_TOIT') else None)   # contact membrane + emprise (lève RuntimeError sinon)
+    B._n_toit = n_toit
     # compression verticale globale (échelle des sprites d'origine)
     zk = ZK * COMPRESSION.get(CATALOGUE[id_]['fl'], COMPRESSION[7]) if CATALOGUE[id_]['fl'] <= 7 else ZK * COMPRESSION[7]
     if CATALOGUE[id_].get('zk'): zk = ZK * CATALOGUE[id_]['zk']      # tours : compression propre à la hauteur (le sprite d'origine fait 2,2 / 3,6 / 5,2 largeurs pour 25 / 40 / 60 étages)

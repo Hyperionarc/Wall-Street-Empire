@@ -87,16 +87,19 @@ def entree_sobre(B, M, Fy, u0, u1, h, mat):
 
 
 def toit_plat(B, M, x0, x1, y0, y1, zt, rng, p=None):
-    """Toit-terrasse : acrotère de pierre, membrane, édicules techniques, climatisations ; renvoie la hauteur du sommet."""
+    """Toit-terrasse : acrotère de pierre, membrane, édicule technique + climatisations posés SUR la membrane (contrôle automatique : L.controle_toit). Renvoie le sommet ; p['_R'] = L.Toit."""
     p = p or {}
     B.cub(M.pierre_l, x0 - 0.1, x1 + 0.1, y0 - 0.1, y0 + 0.3, zt, zt + 0.55); B.cub(M.pierre_l, x0 - 0.1, x1 + 0.1, y1 - 0.3, y1 + 0.1, zt, zt + 0.55)
     B.cub(M.pierre_l, x0 - 0.1, x0 + 0.3, y0 + 0.3, y1 - 0.3, zt, zt + 0.55); B.cub(M.pierre_l, x1 - 0.3, x1 + 0.1, y0 + 0.3, y1 - 0.3, zt, zt + 0.55)
     B.cub(M.membrane, x0 + 0.3, x1 - 0.3, y0 + 0.3, y1 - 0.3, zt, zt + 0.06)
+    R = L.toit_def(B, 'toit_plat', zt + 0.06, x0, x1, y0, y1); p['_R'] = R
     W, D = x1 - x0, y1 - y0; top = zt + 0.55
     if W > 4 and D > 4 and not p.get('nu'):
-        # machinerie discrète : petit édicule d'ascenseur au fond du toit (côté +Y/-X, hors vue), béton nu, sans capot coloré
-        B.cub(M.beton, x0 + 0.7, x0 + 2.5, y1 - 2.3, y1 - 0.8, zt + 0.06, zt + 1.7); B.cub(M.beton, x0 + 0.6, x0 + 2.6, y1 - 2.4, y1 - 0.7, zt + 1.7, zt + 1.78); top = zt + 1.78
-        for k in range(min(2, int(W / 3.5))): clim(B, M, x1 - 1.5 - 0.0, y1 - 1.2 - k * 1.2, zt + 0.3, 'X', 0.8, 0.6, 0.3)
+        # machinerie discrète : édicule d'ascenseur au fond du toit (côté +Y/-X, hors vue), béton nu, porte et grille ; groupes de climatisation sur plots, reliés à l'édicule par de courtes gaines
+        ye = y1 - 1.5; top = L.edicule_toit(B, M, R, 'edicule', x0 + 0.85, x0 + 2.65, y1 - 2.4, y1 - 0.9, 1.6)
+        if W > 5.5 and p.get('clim', True):
+            for k in range(min(2, int(W / 3.5))):
+                yc = ye - k * 1.3; L.clim_toit(B, M, R, 'clim%d' % k, x0 + 3.55, yc, 'X'); L.gaine_toit(B, M, R, 'gaine%d' % k, (x0 + 2.65, yc), (x0 + 3.2, yc))
     return top
 
 
@@ -311,7 +314,9 @@ def r_police(B, M, rng, p):
     parcelle_n(B, M, 1, 1); m = dict(x0=-3.8, x1=3.4, y0=-3.2, y1=3.3, nf=3, hf=3.2, hr=3.7, sock=0.9, porte=(3.5, 1.7, 2.7), pas=3.0, toit='ardoise' if p.get('forme') == 'croupe' else 'plat', rise=2.2, ins=1.6, chem=False, mur=M.mur); Fy, Fx = masse(B, M, rng, m)
     porte_vitree(B, M, rng, Fy, 2.65, 4.35, 0.0, 2.7, 3, 2.2); enseigne(B, M, Fy, 2.0, 5.0, 3.15, 3.65, M.bleu_p, 0.3)
     B.cub(M.bleu_p, -0.5, 0.1, -3.4, -3.2, 5.0, 6.2) if False else None
-    zb_ = m['_zc']; B.barre(M.alu_c, (-3.0, -2.6, zb_), (-3.0, -2.6, zb_ + 5.5), 0.08); B.barre(M.alu_c, (-3.0, -2.6, zb_ + 4.2), (-1.9, -2.6, zb_ + 4.2), 0.05); B.cub(M.bleu_p, -3.0, -1.9, -2.64, -2.60, zb_ + 4.2, zb_ + 5.4)
+    zb_ = m['_zc']
+    if m.get('_R') is not None: L.mat_toit(B, M, m['_R'], 'mat_drapeau', -2.8, -2.3, 5.5, M.bleu_p, 1.2)     # mât sur platine, à l'intérieur de l'acrotère
+    else: B.barre(M.alu_c, (-3.0, -2.6, zb_), (-3.0, -2.6, zb_ + 5.5), 0.08); B.barre(M.alu_c, (-3.0, -2.6, zb_ + 4.2), (-1.9, -2.6, zb_ + 4.2), 0.05); B.cub(M.bleu_p, -3.0, -1.9, -2.64, -2.60, zb_ + 4.2, zb_ + 5.4)
     B.cub(M.bleu_p, -3.8, 3.4, -3.28, -3.2, 3.55, 3.8)
     haie(B, M, -3.9, 2.0, -4.0, -3.6, 0.7); buisson(B, M, 3.7, -3.7, 0.4, rng, [M.fleur_b]); arbre(B, M, 3.85, 2.0, 3.6, 0.7, rng, 'feuillu')
     voiture(B, M, 3.85, -0.5, 'y', M.blanc_p, rng) if False else None
@@ -379,7 +384,7 @@ def r_lycee(B, M, rng, p):
     Wr = dict(x0=8.2, x1=13.0, y0=-8.0, y1=0.0, nf=4, hf=3.4, hr=3.9, pas=3.0, toit='plat', mur=M.mur, sock=0.8, nu=True)
     masse(B, M, rng, Wl); masse(B, M, rng, Wr); Fy, Fx = masse(B, M, rng, A)
     porte_vitree(B, M, rng, Fy, 11.7, 14.3, 0.0, 3.0, 3, 2.6)
-    tour_horloge(B, M, rng, 0.0, 2.6, A['_zc'], 3.6, 3.6, 'coupole'); mat_flag(B, M, -10.5, 4.0, A['_zc'], 6.0); mat_flag(B, M, 10.5, 4.0, A['_zc'], 6.0)
+    tour_horloge(B, M, rng, 0.0, 2.6, A['_zc'], 3.6, 3.6, 'coupole'); A['_R'].reg('tour_horloge', A['_zc'], -1.8, 1.8, 0.8, 4.4); L.mat_toit(B, M, A['_R'], 'mat_g', -10.5, 4.0, 6.0); L.mat_toit(B, M, A['_R'], 'mat_d', 10.5, 4.0, 6.0)
     # terrain de sport dans la cour
     B.cub(M.vert_p, -7.4, 7.4, -7.8, -1.6, 0.0, 0.03, sans='z')
     for (a, b, c, d) in ((-7.0, 7.0, -7.5, -7.44), (-7.0, 7.0, -2.0, -1.94), (-7.0, -6.94, -7.5, -2.0), (6.94, 7.0, -7.5, -2.0), (-0.03, 0.03, -7.5, -2.0)): B.cub(M.blanc, a, b, c, d, 0.03, 0.035, sans='z')
@@ -395,7 +400,7 @@ def r_mairie(B, M, rng, p):
     masse(B, M, rng, Wl); masse(B, M, rng, Wr); Fy, Fx = masse(B, M, rng, C0)
     zt = C0['_zt']; entree_sobre(B, M, Fy, 3.6, 6.0, 3.5, M.pierre_l)
     porte_vitree(B, M, rng, Fy, 3.6, 6.0, 0.0, 3.4, 0, 0)
-    tour_horloge(B, M, rng, -1.5, 2.8, C0['_zc'], 3.4, 4.0, 'coupole'); mat_flag(B, M, 3.8, 4.5, C0['_zc'], 5.5); mat_flag(B, M, -4.3, 4.5, C0['_zc'], 5.5)
+    tour_horloge(B, M, rng, -1.5, 2.8, C0['_zc'], 3.4, 4.0, 'coupole'); C0['_R'].reg('tour_horloge', C0['_zc'], -3.2, 0.2, 1.1, 4.5); L.mat_toit(B, M, C0['_R'], 'mat_g', -3.9, 4.5, 5.5); L.mat_toit(B, M, C0['_R'], 'mat_d', 3.8, 4.5, 5.5)
     B.cyl(M.pierre_l, 0, -7.0, 0.0, 0.5, 1.8, 20); B.cyl(M.verre_garde if hasattr(M, 'verre_garde') else M.v_sombre, 0, -7.0, 0.5, 0.52, 1.6, 20); B.cyl(M.pierre_l, 0, -7.0, 0.5, 1.5, 0.28, 10); B.sphere(M.pierre_l, 0, -7.0, 1.6, 0.45, 8)
     for k in range(5): arbre(B, M, -8.4 + k * 4.2, -8.2, 3.6, 0.9, rng, 'feuillu') if k != 2 else None
     for k in range(4): buisson(B, M, -6.0 + k * 4.0, -4.6, 0.45, rng, [M.fleur_r, M.fleur_j, M.fleur_b])
@@ -429,7 +434,7 @@ def r_supermarche(B, M, rng, p, grand=False):
     cx = 3 if grand else 2; parcelle_n(B, M, cx, cx); h = 5.0 * cx - 1.3
     xa, xb, ya, yb = -h + 0.4, h - 0.4, -h * (0.15 if not grand else 0.05), h - 0.3
     hr = 6.2 if not grand else 7.4
-    m = dict(x0=xa, x1=xb, y0=ya, y1=yb, nf=1, hf=hr, hr=hr, style='bande', mur=M.panneau, toit='plat', rez_plein=True, bandeaux=False, corniche=False, chainage=False, nu=False)
+    m = dict(x0=xa, x1=xb, y0=ya, y1=yb, nf=1, hf=hr, hr=hr, style='bande', mur=M.panneau, toit='plat', rez_plein=True, bandeaux=False, corniche=False, chainage=False, nu=False, clim=False)
     Fy, Fx = masse(B, M, rng, m); W = xb - xa
     # façade : bandeau coloré, vitrine, entrée sous auvent, enseigne vierge
     boite_f(B, M.panneau2, Fy, 0, W, hr - 1.6, hr, -0.2, 0.0)
@@ -442,8 +447,9 @@ def r_supermarche(B, M, rng, p, grand=False):
     parking(B, M, rng, xa - 0.2, xb, -h + 0.6, ya - 3.2, 1 if not grand else 2, 2.8, 0.55)
     B.barre(M.alu_c, (xa + 1.0, ya - 2.2, 0), (xa + 1.0, ya - 2.2, 7.5 if not grand else 11.0), 0.2); B.cub(M.panneau2, xa + 0.4, xa + 1.6, ya - 2.4, ya - 2.0, 6.0 if not grand else 9.0, 7.6 if not grand else 11.0)
     for k in range(5): arbre(B, M, xa + 1.5 + k * (W - 3.0) / 4, h - 0.0 if False else -h + 0.3, 3.4, 0.8, rng, 'feuillu') if k in (1, 3) else None
-    top = m['_top']
-    for k in range(3 if not grand else 5): B.cub(M.alu_c, xa + 2.2 + k * 3.2, xa + 3.8 + k * 3.2, yb - 4.4, yb - 3.0, top, top + 0.9)   # climatiseurs de toiture alignés, en retrait du bord (jamais des cuves)
+    R = m['_R']; n_ = 3 if not grand else 5   # climatiseurs de toiture en rangée, sur plots, reliés par un collecteur posé sur la membrane
+    for k in range(n_): L.clim_toit(B, M, R, 'clim%d' % k, xa + 3.4 + k * 3.2, yb - 3.7, 'X', 1.5, 0.9, 1.4, 0.2); L.gaine_toit(B, M, R, 'stub%d' % k, (xa + 3.4 + k * 3.2, yb - 3.0), (xa + 3.4 + k * 3.2, yb - 1.7))
+    L.gaine_toit(B, M, R, 'collecteur', (xa + 2.65, yb - 1.7), (xa + 3.4 + (n_ - 1) * 3.2, yb - 1.7))
 
 
 def r_hypermarche(B, M, rng, p): r_supermarche(B, M, rng, p, True)
@@ -491,12 +497,8 @@ def r_rd(B, M, rng, p):
     boite_f(B, M.accent2, Fy, 0, 7.4, 6.9, 7.3, -0.14, 0.0) if False else None
     B.cub(M.panneau2, -3.95, 3.55, -3.25, -3.15, 6.0, 6.4); B.cub(M.v_sombre, 0.5, 3.3, -3.25, -3.1, 0.0, 3.2); B.cub(M.alu_c, 0.4, 3.4, -3.27, -3.2, 3.2, 3.35)
     L.vitre(B, M, Fy, 4.0, 6.5, 0.1, 3.2, 0.1, 'allumee', rng)
-    top = m['_top']
-    # toit : champ régulier de panneaux photovoltaïques posés presque à plat sur supports bas (aucun objet isolé, aucun réservoir)
-    for k in range(4):
-        for j in range(3):
-            xa = -3.1 + k * 1.65; ya = -2.4 + j * 1.75
-            B.plaque_haut(M.pv, M.alu_c, [(xa, ya, top + 0.12), (xa + 1.5, ya, top + 0.12), (xa + 1.5, ya + 1.4, top + 0.32), (xa, ya + 1.4, top + 0.32)], 0.04)
+    # toit : champ régulier de panneaux photovoltaïques sur longrines (aucun objet isolé, aucun réservoir)
+    L.pv_champ(B, M, m['_R'], 'pv', -3.1, -2.4, 4, 3, 1.4, 1.05, 0.06, 1.6)
     arbre(B, M, 3.9, 2.8, 3.4, 0.7, rng, 'feuillu')
 
 
@@ -517,9 +519,11 @@ def r_datacenter(B, M, rng, p):
     boite_f(B, M.acier2, Fy, 0, W, m['_zt'] - 1.0, m['_zt'], -0.2, 0.0)
     # bloc d'accueil vitré
     Ac = dict(x0=-6.0, x1=3.0, y0=-12.0, y1=-8.0, nf=2, hf=3.6, hr=4.0, style='rideau', mur=None, toit='plat', corniche=False); masse(B, M, rng, Ac)
-    top = m['_top']
-    for k in range(10): xx = -17.5 + k * 3.4; B.cub(M.acier, xx, xx + 2.4, -3.0, 0.0, top, top + 2.4); B.cyl(M.ventil, xx + 1.2, -1.5, top + 2.4, top + 2.5, 0.95, 14)
-    for k in range(10): xx = -17.5 + k * 3.4; B.cub(M.acier, xx, xx + 2.4, 5.0, 8.0, top, top + 2.4); B.cyl(M.ventil, xx + 1.2, 6.5, top + 2.4, top + 2.5, 0.95, 14)
+    R = m['_R']
+    for k in range(10):
+        xx = -17.5 + k * 3.4
+        for (ya_, yb_) in ((-3.0, 0.0), (5.0, 8.0)):
+            zt_ = L.poser(B, R, 'groupe_froid', M.acier, xx, xx + 2.4, ya_, yb_, 2.4, 0.15, M.beton); B.cyl(M.ventil, xx + 1.2, (ya_ + yb_) / 2, zt_, zt_ + 0.1, 0.95, 14)
     for k in range(6): B.cub(M.blanc_p, -19.0 + k * 3.6, -16.6 + k * 3.6, -16.5, -13.5, 0.0, 2.6); B.cyl(M.ventil, -17.8 + k * 3.6, -15.0, 2.6, 2.7, 1.0, 12)
     B.cub(M.beton, 12.0, 20.0, -16.5, -11.5, 0.0, 3.4); B.cub(M.alu_c, 12.0, 20.0, -16.5, -11.5, 3.4, 3.55)
     for k in range(4): B.barre(M.alu_c, (8.0 + k * 0.0, -16.0 + k * 1.3, 0.0), (8.0, -16.0 + k * 1.3, 6.0), 0.09) if False else None

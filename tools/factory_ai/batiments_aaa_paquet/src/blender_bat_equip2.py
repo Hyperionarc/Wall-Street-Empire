@@ -36,15 +36,19 @@ def pile(B, M, rng, blocs):
     """Empile des blocs (dict de masse()) ; 'sur' = posé sur le précédent. Renvoie (sommet, z du toit du dernier bloc)."""
     zc = 0.0; top = 0.0
     for b in blocs:
-        b = dict(b)
+        b = dict(b); b.setdefault('nu', True)    # pas d'édicule sur les blocs de tour (la couronne ou le mât occupe le toit)
         if b.pop('sur', False): b['z0'] = zc
         masse(B, M, rng, b); zc = b['_zt'] + (0.98 if (b.get('corniche', b.get('style', 'fen') == 'fen') and b.get('style', 'fen') != 'rideau') else 0.0); top = max(top, b['_top'])
         if b.get('toit', 'plat') == 'aucun': B.cub(M.membrane, b['x0'], b['x1'], b['y0'], b['y1'], b['_zt'] + 0.02, b['_zt'] + 0.09, sans='z')
-        if b.get('toit', 'plat') != 'aucun': zc = b['_top']
+        B._R_last = b.get('_R'); B._R_last_z0 = None
+        if b.get('toit', 'plat') == 'plat': zc = b['_zc']          # toit plat : on pose sur la MEMBRANE (et non sur le sommet de l'acrotère)
+        elif b.get('toit', 'plat') != 'aucun': zc = b['_top']
     return top, zc
 
 
 def mast(B, M, x, y, z0, h, balise=True, r=0.1):
+    R = getattr(B, '_R_last', None)
+    if R is not None and abs(z0 - R.z) < 0.25: R.reg('mat', z0, x - 0.5, x + 0.5, y - r, y + r)     # mât sur le toit plat : contact et emprise contrôlés
     B.barre(M.alu_c, (x, y, z0), (x, y, z0 + h), r)
     for k in range(3): B.barre(M.alu_c, (x - 0.5, y, z0 + h * (0.35 + 0.18 * k)), (x + 0.5, y, z0 + h * (0.35 + 0.18 * k)), 0.05)
     if balise: B.sphere(M.beacon, x, y, z0 + h + 0.12, 0.2, 6)
@@ -79,13 +83,13 @@ def r_tour(B, M, rng, p):
     elif t == 'tw25_b':    # fût en bandeaux de pierre clair, annexe basse à gauche (soleil) et crête
         blocs = [G(-1.0, 3.7, -3.7, 3.7, 24, style='bande', mur=M.panneau, hf=3.3, hr=4.0, toit='plat', bandeaux=False, corniche=False, chainage=False), G(-3.7, -1.0, -3.7, 3.7, 8, style='rideau', mur=None, hf=3.3, hr=4.0, toit='plat', corniche=False)]
         top, zc = pile(B, M, rng, blocs[:1]); pile(B, M, rng, blocs[1:])
-        B.cub(M.panneau2, -1.0, 3.7, -3.78, -3.7, 3.3, 4.0); mast(B, M, 2.4, 2.4, top, 9.0)
+        B.cub(M.panneau2, -1.0, 3.7, -3.78, -3.7, 3.3, 4.0); B._R_last = None; mast(B, M, 2.4, 2.4, top, 9.0)
     elif t == 'tw40_a':    # tour à retraits successifs, flèche
         blocs = [G(-4.0, 3.9, -4.0, 3.9, 3, **soc, porte=(4.0, 2.6, 3.4)), G(-3.5, 3.5, -3.5, 3.5, 20, sur=True, **dict(glass, toit='aucun')), G(-2.8, 3.4, -2.8, 3.4, 12, sur=True, **dict(glass, toit='aucun')), G(-1.8, 3.4, -1.8, 3.4, 5, sur=True, **glass)]
         top, zc = pile(B, M, rng, blocs); mast(B, M, 1.5, 1.5, zc, 14.0)
     elif t == 'tw40_b':    # deux lames de hauteurs différentes, verres de teintes différentes
         blocs = [G(-3.8, 0.4, -3.8, 3.8, 40, **dict(glass, toit='plat'), porte=None), G(0.4, 3.8, -3.8, 3.8, 29, **dict(glass, toit='plat'))]
-        top, zc = pile(B, M, rng, blocs[:1]); pile(B, M, rng, blocs[1:]); mast(B, M, -1.8, 0.0, top, 10.0)
+        top, zc = pile(B, M, rng, blocs[:1]); R1 = B._R_last; pile(B, M, rng, blocs[1:]); B._R_last = R1; mast(B, M, -1.8, 0.0, zc, 10.0)
         B.cub(M.panneau2, 0.4, 3.8, -3.9, -3.8, 0.0, 4.2)
     elif t == 'tw60_a':    # supertall : quatre retraits, lanterne vitrée et flèche
         blocs = [G(-4.0, 3.9, -4.0, 3.9, 3, **soc, porte=(4.0, 2.6, 3.4)), G(-3.6, 3.6, -3.6, 3.6, 28, sur=True, **dict(glass, toit='aucun')), G(-3.0, 3.6, -3.0, 3.6, 18, sur=True, **dict(glass, toit='aucun')), G(-2.2, 3.6, -2.2, 3.6, 8, sur=True, **dict(glass, toit='aucun')), G(-1.4, 3.0, -1.4, 3.0, 4, sur=True, **dict(glass, toit='plat'))]
@@ -104,7 +108,7 @@ def r_tour(B, M, rng, p):
             for (a, b) in ((0.6, 2.8), (4.4, 6.6)): balcon_dalle(B, M, fy, a, b, z, 1.0, 0.14, M.beton, True); boite_f(B, M.verre_garde, fy, a, b, z, z + 1.0, -1.0, -0.96)
             balcon_dalle(B, M, fx, 1.2, 3.4, z, 1.0, 0.14, M.beton, True)
     elif t == 'tw_tech':   # tour de verre sombre à ailerons et toit végétal
-        blocs = [G(-3.6, 3.6, -3.6, 3.6, 18, **dict(glass, toit='plat'), nu=False)]
+        blocs = [G(-3.6, 3.6, -3.6, 3.6, 18, **dict(glass, toit='plat'), nu=True)]
         top, zc = pile(B, M, rng, blocs); fy = face_moins_y(-3.6, -3.6)
         for k in range(4): boite_f(B, M.accent2, fy, 0.9 + k * 1.8, 1.15 + k * 1.8, 0.0, 3.3 * 18 * 0.98, -0.45, 0.0)
         pelouse(B, M, -3.0, 3.0, -3.0, 3.0, zc + 0.01)
@@ -434,7 +438,9 @@ def r_mall(B, M, rng, p):
     boite_f(B, M.panneau2, Fy, 0.0, 16.8, zt - 1.2, zt, -0.25, 0.0); boite_f(B, M.dore, Fy, 0.0, 16.8, zt - 1.4, zt - 1.2, -0.28, 0.0)
     enseigne(B, M, Fy, 5.4, 11.4, zt + 0.2, zt + 2.2, M.panneau2, 0.3)
     for u in (1.0, 15.0): boite_f(B, M.pierre_h, Fy, u - 0.7, u + 0.7, 0.0, zt, -0.5, 0.0)
-    for k in range(4): B.cub(M.alu_c, -6.3 + k * 3.4, -4.7 + k * 3.4, -2.8, -1.4, A['_zc'], A['_zc'] + 0.9)   # climatiseurs de toiture alignés (jamais des cuves)
+    R = A['_R']   # climatiseurs de toiture alignés sur plots (jamais des cuves), reliés par un collecteur posé sur la membrane
+    for k in range(4): L.clim_toit(B, M, R, 'clim%d' % k, -5.5 + k * 3.4, -1.9, 'Y', 1.6, 0.9, 1.4, 0.15); L.gaine_toit(B, M, R, 'stub%d' % k, (-5.5 + k * 3.4, -1.2), (-5.5 + k * 3.4, -0.5))
+    L.gaine_toit(B, M, R, 'collecteur', (-5.5, -0.5), (-5.5 + 3 * 3.4, -0.5))
     B.cub(M.vert_p, 6.0, 7.5, 1.0, 2.5, zt + 0.1, zt + 0.5) if False else None
     parking(B, M, rng, -9.2, 9.2, -9.2, -6.6, 1, 2.8, 0.6)
     for k in range(4): arbre(B, M, -8.4 + k * 5.6, -6.5, 3.4, 0.8, rng, 'feuillu')
@@ -445,7 +451,6 @@ def r_tv(B, M, rng, p):
     parcelle_n(B, M, 1, 1)
     m = dict(x0=-3.8, x1=1.6, y0=-3.0, y1=3.2, nf=2, hf=3.6, hr=4.2, style='bande', mur=M.panneau, toit='plat', bandeaux=False, corniche=False, chainage=False, porte=(2.7, 2.0, 3.0))
     masse(B, M, rng, m); fy = face_moins_y(-3.0, -3.8)
-    B.cub(M.alu_c, 2.2, 4.0, 0.8, 2.2, m['_zc'], m['_zc'] + 0.9)   # groupe de climatisation de toiture (pas une cuve)
     for sx in (-1, 1):
         for sy in (-1, 1): B.barre(M.rouge_p if False else M.acier_p, (2.0 + sx * 1.0 + 1.2, 0.4 + sy * 1.0 + 0.0, 0), (2.0 + 1.2 + sx * 0.1, 0.4 + sy * 0.1, 27.0), 0.14)
     for k in range(9): z = 2.0 + k * 3.0; w = 1.0 - k * 0.1; B.barre(M.acier_p, (3.2 - w, 0.4 - w, z), (3.2 + w, 0.4 - w, z), 0.07); B.barre(M.acier_p, (3.2 + w, 0.4 - w, z), (3.2 + w, 0.4 + w, z), 0.07)
@@ -465,7 +470,7 @@ def b_police(B, M, rng, p):      # commissariat en équerre : aile haute à toit
     h = dict(x0=-3.8, x1=-0.2, y0=-3.4, y1=3.4, nf=4, hf=3.1, hr=3.7, sock=0.9, pas=2.6, toit='ardoise', rise=2.0, ins=1.2, chem=False, mur=M.mur, corniche=True, nu=True)
     b = dict(x0=-0.2, x1=3.5, y0=-2.2, y1=3.4, nf=2, hf=3.2, hr=3.8, sock=0.9, pas=2.6, toit='plat', mur=M.mur, porte=(1.85, 1.9, 2.8), corniche=True, nu=True)
     masse(B, M, rng, h); Fy, Fx = masse(B, M, rng, b); porte_vitree(B, M, rng, Fy, 0.9, 2.8, 0.0, 2.8, 3, 2.0); enseigne(B, M, Fy, 0.4, 3.3, 3.2, 3.7, M.bleu_p, 0.3)
-    B.barre(M.alu_c, (3.2, -2.4, b['_zc']), (3.2, -2.4, b['_zc'] + 5.0), 0.08); B.cub(M.bleu_p, 3.2, 4.2, -2.44, -2.4, b['_zc'] + 3.4, b['_zc'] + 4.8)
+    L.mat_toit(B, M, b['_R'], 'mat_drapeau', 2.6, -1.3, 5.0, M.bleu_p, 1.4)   # mât sur platine, sur le toit de l'aile basse
     voiture(B, M, 2.4, -4.0, 'x', M.blanc_p, rng); B.cub(M.bleu_p, 1.2, 3.6, -4.9, -3.1, 0.62, 0.7, sans='z') if False else None
     arbre(B, M, -3.9, -4.4, 3.4, 0.7, rng, 'feuillu'); p['_top'] = h['_top']
 
