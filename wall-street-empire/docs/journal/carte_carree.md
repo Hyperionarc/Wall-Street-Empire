@@ -26,3 +26,8 @@ Demande de Rémy : « double la taille de la carte mais ne modifie pas l'emplace
 ## Bords et concurrents
 - Le sol des blocs à cheval sur les bords ouest et sud est découpé au bord de la carte (`gtBake`), plus de terre au-dessus du vide.
 - `farmGrowExec` refuse d'agrandir avec l'argent du joueur une ferme qui ne lui appartient pas (le robot de test le faisait : trois fois moins de valeur en fin de partie). `tools/bot_lib.js` ignore désormais les fermes des concurrents.
+
+## Sol en vue large
+- La carte de départ est livrée déjà peinte : `assets/terrain_aaa_v2/ta_sol_large.webp` + `.json` (repère, empreinte de chaque bloc), produits par `tools/cuire_sol_large.js`. À relancer dès que le terrain, les gisements, les routes de campagne ou la ville de départ changent ; `t197_sol_large.js` échoue si on l'oublie.
+- `gtLarge` découpe l'image par bloc, seulement si l'empreinte du contenu est identique ; `gtAvance` cuit d'avance les blocs modifiés ; `gtDraw` peint d'abord les blocs qui n'ont rien à montrer.
+- `terOver` couvre une case de plus autour du bloc : plus de quadrillage clair entre les blocs.
