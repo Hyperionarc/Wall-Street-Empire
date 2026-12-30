@@ -40,6 +40,7 @@ SEUILS = {
 SEUILS['vache_pose'] = dict(iou=(0.66, None), hausdorff95_pct=(None, 18.0), ancre_dx=(-40, 40), ancre_dy=(-70, 70), haut_dy=(-70, 70), hauteur_pct=(-18.0, 18.0), hors_pct=(None, 14.0), manque_pct=(None, 18.0),
                             structure_ncc=(0.20, None), deltaE_moy=(None, 30.0), lumiere_ratio=(0.60, 2.40), texte_n=(None, 0))
 SEUILS['batiment']['toit_hors_palette'] = (None, 1.0)
+SEUILS['batiment']['solaire_invente_pct'] = (None, 12.0)      # panneaux solaires ajoutés par le modèle sur un toit nu (refus du client)
 SEUILS['tour'] = {k: v for k, v in SEUILS['batiment'].items() if not k.startswith('ouvertures')}
 SEUILS['tour']['teinte_conservee'] = (0.35, None)          # le verre reflète le ciel : plus clair et moins saturé que le gabarit sombre, c'est physique ; on n'interdit que la perte de teinte franche
 
@@ -268,6 +269,8 @@ def controle(gab_chemin, out_chemin, famille='batiment', ocr=True):
             tc, det = teinte_conservee(gab_rgb, gab_m, out_rgb)
             if tc is not None: m['teinte_conservee'] = tc; m['teinte_detail'] = det
             m['toit_hors_palette'] = toit_hors_palette(gab_rgb, gab_m, out_rgb)
+            si = solaire_invente(gab_rgb, gab_m, out_rgb)
+            if si is not None: m['solaire_invente_pct'] = si
     t = texte_ocr(out_rgb) if ocr else None
     if t is None: m['texte_n'] = int(texte_heuristique(out_rgb, m_txt)); m['texte_methode'] = 'heuristique'
     else: m['texte_n'] = len(t); m['texte_methode'] = 'ocr'; m['texte_lu'] = [x[0] for x in t[:5]]
@@ -294,6 +297,19 @@ def toit_hors_palette(gab_rgb, gab_m, out_rgb):
     de = fant(out_rgb) & zone & ~fant(gab_rgb); return round(100.0 * de.sum() / max(1, zone.sum()), 3)
 
 
+def solaire_invente(gab_rgb, gab_m, out_rgb):
+    """Part (%) de la membrane grise du toit du gabarit (plus grande zone unie de la moitié haute) devenue bleu nuit : champ de panneaux solaires inventé. None si pas de toit plat."""
+    from scipy import ndimage as ndi
+    ht, st, vt = _hsv(gab_rgb); ho, so, vo = _hsv(out_rgb); ys = np.nonzero(gab_m.any(1))[0]
+    if not len(ys): return None
+    z = gab_m & (st < 0.16) & (vt > 0.33) & (vt < 0.66); z[int(ys[0] + 0.5 * (ys[-1] - ys[0])):] = False
+    lab, n = ndi.label(ndi.binary_opening(z, structure=np.ones((9, 9))))
+    if not n: return None
+    t = np.bincount(lab.ravel()); t[0] = 0; r = lab == t.argmax()
+    if r.sum() < 0.02 * gab_m.sum(): return None
+    return round(100 * float(((ho[r] > 0.52) & (ho[r] < 0.75) & (so[r] > 0.18) & (vo[r] < 0.55)).mean()), 1)
+
+
 def teinte_conservee(gab_rgb, gab_m, out_rgb):
     """Dérive de PALETTE (audit : tour bleu nuit -> beige, grues bleues -> béton). Pour chaque teinte saturée du gabarit (12 secteurs de 30 degrés, >= 3 % de la silhouette), part des pixels dont la teinte
     reste a +-45 degrés dans la sortie (et non grisée). Renvoie le MIN sur les secteurs (None si aucun) et le détail."""
@@ -301,6 +317,7 @@ def teinte_conservee(gab_rgb, gab_m, out_rgb):
     ht, st, vt = _hsv(gab_rgb); ho, so, vo = _hsv(out_rgb); sel = ndi.binary_erosion(gab_m, iterations=2) & (st > 0.35) & (vt > 0.25); aire = max(1, gab_m.sum())
     dh = np.abs(((ho - ht + 0.5) % 1.0) - 0.5); ok = (dh < 0.125) & (so > 0.10); res = {}
     for b in range(12):
+        if b == 1: continue      # 30-60 degrés = fenêtres allumées et crème au soleil du gabarit : éteintes de jour, ce n'est pas une dérive (faux rejets tw12, eq_rd)
         s = sel & ((ht * 12).astype(int) % 12 == b)
         if s.sum() >= 0.03 * aire: res[b] = round(float(ok[s].mean()), 3)
     return (min(res.values()) if res else None), res

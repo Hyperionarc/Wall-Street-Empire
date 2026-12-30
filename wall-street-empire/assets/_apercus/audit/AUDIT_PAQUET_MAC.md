@@ -1,0 +1,13 @@
+# Audit du paquet Mac, commit b100713 (relecteur independant)
+
+Verdict : PUSHABLE (fast-forward vers ccr-d9ba3623-415kh0). Aucun bloquant.
+
+1. Contenu : 77 fichiers (76 A, 1 M), 3811 insertions. 1 seul commit au-dessus de origin/ccr-d9ba3623-415kh0 (103c6cb = parent). 0 fichier sous wall-street-empire/ (tout sous tools/factory_ai/). Poids total des blobs ~67 Mo ; plus gros fichier 7,6 Mo. Aucun jpg/pdf/document. Les PNG sont des rendus Blender de batiments (verifie visuellement : hopital) ; aucune metadonnee (chemins, noms) dans les PNG.
+2. Secrets : recherche token / api_key / secret / password / @gmail / /Users/ / hf_ / ghp_ / cles privees sur les lignes ajoutees + chaines des blobs PNG : 0 secret. Seules occurrences : « Aucun secret » (textes), HF_HOME, « tokenizers » et « _n_tokens » (faux positifs). Aucun email, aucun chemin personnel.
+3. Scripts Mac : tout est ecrit sous $U2_RENDUS (defaut ~/Documents/u2-rendus) : venv, hf, travail (FLUX_TOUT_TRAVAIL), tmp (TMPDIR), sorties. Lecture seule hors de ce dossier (gabarits du paquet ; ~/Documents/u2-rendus/batiments). Aucune reference a ~/Wall-Street-Empire, ~/Wall-Street-Empire-cloud ni Liftbot. Pas de rm -rf, sudo, curl|sh, pkill/killall. Les os.remove de l'orchestrateur sont bornes a travail/ (T). Telechargements : PyPI (requirements epingles) + snapshot_download de black-forest-labs/FLUX.2-klein-4B (Apache 2.0) ; ensuite HF_HUB_OFFLINE=1. Aucun envoi de donnees. `bash -n` OK sur les 3 .sh ; syntaxe Python OK sur tous les .py. 
+   Remarque mineure (non bloquante) : `uv venv --python 3.13` peut telecharger un CPython (python-build-standalone, GitHub astral-sh) si Python 3.13 est absent ; et `uv` doit etre deja installe. A mentionner a l'utilisateur ou, si on veut etre strict, exiger `brew install python@3.13`.
+   Remarque mineure : le mode conteneur de generer_seul/importer (lot.sh, importer_cote_conteneur.sh) n'est pas utilise par le Mac ; lot.sh est inchange en comportement.
+4. moteur_diffusers.py : tous les nouveaux comportements sont pilotes par variables U2_* ; defauts = ancien comportement (device cpu, hf_home /root/imggen/hf, ram_max 13000 via config, sortie RAM 3, emb_dir travail/emb, lecture /proc/meminfo). Ajouts inoffensifs sur Linux (torch.mps.empty_cache dans try, .detach().cpu() sur la cle de cache VAE, .cpu() avant torch.save). py_compile/ast OK.
+5. Licences : torch/diffusers/transformers/huggingface_hub/accelerate/numpy/scipy/pillow/psutil/onnxruntime/rapidocr (BSD/Apache/MIT/HPND), modele FLUX.2 klein 4B Apache 2.0. Aucune mention ni dependance Tencent Hunyuan3D ni Stable Fast 3D.
+
+Conformite a l'autorisation : bases 3D + outils de generation uniquement, jamais le jeu, aucun secret : respectee.

@@ -81,7 +81,7 @@ class Producteur:
     def __init__(self, cfg):
         self.cfg = cfg
         d = cfg.get('diffusers', {})
-        self.repo = d.get('repo', 'black-forest-labs/FLUX.2-klein-4B')
+        self.repo = os.environ.get('U2_MODELE_DIR') or d.get('repo', 'black-forest-labs/FLUX.2-klein-4B')      # U2_MODELE_DIR : dossier local du modèle (Mac)
         os.environ.setdefault('HF_HOME', os.environ.get('U2_HF_HOME') or d.get('hf_home', '/root/imggen/hf'))
         if os.environ.get('U2_HF_HOME'):
             os.environ['HF_HOME'] = os.environ['U2_HF_HOME']
@@ -136,7 +136,7 @@ class Producteur:
     def prechauffe(self):
         """Lit les poids une fois pour les mettre dans le cache disque (le chargement suivant dure 1 s)."""
         from huggingface_hub import snapshot_download
-        rep = snapshot_download(self.repo, local_files_only=True)
+        rep = (self.repo if os.path.isdir(self.repo) else snapshot_download(self.repo, local_files_only=True))
         for f in glob.glob(os.path.join(rep, '**', '*.safetensors'), recursive=True):
             with open(f, 'rb') as h:
                 while h.read(64 << 20):
@@ -219,7 +219,7 @@ class Producteur:
         if not hasattr(self, '_tok'):
             from huggingface_hub import snapshot_download
             from transformers import AutoTokenizer
-            self._tok = AutoTokenizer.from_pretrained(os.path.join(snapshot_download(self.repo, local_files_only=True), 'tokenizer'))
+            self._tok = AutoTokenizer.from_pretrained(os.path.join((self.repo if os.path.isdir(self.repo) else snapshot_download(self.repo, local_files_only=True)), 'tokenizer'))
         txt = self._tok.apply_chat_template([{'role': 'user', 'content': prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
         return len(self._tok(txt)['input_ids'])
 
@@ -232,7 +232,7 @@ class Producteur:
         echelle < 1 : APERÇU de filtrage (taille et références réduites, ~échelle^2 fois moins de calcul) : jamais livré tel quel."""
         torch = self._torch()
         self.charge_modele()
-        emb = torch.load(self._chemin_emb(prompt))
+        emb = torch.load(self._chemin_emb(prompt)).to(self.device)
         if self.rapide.get('trim_texte'):
             emb = emb[:, :self._n_tokens(prompt)].contiguous()
         if echelle < 1:
