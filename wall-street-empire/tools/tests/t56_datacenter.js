@@ -4,9 +4,9 @@
 exports.name = 'Data center : campus, énergie et uptime (passe 55)';
 
 // Pylônes sur toutes les cases constructibles qui bordent la ville (points d'entrée du réseau), puis centrales posées contre ces pylônes.
-const GRID = `const Z = W.ZONE, inb = (x, y) => x >= 0 && y >= 0 && x < N && y < N, pyl = new Set();
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; if (Z[i] === 1 || Z[i] === 3) continue; let adj = false; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (inb(x + dx, y + dy) && Z[(y + dy) * N + x + dx] === 1) adj = true; if (adj && !W.footprintError(x, y, 'pylon') && W.place(x, y, 'pylon')) pyl.add(i); }
-  const near = k => { const T0 = W.TYPES[k], w = T0.w || 1, h = T0.h || 1; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (W.footprintError(x, y, k)) continue; let ok = false; for (let X = x - 1; X <= x + w && !ok; X++) for (let Y = y - 1; Y <= y + h; Y++) if (pyl.has(Y * N + X)) { ok = true; break; } if (ok && W.place(x, y, k)) return S.grid[y * N + x]; } return null; };`;
+const GRID = `const Z = W.ZONE, inb = (x, y) => x >= 0 && y >= 0 && x < window.WSE.GX1 && y < N, pyl = new Set();
+  for (let y = 0; y < N; y++) for (let x = 0; x < window.WSE.GX1; x++) { const i = y * N + x; if (Z[i] === 1 || Z[i] === 3) continue; let adj = false; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (inb(x + dx, y + dy) && Z[(y + dy) * N + x + dx] === 1) adj = true; if (adj && !W.footprintError(x, y, 'pylon') && W.place(x, y, 'pylon')) pyl.add(i); }
+  const near = k => { const T0 = W.TYPES[k], w = T0.w || 1, h = T0.h || 1; for (let y = 0; y < N; y++) for (let x = 0; x < window.WSE.GX1; x++) { if (W.footprintError(x, y, k)) continue; let ok = false; for (let X = x - 1; X <= x + w && !ok; X++) for (let Y = y - 1; Y <= y + h; Y++) if (pyl.has(Y * N + X)) { ok = true; break; } if (ok && W.place(x, y, k)) return S.grid[y * N + x]; } return null; };`;
 
 async function scen(L, mix, days = 40) {
   const pg = await L.newPage({ wait: 500 }); await L.setup(pg, { noAid: true }); await L.inject(pg);
@@ -30,7 +30,7 @@ exports.run = async (t, L) => {
   // ---- 1. Interdit en ville, taille, emprise, placement hors de la ville
   const pg = await L.newPage({ wait: 600 }); await L.setup(pg); await L.inject(pg);
   const z = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, T = window.T, Z = W.ZONE;
-    let city = 0, msg = '', tried = 0; for (let y = 0; y < N && tried < 400; y++) for (let x = 0; x < N; x++) { if (Z[y * N + x] !== 1) continue; tried++; const e = W.footprintError(x, y, 'dc'); if (!e) city++; else if (/en ville|zone/.test(e)) msg = e; }
+    let city = 0, msg = '', tried = 0; for (let y = 0; y < N && tried < 400; y++) for (let x = 0; x < window.WSE.GX1; x++) { if (Z[y * N + x] !== 1) continue; tried++; const e = W.footprintError(x, y, 'dc'); if (!e) city++; else if (/en ville|zone/.test(e)) msg = e; }
     const placedCity = false;
     const d = T.inP('dc'); let parts = 0; for (let i = 0; i < N * N; i++) { const q = S.grid[i]; if (q && q.t === 'part' && d && q.ai === d.x + d.y * N) parts++; }
     let inCity = 0; if (d) for (let ox = 0; ox < d.w; ox++) for (let oy = 0; oy < d.h; oy++) if (Z[(d.y + oy) * N + d.x + ox] === 1) inCity++;

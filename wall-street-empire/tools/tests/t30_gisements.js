@@ -20,7 +20,7 @@ exports.run = async (t, L) => {
     Object.keys(MINE).forEach(k => {
       const cells = []; for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (d && d.k === k) cells.push(i); }
       let near = 999, acc = 0, rmin = 1e12, rmax = 0, gmin = 9, gmax = 0;
-      cells.forEach(i => { const x = i % N, y = (i / N) | 0, d = Math.abs(x - 75) + Math.abs(y - 69); if (d < near) near = d; if (!W.footprintError(x, y, MINE[k]) && d <= 75) acc++; rmin = Math.min(rmin, S.dep[i].r); rmax = Math.max(rmax, S.dep[i].r); const g = W.gradeOf(x, y, k); gmin = Math.min(gmin, g); gmax = Math.max(gmax, g); });
+      cells.forEach(i => { const x = window.WSE.iX(i), y = window.WSE.iY(i), d = Math.abs(x - 75) + Math.abs(y - 69); if (d < near) near = d; if (!W.footprintError(x, y, MINE[k]) && d <= 75) acc++; rmin = Math.min(rmin, S.dep[i].r); rmax = Math.max(rmax, S.dep[i].r); const g = W.gradeOf(x, y, k); gmin = Math.min(gmin, g); gmax = Math.max(gmax, g); });
       o.kinds[k] = { n: cells.length, near, acc, res: W.DEPOSITS[k].res, gmin, gmax };
       if (!W.GOODS[k] || W.GOODS[k].grp !== 'raw') o.bad.push(k + ' : pas une matière brute');
       if (W.RAW_SRC[k] !== MINE[k] || !W.TYPES[MINE[k]] || W.TYPES[MINE[k]].ext !== k) o.bad.push(k + ' : mine absente ou mal reliée');
@@ -47,7 +47,7 @@ exports.run = async (t, L) => {
   KINDS.forEach(k => t.info(`${k.padEnd(9)} ${String(D.kinds[k].n).padStart(3)} cases · plus proche à ${String(D.kinds[k].near).padStart(3)} cases du port · teneur ${D.kinds[k].gmin}-${D.kinds[k].gmax} · réserve ${D.kinds[k].res}/case`));
   t.check(`${KINDS.length} gisements : chacun a au moins 1 site sur la carte`, KINDS.every(k => D.kinds[k].n >= 1), KINDS.filter(k => D.kinds[k].n < 1).join(', '));
   t.check('chaque gisement a au moins 1 site accessible (constructible, à 75 cases du port au plus)', KINDS.every(k => D.kinds[k].acc >= 1), KINDS.filter(k => D.kinds[k].acc < 1).join(', '));
-  t.check('rareté : lithium et graphite ont moins de 12 cases ; silice, sel et argile plus de 30', ['lithium', 'graphite'].every(k => D.kinds[k].n <= 12) && ['silica', 'salt', 'clay'].every(k => D.kinds[k].n >= 30), KINDS.map(k => k + ':' + D.kinds[k].n).join(' '));
+  t.check('rareté : lithium et graphite ont moins de 25 cases (carte carrée : surface doublée) ; silice, sel et argile plus de 30', ['lithium', 'graphite'].every(k => D.kinds[k].n <= 25) && ['silica', 'salt', 'clay'].every(k => D.kinds[k].n >= 30), KINDS.map(k => k + ':' + D.kinds[k].n).join(' '));
   t.check('inégalité géographique : au moins 4 gisements à plus de 35 cases du port, au moins 3 à moins de 40', KINDS.filter(k => D.kinds[k].near > 35).length >= 4 && KINDS.filter(k => D.kinds[k].near < 40).length >= 3, KINDS.map(k => k + ':' + D.kinds[k].near).join(' '));
   t.check('teneur du minerai : varie selon la région (0,85 à 1,15), jamais hors bornes, sauf le gaz', KINDS.every(k => D.kinds[k].gmin >= 0.85 && D.kinds[k].gmax <= 1.15) && KINDS.some(k => D.kinds[k].gmax - D.kinds[k].gmin > 0.1), '');
   t.check('chaque gisement : matière brute, mine reliée par RAW_SRC, offre locale (LOCAL_D) et élasticité (EL_RAW)', D.bad.length === 0 && D.tables.length === 0, D.bad.concat(D.tables).join(', '));
@@ -153,13 +153,13 @@ exports.run = async (t, L) => {
 
   // 8. Sauvegarde antérieure (fixture produite par la version d'avant la passe 33) : chargeable, anciens gisements inchangés, nouveaux ajoutés sur cases libres
   { const save = fs.readFileSync(path.join(__dirname, 'fixtures', 'save_v8_avant_passe33.json'), 'utf8'), old = JSON.parse(save);
-    const oldDep = {}; old.dep.forEach(a => { oldDep[((a[0] / 96) | 0) * 100 + a[0] % 96] = a[1]; });   // carte 100 : la sauvegarde 96 × 96 est ré-indexée (mêmes coordonnées x, y)
+    const oldDep = {}; old.dep.forEach(a => { oldDep[((a[0] / 96) | 0) * 142 + a[0] % 96] = a[1]; });   // carte 100 : la sauvegarde 96 × 96 est ré-indexée (mêmes coordonnées x, y)
     const b = await L.browser(), ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(s => { try { if (!sessionStorage.getItem('wse_fx')) { localStorage.setItem('wse-city-v8', s); sessionStorage.setItem('wse_fx', '1'); } } catch (e) { } }, save);
     const p5 = await L.newPage({ ctx, wait: 1200 }); await L.inject(p5);
     const r = await p5.evaluate(({ oldDep, MINE }) => {
       const W = window.WSE, S = W.S, N = W.N, T = window.T, o = { day: S.day, nb: T.bldgs().length, cnt: {}, moved: 0, onBld: 0 };
-      Object.keys(oldDep).forEach(i => { const d = S.dep[i], q = S.grid[i], x = i % N, y = (i / N) | 0; if (!d && (W.ZONE[i] === 3 || (y === 23 && x >= 72 && x <= 81) || (x === 72 && y >= 23 && y <= 27) || (q && (q.t === 'road' || (q.t === 'npc' && q.m === 'air'))))) return;   /* carte 100 : la baie ouverte et l'aéroport d'angle (avec sa route) effacent les gisements qu'ils recouvrent */ const want = oldDep[i] === 'sand' ? 'gravel' : oldDep[i]; if (!d || d.k !== want) o.moved++; /* passe 79 : sable → granulats */ });
+      Object.keys(oldDep).forEach(i => { const d = S.dep[i], q = S.grid[i], x = window.WSE.iX(i), y = window.WSE.iY(i); if (!d && (W.ZONE[i] === 3 || (y === 23 && x >= 72 && x <= 81) || (x === 72 && y >= 23 && y <= 27) || (q && (q.t === 'road' || (q.t === 'npc' && q.m === 'air'))))) return;   /* carte 100 : la baie ouverte et l'aéroport d'angle (avec sa route) effacent les gisements qu'ils recouvrent */ const want = oldDep[i] === 'sand' ? 'gravel' : oldDep[i]; if (!d || d.k !== want) o.moved++; /* passe 79 : sable → granulats */ });
       Object.keys(MINE).forEach(k => { o.cnt[k] = 0; for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (d && d.k === k) { o.cnt[k]++; if (S.grid[i]) o.onBld++; } } });
       const d0 = S.day; T.stepN(30, true); o.adv = S.day - d0; o.bad = T.scan(); o.px = ['lithium', 'aluminium', 'stainless'].map(g => S.price[g]);
       W.save(); const s2 = JSON.parse(localStorage.getItem('wse-city-v8')); o.dep2 = s2.dep.length; o.sameNew = s2.dep.filter(a => MINE[a[1]]).length;

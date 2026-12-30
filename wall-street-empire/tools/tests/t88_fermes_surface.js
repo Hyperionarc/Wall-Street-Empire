@@ -7,8 +7,8 @@ exports.run = async (t, L) => {
   let pg = await L.newPage({ wait: 2600 }); await pg.evaluate(() => { window.WSE.startMode('free'); }); await L.setup(pg, { cash: 5e9, noAid: true }); await L.inject(pg);
   const A = await pg.evaluate(() => {
     const W = window.WSE, S = W.S, N = W.N, T = window.T, FX = W.farmx, o = {};
-    const room = (x0, y0, m) => { for (let y = y0; y < y0 + m; y++) for (let x = x0; x < x0 + m; x++) { if (x >= N || y >= N) return false; const j = y * N + x, d = S.dep[j]; if (W.ZONE[j] !== 0 || S.grid[j] || (d && !W.CROPS[d.k]) || (S.npcFarm && S.npcFarm[j])) return false; } return true; };
-    const site = (key, skip) => { let best = null; for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (skip && skip(x, y)) continue; if (!room(x, y, 9) || W.footprintError(x, y, key)) continue; const d = Math.abs(x - 75) + Math.abs(y - 69); if (!best || d < best[0]) best = [d, x, y]; } return best; };
+    const room = (x0, y0, m) => { for (let y = y0; y < y0 + m; y++) for (let x = x0; x < x0 + m; x++) { if (x >= window.WSE.GX1 || y >= N) return false; const j = y * N + x, d = S.dep[j]; if (W.ZONE[j] !== 0 || S.grid[j] || (d && !W.CROPS[d.k]) || (S.npcFarm && S.npcFarm[j])) return false; } return true; };
+    const site = (key, skip) => { let best = null; for (let i = 0; i < N * N; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (skip && skip(x, y)) continue; if (!room(x, y, 9) || W.footprintError(x, y, key)) continue; const d = Math.abs(x - 75) + Math.abs(y - 69); if (!best || d < best[0]) best = [d, x, y]; } return best; };
     for (let i = 0; i < 12; i++) T.put('res', 14, 44, 14, 44);
     const s1 = site('fwheat'); if (!s1) return { err: 'pas de site' };
     W.place(s1[1], s1[2], 'fwheat'); const c = S.grid[s1[2] * N + s1[1]]; o.base = [c.w, c.h];

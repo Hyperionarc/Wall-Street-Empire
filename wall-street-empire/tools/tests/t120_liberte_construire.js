@@ -11,7 +11,7 @@ exports.run = async (t, L) => {
   const a = await pg.evaluate(() => {
     const W = window.WSE, S = W.S, N = W.N, Z = W.ZONE, o = {}; S.done = W.acq.MISSIONS.map(m => m.id); S.won = true; S.noEv = true;
     const ownRoads = () => S.grid.filter(c => c && c.t === 'road' && c.own).length;
-    const free = (key, x0, x1, y0, y1, zone) => { const T = W.TYPES[key]; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { let ok = true; for (let oy = 0; oy < (T.h || 1) && ok; oy++) for (let ox = 0; ox < (T.w || 1) && ok; ox++) { const i = (y + oy) * N + x + ox; if (x + ox >= N || y + oy >= N || S.grid[i] || S.dep[i] || (zone != null && Z[i] !== zone)) ok = false; } if (ok) return [x, y]; } return null; };
+    const free = (key, x0, x1, y0, y1, zone) => { const T = W.TYPES[key]; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { let ok = true; for (let oy = 0; oy < (T.h || 1) && ok; oy++) for (let ox = 0; ox < (T.w || 1) && ok; ox++) { const i = (y + oy) * N + x + ox; if (x + ox >= window.WSE.GX1 || y + oy >= N || S.grid[i] || S.dep[i] || (zone != null && Z[i] !== zone)) ok = false; } if (ok) return [x, y]; } return null; };
     // 1. un bâtiment de chaque famille, en pleine campagne (ouest, au sud) et de l'autre côté de la ville (nord-ouest, à l'opposé du port)
     const FAM = ['s1', 's2', 'sauto', 'res', 'off', 'tech', 'bank', 'f1', 'f2', 'foundry', 'wh', 'dc', 'solar', 'fwheat', 'fcattle'];
     o.rural = []; o.far = [];
@@ -26,7 +26,7 @@ exports.run = async (t, L) => {
     o.aidRural = W.zn.buildAid(10, 70, 1e6); o.aidCity = W.zn.buildAid(30, 30, 1e6);
     // 3. impossibilités physiques : mer, quai, case occupée, bâtiment public, gisement minier
     let sea = null, quai = null, mon = null, min = null; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (!sea && Z[i] === 3) sea = i; if (!quai && Z[i] === 4 && !c) quai = i; if (!mon && c && c.t === 'npc' && c.k === 'mon' && c.w === 1 && !c.mw) mon = i; const d = S.dep[i]; if (!min && d && !c && d.k !== 'wood' && !W.CROPS[d.k]) min = i; }
-    const fe = (i, k) => i == null ? 'aucune case' : W.footprintError(i % N, (i / N) | 0, k);
+    const fe = (i, k) => i == null ? 'aucune case' : W.footprintError(window.WSE.iX(i), window.WSE.iY(i), k);
     o.phys = { sea: fe(sea, 's1'), quai: fe(quai, 'f1'), port: fe(min, 'port'), mon: fe(mon, 's1'), min: fe(min, 'f1') };
     // 4. station au bord de la route : facile (aucune zone, desserte par la route voisine), moins chère, vit du passage
     o.cost = { sfuel: W.TYPES.sfuel.cost, scharge: W.TYPES.scharge.cost, s1: W.TYPES.s1.cost };
@@ -39,7 +39,7 @@ exports.run = async (t, L) => {
     // concurrence : une seconde station sur l'axe partage le passage
     o.q1 = W.siteInfo(hw[0] + 4, hw[1], 'sfuel').fq.sh;
     // 5. zonage et voirie libérés
-    let zc = null, zp = null, zr = null; for (let i = 0; i < N * N && !(zc && zp && zr); i++) { const x = i % N, y = (i / N) | 0; if (!zc && Z[i] === 1 && !S.grid[i] && !W.pro.zoneErr(x, y, 'i')) zc = [x, y]; if (!zp && Z[i] === 2 && !S.grid[i] && !W.pro.zoneErr(x, y, 'r')) zp = [x, y];
+    let zc = null, zp = null, zr = null; for (let i = 0; i < N * N && !(zc && zp && zr); i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (!zc && Z[i] === 1 && !S.grid[i] && !W.pro.zoneErr(x, y, 'i')) zc = [x, y]; if (!zp && Z[i] === 2 && !S.grid[i] && !W.pro.zoneErr(x, y, 'r')) zp = [x, y];
       if (!zr && Z[i] === 0 && !S.grid[i] && !S.dep[i] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(d => Z[(y + d[1]) * N + x + d[0]] === 1)) zr = [x, y]; }
     o.zone = { city: zc && W.pro.zoneErr(zc[0], zc[1], 'i'), port: zp && W.pro.zoneErr(zp[0], zp[1], 'r'), rural: zr && W.pro.zoneErr(zr[0], zr[1], 'r') };
     if (zr) { W.S.pro && (W.S.pro.zmode = 'r'); const c0 = S.cash; o.zone.ruralOk = W.place(zr[0], zr[1], 'zone'); o.zone.ruralPaid = c0 - S.cash; o.zone.q = (S.pro.terr || []).some(op => op.zq === 'r' && op.cells.some(q => q[0] === zr[0] && q[1] === zr[1])); o.zr = zr; window._zr = zr; }

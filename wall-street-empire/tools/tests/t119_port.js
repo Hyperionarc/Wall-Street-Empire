@@ -18,7 +18,7 @@ exports.run = async (t, L) => {
   // ---- 1. agencement
   const a = await pg.evaluate(() => { const W = window.WSE, N = W.N, P = W.port, G = W.ground, Z = W.ZONE, K = {}, P0 = W.PORT; let asph = 0, term = 0, edge = {}, onRoad = 0, decorZ2 = 0;
     W.step(); P.act();
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const z = Z[y * N + x]; if (z === 2 && !G.kind(x, y)[0].startsWith('route_')) { const n = G.kind(x, y)[0]; if (n === 'sol_terminal') term++; else if (n === 'sol_port_asphalte') asph++; }
+    for (let y = 0; y < N; y++) for (let x = 0; x < window.WSE.GX1; x++) { const z = Z[y * N + x]; if (z === 2 && !G.kind(x, y)[0].startsWith('route_')) { const n = G.kind(x, y)[0]; if (n === 'sol_terminal') term++; else if (n === 'sol_port_asphalte') asph++; }
       const k = P.kind(x, y); if (k) { K[k] = (K[k] || 0) + 1; if (z === 2 && G.kind(x, y)[0].startsWith('route_')) onRoad++; if (z !== 4) decorZ2++; } if (k === 'quai_bord') edge[y] = 1; }
     const rows = []; for (let y = P0.y0; y <= P0.y1; y++) rows.push(edge[y] ? 1 : 0);
     // parc à conteneurs du quai : chaque case du quai porte des conteneurs, sauf le phare et le bord de quai sous les portiques du poste d'escale

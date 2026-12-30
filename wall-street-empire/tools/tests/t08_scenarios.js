@@ -101,7 +101,7 @@ exports.run = async (t, L) => {
   const sp2 = await buildAt('s1'); // pas d'usine : un commerce seul
   t.check('scénario 2 : l\'étape « mine » n\'est pas validée par un commerce', (await tu()) === 1, 'étape ' + (await tu()));
   // débouché : mine sans usine ni port
-  const dep = await ev(() => { const W = window.WSE, S = W.S; for (let i = 0; i < W.N * W.N; i++) { const d = S.dep[i]; if (d && d.k === 'iron' && !S.grid[i] && !W.footprintError(i % W.N, (i / W.N) | 0, 'miron')) { if (W.place(i % W.N, (i / W.N) | 0, 'miron')) return true; } } return false; });
+  const dep = await ev(() => { const W = window.WSE, S = W.S; for (let i = 0; i < W.N * W.N; i++) { const d = S.dep[i]; if (d && d.k === 'iron' && !S.grid[i] && !W.footprintError(window.WSE.iX(i), window.WSE.iY(i), 'miron')) { if (W.place(window.WSE.iX(i), window.WSE.iY(i), 'miron')) return true; } } return false; });
   const k2 = await ev(() => window.WSE.stuckInfo());
   t.check('anti-frustration : mine sans usine ni port, message « pas de débouché »', dep && k2 && /débouché/.test(k2.t), k2 && k2.t);
   t.check('tutoriel scénario 2 : poser une mine valide l\'étape 1', (await tu()) >= 2, 'étape ' + (await tu()));

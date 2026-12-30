@@ -11,7 +11,7 @@ exports.run = async (t) => {
   pg = await L.newPage({ wait: 1000 }); await L.setup(pg, { caste: 'banquier', cash: 5e9 });
   const made = await pg.evaluate(() => {
     const W = window.WSE, S = W.S, N = W.N; window._m = {}; const keys = Object.keys(W.TYPES).filter(k => k !== 'road' && k !== 'park');
-    keys.forEach(k => { try { let c = null; for (let y = 0; y < N && !c; y++) for (let x = 0; x < N && !c; x++) if (!W.footprintError(x, y, k) && W.place(x, y, k)) c = S.grid[y * N + x]; if (c) window._m[k] = [c.x, c.y]; } catch (e) { window._m[k + '_ERR'] = e.message; } });
+    keys.forEach(k => { try { let c = null; for (let y = 0; y < N && !c; y++) for (let x = 0; x < window.WSE.GX1 && !c; x++) if (!W.footprintError(x, y, k) && W.place(x, y, k)) c = S.grid[y * N + x]; if (c) window._m[k] = [c.x, c.y]; } catch (e) { window._m[k + '_ERR'] = e.message; } });
     for (let i = 0; i < 150; i++) W.step(); return { n: Object.keys(window._m).length, all: keys.length };
   });
   t.check('construction de tous les types de bâtiments', made.n >= made.all - 2, `${made.n}/${made.all}`);

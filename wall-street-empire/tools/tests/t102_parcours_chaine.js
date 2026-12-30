@@ -9,7 +9,7 @@ exports.name = 'Parcours chaîne et commerce (indicateurs)';
 const START = `window.__st = (seed, caste) => { const W = window.WSE; W.showModes(); const q = document.querySelector('#modesel input[name="dif"][value="normal"]'); if (q) { q.checked = true; q.dispatchEvent(new Event('change', { bubbles: true })); }
   W.startMode('round', { start: 'moyenne' }); const S = W.S; S.rs = seed; S.noEv = true; W.setCaste(caste || 'industriel'); W.setSpeed(0); ['caste', 'hint', 'endscr', 'modesel'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); S.mode.w0 = S.cash; return S.cash; };
   window.__near = (t) => { const W = window.WSE, S = W.S; for (let r = 0; r < 14; r++) for (let y = 23 - r; y <= 37 + r; y++) for (let x = 23 - r; x <= 37 + r; x++) if (Math.max(Math.abs(x - 30), Math.abs(y - 30)) >= 6 + r && !W.footprintError(x, y, t) && W.playerPlace(x, y, t)) return S.grid[y * W.N + x]; return null; };   // pose comme au clic (emplacements vides)
-  window.__farm = (t) => { const W = window.WSE, S = W.S, N = W.N; for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (x < 50 && y < 50) continue; if (!W.footprintError(x, y, t) && W.place(x, y, t)) { try { W.autoConnect(x, y); } catch (e) {} return S.grid[y * N + x]; } } return null; };`;
+  window.__farm = (t) => { const W = window.WSE, S = W.S, N = W.N; for (let i = 0; i < N * N; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (x < 50 && y < 50) continue; if (!W.footprintError(x, y, t) && W.place(x, y, t)) { try { W.autoConnect(x, y); } catch (e) {} return S.grid[y * N + x]; } } return null; };`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 exports.run = async (t, L) => {
   // ---------- (a) parcours au clic

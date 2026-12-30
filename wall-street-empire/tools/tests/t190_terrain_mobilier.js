@@ -9,7 +9,7 @@ exports.run = async (t, L) => {
   const r = await pg.evaluate(() => {
     const W = window.WSE, N = W.N; if (!W.ter || typeof W.ter.furnPlan !== 'function') return { err: 'WSE.ter.furnPlan absent' }; const { furnPlan: terFurnPlan, isRoad, roadMask, ZONE, idx } = W.ter;
     let nTree = 0, nLamp = 0, nShel = 0, nLight = 0, bad = [];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < window.WSE.GX1; x++) {
       if (!isRoad(x, y)) continue; const m = roadMask(x, y);
       terFurnPlan(x, y).forEach(f => {
         if (f.k === 'light') { nLight++; return; }

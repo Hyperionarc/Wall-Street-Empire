@@ -114,7 +114,7 @@ exports.run = async (t, L) => {
   // ---------- 4. Terrains ex nihilo : aplanissement, polder, remblai ; extension au-delà de 37x37 ; terrain déjà payé ; routes
   const E = await pg.evaluate(() => {
     const W = window.WSE, S = W.S, N = W.N, P = W.pro, T = window.T, o = {}; S.cash = 5e8; P.PR().brush = 1;
-    const find = (pred) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (pred(x, y)) return [x, y]; return null; };
+    const find = (pred) => { for (let y = 0; y < N; y++) for (let x = 0; x < window.WSE.GX1; x++) if (pred(x, y)) return [x, y]; return null; };
     const kindAt = (x, y) => { const pl = P.terraPlan(x, y, 1); return pl.cells.length ? pl.cells[0].k : null; };
     const g = find((x, y) => x === 49 && (y - 12) % 6 !== 0 && (y - 12) % 6 !== 5 && kindAt(x, y) === 'grade'); const pol = find((x, y) => kindAt(x, y) === 'polder'); const fill = find((x, y) => x === 88 && P.terraPlan(x, y, 3).kinds.fill > 0);
     o.sites = { g, pol, fill };

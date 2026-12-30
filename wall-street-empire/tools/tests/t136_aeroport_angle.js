@@ -9,7 +9,7 @@ exports.name = 'Aéroport dans l\'angle, une seule route qui traverse et ressort
 const fs = require('fs'), path = require('path');
 const FX = n => fs.readFileSync(path.join(__dirname, 'fixtures', n), 'utf8');
 
-const ROUTE = () => { const W = window.WSE, S = W.S, N = W.N, P = W.air.pos(), isR = (x, y) => x >= 0 && y >= 0 && x < N && y < N && !!S.grid[y * N + x] && S.grid[y * N + x].t === 'road';
+const ROUTE = () => { const W = window.WSE, S = W.S, N = W.N, P = W.air.pos(), isR = (x, y) => x >= 0 && y >= 0 && x < window.WSE.GX1 && y < N && !!S.grid[y * N + x] && S.grid[y * N + x].t === 'road';
   const Y = P.y + P.h, front = []; for (let x = 0; x < P.x + P.w; x++) front.push(isR(x, Y));
   let inA = 0; for (let y = P.y; y < P.y + P.h; y++) for (let x = P.x; x < P.x + P.w; x++) if (isR(x, y)) inA++;
   // la route continue tout droit à l'est de la façade (au moins jusqu'au premier virage), puis rejoint le réseau
@@ -32,7 +32,7 @@ exports.run = async (t, L) => {
   t.check('aéroport collé à l\'angle du haut : (0, 0), aucune marge d\'herbe entre lui et les bords de la carte', r.P.x === 0 && r.P.y === 0 && r.P.w === 6 && r.P.h === 4, JSON.stringify(r.P));
   t.check('route de façade : vraies cases de route sur toute la façade, du bord de la carte à l\'angle est ; aucune route dans l\'emprise', r.front && r.nFront === 6 && r.inA === 0, `${r.nFront} cases, ${r.inA} dans l'emprise`);
   t.check('une seule route : la façade se prolonge tout droit (≥ 3 cases) puis rejoint le réseau de la ville (mall)', r.straight >= 3 && r.net && r.n > 200, `tout droit ${r.straight} cases, réseau ${r.net}, ${r.n} cases reliées`);
-  t.check('la route sort de la carte : sortie de circulation au bord (0, 4), tuile droite comme au milieu de la façade (pas de bout de cul-de-sac)', r.ex && r.ex.x === 0 && r.ex.y === 4 && r.ex.ox === -1 && r.sprEdge === r.sprMid, JSON.stringify({ ex: r.ex, bord: r.sprEdge, milieu: r.sprMid }));
+  t.check('la route sort de la carte : sortie de circulation au bord ouest (-42, 4), tuile droite comme au milieu de la façade (pas de bout de cul-de-sac)', r.ex && r.ex.x === -42 && r.ex.y === 4 && r.ex.ox === -43 && r.sprEdge === r.sprMid, JSON.stringify({ ex: r.ex, bord: r.sprEdge, milieu: r.sprMid }));
   t.check('route d\'accès sauvegardée (airR) depuis la case qui prolonge la façade', r.airR0 && r.airR0[0] === 6 && r.airR0[1] === 4, JSON.stringify(r.airR0));
 
   // ---- 2. Dessin : plus de chaussée peinte dans l'aéroport (trottoir clair le long de la façade)

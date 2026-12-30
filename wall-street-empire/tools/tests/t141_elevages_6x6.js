@@ -3,7 +3,7 @@
 exports.name = 'Élevages 6×6 : nouveaux sprites, économie, sauvegardes, retour à l\'ancien rendu';
 const K = ['fcattle', 'fchicken', 'fpig'];
 const placeAll = () => { const K = ['fcattle', 'fchicken', 'fpig']; const W = window.WSE, S = W.S, N = W.N, out = {};
-  [...K, 'fsheep'].forEach(k => { for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (!W.footprintError(x, y, k) && W.place(x, y, k)) { out[k] = i; try { W.autoConnect(x, y); } catch (e) { } break; } } });
+  [...K, 'fsheep'].forEach(k => { for (let i = 0; i < N * N; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (!W.footprintError(x, y, k) && W.place(x, y, k)) { out[k] = i; try { W.autoConnect(x, y); } catch (e) { } break; } } });
   return out; };
 const toSave = async pg => pg.evaluate(() => { const W = window.WSE, S = W.S; let n = 0; while (S.day % 5 !== 0 && n++ < 6) W.step(); W.step(); while (S.day % 5 !== 0 && n++ < 12) W.step(); return S.day; });
 exports.run = async (t, L) => {

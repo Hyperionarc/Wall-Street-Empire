@@ -54,7 +54,7 @@ exports.run = async (t, L) => {
     const p = await L.newPage({ wait: 500 }); await L.setup(p, { cash: 5e10, noAid: true }); await L.inject(p);
     const r = await p.evaluate(({ k, FARMS }) => {
       const W = window.WSE, S = W.S, T = window.T, N = W.N, o = {}; S.noEv = true;
-      let c = null; for (let i = 0; i < N * N && !c; i++) { const x = i % N, y = (i / N) | 0; if (!W.footprintError(x, y, k) && W.place(x, y, k)) { c = S.grid[i]; try { W.autoConnect(x, y); } catch (e) { } } }
+      let c = null; for (let i = 0; i < N * N && !c; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (!W.footprintError(x, y, k) && W.place(x, y, k)) { c = S.grid[i]; try { W.autoConnect(x, y); } catch (e) { } } }
       o.placed = !!c; if (!c) return o;
       const [main, co] = FARMS[k], T0 = W.TYPES[k];
       const run = (n, wheat) => { let s = 0; for (let d = 0; d < n; d++) { T.frz(); if (wheat != null) S.stock.wheat = wheat; W.step(); s += c.out; } return s / n; };
@@ -127,7 +127,7 @@ exports.run = async (t, L) => {
   // 6. Épizootie : rare, effet limité, déterministe ; déterminisme global
   { const run = async () => { const p = await L.newPage({ wait: 500 }); await L.setup(p, { cash: 5e10 }); await L.inject(p);
       const s = await p.evaluate(() => { const W = window.WSE, S = W.S, T = window.T, N = W.N; S.noEv = true; T.inP('port');
-        ['fcattle', 'fchicken', 'fpig', 'fsheep', 'fwheat'].forEach(k => { for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (!W.footprintError(x, y, k) && W.place(x, y, k)) { try { W.autoConnect(x, y); } catch (e) { } break; } } });
+        ['fcattle', 'fchicken', 'fpig', 'fsheep', 'fwheat'].forEach(k => { for (let i = 0; i < N * N; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (!W.footprintError(x, y, k) && W.place(x, y, k)) { try { W.autoConnect(x, y); } catch (e) { } break; } } });
         T.stepN(400, true); const farms = T.bldgs().filter(c => W.TYPES[c.t].live);
         return JSON.stringify([S.stock.milk, S.stock.egg, S.stock.pork, S.stock.wool, S.stock.beef, S.stock.leather, Math.round(S.cash), farms.map(c => (c.sick | 0) + ':' + c.hd.toFixed(3))]); });
       await p.context().close(); return s; };

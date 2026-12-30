@@ -44,14 +44,14 @@ exports.run = async (t, L) => {
   t.check('le sprite de route suit les voisins dans les 16 cas (4 bouts, 2 droites, 4 coudes, 4 T, croix, isolée)', r.res && r.res.length === 16 && !bad.length, bad.length ? JSON.stringify(bad) : 'case ' + r.base);
   const k = await pg.evaluate(() => {
     const W = window.WSE, G = W.ground, N = W.N, cnt = {};
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const n = G.kind(x, y)[0].replace(/_[a-d]$/, '').replace(/^route_.*/, 'route'); cnt[n] = (cnt[n] || 0) + 1; }
+    for (let y = 0; y < N; y++) for (let x = 0; x < window.WSE.GX1; x++) { const n = G.kind(x, y)[0].replace(/_[a-d]$/, '').replace(/^route_.*/, 'route'); cnt[n] = (cnt[n] || 0) + 1; }
     const zk = (x, y) => G.kind(x, y)[0];
-    let coast = null; for (let x = 60; x < N - 1 && !coast; x++) if (W.ZONE[(20) * N + (x)] !== 3 && W.ZONE[(20) * N + (x + 1)] === 3) coast = zk(x, 20);
+    let coast = null; for (let x = 60; x < window.WSE.GX1 - 1 && !coast; x++) if (W.ZONE[(20) * N + (x)] !== 3 && W.ZONE[(20) * N + (x + 1)] === 3) coast = zk(x, 20);
     return { cnt, city: zk(13, 13), port: zk(70, 58), sea: zk(94, 30), coast, det: zk(5, 5) === zk(5, 5) && G.kind(7, 9)[0] === G.kind(7, 9)[0] };
   });
   const c = k.cnt;
   t.check('tuiles de sol par zone : herbe (4 variantes), clairières de terre, pavé en ville, terre-plein clair du terminal au port (asphalte remappé, t119), béton des quais, eau, rivage', c.herbe > 1000 && c.sol_ville_pave > 300 && c.sol_terminal > 100 && c.sol_quai_beton > 30 && c.eau_calme > 300 && c.rivage_sable > 20 && c.route > 200 && k.coast === 'rivage_sable', JSON.stringify(k));
-  const cl = await pg.evaluate(() => { const W = window.WSE, N = W.N; let n = 0, z0 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (W.ZONE[(y) * N + (x)] === 0) { z0++; if (W.ground.clearing(x, y)) n++; } return { n, z0 }; });
+  const cl = await pg.evaluate(() => { const W = window.WSE, N = W.N; let n = 0, z0 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < window.WSE.GX1; x++) if (W.ZONE[(y) * N + (x)] === 0) { z0++; if (W.ground.clearing(x, y)) n++; } return { n, z0 }; });
   t.range('clairières de terre en campagne (part des cases)', 100 * cl.n / cl.z0, 2, 20, ' %');
   // cache : bloc cuit, puis rebâti quand une route est posée puis démolie
   const ca = await pg.evaluate(async () => {

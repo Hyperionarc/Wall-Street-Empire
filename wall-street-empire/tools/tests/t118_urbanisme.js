@@ -12,7 +12,7 @@ const START = seed => {
   W.startMode('round', { start: 'moyenne' }); const S = W.S; S.rs = seed; S.noEv = true; W.setCaste('industriel'); W.setSpeed(0); ['caste', 'hint', 'endscr', 'modesel'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; });
 };
 const SCAN = () => {
-  const W = window.WSE, S = W.S, N = W.N, at = (x, y) => (x >= 0 && y >= 0 && x < N && y < N) ? S.grid[y * N + x] : null, R = W.mall.rect();
+  const W = window.WSE, S = W.S, N = W.N, at = (x, y) => (x >= 0 && y >= 0 && x < window.WSE.GX1 && y < N) ? S.grid[y * N + x] : null, R = W.mall.rect();
   const mons = {}; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'mon' && c.m !== 'mall' && c.m !== 'air') (mons[c.m] = mons[c.m] || []).push([c.x, c.y]); }
   const hc = mons.hall || [], hx = Math.min(...hc.map(q => q[0])), hy = Math.min(...hc.map(q => q[1])), hw = Math.max(...hc.map(q => q[0])) - hx + 1, hh = Math.max(...hc.map(q => q[1])) - hy + 1;
   const dMall = Math.max(Math.max(R.x0 - (hx + hw - 1), hx - R.x1, 0), Math.max(R.y0 - (hy + hh - 1), hy - R.y1, 0));

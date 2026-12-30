@@ -8,7 +8,7 @@ const start = async pg => pg.evaluate(async () => {
   ['caste', 'hint', 'endscr', 'modesel', 'win'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); W.S.noEv = true; W.setSpeed(0);
   const b = document.querySelector('[data-sg="close"]'); if (b) b.click(); await new Promise(x => setTimeout(x, 300)); W.step(); return true;
 });
-const MAPSIG = `(() => { const L = window.WSE.land, N = window.WSE.N; let h = 0; ['com', 'res', 'off', 'ind', 'agr', 'ext'].forEach((u, k) => { for (let i = 0; i < N * N; i += 7) h = (h * 31 + Math.round(L.raw(i % N, (i / N) | 0, u)) + k) % 1000000007; });
+const MAPSIG = `(() => { const L = window.WSE.land, N = window.WSE.N; let h = 0; ['com', 'res', 'off', 'ind', 'agr', 'ext'].forEach((u, k) => { for (let i = 0; i < N * N; i += 7) h = (h * 31 + Math.round(L.raw(window.WSE.iX(i), window.WSE.iY(i), u)) + k) % 1000000007; });
   const C = L.cache(); return h + ':' + C.labels.map(l => l.name + '@' + l.x + ',' + l.y).join('|'); })()`;
 
 exports.run = async (t, L) => {

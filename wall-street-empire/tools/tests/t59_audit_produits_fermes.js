@@ -65,7 +65,7 @@ exports.run = async (t, L) => {
     const used = new Set(), free = (x, y) => { for (let dy = -2; dy < 4; dy++) for (let dx = -2; dx < 4; dx++) if (used.has((x + dx) + ',' + (y + dy))) return false; return true; };
     FARMS.forEach(k => {
       const g = W.TYPES[k].ext, crop = W.CROPS[g] === k; let c = null;
-      for (let i = 0; i < N * N && !c; i++) { const x = i % N, y = (i / N) | 0, d = S.dep[i]; if (crop ? !(d && d.k === g) : !!d) continue; if (!free(x, y) || W.footprintError(x, y, k)) continue; if (W.place(x, y, k)) { c = S.grid[i]; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) used.add((x + dx) + ',' + (y + dy)); } }
+      for (let i = 0; i < N * N && !c; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i), d = S.dep[i]; if (x < 0) continue; if (crop ? !(d && d.k === g) : !!d) continue; if (!free(x, y) || W.footprintError(x, y, k)) continue; if (W.place(x, y, k)) { c = S.grid[i]; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) used.add((x + dx) + ',' + (y + dy)); } }
       if (!c) return; o.placed.push(k);
       F.zone(c).forEach(q => { if (!(q[0] >= 0 && q[0] <= c.w && q[1] >= 0 && q[1] <= c.h)) o.zone.push(k); });
       const iso = (x, y) => ({ x: (x - y) * 66, y: (x + y) * 33 }), L = iso(c.x, c.y + c.h).x, R = iso(c.x + c.w, c.y).x, Tp = iso(c.x, c.y).y, Bt = iso(c.x + c.w, c.y + c.h).y;

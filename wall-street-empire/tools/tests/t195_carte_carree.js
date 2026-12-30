@@ -1,0 +1,36 @@
+// Carte carrée 142 × 142 (Rémy : « double la taille de la carte mais ne modifie pas l'emplacement de la ville et du port », puis « agrandir la carte sud et ouest en proportion pour un carré »).
+// La campagne ajoutée est au sud (rangées 100 à 141) et à l'ouest (colonnes −42 à −1) ; toutes les cases d'avant gardent leurs coordonnées.
+// Vérifie : anciennes parties 100 × 100 et 100 × 200 rechargées sans qu'une case existante change (au-delà de la rangée 141 : remboursé) ; ville et port en place ; on bâtit au sud et à
+// l'ouest ; aller-retour de sauvegarde ; minicarte carrée ; indices cohérents.
+exports.name = 'Carte carrée 142 × 142 : anciennes parties intactes, campagne du sud et de l\'ouest';
+const SNAP = H => { const W = window.WSE, S = W.S, o = { day: S.day, cash: Math.round(S.cash), len: S.grid.length, dep: [], b: [], z: [], sud: {}, ouest: {}, mig: S.mig || null };
+  for (let y = 0; y < H; y++) for (let x = 0; x < 100; x++) { const i = y * W.N + x, d = S.dep[i], c = S.grid[i]; o.dep.push(d ? d.k + ':' + Math.round(d.r) : 0); o.z.push(W.ZONE[i]); if (c && c.t !== 'road' && c.t !== 'part') o.b.push([x, y, c.x, c.y, c.t, c.owner || '', c.lvl | 0].join('|')); }
+  for (let i = 0; i < W.N * W.NY; i++) { const d = S.dep[i], x = W.iX(i), y = W.iY(i); if (!d) continue; const q = x < 0 ? o.ouest : y >= 100 ? o.sud : null; if (q) q[d.k] = (q[d.k] || 0) + 1; } return o; };
+// sauvegarde ramenée à l'ancien format (largeur 100, H rangées) ; H = 200 : une ferme de plus en rangée 160
+const DOWN = H => { const N = window.WSE.N, d = JSON.parse(localStorage.getItem('wse-city-v8')), ok = i => { const y = ((i + 42) / N) | 0, x = i - y * N; return x >= 0 && y < Math.min(H, N); }, o = i => { const y = ((i + 42) / N) | 0; return y * 100 + i - y * N; };
+  const g = new Array(100 * H).fill(0); d.g.forEach((r, i) => { if (r && ok(i)) g[o(i)] = r[0] === 'part' ? ['part', o(r[1]), r[2], r[3]] : r; }); d.dep = d.dep.filter(q => ok(q[0])).map(q => [o(q[0]), ...q.slice(1)]);
+  ['npcFarm', 'pland', 'plv', 'pzn', 'pzm'].forEach(k => { if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k])) { const q = {}; Object.keys(d[k]).forEach(i => { if (ok(+i)) q[o(+i)] = d[k][i]; }); d[k] = q; } });
+  let inv = 0; if (H === 200) { const i = d.g.findIndex(r => r && r[0] === 'fwheat'), r = d.g[i]; inv = r[9]; d.g.forEach((p, j) => { if (j === i) g[160 * 100 + 20] = r; else if (p && p[0] === 'part' && p[1] === i) g[(160 + p[3]) * 100 + 20 + p[2]] = ['part', 160 * 100 + 20, p[2], p[3]]; }); }
+  d.g = g; return { raw: JSON.stringify(d), inv }; };
+exports.run = async (t, L) => {
+  const br = await L.browser(), df = (a, b) => a.filter((v, i) => v !== b[i]).length; let ctx = await br.newContext({ viewport: { width: 1280, height: 860 } });
+  let pg = await L.newPage({ ctx, wait: 1500 }); await L.setup(pg, { cash: 5e9 });
+  const ix = await pg.evaluate(() => { const W = window.WSE; let bad = 0; for (let y = 0; y < W.NY; y++) for (let x = y ? W.GX0 : 0; x < W.GX1; x++) { const i = y * W.N + x; if (W.iX(i) !== x || W.iY(i) !== y || i < 0 || i >= W.S.grid.length) bad++; } return { bad, N: W.N, NY: W.NY, fin: W.S.grid.slice(-42).filter(Boolean).length + W.S.dep.slice(-42).filter(Boolean).length }; });
+  t.check('carte carrée, indices et coordonnées cohérents sur toutes les cases, rien hors de la carte', ix.bad === 0 && ix.N === 142 && ix.NY === 142 && ix.fin === 0, JSON.stringify(ix));
+  await pg.evaluate(() => { const W = window.WSE; W.setSpeed(0); W.S.noEv = true; W.S.unlockAll = true; for (const k of ['fwheat', 's2', 's1']) for (let i = 0, n = 0; i < 10000 && n < 3; i++) { const x = i % 100, y = i / 100 | 0; if (!W.footprintError(x, y, k) && W.place(x, y, k)) { n++; i += 900; } } for (let i = 0; i < 10; i++) W.step(); W.save(); });
+  for (const H of [100, 200]) { const R = H === 100 ? 100 : 142, A = await pg.evaluate(SNAP, R), D = await pg.evaluate(DOWN, H);
+    const c2 = await br.newContext({ viewport: { width: 1280, height: 860 } }); await c2.addInitScript(j => { try { if (!localStorage.getItem('wse-city-v8')) localStorage.setItem('wse-city-v8', j); } catch (e) { } }, D.raw);
+    const p2 = await c2.newPage(); p2.errs = []; p2.on('pageerror', e => p2.errs.push(e.message)); await p2.goto(L.URL); await p2.evaluate(() => window.WSE.setSpeed(0)); await p2.waitForTimeout(1500);
+    const B = await p2.evaluate(SNAP, R), cut = (B.mig && B.mig.cut) || { n: 0, cash: 0 };
+    t.check(`partie 100 × ${H} rechargée : même jour, trésorerie exacte${H === 200 ? ' (ferme hors carte remboursée à son prix investi)' : ''}, 20 164 cases, 0 erreur`, B.day === A.day && Math.abs(B.cash - A.cash - D.inv) < 2 && cut.n === (H === 200 ? 1 : 0) && B.len === 20164 && p2.errs.length === 0, `jour ${A.day}/${B.day} · ${A.cash}/${B.cash} · remboursé ${JSON.stringify(cut)} attendu ${D.inv} · ${p2.errs.slice(0, 2).join(' | ')}`);
+    t.check(`partie 100 × ${H} : aucune case existante ne change (bâtiments, gisements, ville, port)`, df(A.b, B.b) === 0 && A.b.length === B.b.length && df(A.dep, B.dep) === 0 && df(A.z, B.z) === 0, `bâtiments ${A.b.length}/${B.b.length} · gisements changés ${df(A.dep, B.dep)} · zones changées ${df(A.z, B.z)}`);
+    const nb = q => Object.keys(q).filter(k => q[k] > 10).length; t.check(`partie 100 × ${H} : campagnes du sud et de l'ouest remplies (cultures, minerais, forêts)`, nb(B.sud) >= 8 && nb(B.ouest) >= 14 && B.ouest.wood > 100, JSON.stringify([B.sud, B.ouest]));
+    if (H === 200) { await c2.close(); continue; }
+    const r = await p2.evaluate(() => { const W = window.WSE, S = W.S; S.cash = 5e9; S.unlockAll = true; const o = { sud: 0, ouest: 0 }; for (const [k, dk, f] of [['sud', 'wheat', (x, y) => y >= 100 && x >= 0], ['ouest', 'wheat', (x, y) => x < 0]]) for (let i = 0; i < W.N * W.NY && !o[k]; i++) { const d = S.dep[i], x = W.iX(i), y = W.iY(i); if (d && d.k === dk && f(x, y) && !W.footprintError(x, y, 'fwheat') && W.place(x, y, 'fwheat')) o[k] = i; }
+      let pv = 0; for (let i = 0; i < W.N * W.NY; i++) if ((W.iX(i) < 0 || W.iY(i) >= 100) && [1, 2, 4].includes(W.ZONE[i])) pv++; const cv = document.getElementById('mm'), b = cv.getBoundingClientRect(); for (let i = 0; i < 30; i++) W.step(); W.save(); return Object.assign(o, { pv, mm: [cv.width, cv.height, Math.round(b.width), Math.round(b.height)], day: S.day, cash: S.cash }); });
+    t.check('on peut bâtir au sud et à l\'ouest (ferme de blé), et ni ville ni port n\'y apparaissent', r.sud > 0 && r.ouest > 0 && r.pv === 0, JSON.stringify(r)); t.check('minicarte carrée', r.mm[1] === r.mm[0] && r.mm[2] === r.mm[3], r.mm.join('×'));
+    const n0 = await p2.evaluate(() => window.WSE.S.dep.filter(Boolean).length); await p2.reload(); await p2.waitForTimeout(1200); const C = await p2.evaluate(q => { const S = window.WSE.S; return { day: S.day, t: q.map(i => S.grid[i] && S.grid[i].t), n: S.dep.filter(Boolean).length, len: S.grid.length, mig: S.mig && S.mig.sud }; }, [r.sud, r.ouest]);
+    t.check('aller-retour de sauvegarde : les deux fermes et les gisements reviennent, pas de seconde migration', C.t.every(k => k === 'fwheat') && C.len === 20164 && C.day >= r.day && Math.abs(C.n - n0) < 5 && !C.mig && p2.errs.length === 0 && Number.isFinite(r.cash), JSON.stringify(C) + ` / ${n0} ` + p2.errs.slice(0, 2).join(' | '));
+    await c2.close(); }
+  await ctx.close();
+};

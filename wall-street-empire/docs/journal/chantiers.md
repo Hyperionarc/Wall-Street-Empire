@@ -46,7 +46,7 @@ Interrupteur : `city.html?chantiers=1`. **Éteint par défaut** : à n'allumer p
 - Camions de chantier : guidage par routes, ils repartent ensuite dans la circulation (pas d'arrêt animé devant le site).
 
 ## Carte doublée, gisements et corrections après audit (30 décembre)
-- Carte 100 × 200 (`N` = 100, `NY` = 200) : tout l'ajout est au sud, `idx = y * N + x` inchangé ; anciennes sauvegardes complétées par `genSud()`.
+- (Remplacée le jour même par la carte carrée 142 × 142 : `carte_carree.md`.) Carte 100 × 200 (`N` = 100, `NY` = 200) : tout l'ajout est au sud, `idx = y * N + x` inchangé ; anciennes sauvegardes complétées par `genSud()`.
 - Gisements : tuiles `ta_gm_<minerai>_<0..3>` (`tools/teinter_gisements.py`), sol continu et bords fondus peints dans `gtBake`.
 - Chantiers bas : `chantier_n*_b4` / `_b5` (deux niveaux, sans grue) pour tout ce qui n'est pas dans `HAUT` ; équipements de `OUVERT` arrêtés aux fondations ; aucune ferme, mine ou puits en chantier.
 - La grue est dessinée avec son site, dans le tri du bâti (plus de couche finale).

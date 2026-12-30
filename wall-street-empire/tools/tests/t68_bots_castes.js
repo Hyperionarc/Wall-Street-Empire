@@ -23,7 +23,7 @@ exports.run = async (t, L) => {
       const W = window.WSE, S = W.S, B = window.BOT; let bkBad = 0;
       while (S.day < D && !S.mode.done) { for (let k = 0; k < every; k++) W.step(); B.tick(); if (S.caste === 'banquier' && S.bk && (S.bk.fail || S.bk.st === 'restr')) bkBad++; }
       const cn = S.stats.cn || {}, farms = [], ch = B.chainsStatus();
-      for (let i = 0; i < W.N * W.N; i++) { const c = S.grid[i]; if (c && c.x + c.y * W.N === i && W.TYPES[c.t] && W.TYPES[c.t].ext && (W.CROPS[W.TYPES[c.t].ext] || W.TYPES[c.t].live)) farms.push(c.irr | 0); }
+      for (let i = 0; i < W.N * W.N; i++) { const c = S.grid[i]; if (c && c.x + c.y * W.N === i && W.TYPES[c.t] && W.TYPES[c.t].ext && (W.CROPS[W.TYPES[c.t].ext] || W.TYPES[c.t].live) && (!c.owner || c.owner === 'me')) farms.push(c.irr | 0); }
       const b = S.bk ? W.bank.init() : null;
       return { v: W.valuation(), n: Object.assign({}, B.CP.n), cn, farms, ch, bk: b && { loans: b.loans, res: b.res, ratio: W.bank.ratio(b), min: W.bank.min(), lvl: b.lvl }, bkBad, port: Object.keys(S.port || {}).map(id => [id, S.port[id].n]), power: S.power && S.power.price, day: S.day };
     }, [P.every, DAYS]);

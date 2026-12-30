@@ -6,8 +6,8 @@
 exports.name = 'Fermes : agrandissement avec rachat et défrichage, fermes de centaines de cases';
 exports.run = async (t, L) => {
   const SITE = `(() => { const W = window.WSE, S = W.S, N = W.N;
-    window.__room = (x0, y0, m, forest) => { for (let y = y0; y < y0 + m; y++) for (let x = x0; x < x0 + m; x++) { if (x >= N || y >= N) return false; const j = y * N + x, d = S.dep[j]; if (W.ZONE[j] !== 0 || S.grid[j] || (d && !W.CROPS[d.k] && !(forest && d.k === 'wood')) || (S.npcFarm && S.npcFarm[j])) return false; } return true; };
-    window.__site = (key, m, forest, skip) => { let best = null; for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (skip && skip(x, y)) continue; if (!window.__room(x, y, m, forest) || W.footprintError(x, y, key)) continue; const d = Math.abs(x - 75) + Math.abs(y - 69); if (!best || d < best[0]) best = [d, x, y]; } return best; }; })()`;
+    window.__room = (x0, y0, m, forest) => { for (let y = y0; y < y0 + m; y++) for (let x = x0; x < x0 + m; x++) { if (x >= window.WSE.GX1 || y >= N) return false; const j = y * N + x, d = S.dep[j]; if (W.ZONE[j] !== 0 || S.grid[j] || (d && !W.CROPS[d.k] && !(forest && d.k === 'wood')) || (S.npcFarm && S.npcFarm[j])) return false; } return true; };
+    window.__site = (key, m, forest, skip) => { let best = null; for (let i = 0; i < N * N; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (skip && skip(x, y)) continue; if (!window.__room(x, y, m, forest) || W.footprintError(x, y, key)) continue; const d = Math.abs(x - 75) + Math.abs(y - 69); if (!best || d < best[0]) best = [d, x, y]; } return best; }; })()`;
   let pg = await L.newPage({ wait: 2600 }); await pg.evaluate(() => { window.WSE.startMode('free'); }); await L.setup(pg, { cash: 5e9, noAid: true }); await L.inject(pg); await pg.evaluate(SITE);
   const A = await pg.evaluate(() => {
     const W = window.WSE, S = W.S, N = W.N, FX = W.farmx, o = {};
@@ -104,7 +104,7 @@ exports.run = async (t, L) => {
     const W = window.WSE, S = W.S, N = W.N, FX = W.farmx;
     for (let i = 0; i < 12; i++) window.T.put('res', 14, 44, 14, 44);
     // site de mesure 20×20 : le carré de campagne le plus dégagé ; ce qui le bloque encore (route de campagne, gisement) est retiré pour la mesure
-    let best = null; for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (x + 20 > N || y + 20 > N) continue; let bad = 0, ok = true; for (let v = 0; v < 20 && ok; v++) for (let u = 0; u < 20; u++) { const j = (y + v) * N + x + u, d = S.dep[j], g = S.grid[j]; if (W.ZONE[j] !== 0 || (S.npcFarm && S.npcFarm[j]) || (g && g.t !== 'road')) { ok = false; break; } if (g || (d && !W.CROPS[d.k] && d.k !== 'wood')) bad++; } if (ok && (!best || bad < best[0])) best = [bad, x, y]; }
+    let best = null; for (let i = 0; i < N * N; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (x + 20 > window.WSE.GX1 || y + 20 > N) continue; let bad = 0, ok = true; for (let v = 0; v < 20 && ok; v++) for (let u = 0; u < 20; u++) { const j = (y + v) * N + x + u, d = S.dep[j], g = S.grid[j]; if (W.ZONE[j] !== 0 || (S.npcFarm && S.npcFarm[j]) || (g && g.t !== 'road')) { ok = false; break; } if (g || (d && !W.CROPS[d.k] && d.k !== 'wood')) bad++; } if (ok && (!best || bad < best[0])) best = [bad, x, y]; }
     if (!best) return { err: 'pas de site 20×20' }; for (let v = 0; v < 20; v++) for (let u = 0; u < 20; u++) { const j = (best[2] + v) * N + best[1] + u; if (S.grid[j]) S.grid[j] = null; const d = S.dep[j]; if (d && !W.CROPS[d.k] && d.k !== 'wood') S.dep[j] = null; }
     const s = best;
     W.place(s[1], s[2], 'fwheat'); const c = S.grid[s[2] * N + s[1]]; try { W.autoConnect(c.x, c.y); } catch (e) { }

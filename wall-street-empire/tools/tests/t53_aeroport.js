@@ -10,8 +10,8 @@ exports.run = async (t, L) => {
     ['caste', 'hint', 'endscr', 'modesel', 'win'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); W.S.noEv = true; W.setSpeed(0); W.S.cash = 3e7;
     const b = document.querySelector('[data-sg="close"]'); if (b) b.click(); await new Promise(x => setTimeout(x, 400)); try { W.mk.act('close'); } catch (e) {} });
   const st = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, P = W.air.pos(); let n = 0, dep = 0, city = 0; const cells = [];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = S.grid[y * N + x]; if (c && c.t === 'npc' && c.k === 'mon' && c.m === 'air') { n++; cells.push([x, y]); if (S.dep[y * N + x]) dep++; if (W.inCity(x, y)) city++; } }
-    const isR = (x, y) => x >= 0 && y >= 0 && x < N && y < N && S.grid[y * N + x] && S.grid[y * N + x].t === 'road', ring = [];
+    for (let y = 0; y < N; y++) for (let x = 0; x < window.WSE.GX1; x++) { const c = S.grid[y * N + x]; if (c && c.t === 'npc' && c.k === 'mon' && c.m === 'air') { n++; cells.push([x, y]); if (S.dep[y * N + x]) dep++; if (W.inCity(x, y)) city++; } }
+    const isR = (x, y) => x >= 0 && y >= 0 && x < window.WSE.GX1 && y < N && S.grid[y * N + x] && S.grid[y * N + x].t === 'road', ring = [];
     for (let k = -1; k <= P.w; k++) ring.push([P.x + k, P.y - 1], [P.x + k, P.y + P.h]); for (let k = 0; k < P.h; k++) ring.push([P.x - 1, P.y + k], [P.x + P.w, P.y + k]);
     const r0 = ring.find(r => isR(r[0], r[1])), seen = new Uint8Array(N * N), q = r0 ? [r0] : []; if (r0) seen[r0[1] * N + r0[0]] = 1;
     while (q.length) { const [x, y] = q.pop(); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(d => { const X = x + d[0], Y = y + d[1]; if (!isR(X, Y) || seen[Y * N + X]) return; seen[Y * N + X] = 1; q.push([X, Y]); }); }

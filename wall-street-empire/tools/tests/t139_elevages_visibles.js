@@ -7,8 +7,8 @@ exports.name = 'Élevages visibles : scènes à l\'échelle, couvaison, ramassag
 exports.run = async (t, L) => {
   const pg = await L.newPage({ wait: 1500 }); await pg.addStyleTag({ content: '#modesel{display:none !important}' }); await L.setup(pg, { cash: 5e10 }); await L.inject(pg);
   const sp = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, o = {}; W.setSpeed(0);
-    const room = (x0, y0, m) => { for (let y = y0; y < y0 + m; y++) for (let x = x0; x < x0 + m; x++) { if (x >= N || y >= N) return false; const j = y * N + x, d = S.dep[j]; if (W.ZONE[j] !== 0 || S.grid[j] || (d && !W.CROPS[d.k]) || (S.npcFarm && S.npcFarm[j])) return false; } return true; };
-    ['fchicken', 'fcattle', 'fpig', 'fsheep'].forEach(k => { let best = null; for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (!room(x, y, 4) || W.footprintError(x, y, k)) continue; const d = Math.abs(x - 75) + Math.abs(y - 69); if (!best || d < best[0]) best = [d, x, y]; }
+    const room = (x0, y0, m) => { for (let y = y0; y < y0 + m; y++) for (let x = x0; x < x0 + m; x++) { if (x >= window.WSE.GX1 || y >= N) return false; const j = y * N + x, d = S.dep[j]; if (W.ZONE[j] !== 0 || S.grid[j] || (d && !W.CROPS[d.k]) || (S.npcFarm && S.npcFarm[j])) return false; } return true; };
+    ['fchicken', 'fcattle', 'fpig', 'fsheep'].forEach(k => { let best = null; for (let i = 0; i < N * N; i++) { const x = window.WSE.iX(i), y = window.WSE.iY(i); if (x < 0) continue; if (!room(x, y, 4) || W.footprintError(x, y, k)) continue; const d = Math.abs(x - 75) + Math.abs(y - 69); if (!best || d < best[0]) best = [d, x, y]; }
       if (best && W.place(best[1], best[2], k)) { const c = S.grid[best[2] * N + best[1]]; c.util = 1; o[k] = [c.x, c.y]; } }); return o; });
   t.check('quatre élevages posés (œufs, lait, porc, laine)', Object.keys(sp).length === 4, JSON.stringify(sp));
   const R = {};

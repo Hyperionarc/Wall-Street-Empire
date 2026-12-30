@@ -31,7 +31,7 @@ exports.run = async (t, L) => {
   await pg.click('#zin'); await pg.waitForTimeout(400); const zm = await pg.evaluate(() => window.WSE.zoomZ);
   t.check('zoom : hors palier, + va au palier voisin', Math.abs(Math.log(zm / lv[1])) < 0.01, zm.toFixed(3) + ' attendu ' + lv[1].toFixed(3));
   // ---- 2. étiquettes
-  const sp = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, o = {}; for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (!d || S.grid[i]) continue; const k = d.k === 'wood' ? 'wood' : W.CROPS[d.k] ? 'crop' : d.k; if (!o[k]) o[k] = [i % N, (i / N) | 0]; } return o; });
+  const sp = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, o = {}; for (let i = 0; i < N * N; i++) { const d = S.dep[i]; if (!d || S.grid[i]) continue; const k = d.k === 'wood' ? 'wood' : W.CROPS[d.k] ? 'crop' : d.k; if (!o[k]) o[k] = [window.WSE.iX(i), window.WSE.iY(i)]; } return o; });
   await pg.evaluate(() => { const W = window.WSE; W.setTool('view'); W.zoomTo(W.zlv()[1]); }); await pg.waitForTimeout(400);
   const hov = async tt => { await pg.evaluate(q => window.WSE.centerOn(q[0], q[1]), tt); await pg.waitForTimeout(200); const q = await pg.evaluate(q => window.WSE.tileToScreen(q[0], q[1]), tt); await pg.mouse.move(q.x, q.y + 2); await pg.waitForTimeout(60); await pg.mouse.move(q.x, q.y + 4); await pg.waitForTimeout(120); return pg.evaluate(() => { const e = document.getElementById('hovtip'); return { vis: !e.hidden, txt: e.innerText.replace(/\n/g, ' | '), h: e.offsetHeight, w: e.offsetWidth }; }); };
   const hw = await hov(sp.wood), ho = await hov(sp.oil), hi = await hov(sp.iron);
@@ -51,7 +51,7 @@ exports.run = async (t, L) => {
     auto.oil && auto.oil.t === 'well' && auto.oil.lvl === 0 && auto.iron && auto.iron.t === 'miron' && auto.iron.lvl === 1 && auto.gravel && auto.gravel.t === 'qgravel' && auto.gravel.lvl === 2 && auto.wood && auto.wood.t === 'logging' && !auto.none, JSON.stringify(auto));
   // ---- 4. glisser-poser : devis = débit
   const mult = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N; let best = null;
-    for (let y = 2; y < N - 6 && !best; y++) for (let x = 2; x < N - 6 && !best; x++) { let n = 0, k0 = null; for (let dy = 0; dy < 5; dy++) for (let dx = 0; dx < 5; dx++) { const i = (y + dy) * N + x + dx, d = S.dep[i]; if (d && !W.CROPS[d.k] && d.k !== 'wood' && !S.grid[i]) { n++; k0 = d.k; } } if (n >= 4) best = [x, y]; }
+    for (let y = 2; y < N - 6 && !best; y++) for (let x = 2; x < window.WSE.GX1 - 6 && !best; x++) { let n = 0, k0 = null; for (let dy = 0; dy < 5; dy++) for (let dx = 0; dx < 5; dx++) { const i = (y + dy) * N + x + dx, d = S.dep[i]; if (d && !W.CROPS[d.k] && d.k !== 'wood' && !S.grid[i]) { n++; k0 = d.k; } } if (n >= 4) best = [x, y]; }
     if (!best) return null; const p = W.xauto.plan(best[0], best[1], best[0] + 4, best[1] + 4, 0), c0 = S.cash, r = W.xauto.exec(p);
     const p2 = W.xauto.plan(best[0], best[1], best[0] + 4, best[1] + 4, 0);
     return { n: p.items.length, total: p.total, spent: r.spent, placed: r.n, used2: p2.skip.used, items2: p2.items.length, cashDelta: c0 - S.cash, rew: r.rew }; });

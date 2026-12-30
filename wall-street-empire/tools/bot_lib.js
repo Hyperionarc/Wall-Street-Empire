@@ -6,9 +6,9 @@
 // Il construit les familles par rendement décroissant tant qu'il est supérieur au taux d'actualisation (taux du prêt + marge), emprunte jusqu'au levier cible,
 // bâtit des logements si le chômage est nul, ouvre un port et des mines (exports), s'introduit en bourse puis prend le contrôle de rivaux (scénarios 4 et 5).
 window.BOT = (function () {
-  const W = window.WSE, N = W.N;
+  const W = window.WSE, N = W.N, GX0 = W.GX0 || 0, GX1 = W.GX1 || N, iX = W.iX || (i => i - N * Math.floor(i / N)), iY = W.iY || (i => Math.floor(i / N));   // carte carrée : les colonnes de l'ouest sont négatives
   const S = () => W.S;
-  const cell = (x, y) => (x >= 0 && y >= 0 && x < N && y < N) ? S().grid[y * N + x] : null;
+  const cell = (x, y) => (x >= (y ? GX0 : 0) && y >= 0 && x < GX1 && y < N) ? S().grid[y * N + x] : null;
   const isRoad = (x, y) => { const c = cell(x, y); return c && c.t === 'road'; };
   // Paramètres de profil. fam : familles autorisées ; lev : levier cible (dette / valorisation) ; hurdle : surprime exigée sur le taux d'intérêt
   const P = { lev: 0.45, idle: 0, reserve: 0.0, buyout: true, maxPerTick: 6, wait: 0, fam: ['s1', 's2', 's3', 's4', 'tech', 'dc', 'bank', 'off', 'miron', 'mcopper', 'mcoal', 'mgold', 'well'], hurdle: 0.10, bourse: true, subs: 0, ipo: false, ipoAt: 100e6, bourseAt: 0.55, resCap: 40, chain: false, exportTarget: 0, demC: { s1: 0.5, s2: 0.45, s3: 0.2, s4: 0.35 } };
@@ -57,13 +57,13 @@ window.BOT = (function () {
   }
   function tryBuildAny(key) {   // usines : zone industrielle du port (toute la carte est balayée)
     const T = W.TYPES[key], w = T.w || 1, h = T.h || 1, cand = [];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (cell(x, y) || W.footprintError(x, y, key)) continue; let adj = false; for (let ox = -1; ox <= w && !adj; ox++) for (let oy = -1; oy <= h; oy++) { if ((ox >= 0 && ox < w) && (oy >= 0 && oy < h)) continue; if ((ox < 0 || ox >= w) && (oy < 0 || oy >= h)) continue; if (isRoad(x + ox, y + oy)) { adj = true; break; } } cand.push([adj ? 0 : 1, Math.abs(x - 75) + Math.abs(y - 69), x, y]); }
+    for (let y = 0; y < N; y++) for (let x = y ? GX0 : 0; x < GX1; x++) { if (cell(x, y) || W.footprintError(x, y, key)) continue; let adj = false; for (let ox = -1; ox <= w && !adj; ox++) for (let oy = -1; oy <= h; oy++) { if ((ox >= 0 && ox < w) && (oy >= 0 && oy < h)) continue; if ((ox < 0 || ox >= w) && (oy < 0 || oy >= h)) continue; if (isRoad(x + ox, y + oy)) { adj = true; break; } } cand.push([adj ? 0 : 1, Math.abs(x - 75) + Math.abs(y - 69), x, y]); }
     cand.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     for (let k = 0; k < Math.min(cand.length, 6); k++) { const [, , x, y] = cand[k], b4 = S().cash; if (!W.place(x, y, key)) continue; const c = cell(x, y); if (c && !c.conn) { W.place(x, y, 'bull'); continue; } const paid = b4 - S().cash; noteBuilt(key, x, y, paid); return paid; }
     return false;
   }
   function portSpot() {
-    let best = null; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (cell(x, y) || W.footprintError(x, y, 'port')) continue; const d = Math.abs(x - 30) + Math.abs(y - 30); if (!best || d < best[2]) best = [x, y, d]; }
+    let best = null; for (let y = 0; y < N; y++) for (let x = y ? GX0 : 0; x < GX1; x++) { if (cell(x, y) || W.footprintError(x, y, 'port')) continue; const d = Math.abs(x - 30) + Math.abs(y - 30); if (!best || d < best[2]) best = [x, y, d]; }
     return best;
   }
   function ensurePort() {
@@ -74,7 +74,7 @@ window.BOT = (function () {
   function depQuote(key) {
     const s = S(), c0 = depCache[key]; if (c0 && c0.day === s.day) return c0.q;
     const dep = EXT[key], cand = [];
-    for (let i = 0; i < N * N; i++) { const d = s.dep[i]; if (!d || d.k !== dep || !(d.r > 0) || s.grid[i]) continue; const x = i % N, y = (i / N) | 0; if (W.footprintError(x, y, key)) continue; cand.push([Math.abs(x - 75) + Math.abs(y - 69), x, y]); }
+    for (let i = 0; i < N * N; i++) { const d = s.dep[i]; if (!d || d.k !== dep || !(d.r > 0) || s.grid[i]) continue; const x = iX(i), y = iY(i); if (W.footprintError(x, y, key)) continue; cand.push([Math.abs(x - 75) + Math.abs(y - 69), x, y]); }
     cand.sort((a, b) => a[0] - b[0]);
     const q = cand.slice(0, 6).map(c => ({ x: c[1], y: c[2], tot: Math.round(W.TYPES[key].cost * Math.max(1, s.cpi || 1)) + W.sitePremium(c[1], c[2], key) + (W.landPrice(c[1], c[2]) * 0.3) }));
     depCache[key] = { day: s.day, q }; return q;
@@ -342,9 +342,9 @@ window.BOT = (function () {
   function ringCells(x, y, w, h) { const o = []; for (let ox = -1; ox <= w; ox++) for (let oy = -1; oy <= h; oy++) { if (ox >= 0 && ox < w && oy >= 0 && oy < h) continue; if ((ox < 0 || ox >= w) && (oy < 0 || oy >= h)) continue; o.push([x + ox, y + oy]); } return o; }
   function powerSite(key) {   // emplacement touchant une rue, avec une case de pylône raccordable à la ville (voisine d'une case urbaine)
     const T = W.TYPES[key], w = T.w || 1, h = T.h || 1; let best = null;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    for (let y = 0; y < N; y++) for (let x = y ? GX0 : 0; x < GX1; x++) {
       if (W.footprintError(x, y, key)) continue; const ring = ringCells(x, y, w, h); if (!ring.some(p => isRoad(p[0], p[1]))) continue;
-      const py = ring.find(p => !cell(p[0], p[1]) && !W.footprintError(p[0], p[1], 'pylon') && [-1, 0, 1].some(a => [-1, 0, 1].some(b => { const X = p[0] + a, Y = p[1] + b; return X >= 0 && Y >= 0 && X < N && Y < N && W.ZONE[Y * N + X] === 1; })));
+      const py = ring.find(p => !cell(p[0], p[1]) && !W.footprintError(p[0], p[1], 'pylon') && [-1, 0, 1].some(a => [-1, 0, 1].some(b => { const X = p[0] + a, Y = p[1] + b; return X >= (Y ? GX0 : 0) && Y >= 0 && X < GX1 && Y < N && W.ZONE[Y * N + X] === 1; })));
       if (!py) continue; const d = Math.abs(x - 30) + Math.abs(y - 30) + (W.ZONE[y * N + x] === 1 ? 40 : 0); if (!best || d < best.d) best = { x, y, py, d };
     }
     return best;
@@ -355,17 +355,17 @@ window.BOT = (function () {
     noteBuilt(key, sp.x, sp.y, b4 - S().cash); return b4 - S().cash;
   }
   function pipeTo(c) {   // pipeline de la mine (ou du puits) vers un terminal (zone portuaire, quai, centrale, port, fonderie, entrepôt) ; une rue se franchit d'un saut
-    const s = S(), T = W.TYPES[c.t], term = (x, y) => [-1, 0, 1].some(a => [-1, 0, 1].some(b => { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= N || Y >= N) return false; const z = W.ZONE[Y * N + X], o = cell(X, Y); return z === 2 || z === 4 || (o && (o.t === 'plant' || o.t === 'port' || o.t === 'foundry' || o.t === 'wh')); }));
+    const s = S(), T = W.TYPES[c.t], term = (x, y) => [-1, 0, 1].some(a => [-1, 0, 1].some(b => { const X = x + a, Y = y + b; if (X < (Y ? GX0 : 0) || Y < 0 || X >= GX1 || Y >= N) return false; const z = W.ZONE[Y * N + X], o = cell(X, Y); return z === 2 || z === 4 || (o && (o.t === 'plant' || o.t === 'port' || o.t === 'foundry' || o.t === 'wh')); }));
     const prev = new Map(), q = [];
-    ringCells(c.x, c.y, T.w || 1, T.h || 1).forEach(p => { if (p[0] < 0 || p[1] < 0 || p[0] >= N || p[1] >= N) return; const k = p[1] * N + p[0]; if (!s.grid[k] && !W.footprintError(p[0], p[1], 'pipeline') && Math.abs(p[0] - c.x) + Math.abs(p[1] - c.y) > 0) { prev.set(k, -1); q.push(k); } });
+    ringCells(c.x, c.y, T.w || 1, T.h || 1).forEach(p => { if (p[0] < (p[1] ? GX0 : 0) || p[1] < 0 || p[0] >= GX1 || p[1] >= N) return; const k = p[1] * N + p[0]; if (!s.grid[k] && !W.footprintError(p[0], p[1], 'pipeline') && Math.abs(p[0] - c.x) + Math.abs(p[1] - c.y) > 0) { prev.set(k, -1); q.push(k); } });
     let end = -1;
     for (let h = 0; h < q.length && q.length < 6000; h++) {
-      const k = q[h], x = k % N, y = (k / N) | 0; if (term(x, y)) { end = k; break; }
+      const k = q[h], x = iX(k), y = iY(k); if (term(x, y)) { end = k; break; }
       if (prev.size > 4000) break;
-      nb4.forEach(d => { for (let st = 1; st <= 2; st++) { const X = x + d[0] * st, Y = y + d[1] * st; if (X < 0 || Y < 0 || X >= N || Y >= N) return; const j = Y * N + X, o = s.grid[j]; if (o && o.t === 'road' && st === 1) continue; if (o || W.footprintError(X, Y, 'pipeline')) return; if (!prev.has(j)) { prev.set(j, k); q.push(j); } return; } });
+      nb4.forEach(d => { for (let st = 1; st <= 2; st++) { const X = x + d[0] * st, Y = y + d[1] * st; if (X < (Y ? GX0 : 0) || Y < 0 || X >= GX1 || Y >= N) return; const j = Y * N + X, o = s.grid[j]; if (o && o.t === 'road' && st === 1) continue; if (o || W.footprintError(X, Y, 'pipeline')) return; if (!prev.has(j)) { prev.set(j, k); q.push(j); } return; } });
     }
     if (end < 0) return 0; const path = []; for (let k = end; k >= 0; k = prev.get(k)) path.push(k); if (path.length > 60) return 0;
-    let n = 0; path.forEach(k => { if (W.place(k % N, (k / N) | 0, 'pipeline')) n++; }); return n;
+    let n = 0; path.forEach(k => { if (W.place(iX(k), iY(k), 'pipeline')) n++; }); return n;
   }
   function trader() {
     const s = S(), R = CP.tr; if (s.caste !== 'negociant' || s.day - R.last < 8) return; R.last = s.day; const cp = Math.max(1, s.cpi || 1);
@@ -423,7 +423,7 @@ window.BOT = (function () {
   // l'Exploitant agricole vise plus grand (amortissement plus long accepté). Une rangée par ferme et par décision, trésorerie gardée (2× le devis).
   function farmGrow() {
     const s = S(), FX = W.farmx; if (!FX || s.day % 6 !== 3) return; const ag = s.caste === 'agriculteur'; let n = 0;
-    for (let i = 0; i < N * N && n < (ag ? 4 : 2); i++) { const c = s.grid[i]; if (!c || c.x + c.y * N !== i || !W.TYPES[c.t] || !W.TYPES[c.t].ext || !(W.CROPS[W.TYPES[c.t].ext] || W.TYPES[c.t].live)) continue;
+    for (let i = 0; i < N * N && n < (ag ? 4 : 2); i++) { const c = s.grid[i]; if (!c || c.x + c.y * N !== i || !W.TYPES[c.t] || !W.TYPES[c.t].ext || !(W.CROPS[W.TYPES[c.t].ext] || W.TYPES[c.t].live) || (c.owner && c.owner !== 'me')) continue;
       let md = 'free', q = FX.quote(c); if (!q.ok) { md = 'wood'; q = FX.quote(c, { mode: 'wood' }); }   // passe 88 : sans terre libre, le bot peut défricher une forêt libre (bois livré en stock) ; jamais de rachat
       if (!q.ok || s.cash - (P.keep || 0) < 2 * q.gross) continue; const E = FX.econ(c), pay = E.marg > 0 ? q.cost / (E.marg * q.n) : Infinity;
       if ((E.A < E.be && E.be <= FX.FARM_MAX * FX.FARM_MAX) || pay < (ag ? 900 : 500)) { if (FX.grow(c, { mode: md })) { n++; note('farm_grow', c.t); } } }
@@ -431,7 +431,7 @@ window.BOT = (function () {
   function farmer() {
     const s = S(), R = CP.ag; if (s.caste !== 'agriculteur' || s.day - R.last < 5) return; R.last = s.day;
     if (P.foodChain && !R.rawk) { R.rawk = 1; Object.assign(RAWK, { grapes: 'fvine', corn: 'fcorn', rapeseed: 'frapeseed', milk: 'fcattle', egg: 'fchicken', pork: 'fpig', wool: 'fsheep' }); ['fvine', 'fcorn', 'frapeseed', 'fcattle', 'fchicken', 'fpig', 'fsheep'].forEach(k => { if (W.TYPES[k]) EXT[k] = W.TYPES[k].ext; }); }   // la chaîne alimentaire se dimensionne aussi sur la vigne, le maïs, le colza et les élevages
-    for (let i = 0; i < N * N; i++) { const c = s.grid[i]; if (!c || c.x + c.y * N !== i || !W.TYPES[c.t] || !W.TYPES[c.t].ext || !W.CROPS || !(W.CROPS[W.TYPES[c.t].ext] || W.TYPES[c.t].live)) continue;
+    for (let i = 0; i < N * N; i++) { const c = s.grid[i]; if (!c || c.x + c.y * N !== i || !W.TYPES[c.t] || !W.TYPES[c.t].ext || !W.CROPS || !(W.CROPS[W.TYPES[c.t].ext] || W.TYPES[c.t].live) || (c.owner && c.owner !== 'me')) continue;
       if ((c.irr | 0) >= 3 || s.cash < 2e4) continue; W.openBuilding(c.x, c.y); let n = 0; while ((c.irr | 0) < 3 && n++ < 3) { const l = c.irr | 0; W.bAct('irr'); if ((c.irr | 0) === l) break; note('ag_irr', c.t); } W.closeBuilding(); }
   }
 
@@ -450,7 +450,7 @@ window.BOT = (function () {
   }
   function trTerra() {   // terrain créé au bord de la ville (aplanissement ou polder), puis zoné résidentiel dense
     const s = S(), Pr = W.pro; let best = null;
-    for (let y = 2; y < N - 2; y += 1) for (let x = 2; x < N - 2; x += 1) { const i = y * N + x; if (s.grid[i]) continue; const pl = Pr.terraPlan(x, y, 3); if (pl.cells.length < 6 || !pl.access) continue; const d = Math.hypot(x - 30, y - 30) + pl.cost / 2e5; if (!best || d < best.d) best = { x, y, d, pl }; }
+    for (let y = 2; y < N - 2; y += 1) for (let x = GX0 + 2; x < GX1 - 2; x += 1) { const i = y * N + x; if (s.grid[i]) continue; const pl = Pr.terraPlan(x, y, 3); if (pl.cells.length < 6 || !pl.access) continue; const d = Math.hypot(x - 30, y - 30) + pl.cost / 2e5; if (!best || d < best.d) best = { x, y, d, pl }; }
     if (!best || s.cash < best.pl.cost * 1.2) return false;
     s.pro.brush = 3; const ok = W.place(best.x, best.y, 'terra'); if (ok) { TR.terra++; TR.log.push([s.day, 'terra', best.x, best.y, best.pl.cells.length]); TR.pend = (TR.pend || []).concat(best.pl.cells.map(q => [q.x, q.y])); } return ok;
   }
@@ -493,10 +493,10 @@ window.BOT = (function () {
   const INNOV_PRODS = ['headache', 'cough', 'antibio', 'smartwatch', 'desktop', 'phone', 'camera', 'tv', 'solarpanel', 'headphones', 'etoys', 'powertools', 'microwave', 'fridge', 'washer', 'ebike'];
   // passe 72 : centrale (nucléaire, charbon, éolien...) reliée au réseau par un pylône posé en bordure de ville (point d'entrée du réseau), au plus près du port
   function powerBuild(k) {
-    const Z = W.ZONE, T = W.TYPES[k], w = T.w || 1, h = T.h || 1, inb = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+    const Z = W.ZONE, T = W.TYPES[k], w = T.w || 1, h = T.h || 1, inb = (x, y) => x >= (y ? GX0 : 0) && y >= 0 && x < GX1 && y < N;
     const edge = (x, y) => { if (!inb(x, y) || Z[y * N + x] === 1 || cell(x, y)) return false; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (inb(x + dx, y + dy) && Z[(y + dy) * N + x + dx] === 1) return true; return false; };
     const cand = [];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    for (let y = 0; y < N; y++) for (let x = y ? GX0 : 0; x < GX1; x++) {
       if (cell(x, y) || W.footprintError(x, y, k)) continue; let py = null;
       for (let X = x - 1; X <= x + w && !py; X++) for (let Y = y - 1; Y <= y + h; Y++) { if (X >= x && X < x + w && Y >= y && Y < y + h) continue; const c0 = cell(X, Y); if (c0 && (c0.t === 'pylon' || c0.t === 'cable') && edge2(X, Y)) { py = [X, Y, 1]; break; } if (edge(X, Y) && !W.footprintError(X, Y, 'pylon')) { py = [X, Y, 0]; break; } }
       if (py) cand.push([Math.abs(x - 75) + Math.abs(y - 69), x, y, py]);

@@ -24,7 +24,7 @@ exports.run = async (t, L) => {
     const R = W.mall.ring(), ring = [];   // abords du Mall : l'anneau v2 (nouvelles parties) se confond avec les avenues 24 et 36 (plus de double chaussée à l'ouest et au nord)
     if (M && R) for (let x = R.x0; x <= R.x1; x++) ring.push([x, R.y0], [x, R.y1]); if (M && R) for (let y = R.y0; y <= R.y1; y++) ring.push([R.x0, y], [R.x1, y]);
     const isR = (x, y) => { const c = S.grid[y * N + x]; return !!c && c.t === 'road'; }, seen = new Uint8Array(N * N), q = [[R.x0, R.y0]]; seen[R.y0 * N + R.x0] = 1;
-    while (q.length) { const [x, y] = q.pop(); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(d => { const X = x + d[0], Y = y + d[1]; if (X < 0 || Y < 0 || X >= N || Y >= N || seen[Y * N + X] || !isR(X, Y)) return; seen[Y * N + X] = 1; q.push([X, Y]); }); }
+    while (q.length) { const [x, y] = q.pop(); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(d => { const X = x + d[0], Y = y + d[1]; if (X < 0 || Y < 0 || X >= window.WSE.GX1 || Y >= N || seen[Y * N + X] || !isR(X, Y)) return; seen[Y * N + X] = 1; q.push([X, Y]); }); }
     const ringOk = ring.every(r => isR(r[0], r[1])), ringCon = ring.every(r => seen[r[1] * N + r[0]]), farCon = !!seen[12 * N + 12] && !!seen[48 * N + 48] && !!seen[90 * N + 30];
     // vue de départ : tout le mall (sol et enseigne) entre le bandeau et la barre d'outils, encart de bienvenue replié hors du mall
     const sL = W.tileToScreen(M.x - 0.5, M.y + M.w - 0.5), sR = W.tileToScreen(M.x + M.w - 0.5, M.y - 0.5), sB = W.tileToScreen(M.x + M.w - 0.5, M.y + M.w - 0.5), sC = W.tileToScreen(M.x + 4.1, M.y + 4.1), k = W.tileToScreen(M.x + 1, M.y).x - W.tileToScreen(M.x, M.y).x;

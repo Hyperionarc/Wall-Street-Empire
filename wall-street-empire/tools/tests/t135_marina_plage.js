@@ -14,7 +14,7 @@ exports.run = async (t, L) => {
     const W = window.WSE, S = W.S, N = W.N, P = W.mpq, F = W.fdm, o = {}; S.noEv = true;
     const beach = [], sz = [], yard = [], bath = []; for (let i = 0; i < N * N; i++) { const v = P.MPC[i]; if (v === 3) beach.push(i); else if (v === 5) sz.push(i); else if (v === 6) yard.push(i); else if (v === 7) bath.push(i); }
     o.beach = { n: beach.length, free: beach.every(i => !S.grid[i] && !S.dep[i]), sea: bath.length, err: W.footprintError(80, 17, 's1'), lab: W.mapLabel(80, 17).t };
-    let lots = 0, lotsFree = 0, npc = []; for (let i = 0; i < N * N; i++) if (F.FDM_C[i] === 2) { lots++; const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'fdm') npc.push(F.kind(c) + ':' + c.floors); else if (!c && !S.dep[i] && !W.footprintError(i % N, (i / N) | 0, 'slux')) lotsFree++; }
+    let lots = 0, lotsFree = 0, npc = []; for (let i = 0; i < N * N; i++) if (F.FDM_C[i] === 2) { lots++; const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'fdm') npc.push(F.kind(c) + ':' + c.floors); else if (!c && !S.dep[i] && !W.footprintError(window.WSE.iX(i), window.WSE.iY(i), 'slux')) lotsFree++; }
     const road = (x, y) => !!(S.grid[y * N + x] && S.grid[y * N + x].t === 'road');
     o.lots = { n: lots, free: lotsFree, npc, blvd: [75, 79, 83].every(x => road(x, 14)) && [14, 16, 18].every(y => road(74, y)), yardRoad: [73, 78, 83].every(x => road(x, 30)) };
     o.hotel = { pair: P.pair(S.grid[19 * N + 75]) && P.pair(S.grid[20 * N + 75]), lab: W.mapLabel(75, 19).t, fl: S.grid[19 * N + 75].floors };
@@ -65,7 +65,7 @@ exports.run = async (t, L) => {
     return o; });
   t.check('sauvegarde wse-city-v8 : plage, routes, Hôtel du Port et ton chantier relus à l\'identique', re.v === 1 && re.yard && re.beach === a.sv.beach && re.roads && re.pair, JSON.stringify(re));
   const p3 = await pg.context().newPage(); p3.errs = []; p3.on('pageerror', x => p3.errs.push(x.message)); await p3.goto(L.URL); await p3.waitForTimeout(1800);
-  const old = await p3.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, P = W.mpq, F = W.fdm; W.setSpeed(0); let npc = 0, lots = 0; for (let i = 0; i < N * N; i++) { if (F.FDM_C[i] === 2) lots++; const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'fdm' && c.x === i % N && c.y === ((i / N) | 0)) npc++; }
+  const old = await p3.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, P = W.mpq, F = W.fdm; W.setSpeed(0); let npc = 0, lots = 0; for (let i = 0; i < N * N; i++) { if (F.FDM_C[i] === 2) lots++; const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'fdm' && c.x === window.WSE.iX(i) && c.y === (window.WSE.iY(i))) npc++; }
     const c = S.grid[17 * N + 80], o = { v: S.mpV, fdm: S.fdmV, npc, lots, shop: !!(c && c.t === 's1'), mig: S.mig && S.mig.mp, beachDraw: P.MPC[18 * N + 79] === 3, road: !!(S.grid[14 * N + 79] && S.grid[14 * N + 79].t === 'road') };
     for (let d = 0; d < 3; d++) W.step(); o.ok = true; return o; });
   t.check('ancienne partie (sans mpV ni fdmV) : plage, lots, routes et commerces de la ville ajoutés, ton bâtiment posé sur la plage reste à toi, la partie continue',

@@ -31,7 +31,7 @@ exports.run = async (t, L) => {
     o.fin = Object.keys(FIN).map(k => { const P = W.PRODUCTS[k]; if (!P) return [k, 'absent']; const w = W.PROD_W[k]; return [k, P.cls, FIN[k].every(g => P.in[g] > 0), P.ref > 0 && P.out > 0 && P.rnd > 0 && P.days > 0 && P.tier != null && !!P.desc, W.NECESS[k] != null, W.DEMAND_PC[k] > 0, w && w.reduce((a, b) => a + b, 0) === 100, W.OBSO[k] != null, W.famOf(k) !== 'Autres', !!W.GLY[k], /^<svg/.test(W.productSVG(k, 1)), !!W.P25[k], S.prod[k] && S.prod[k].st]; });
     o.tableoilNec = W.NECESS.tableoil; o.fam = [W.famOf('tableoil'), W.famOf('biofuel')]; o.noChips = !W.PRODUCTS.cornchips && !!W.PROD_RETIRED.cornchips;
     o.fields = {}; S.dep.forEach(d => { if (d && (d.k === 'corn' || d.k === 'rapeseed')) o.fields[d.k] = (o.fields[d.k] || 0) + 1; });
-    o.quad = {}; S.dep.forEach((d, i) => { if (d && (d.k === 'corn' || d.k === 'rapeseed')) { const q = (i % W.N < W.N / 2 ? 0 : 1) + ((i / W.N | 0) < W.N / 2 ? 0 : 2); (o.quad[d.k] = o.quad[d.k] || {})[q] = 1; } });
+    o.quad = {}; S.dep.forEach((d, i) => { if (d && (d.k === 'corn' || d.k === 'rapeseed')) { const q = (window.WSE.iX(i) < 29 ? 0 : 1) + (window.WSE.iY(i) < 71 ? 0 : 2); (o.quad[d.k] = o.quad[d.k] || {})[q] = 1; } });
     const seen = new Set(); o.dup = []; [W.GOODS, W.PRODUCTS, W.TYPES].forEach(M => Object.keys(M).forEach(k => { const n = M[k].name; if (seen.has(n)) o.dup.push(n); seen.add(n); }));
     o.counts = [Object.keys(W.TYPES).length, Object.keys(W.GOODS).length, Object.keys(W.RECIPES).length, Object.keys(W.PRODUCTS).length];
     return o;
@@ -63,7 +63,7 @@ exports.run = async (t, L) => {
     const p = await L.newPage({ wait: 500 }); await L.setup(p, { cash: 5e10, noAid: true }); await L.inject(p);
     const r = await p.evaluate(({ k, g }) => {
       const W = window.WSE, S = W.S, T = window.T, N = W.N, o = {}; S.noEv = true;
-      let c = null; for (let i = 0; i < N * N && !c; i++) { const d = S.dep[i]; if (!d || d.k !== g) continue; const x = i % N, y = (i / N) | 0; if (!W.footprintError(x, y, k) && W.place(x, y, k)) { c = S.grid[i]; try { W.autoConnect(x, y); } catch (e) { } } }
+      let c = null; for (let i = 0; i < N * N && !c; i++) { const d = S.dep[i]; if (!d || d.k !== g) continue; const x = window.WSE.iX(i), y = window.WSE.iY(i); if (!W.footprintError(x, y, k) && W.place(x, y, k)) { c = S.grid[i]; try { W.autoConnect(x, y); } catch (e) { } } }
       o.placed = !!c; if (!c) return o; o.wh = [c.w, c.h];
       const s0 = S.stock[g] || 0; let made = 0; for (let d = 0; d < 30; d++) { T.frz(); W.step(); made += c.out || 0; }
       o.made = made; o.stockUp = (S.stock[g] || 0) > s0 || (S.locSold && S.locSold[g] > 0); o.bad = T.scan(); return o;

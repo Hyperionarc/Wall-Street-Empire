@@ -10,7 +10,7 @@ exports.run = async (t, L) => {
   const shot = async (pg, n) => { if (OUT) await pg.screenshot({ path: OUT + '/algues_' + n + '.jpg', type: 'jpeg', quality: 72 }); };
   const pg = await L.newPage({ ctx, wait: 900 }); await L.setup(pg, { cash: 5e9 }); await L.inject(pg);
   await pg.addStyleTag({ content: '#modesel{display:none !important}' });
-  await pg.evaluate(() => { window.__spot = () => { const W = window.WSE, N = W.N; for (let y = 32; y < 70; y++) for (let x = 60; x < N - 4; x++) if (!W.footprintError(x, y, 'falgae')) return [x, y]; return null; }; });
+  await pg.evaluate(() => { window.__spot = () => { const W = window.WSE, N = W.N; for (let y = 32; y < 70; y++) for (let x = 60; x < window.WSE.GX1 - 4; x++) if (!W.footprintError(x, y, 'falgae')) return [x, y]; return null; }; });
   // ---- 1. Recherche et recettes existantes
   const r0 = await pg.evaluate(() => { const W = window.WSE, S = W.S; S.unlockAll = false; S.tech = {}; const e = W.footprintError(70, 40, 'falgae'); const T = W.TECHS.find(x => x.id === 'algae'), T2 = W.TECHS.find(x => x.id === 'algae2');
     return { e, T: !!T, T2: T2 && T2.req.join(','), rec: JSON.stringify(['chem', 'plastic', 'api', 'circuit', 'tfabric'].map(k => { const i = W.RECIPES[k].in, k0 = Object.values(i)[0]; const o = {}; Object.keys(i).forEach(g => { o[g] = +(i[g] / k0).toFixed(4); }); return o; })), good: W.GOODS.algae && W.GOODS.algae.grp, menu: W.FAMS.agri.some(f => f[1].indexOf('falgae') >= 0) }; });

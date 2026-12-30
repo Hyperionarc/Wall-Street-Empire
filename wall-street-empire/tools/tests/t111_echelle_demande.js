@@ -9,7 +9,7 @@
 //  5. valeur neutre : changer l'unité ne change pas la valeur d'une journée de vente (chiffre d'affaires d'un supermarché du même ordre qu'avant).
 exports.name = 'Échelle de la demande : articles, besoins par habitant, partage entre vendeurs';
 const START = `window.__st = () => { const W = window.WSE; W.startMode('round', { start: 'moyenne' }); const S = W.S; S.rs = 7001; S.noEv = true; W.setCaste('industriel'); W.setSpeed(0); ['caste', 'hint', 'endscr', 'modesel'].forEach(i => { const e = document.getElementById(i); if (e) e.hidden = true; }); };
-  window.__nearMall = t => { const W = window.WSE, S = W.S, N = W.N; let m = null; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'mon' && c.m === 'mall') { m = [i % N, (i / N) | 0]; break; } }
+  window.__nearMall = t => { const W = window.WSE, S = W.S, N = W.N; let m = null; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'mon' && c.m === 'mall') { m = [window.WSE.iX(i), window.WSE.iY(i)]; break; } }
     for (let r = 2; r < 18; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = m[0] + dx, y = m[1] + dy; if (!W.footprintError(x, y, t) && W.place(x, y, t)) { try { W.autoConnect(x, y); } catch (e) {} return S.grid[y * N + x]; } } return null; };`;
 exports.run = async (t, L) => {
   const pg = await L.newPage({ wait: 700 }); await L.inject(pg); await pg.evaluate(START);
@@ -48,7 +48,7 @@ exports.run = async (t, L) => {
   // Volumes de vente des magasins : chaque format posé au MÊME endroit (3×3 dégagé près du Mall), mêmes six produits, partie neuve à chaque fois
   const VOL = {}; for (const f of ['s1', 's2', 's3', 's4']) {
     const p = await L.newPage({ wait: 700 }); await L.inject(p); await p.evaluate(START);
-    VOL[f] = await p.evaluate(({ f, only }) => { window.__st(); const W = window.WSE, S = W.S, N = W.N; S.cash = 5e8; let m = null; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'mon' && c.m === 'mall') { m = [i % N, (i / N) | 0]; break; } }
+    VOL[f] = await p.evaluate(({ f, only }) => { window.__st(); const W = window.WSE, S = W.S, N = W.N; S.cash = 5e8; let m = null; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc' && c.k === 'mon' && c.m === 'mall') { m = [window.WSE.iX(i), window.WSE.iY(i)]; break; } }
       let sp = null; for (let r = 3; r < 30 && !sp; r++) for (let dy = -r; dy <= r && !sp; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; if (!W.footprintError(m[0] + dx, m[1] + dy, 's4', true)) { sp = [m[0] + dx, m[1] + dy]; break; } }
       for (let oy = 0; oy < 3; oy++) for (let ox = 0; ox < 3; ox++) { const i = (sp[1] + oy) * N + sp[0] + ox, o = S.grid[i]; if (o && o.t === 'npc' && o.k !== 'mon') S.grid[i] = null; }
       if (!W.place(sp[0], sp[1], f)) return { err: W.footprintError(sp[0], sp[1], f) }; try { W.autoConnect(sp[0], sp[1]); } catch (e) {} const c = S.grid[sp[1] * N + sp[0]], ks = only ? ['bread'] : ['bread', 'eggs', 'chicken', 'drinkmilk', 'pasta', 'yogurt'];

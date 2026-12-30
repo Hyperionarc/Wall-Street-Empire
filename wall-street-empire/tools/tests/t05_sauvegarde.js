@@ -33,7 +33,7 @@ function diff(a, b, p, out, tol) {
 }
 
 exports.run = async (t, L) => {
-  const W_N = 100;   // carte 100 (docs/journal/carte_100.md)
+  const W_N = 142;   // carte carrée 142 × 142 (docs/journal/chantiers.md)
   // 1. Aller-retour sauvegarde
   const ctx = await (await L.browser()).newContext({ viewport: { width: 1280, height: 900 } });
   let pg = await L.newPage({ ctx, wait: 700 }); await L.setup(pg, { cash: 3e9 }); await L.inject(pg);
@@ -41,7 +41,7 @@ exports.run = async (t, L) => {
   const snapA = await pg.evaluate(SNAP);
   const raw = await pg.evaluate(() => localStorage.getItem('wse-city-v8'));
   const sv = raw ? JSON.parse(raw) : null;
-  t.check('sauvegarde présente, version 8, grille complète', !!sv && sv.v === 8 && Array.isArray(sv.g) && sv.g.length === W_N * 200, sv ? `v${sv.v}, ${sv.g.length} cases, ${(raw.length / 1024).toFixed(0)} ko` : 'absente');
+  t.check('sauvegarde présente, version 8, grille complète', !!sv && sv.v === 8 && Array.isArray(sv.g) && sv.g.length === W_N * W_N, sv ? `v${sv.v}, ${sv.g.length} cases, ${(raw.length / 1024).toFixed(0)} ko` : 'absente');
   await pg.close();
   pg = await ctx.newPage(); pg.errs = []; pg.on('pageerror', e => pg.errs.push(e.message));
   await pg.goto(L.URL);                                // restaure la sauvegarde ; pas d'attente pour que le temps réel n'avance pas
