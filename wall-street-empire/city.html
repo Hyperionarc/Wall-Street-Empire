@@ -3945,10 +3945,41 @@ function lcChainHTML() {   // producteurs locaux qui ont des fermes sur la carte
   return `<div class="rcard"><div class="rtop"><i style="background:#9aa7b8"></i><b>Producteurs locaux</b><small>${ids.length} exploitant${ids.length > 1 ? 's' : ''}</small></div>${ids.map(id => { const fs = rvbOf(id), A = fs.reduce((a, c) => a + c.w * c.h, 0), q = fs.reduce((a, c) => a + (c.out || 0), 0), g = TYPES[fs[0].t].ext, n = S.npcSup && S.npcSup[g];
     return `<div class="rvrow"><span><b>${rvNameOf(id)}</b> ${fs.length} ferme${fs.length > 1 ? 's' : ''} de ${gName(g).toLowerCase()} · ${fmt(Math.round(A * HA_CASE))} ha · ${f1(q)} u/j${n && n.cap > 0 ? ' · part du marché local ' + Math.round(100 * n.cap / Math.max(1, ((S._lm || {})[g] || {}).D || n.cap)) + ' %' : ''}</span><span class="rvloc">${rvBtn('rvfab', fs[0].x + ',' + fs[0].y, 'Voir')}${rvBtn('rvopen', fs[0].x + ',' + fs[0].y, 'Ouvrir')}</span></div>`; }).join('')}</div>`;
 }
-function rvFlag(a, now) {   // fanion dessiné par le code (aucune image) au coin nord de l'emprise, aux couleurs du propriétaire
-  const r = rivalById(a.owner), col = r ? r.col : '#9aa7b8', p = iso(a.x + 0.35, a.y + 0.35), wv = Math.sin(now / 420 + a.x) * 3;
-  ctx.save(); ctx.strokeStyle = '#3b3b3b'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p.x, p.y + 30); ctx.lineTo(p.x, p.y - 44); ctx.stroke();
-  ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p.x + 1, p.y - 44); ctx.quadraticCurveTo(p.x + 18, p.y - 40 + wv, p.x + 34, p.y - 34 + wv); ctx.quadraticCurveTo(p.x + 18, p.y - 28 + wv, p.x + 1, p.y - 24); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+// Logo de propriétaire : écusson de société (forme + couleur + pictogramme abstrait propres à chaque société, tirés de son identifiant), dessiné par le code (aucune image,
+// aucun texte, aucune marque réelle), posé sur un petit mât d'entrée avec socle et ombre au sol, à l'angle avant de l'emprise. Remplace l'ancien fanion (retour de Rémy :
+// « pas de fanion, un logo comme dans Capitalism »). Le disque de 48 px est mis en cache par société (un drawImage par bâtiment et par image).
+const RV_LG = new Map();
+function rvSh(id) { let h = 2166136261; for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+function rvEmblem(id, col) {
+  const key = id + '|' + col; let cv = RV_LG.get(key); if (cv) return cv;
+  cv = document.createElement('canvas'); cv.width = cv.height = 48; const g = cv.getContext('2d'), C = 24, R = 21, hh = rvSh(id), sh = Math.floor(hh * 6), gl = Math.floor(rvSh(id + 'g') * 7);
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(col || ''), rgb = m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [154, 167, 184], lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+  const mix = (k) => 'rgb(' + rgb.map(v => Math.round(clamp(k > 0 ? v + (255 - v) * k : v * (1 + k), 0, 255))).join(',') + ')';
+  const shape = (r) => { g.beginPath();
+    if (sh === 0) g.arc(C, C, r, 0, 7);
+    else if (sh === 1) { const q = r * 0.86, c = r * 0.3; g.moveTo(C - q + c, C - q); g.arcTo(C + q, C - q, C + q, C + q, c); g.arcTo(C + q, C + q, C - q, C + q, c); g.arcTo(C - q, C + q, C - q, C - q, c); g.arcTo(C - q, C - q, C + q, C - q, c); }
+    else if (sh === 2 || sh === 5) { const n = sh === 2 ? 6 : 8, o = sh === 2 ? Math.PI / 6 : Math.PI / 8; for (let i = 0; i < n; i++) { const a = o + i * 2 * Math.PI / n + Math.PI / n * 0; g[i ? 'lineTo' : 'moveTo'](C + r * Math.cos(a), C + r * Math.sin(a)); } }
+    else if (sh === 3) { g.moveTo(C - r * 0.86, C - r * 0.8); g.lineTo(C + r * 0.86, C - r * 0.8); g.lineTo(C + r * 0.86, C + r * 0.1); g.quadraticCurveTo(C + r * 0.8, C + r * 0.7, C, C + r); g.quadraticCurveTo(C - r * 0.8, C + r * 0.7, C - r * 0.86, C + r * 0.1); }
+    else { g.moveTo(C, C - r); g.lineTo(C + r * 0.92, C); g.lineTo(C, C + r); g.lineTo(C - r * 0.92, C); }
+    g.closePath(); };
+  shape(R); const gr = g.createLinearGradient(C - R, C - R, C + R, C + R); gr.addColorStop(0, mix(0.28)); gr.addColorStop(0.5, mix(0)); gr.addColorStop(1, mix(-0.32)); g.fillStyle = gr; g.fill();
+  g.lineWidth = 2.4; g.strokeStyle = 'rgba(20,24,36,.8)'; g.stroke(); shape(R - 4); g.lineWidth = 1.4; g.strokeStyle = lum > 170 ? 'rgba(20,24,36,.45)' : 'rgba(255,255,255,.5)'; g.stroke();
+  g.fillStyle = g.strokeStyle = lum > 170 ? '#1f2433' : '#ffffff'; g.lineWidth = 3.2; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (gl === 0) { [[-9, 11, 3], [-9, 5, 3], [-9, -1, 3]].forEach((b, i) => { g.fillRect(C + b[0], C - 11 + i * 7.5, 18 - i * 4, 4.4); }); }
+  else if (gl === 1) { [[-9.5, -9.5, 8.5], [1, -9.5, 8.5], [-9.5, 1, 8.5], [1, 1, 8.5]].forEach((q, i) => { g.globalAlpha = i === 3 ? 0.55 : 1; g.fillRect(C + q[0], C + q[1], q[2], q[2]); }); g.globalAlpha = 1; }
+  else if (gl === 2) { g.beginPath(); g.arc(C, C, 9.5, 0, 7); g.stroke(); g.beginPath(); g.arc(C, C, 3.4, 0, 7); g.fill(); }
+  else if (gl === 3) { g.beginPath(); g.moveTo(C - 11, C + 9); g.lineTo(C - 3, C - 7); g.lineTo(C + 2, C + 1); g.lineTo(C + 6, C - 4); g.lineTo(C + 12, C + 9); g.closePath(); g.fill(); }
+  else if (gl === 4) { [[-10, 7], [-3, 14], [4, 21]].forEach(b => g.fillRect(C + b[0], C + 11 - b[1] * 0.85, 5.6, b[1] * 0.85)); }
+  else if (gl === 5) { g.beginPath(); g.moveTo(C - 1.5, C - 1.5); g.arc(C - 1.5, C - 1.5, 11, Math.PI, Math.PI * 1.5); g.closePath(); g.fill(); g.beginPath(); g.moveTo(C + 1.5, C + 1.5); g.arc(C + 1.5, C + 1.5, 11, 0, Math.PI * 0.5); g.closePath(); g.fill(); }
+  else { g.save(); g.rotate(-0.6); g.translate(-9, 10); g.fillRect(C - 12, C - 4, 24, 5.4); g.fillRect(C - 12, C + 5, 24, 5.4); g.restore(); g.beginPath(); g.arc(C - 6, C - 8, 3, 0, 7); g.fill(); }
+  RV_LG.set(key, cv); return cv;
+}
+function rvLogo(a, x, y) {   // écusson du propriétaire sur un mât d'entrée, à l'angle avant (sud) de l'emprise
+  const id = String(a.owner), r = rivalById(a.owner), col = r ? r.col : '#9aa7b8', e = rvEmblem(id, col), p = iso(x + 0.58, y + 0.58), D = 25;
+  ctx.save(); ctx.fillStyle = 'rgba(15,20,10,.30)'; ctx.beginPath(); ctx.ellipse(p.x + 6, p.y + 2, 9, 3.2, 0, 0, 7); ctx.fill();   // ombre au sol (lumière haut-gauche)
+  ctx.fillStyle = '#8a8d90'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, 4.6, 1.9, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#b5b8ba'; ctx.fillRect(p.x - 4.6, p.y - 2, 9.2, 3); ctx.fillStyle = '#8a8d90'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 2, 4.6, 1.9, 0, 0, 7); ctx.fill();   // socle
+  ctx.strokeStyle = '#4b5058'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x, p.y - 2); ctx.lineTo(p.x, p.y - 14); ctx.stroke();   // mât
+  ctx.drawImage(e, p.x - D / 2, p.y - 14 - D + 3, D, D); ctx.restore();
 }
 function rvLabel(c) {   // survol : propriétaire, type, activité en une ligne
   const F = c._rvF, nm = rvNameOf(c.owner), k = rvKindOf(c.owner);
@@ -15227,13 +15258,117 @@ function agsMk(sc, c) {   // décor fixe : chemin de ferme, grange et silo HD (d
   for (let y = 0; y < sc.GH; y++) quad(g, [P(11.35, y), P(12.0, y), P(12.0, y + 1), P(11.35, y + 1)], '#5f8a3c');   // bande enherbée
   sc.agc = 1; sc.agKey = null; sc.rows = []; sc.bales = []; for (let i = 0; i < 9; i++) sc.bales.push([AGS.x0 + 0.8 + hash(i, 3, 41) * 9, agsRowY(Math.floor(hash(i, 5, 42) * AGS.n)) + (hash(i, 7, 43) - 0.5) * 0.5]);
   sc.birds = []; for (let i = 0; i < 5; i++) sc.birds.push({ ph: i * 1.3, r: 0.4 + i * 0.15 });
+  if (AGC[TYPES[c.t].ext].per) lvFill(g, sc, agTex('vierge'), 0, 11.35, 0, sc.GH);   // pérenne : toute la parcelle en herbe, les rangs sont travaillés par bandes
+  agsFence(g, sc);
 }
-function agsBarn(g, sc) {   // grange et silo HD (sprite de la carte, découpé) posés dans la cour, à l'échelle de la scène
+/* ---- Cultures pérennes (vigne, hévéa) : la même fenêtre que les cultures annuelles (sol texturé, bâtiment HD découpé du sprite de la carte, engins 3D de l'atlas, camion 3D),
+   avec des rangs spécifiques dessinés par le code : vigne palissée (piquets, fils, haie de feuillage, grappes qui mûrissent, bois nu l'hiver, feuilles d'automne), hévéas
+   saignés (gouttière et godet). Le calendrier est celui de agStage (dormance, débourrement, croissance, véraison, vendange, automne). Animation seulement. */
+const AGP = { grapes: { n: 6, y0: 1.35, dy: 1.5, sp: 0.7, hw: 0.22 }, rubber: { n: 4, y0: 1.75, dy: 2.3, sp: 1.75, hw: 0.5 } };
+const agsPRowY = (g, i) => AGP[g].y0 + i * AGP[g].dy, agsPAlley = (g, i) => agsPRowY(g, i) + AGP[g].dy / 2;
+function agsPerLook(g, st) {   // { gl : feuillage 0 → 1, md : vert | auto | nu, gr : maturité des grappes 0 → 1 (0 = pas de grappes) }
+  const k = st.k, p = st.p || 0;
+  if (k === 'dormance') return { gl: g === 'rubber' ? 0.55 : 0, md: g === 'rubber' ? 'auto' : 'nu', gr: 0 };
+  if (k === 'levee') return { gl: 0.12 + 0.3 * p, md: 'vert', gr: 0 };
+  if (k === 'croissance') return { gl: 0.45 + 0.5 * p, md: 'vert', gr: 0 };
+  if (k === 'maturation') return { gl: 1, md: 'vert', gr: g === 'grapes' ? 0.08 + 0.7 * p : 0 };
+  if (k === 'mur' || k === 'recolte') return { gl: 1, md: 'vert', gr: g === 'grapes' ? 1 : 0 };
+  if (k === 'automne') return { gl: 1 - 0.55 * p, md: 'auto', gr: 0 };
+  return { gl: 0.8, md: 'vert', gr: 0 };
+}
+function agsPerPass(g, p) {   // passage le long des allées : allée a (entre le rang a et le rang a + 1), sens alterné, demi-tour en bout
+  const n = AGP[g].n, t = clamp(p, 0, 0.9999) * n, a = Math.floor(t), f = t - a, dir = a % 2 ? -1 : 1, cutF = Math.min(1, f / 0.92), y = agsPAlley(g, a);
+  const x = dir > 0 ? AGS.x0 + cutF * (AGS.x1 - AGS.x0) : AGS.x1 - cutF * (AGS.x1 - AGS.x0);
+  return { i: a, f: cutF, x, y, dir, hd: dir > 0 ? 'SE' : 'NW', turn: f > 0.92 };
+}
+function agsVine(g, sc, x, y, r, L) {   // un pied de vigne palissée (tronc, deux bras sur le fil, haie de feuilles par touffes, grappes)
+  const p = isoP(sc, x, y, 0), M = sc.tw * 0.462, gl = L.gl, j = r - 0.5, ex = 0.3 * sc.tw / 2, ey = 0.3 * sc.tw / 4;
+  g.lineCap = 'round'; g.strokeStyle = '#4b3524'; g.lineWidth = Math.max(1.7, M * 0.1); g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[0] + j * 4, p[1] - M * 0.4, p[0] + j * 2, p[1] - M * 0.9); g.stroke();
+  g.strokeStyle = '#5d452e'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(p[0] + j * 2 - ex, p[1] - M * 0.92 - ey); g.lineTo(p[0] + j * 2, p[1] - M * 0.9); g.lineTo(p[0] + j * 2 + ex, p[1] - M * 0.88 + ey); g.stroke();   // bras attachés au premier fil
+  if (L.md === 'nu' || gl < 0.1) { g.lineWidth = 1; for (let q = 0; q < 3; q++) { const o = (q - 1) * 0.28 + j * 0.1, a = isoP(sc, x + o, y, M * 0.9 / 1), b = [a[0] + (hash(q, r * 50, 4) - 0.5) * 3, a[1] - M * (0.3 + 0.3 * hash(q, r * 50, 5))]; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } return; }
+  const nL = Math.round(6 + 12 * gl), pal = L.md === 'auto' ? [['#6e4318', '#9a6422', '#c29a3a'], ['#8f5c1c', '#c0852a', '#e4c04c'], ['#7c3a22', '#a8562c', '#cf8a3c']] : [['#2b5a22', '#3f7a2c', '#5e9a38'], ['#386e28', '#4f8a32', '#78b443'], ['#2f6224', '#487f30', '#6ea63d']];
+  const bl = []; for (let b = 0; b < nL; b++) { const h1 = hash(b, r * 97, 11), h2 = hash(b, r * 53, 12), h3 = hash(b, r * 29, 13); bl.push({ z: M * (0.86 + 0.72 * h1) * (0.6 + 0.4 * gl) + M * 0.08, o: (h2 - 0.5) * 0.5, dy: (hash(b, r * 7, 14) - 0.5) * 0.14, rad: M * (0.14 + 0.1 * gl) * (0.7 + 0.5 * h3) * (0.5 + 0.5 * gl), c: Math.floor(h3 * 3) }); }
+  bl.sort((a, b) => a.z - b.z);
+  bl.forEach(q => { const c = isoP(sc, x + q.o, y + q.dy, q.z), tone = pal[q.c], t = clamp((q.z / M - 0.7) / 1.3, 0, 1);
+    g.fillStyle = tone[0]; g.beginPath(); g.ellipse(c[0], c[1], q.rad * 1.2, q.rad * 0.95, 0, 0, 7); g.fill();
+    g.fillStyle = tone[1]; g.beginPath(); g.ellipse(c[0] - q.rad * 0.18, c[1] - q.rad * 0.2, q.rad * 0.95, q.rad * 0.72, 0, 0, 7); g.fill();
+    g.fillStyle = tone[2]; g.globalAlpha = 0.35 + 0.5 * t; g.beginPath(); g.ellipse(c[0] - q.rad * 0.3, c[1] - q.rad * 0.4, q.rad * 0.55, q.rad * 0.34, 0, 0, 7); g.fill(); g.globalAlpha = 1; });
+  if (L.gr > 0) { const rp = L.gr, ga = [143, 185, 74], gb = [86, 40, 110], col = ga.map((v, i) => Math.round(v + (gb[i] - v) * clamp((rp - 0.2) / 0.7, 0, 1))), n = 3;
+    for (let q = 0; q < n; q++) { const o = (hash(q, r * 17, 21) - 0.5) * 0.5, c = isoP(sc, x + o, y + 0.12, M * (0.7 + 0.32 * hash(q, r * 31, 22))); g.fillStyle = 'rgb(' + col.join(',') + ')'; g.strokeStyle = 'rgba(25,10,35,.45)'; g.lineWidth = 0.6;
+      for (let b = 0; b < 5; b++) { const bx = c[0] + (b % 2 ? 1.3 : -1.3) * (b < 4 ? 1 : 0.2), by = c[1] + b * 1.35; g.beginPath(); g.arc(bx, by, 1.9 - b * 0.12, 0, 7); g.fill(); g.stroke(); } } }
+}
+function agsRubber(g, sc, x, y, r, L) {   // un hévéa saigné : fût gris, rigole oblique et godet, couronne de feuilles
+  const p = isoP(sc, x, y, 0), M = sc.tw * 0.42, j = r - 0.5, H = M * 2.1, gl = L.gl;
+  g.lineCap = 'round'; g.strokeStyle = '#6f6150'; g.lineWidth = M * 0.22; g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[0] + j * 6, p[1] - H * 0.5, p[0] + j * 3, p[1] - H); g.stroke();
+  g.strokeStyle = '#8c7e69'; g.lineWidth = M * 0.08; g.beginPath(); g.moveTo(p[0] - M * 0.05, p[1]); g.quadraticCurveTo(p[0] + j * 6 - M * 0.05, p[1] - H * 0.5, p[0] + j * 3 - M * 0.05, p[1] - H); g.stroke();
+  g.strokeStyle = '#ddd2b9'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(p[0] - M * 0.17, p[1] - M * 1.45); g.lineTo(p[0] + M * 0.17, p[1] - M * 0.62); g.stroke();   // panneau de saignée
+  g.fillStyle = '#f2f2ec'; g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.7; g.beginPath(); g.ellipse(p[0] + M * 0.2, p[1] - M * 0.5, M * 0.17, M * 0.12, 0, 0, 7); g.fill(); g.stroke();   // godet de latex
+  const pal = L.md === 'auto' ? [['#3d6524', '#5a8a2c', '#98b042'], ['#566a22', '#7f922c', '#b8b044']] : [['#1f5322', '#2f7330', '#4e9a41'], ['#26602a', '#378038', '#5aa84a']], nb = Math.round(5 + 5 * gl);
+  for (let b = 0; b < nb; b++) { const h1 = hash(b, r * 91, 31), h2 = hash(b, r * 47, 32), c = isoP(sc, x + (h1 - 0.5) * 0.9, y + (h2 - 0.5) * 0.4, H + M * (0.1 + 0.8 * hash(b, r * 13, 33))), rad = M * (0.85 + 0.4 * h1) * (0.55 + 0.45 * gl), tone = pal[b % 2];
+    g.fillStyle = tone[0]; g.beginPath(); g.ellipse(c[0], c[1], rad * 1.15, rad * 0.8, 0, 0, 7); g.fill(); g.fillStyle = tone[1]; g.beginPath(); g.ellipse(c[0] - rad * 0.15, c[1] - rad * 0.2, rad * 0.88, rad * 0.58, 0, 0, 7); g.fill();
+    g.fillStyle = tone[2]; g.globalAlpha = 0.55; g.beginPath(); g.ellipse(c[0] - rad * 0.3, c[1] - rad * 0.38, rad * 0.5, rad * 0.26, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+}
+function agsPerRows(sc, g, L, wr) {   // rangs : un canvas par rang (et une variante sans grappes pour la vendange), refaits quand le feuillage ou la teinte change
+  const key = L.md + ':' + Math.round(L.gl * 8) + ':' + Math.round(L.gr * 6) + (wr ? 'v' : ''); if (sc.agKey === key) return; sc.agKey = key; sc.rows = [];
+  const A = AGP[g], vine = g === 'grapes', top = vine ? 70 : 150;
+  for (let i = 0; i < A.n; i++) {
+    const y = agsPRowY(g, i), a = isoP(sc, AGS.x0, y, 0), b = isoP(sc, AGS.x1, y, 0), bx = Math.floor(a[0] - 40), by = Math.floor(Math.min(a[1], b[1]) - top), w = Math.ceil(b[0] - a[0] + 80), h = Math.ceil(Math.abs(b[1] - a[1]) + top + 40), mk = (look) => {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cg = cv.getContext('2d'), s2 = Object.assign({}, sc, { ox: sc.ox - bx, oy: sc.oy - by }), M = sc.tw * 0.462, xs = []; for (let x = AGS.x0 + 0.35; x < AGS.x1 - 0.1; x += A.sp) xs.push(x);
+      xs.forEach(x => { const q = isoP(s2, x + 0.2, y, 0); cg.fillStyle = 'rgba(20,28,10,.22)'; cg.beginPath(); cg.ellipse(q[0] + (vine ? M * 0.55 : M * 1.3), q[1] + (vine ? 2 : 4), vine ? M * 0.62 : M * 1.2, vine ? M * 0.16 : M * 0.36, 0, 0, 7); cg.fill(); });   // ombres au sol (lumière haut-gauche)
+      if (vine) { const z = [0.92, 1.38, 1.82]; cg.strokeStyle = 'rgba(205,210,214,.65)'; cg.lineWidth = 0.8; z.forEach(zz => { const u = isoP(s2, AGS.x0 + 0.1, y, M * zz), v = isoP(s2, AGS.x1 - 0.1, y, M * zz); cg.beginPath(); cg.moveTo(u[0], u[1]); cg.lineTo(v[0], v[1]); cg.stroke(); });
+        for (let x = AGS.x0 + 0.1; x < AGS.x1; x += 2.1) { const u = isoP(s2, x, y, 0), v = isoP(s2, x, y, M * 1.98); cg.strokeStyle = '#5a4026'; cg.lineWidth = 2.3; cg.beginPath(); cg.moveTo(u[0], u[1]); cg.lineTo(v[0], v[1]); cg.stroke(); cg.strokeStyle = 'rgba(210,180,130,.45)'; cg.lineWidth = 0.7; cg.beginPath(); cg.moveTo(u[0] - 0.7, u[1]); cg.lineTo(v[0] - 0.7, v[1]); cg.stroke(); } }
+      xs.forEach((x, k) => { const rr = hash(i * 13 + k, Math.round(x * 31), 5); (vine ? agsVine : agsRubber)(cg, s2, x + (rr - 0.5) * 0.08, y + (hash(i, k * 7, 6) - 0.5) * 0.05, rr, look); }); return cv; };
+    sc.rows.push({ y, bx, by, cv: mk(L), cvB: wr && L.gr > 0 ? mk(Object.assign({}, L, { gr: 0 })) : null, x0: AGS.x0, x1: AGS.x1 });
+  }
+}
+function agsPerUpd(sc, c, dt, st, g) {
+  const rnd = sc.rnd, T = sc.time, L = agsPerLook(g, st), A = AGP[g], m = sc.agM = [], vine = g === 'grapes';
+  agsPerRows(sc, g, L, st.k === 'recolte'); sc.agL = L;
+  const P = agsPerPass(g, st.k === 'recolte' ? st.p : 0), dust = (x, y, z, col, n) => { if (sc.parts.length > 70 || !speed) return; for (let q = 0; q < n; q++) { const a = isoP(sc, x, y, z); sc.parts.push({ x: a[0] + (rnd() - .5) * 10, y: a[1], vx: (rnd() - .5) * 30, vy: -10 - rnd() * 25, col, life: 0.9 + rnd() * 0.6, t: 0, sz: 4 }); } };
+  sc.agPass = st.k === 'recolte' ? P : null;
+  if (vine && st.k === 'recolte') { const off = P.turn ? 0 : P.dir * 1.4; m.push(['tracteur', P.x - off, P.y, P.hd]); if (!P.turn && rnd() < dt * 5) dust(P.x - off - P.dir * 1.0, P.y, 4, 'rgba(210,190,150,.35)', 1); }
+  else if (vine && st.k === 'croissance') { const win = [[0.2, 0.3], [0.62, 0.72]].find(w => st.p >= w[0] && st.p < w[1]); if (win) { const Q = agsPerPass(g, (st.p - win[0]) / (win[1] - win[0])); m.push(['pulve', Q.x - Q.dir * 0.3, Q.y, Q.hd]); if (!Q.turn && rnd() < dt * 10) dust(Q.x - Q.dir * 0.9, Q.y, 12, 'rgba(235,245,255,.3)', 1); } }
+  else if (vine && (st.k === 'levee' || st.k === 'dormance')) { m.push(['tracteur', 13.2, 7.2, 'SW']); }
+  sc.pile = st.k === 'recolte' ? Math.min(12, sc.pile + dt * 1.2 * (speed ? 1 : 0)) : 0;
+  const nV = st.k === 'recolte' ? (vine ? 4 : 2) : st.k === 'dormance' ? (vine ? 2 : 1) : 1; sc.nVis = nV;
+  sc.ws.forEach((w, wi) => { if (wi >= nV) { w.hidden = true; return; } w.hidden = false; w.carry = null; w.hat = '#d8c890'; w.shirt = wi % 2 ? '#7a5a3a' : '#4a6a8a';
+    if (st.k === 'recolte') {   // vendangeurs : de part et d'autre du rang en cours, hottes et cagettes ; saigneurs : un godet à la main devant chaque rang
+      const ya = vine ? P.y + (wi % 2 ? -0.62 : 0.5) : agsPRowY(g, Math.min(A.n - 1, wi * 2)) + 0.6, tx = vine ? P.x + P.dir * (0.5 + 0.6 * (wi >> 1)) : AGS.x0 + 1.5 + ((T * 0.25 + wi * 3) % 8);
+      w.spd = 1.3; if (!fwalk(w, tx, ya, dt)) { w.arm = 0.3 + 0.3 * Math.sin(T * 5 + wi); } else { w.arm = 0.4 + 0.5 * Math.max(0, Math.sin(T * 4 + wi * 2)); } w.carry = wi % 2 ? 'crate' : null; return; }
+    if (st.k === 'dormance') { const ya = agsPAlley(g, 1 + wi * 2), tx = AGS.x0 + 1.5 + ((T * 0.12 + wi * 4) % 8);   // taille d'hiver : le long de l'allée, bras qui travaillent
+      w.spd = 0.35; fwalk(w, tx, ya, dt); w.arm = 0.4 + 0.5 * Math.max(0, Math.sin(T * 5 + wi)); return; }
+    w.spd = 0.8; w.arm = 0.15; if (w.st !== 'walk') { w.st = 'walk'; w.k2 = 0; }   // l'exploitant : tour du champ par le chemin enherbé
+    const lap = [[11.9, 1.0], [11.9, 9.9], [AGS.x0 + 0.6, agsPAlley(g, A.n - 1) + 0.3], [11.9, 9.9]], tg = lap[w.k2 % lap.length]; if (fwalk(w, tg[0], tg[1], dt)) { w.k2++; w.t = 1.5; } });
+}
+function agsPerDraw(sc, c, g, objs) {
+  const crop = sc.agG, A = AGP[crop], st = sc.agSt, P = sc.agPass;
+  agsFill(g, sc, 'labour', sc.rows.map(r => [AGS.x0 - 0.1, AGS.x1 + 0.1, r.y - A.hw, r.y + A.hw]));   // bande travaillée sous chaque rang ; l'allée reste en herbe
+  const NC = 8; sc.rows.forEach((r, ri) => { const xa = isoP(sc, r.x0, r.y, 0)[0], xb = isoP(sc, r.x1, r.y, 0)[0];
+    for (let ch = 0; ch < NC; ch++) { const xm = r.x0 + (ch + 0.5) * (r.x1 - r.x0) / NC;
+      objs.push({ k: xm + r.y + 0.2, f: () => { const s0 = Math.floor(xa + ch * (xb - xa) / NC - (ch ? 0 : 60) - r.bx), s1 = Math.ceil(xa + (ch + 1) * (xb - xa) / NC + (ch === NC - 1 ? 60 : 0) - r.bx), s = clamp(s0, 0, r.cv.width), e = clamp(s1, 0, r.cv.width);
+        const done = P && r.cvB && (ri < P.i || (ri === P.i && ((P.dir > 0) ? xm < P.x - 0.5 : xm > P.x + 0.5)) || (ri === P.i + 1 && ((P.dir > 0) ? xm < P.x - 0.5 : xm > P.x + 0.5))), cv = done ? r.cvB : r.cv; if (e > s) g.drawImage(cv, s, 0, e - s, cv.height, r.bx + s, r.by, e - s, cv.height); } }); } });
+  const km = sc.tw / 22; (sc.agM || []).forEach(q => objs.push({ k: q[1] + q[2] + 0.5, f: () => { const a = isoP(sc, q[1], q[2], 0); machDraw(q[0], q[3], a[0], a[1], km, g); } }));
+}
+function agsFence(g, sc) {   // clôture de bois le long du bord avant du champ (comme sur la carte), posée dans le décor fixe
+  const P = (x, y, z) => isoP(sc, x, y, z), y = sc.GH - 0.45;
+  for (let x = 0.3; x <= 11.4; x += 1.3) { const a = P(x, y, 0), b = P(x, y, 17); g.strokeStyle = '#6a4d30'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+  [8, 14].forEach(z => { const a = P(0.3, y, z), b = P(11.4, y, z); g.strokeStyle = '#8a6a44'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); });
+}
+function agsChaiCut(nm) {   // chai de la vigne (pierre, toit de tuiles, cuves inox) découpé du sprite de la carte : on ôte seulement l'herbe verte autour de la dalle
+  const key = nm + '#chai'; if (AG_CUT.has(key)) return AG_CUT.get(key); const e = P2_IMG[nm]; if (!e || !e.ok || !e.im) return null;
+  try { const w = e.im.naturalWidth || e.im.width, h = e.im.naturalHeight || e.im.height, c = document.createElement('canvas'), x0 = Math.round(0.54 * w), x1 = Math.round(0.84 * w), y1 = Math.round(0.6 * h); c.width = x1 - x0; c.height = y1;
+    const g = c.getContext('2d'); g.save(); g.beginPath(); [[12, 62], [128, 3], [197, 62], [194, 118], [232, 146], [232, 160], [112, 233], [0, 166], [0, 150]].forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0] * (x1 - x0) / 230, q[1] * y1 / 241)); g.closePath(); g.clip(); g.drawImage(e.im, x0, 0, x1 - x0, y1, 0, 0, x1 - x0, y1); g.restore(); const D = g.getImageData(0, 0, c.width, c.height), a = D.data;
+    for (let i = 0; i < a.length; i += 4) { if (!a[i + 3]) continue; const R = a[i], G = a[i + 1], B = a[i + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B), sat = mx ? (mx - mn) / mx : 0, d = mx - mn || 1; let hu = mx === R ? 60 * (((G - B) / d) % 6) : mx === G ? 60 * ((B - R) / d + 2) : 60 * ((R - G) / d + 4); if (hu < 0) hu += 360; if (hu >= 62 && hu < 170 && sat > 0.24) a[i + 3] = 0; }
+    g.putImageData(D, 0, 0); AG_CUT.set(key, c); return c; } catch (er) { AG_CUT.set(key, null); return null; }
+}
+function agsBarn(g, sc, crop) {   // grange et silo HD (sprite de la carte, découpé) posés dans la cour, à l'échelle de la scène ; vigne : le chai de sa propre carte
+  if (crop === 'grapes') { const cut = agsChaiCut('fvine'); if (!cut) return false; const s = sc.tw * 3.5 / cut.width, b = isoP(sc, 14.3, 3.1, 0); g.drawImage(cut, b[0] - cut.width * s * 0.5, b[1] - cut.height * s * 0.97, cut.width * s, cut.height * s); return true; }
   const cut = agBarnCut('fwheat'), d = P2DIM.fwheat; if (!cut) return false; const W0 = cut.width, H0 = cut.height, sx = Math.round(0.6 * W0), sw = Math.round(0.3 * W0), sh = Math.round(0.48 * H0);
   const x0 = Math.round(0.64 * W0), ww = Math.round(0.23 * W0), s = sc.tw * 4.2 / sw, b = isoP(sc, 14.6, 2.2, 0); g.drawImage(cut, x0, 0, ww, sh, b[0] - sw * s * 0.45 + (x0 - sx) * s, b[1] - sh * s * 0.92, ww * s, sh * s); return true;
 }
 function agsUpd(sc, c, dt) {
   const g = TYPES[c.t].ext, st = agStage(c), rnd = sc.rnd, T = sc.time; sc.agSt = st; sc.agG = g;
+  if (AGC[g].per) { agsPerUpd(sc, c, dt, st, g); return; }
   const look = agsLook(g, st); agsRows(sc, g, look);
   if (st.k === 'recolte' && sc.rows.length) { const P = agsPass(st.p); sc.rows.forEach((r, i) => { r.cut = i < P.i ? 1 : i === P.i ? P.f : 0; r.al = 1; }); }
   else sc.rows.forEach(r => { r.cut = 0; });
@@ -15265,6 +15400,7 @@ function agsUpd(sc, c, dt) {
 }
 function agsDraw(sc, c, g, objs) {
   const st = sc.agSt || agStage(c), crop = sc.agG || TYPES[c.t].ext, per = AGC[crop] && AGC[crop].per, fl = agFlatOf(crop, st), half = AGS.dy / 2 + 0.02;
+  if (per) { agsPerDraw(sc, c, g, objs); objs.push({ k: 14.6 + 2.2 + 0.2, f: () => { if (!agsBarn(g, sc, crop)) { cbox(g, sc, 12.6, 0.6, 2.8, 2.0, 34, crop === 'grapes' ? '#a99a7c' : '#b8453a', 0); } } }); return; }
   // sol du champ
   const base = st.k === 'labour' ? (agFlatOf(crop, agStage(c, agDayF() - st.p * AG_D.pl - 1)) || 'vierge') : st.k === 'semis' ? 'labour' : fl || (st.k === 'recolte' || st.k === 'mur' || st.k === 'maturation' || st.k === 'fleur' || st.k === 'croissance' ? 'semis' : 'vierge');
   agsFill(g, sc, base.indexOf('levee') === 0 ? 'semis' : base);
@@ -15284,7 +15420,7 @@ function agsDraw(sc, c, g, objs) {
   // mouettes derrière la charrue
   if (st.k === 'labour') { const P = agsPass(st.p); objs.push({ k: 40, f: () => { g.strokeStyle = 'rgba(250,250,250,.9)'; g.lineWidth = 1.3; sc.birds.forEach((b, i) => { const a = isoP(sc, P.x - P.dir * (1.2 + b.r * 2), P.y + Math.sin(sc.time * 0.7 + b.ph) * 0.8, 28 + 8 * Math.sin(sc.time * 1.3 + b.ph)), f = Math.sin(sc.time * 9 + b.ph) * 2.5; g.beginPath(); g.moveTo(a[0] - 4, a[1] - f); g.quadraticCurveTo(a[0] - 2, a[1] - 2, a[0], a[1]); g.quadraticCurveTo(a[0] + 2, a[1] - 2, a[0] + 4, a[1] - f); g.stroke(); }); } }); }
   // grange et silo HD
-  objs.push({ k: 14.6 + 2.2 + 0.2, f: () => { if (!agsBarn(g, sc)) { cbox(g, sc, 12.6, 0.6, 2.8, 2.0, 34, '#b8453a', 0); } } });
+  objs.push({ k: 14.6 + 2.2 + 0.2, f: () => { if (!agsBarn(g, sc, crop)) { cbox(g, sc, 12.6, 0.6, 2.8, 2.0, 34, '#b8453a', 0); } } });
 }
 /* --- Élevages visibles (docs/journal/elevages.md) : scène intérieure des élevages (œufs, lait, porc, laine), à l'échelle des ouvriers et des engins.
    Échelle (mesurée sur l'ouvrier de 1,75 m et le tracteur 3D de l'atlas) : 1 m ≈ 0,46 tw px de haut, une case ≈ 1,5 m. Poule ≈ 0,45 m de haut et 0,5 m de long
@@ -15815,7 +15951,7 @@ function lvsUpd(sc, c, dt) { const act = sc.eff > 0.05; LV_SC[sc.lv][1](sc, c, d
 function lvsDraw(sc, c, g, objs) { LV_SC[sc.lv][2](sc, c, g, objs); }
 // --- fin des élevages visibles
 function mkSite(c) {
-  const T = TYPES[c.t], sk = siteKind(c, T), wh = sk === 'wh', ext = T.ext || '', rnd = mkRnd(c.seed), agcs = sk === 'crop' && isCropC(c) && !!AGC[ext] && !AGC[ext].per, lvs = sk === 'crop' && lvsOn(T, ext);   // agriculture visible : culture annuelle ; élevages visibles (lvs)
+  const T = TYPES[c.t], sk = siteKind(c, T), wh = sk === 'wh', ext = T.ext || '', rnd = mkRnd(c.seed), agcs = sk === 'crop' && isCropC(c) && !!AGC[ext], lvs = sk === 'crop' && lvsOn(T, ext);   // agriculture visible : culture annuelle ; élevages visibles (lvs)
   const GW = lvs ? LV_GW : 18, GH = lvs ? LV_GH : 11, wallH = wh ? 80 : 0, tw = Math.min(lvs ? 60 : 48, Math.floor(1560 / (GW + GH + 3.5)) & ~1), oy = wh ? wallH + 22 : 104, ox = GH * tw / 2 + 14, WW = Math.ceil((GW + GH + 3.5) * tw / 2) + 28;
   const sc = { kind: 'site', sk, ext, T, rnd, time: 0, ph: 0, bph: 0, GW, GH, tw, ox, oy, wallH, W: WW, H: Math.round(oy + (GW + 3.5 + GH) * tw / 4 + 34), yc: lvs ? LV_YD : 5.5, yd: lvs ? LV_YD : 5.5, xe: 13.0, col: (GOODS[ext] || {}).color || T.color, items: [], ws: [], veh: [], parts: [], truck: { x: 0, st: 'in', t: 0, load: 0 }, pile: 5, eff: 0, run: 0, stall: 0, ratio: 1, ls: 1, bg: document.createElement('canvas'), spots: [], trees: [], rows: [], exc: { u: 0 }, pit: null, pumps: [] };
   const P = (x, y, z) => isoP(sc, x, y, z);
@@ -23861,7 +23997,7 @@ function frame(now) {
       const o = { now, born: a.born, alert: S.day <= a.alertUntil, fr };
       drawTileOf(a, x, y, ox, oy, o);
       if (fr) { if (SG.cur) SG.cur.a = a; drawOverlay(a, o); if (POLE_SHOPS[a.t]) poleBadge(a, now, pulse); signCollect(a, o); }   // passe 54 : enseigne
-      if (fr && a.owner && a.owner !== 'me' && a.t !== 'npc') rvFlag(a, now);   // rivaux visibles : fanion aux couleurs du propriétaire
+      if (fr && a.owner && a.owner !== 'me' && a.t !== 'npc') rvLogo(a, x, y);   // rivaux visibles : écusson de société sur un mât d'entrée (plus de fanion)
     };
     const PB = [], PBs = new Set(), bKey = a => a.x + a.y + (a.w + a.h) / 2 - 1;
     carDepthItems(PB, bKey);   // Responsable Véhicules : chaque voiture visible, une fois, à sa place dans l'ordre de profondeur
