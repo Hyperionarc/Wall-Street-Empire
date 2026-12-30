@@ -32,7 +32,7 @@ const inside = (s, m) => s.quad.every(q => q[0] >= s.spr[0] - m && q[0] <= s.spr
 const slope = s => (s.quad[1][1] - s.quad[0][1]) / (s.quad[1][0] - s.quad[0][0]);
 
 exports.run = async (t, L) => {
-  const pg = await L.newPage({ wait: 2600, w: 1280, h: 720 });
+  const pg = await L.newPage({ query: 'chantiers=0', wait: 2600, w: 1280, h: 720 });
   await pg.evaluate(() => { window.WSE.startMode('free'); });
   // ---- 1. Table
   const tb = await pg.evaluate(() => { const G = window.WSE.sign, F = G.FACE, bad = [];
@@ -104,7 +104,7 @@ exports.run = async (t, L) => {
   await pg.close();
 
   // ---- 7. Téléphone 390 × 844
-  const mp = await L.newPage({ wait: 2600, w: 390, h: 844 });
+  const mp = await L.newPage({ query: 'chantiers=0', wait: 2600, w: 390, h: 844 });
   await mp.evaluate(() => { window.WSE.startMode('free'); });
   const P1 = await studio(mp, L, ['spharma']);
   r = await look(mp, P1.spharma, 1.8); s = r.d.find(x => x.key === 'spharma');

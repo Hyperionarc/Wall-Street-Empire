@@ -319,7 +319,8 @@ VV_NAMES = ['boulangerie', 'boutique_mode', 'cafe_de_quartier', 'restaurant_terr
             # passe 78 : supermarché et hypermarché, bâtiment seul occupant la parcelle (assets/factory_hd/bat_*)
             'bat_supermarche', 'bat_supermarche_n2', 'bat_supermarche_n3', 'bat_hypermarche', 'bat_hypermarche_n2', 'bat_hypermarche_n3',
             # passe 87 : annexes des fermes agrandies (granges, silos, chais, étables, bergeries, porcheries, poulaillers ; assets/factory_hd/bat_*)
-            'bat_ferme_hangar', 'bat_ferme_bovins', 'bat_chai_vigne', 'bat_chai_vigneron', 'bat_ferme_stabulation_ronde', 'bat_ferme_etable_traversante', 'bat_ferme_traite', 'bat_ferme_bergerie', 'bat_ferme_moutons', 'bat_ferme_porcherie', 'bat_ferme_porcs', 'bat_ferme_poulailler', 'bat_ferme_poulets']
+            'bat_ferme_hangar', 'bat_ferme_bovins', 'bat_chai_vigne', 'bat_chai_vigneron', 'bat_ferme_stabulation_ronde', 'bat_ferme_etable_traversante', 'bat_ferme_traite', 'bat_ferme_bergerie', 'bat_ferme_moutons', 'bat_ferme_porcherie', 'bat_ferme_porcs', 'bat_ferme_poulailler', 'bat_ferme_poulets',
+            'bat_chai_vigneron_net']   # chai sans les ouvriers dessinés dans l'image (trop petits à l'échelle de la vue intérieure)
 P2_NAMES += [_n for _n in VV_NAMES if _n not in P2_NAMES]
 P2_NAMES += ['aeroport_terminal']   # passe 94 : aérogare HD (commande 55-4), visuel d'en-tête de la vue intérieure de l'aéroport (la carte garde le dessin animé : avions fixes et socle épais dans l'image)
 P2_NAMES += ['concasseur_recyclage']   # passe 79 : carrière de granulats dont le gisement est épuisé et qui vit de son concasseur (livré pour la commande 55-1)
@@ -486,6 +487,14 @@ def _defringe(im):
     return Image.fromarray(np.uint8(np.clip(out, 0, 255)), 'RGBA'), int(fix.sum())
 P2_FP.update({'ferme_bovins_ext': 6, 'ferme_poulets_ext': 6, 'ferme_cochons_ext': 6, 'ferme_bovins_int': 8, 'ferme_poulets_int': 8, 'ferme_cochons_int': 8})   # fermes 6×6 : 160 px par case (pleine définition, pas de réduction) ; coupes intérieures : pleine définition aussi
 P2_FP['port_porte_conteneurs'] = 4.45   # emprise 1,7 × 7,2 cases : (1,7 + 7,2) / 2 cases de losange
+
+# Chantiers animés (interrupteur ?chantiers=1, docs/journal/chantiers.md) : sprites rendus sous Blender (tools/chantiers/blender_chantiers.py), dalle plate à pente 0,500 exacte ;
+# meta_chantiers.json donne le losange exact des sprites de site (4 tailles × 5 étapes) et l'ancre (pied) des accessoires (grue à 12 caps, pelleteuse, toupie, benne).
+CH_META_PATH = os.path.join(ROOT, 'tools', 'chantiers', 'meta_chantiers.json')
+CH_META = json.load(open(CH_META_PATH)) if os.path.exists(CH_META_PATH) else {}
+P2_NAMES += [_n for _n in CH_META if _n not in P2_NAMES]
+for _n, _m in CH_META.items():
+    if _m.get('kind') == 'site': P2_FP[_n] = _m['n']
 P2_DEFRINGE = {}
 # Isométrie v2 : sprites de bâtiments concernés = ceux que l'audit (tools/factory_ai/iso_audit.py) liste ; ISO2 est vide si iso_geom/iso_audit manquent (le jeu reste alors inchangé)
 ISO2 = {}; ISO2_NAMES = set()
@@ -495,7 +504,8 @@ try:
 except Exception as _e:
     _iso_geom = None; print('iso v2 : modules absents', _e)
 _pm = os.path.join(ROOT, 'tools', 'sprites_procedural', 'meta.json')
-PROC_META = json.load(open(_pm)) if os.path.exists(_pm) else {}   # sprites rendus par tools/sprites_procedural (taille, losange, bandeaux d'enseigne)
+PROC_META = json.load(open(_pm)) if os.path.exists(_pm) else {}
+PROC_META.update({_n: dict(_m, cases=[_m['n'], _m['n']], signs=[]) for _n, _m in CH_META.items() if _m.get('kind') == 'site'})   # chantiers : losange exact de la dalle (sites seulement)   # sprites rendus par tools/sprites_procedural (taille, losange, bandeaux d'enseigne)
 def _p2enc(name, im, dim):
     import io
     if P2_ENC == 'png256':
@@ -532,6 +542,7 @@ for _d in (os.path.join(ROOT, 'assets', 'phase2_hd'), os.path.join(ROOT, '..', '
                 _dd = PROC_META[_n]['dia']; p2dim[_n][6:10] = [_dd[3][0], _dd[1][0], round((_dd[0][1] + _dd[2][1]) / 2, 1), 1.0]
             _a = _anc.get(_n + '.png')   # indices 10 et 11 : ancre (pieds, contact au sol) d'ancres.json, -1 si absente ; sert aux objets posés (véhicules, animaux, personnages, grue, navire)
             p2dim[_n] += [(_im.width - _a['ancre_x']) if _n in P2_FLIP else _a['ancre_x'], _a['ancre_y']] if _a and 'ancre_x' in _a and 'ancre_y' in _a else [-1, -1]
+            if _n in CH_META and 'anc' in CH_META[_n]: p2dim[_n][10:12] = CH_META[_n]['anc']   # chantiers : ancre (pied au sol) de l'accessoire
             if _n in GROUND_TILES:   # tuiles de sol et de route : JPEG 264x132 (2 px par px du jeu à zoom 1), le jeu les découpe sur le losange
                 _bf = io.BytesIO(); _ground_tile(_n, _im, _f).save(_bf, 'JPEG', quality=88, optimize=True, subsampling=0); p2hd[_n] = 'data:image/jpeg;base64,' + base64.b64encode(_bf.getvalue()).decode(); continue
             p2hd[_n] = _p2enc(_n, _im, p2dim[_n])

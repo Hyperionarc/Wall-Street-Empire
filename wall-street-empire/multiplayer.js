@@ -82,7 +82,7 @@ const MP = (() => {
   // Empreinte de départ (tests, diagnostic) : carte (cases, gisements), population, graine, rivaux IA des places sans humain
   function fp() {
     let h = 0; const mix = x => { x = String(x); for (let i = 0; i < x.length; i++) h = (Math.imul(h, 31) + x.charCodeAt(i)) | 0; };
-    for (let i = 0; i < N * N; i++) { const c = S.grid[i], d = S.dep[i]; mix((c ? c.t + (c.k || '') + (c.floors || '') : '.') + (d ? d.k + d.r : '')); }
+    for (let i = 0; i < S.grid.length; i++) { const c = S.grid[i], d = S.dep[i]; mix((c ? c.t + (c.k || '') + (c.floors || '') : '.') + (d ? d.k + d.r : '')); }
     const ai = S.mode.mp ? S.mode.mp.seats.filter(x => x.ctrl === 'ai').map(x => x.caste) : [];
     return { map: h, pop: Math.round(S.pop), seed: S.opt && S.opt.seed, rs: S.rs, lv: difLv(), rv: (S.rivals || []).filter(r => ai.indexOf(r.caste) >= 0).map(r => [r.id, r.caste, r.name, r.mq, Math.round(r.cash), JSON.stringify(r.att)].join('|')).sort() };
   }

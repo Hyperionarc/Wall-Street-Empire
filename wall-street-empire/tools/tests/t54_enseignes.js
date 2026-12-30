@@ -20,7 +20,7 @@ const finite = d => d.every(s => [s.x, s.y, s.w, s.h, s.fs, s.al].every(Number.i
 
 exports.run = async (t, L) => {
   // ---- 1. Table et noms
-  const pg = await L.newPage({ wait: 2600, w: 1280, h: 720 });
+  const pg = await L.newPage({ query: 'chantiers=0', wait: 2600, w: 1280, h: 720 });
   await pg.evaluate(() => { window.WSE.startMode('free'); });
   const w0 = await world(pg, L);
   const tb = await pg.evaluate(keys => { const W = window.WSE, G = W.sign; return { api: !!G && typeof G.txt === 'function', bad: keys.filter(k => !G.SIGN[k] || !G.txt(k) || G.txt(k) !== G.txt(k).toUpperCase()),
@@ -92,7 +92,7 @@ exports.run = async (t, L) => {
   await pg.close();
 
   // ---- 7. Téléphone 390 × 844
-  const mp = await L.newPage({ wait: 2600, w: 390, h: 844 });
+  const mp = await L.newPage({ query: 'chantiers=0', wait: 2600, w: 390, h: 844 });
   await mp.evaluate(() => { window.WSE.startMode('free'); });
   const w1 = await world(mp, L); const Q = w1.placed.s2 || Object.values(w1.placed)[0];
   await view(mp, Q[0], Q[1], 0.6); d = await drawn(mp);

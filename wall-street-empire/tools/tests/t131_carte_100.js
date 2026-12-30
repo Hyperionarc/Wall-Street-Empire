@@ -44,7 +44,7 @@ exports.run = async (t, L) => {
   // ---- 1. Ancienne partie avancée (96 × 96, avant la baie, aéroport au sud, 50 M$)
   { const { pg, ctx, old } = await loadFix(L, b, 'save_v8_96_ancienne.json');
     const s = await pg.evaluate(STATE), ob = oldBuildings(old), refund = s.mig && s.mig.bay ? s.mig.bay : { n: 0, cash: 0 };
-    t.check('ancienne sauvegarde 96 × 96 : chargée et ré-indexée en 100 × 100 (même jour), 0 erreur de page', s.N === 100 && s.len === 10000 && s.day === old.day && s.mig && s.mig.m96 === 1 && pg.errs.length === 0, `N ${s.N}, ${s.len} cases, jour ${s.day}/${old.day} · ${pg.errs.slice(0, 2).join(' | ')}`);
+    t.check('ancienne sauvegarde 96 × 96 : chargée et ré-indexée en 100 × 100 (même jour), 0 erreur de page', s.N === 100 && s.len === 20000 && s.day === old.day && s.mig && s.mig.m96 === 1 && pg.errs.length === 0, `N ${s.N}, ${s.len} cases, jour ${s.day}/${old.day} · ${pg.errs.slice(0, 2).join(' | ')}`);
     const key = a => a.join(','), now = new Set(s.bl.map(key)), lost = ob.filter(a => !now.has(key(a)));
     const inBay = a => old.g && W_BAY.some(([x0, x1, y]) => a[1] === y && a[0] >= x0 && a[0] <= x1);
     t.check('bâtiments du joueur : tous aux mêmes coordonnées et du même type, sauf celui posé dans l\'eau de la baie (remboursé)', lost.length === refund.n && lost.every(inBay) && s.bl.length === ob.length - refund.n, `${ob.length} avant, ${s.bl.length} après, perdus ${JSON.stringify(lost)}, remboursés ${refund.n}`);
@@ -56,7 +56,7 @@ exports.run = async (t, L) => {
     // simulation, sauvegarde, rechargement
     const r = await pg.evaluate(() => { const W = window.WSE, S = W.S, T = window.T; T.stepN(30, true); const bad = T.scan(); W.save(); const sv = JSON.parse(localStorage.getItem('wse-city-v8'));
       return { bad, day: S.day, cash: Math.round(S.cash), nb: T.bldgs().length, len: sv.g.length, bay: sv.bay, airR: Array.isArray(sv.airR) ? sv.airR.length : 0, ndep: sv.dep.length }; });
-    t.check('30 jours simulés sans NaN ; réenregistrée en 100 × 100 avec la baie et la route de l\'aéroport (clé wse-city-v8)', r.bad.length === 0 && r.len === 10000 && r.bay === 1 && r.airR > 0, JSON.stringify(r).slice(0, 200));
+    t.check('30 jours simulés sans NaN ; réenregistrée en 100 × 100 avec la baie et la route de l\'aéroport (clé wse-city-v8)', r.bad.length === 0 && r.len === 20000 && r.bay === 1 && r.airR > 0, JSON.stringify(r).slice(0, 200));
     await pg.waitForTimeout(500); const p2 = await L.newPage({ ctx, wait: 1500 }); await L.inject(p2);   // nouvel onglet du même navigateur : la sauvegarde réenregistrée est relue (la fixture n'est posée qu'une fois) ;
     // l'ancien onglet reste ouvert le temps que son localStorage soit transmis (un rechargement du même onglet en file:// relisait parfois la fixture : échec intermittent)
     const s2 = await p2.evaluate(STATE);
