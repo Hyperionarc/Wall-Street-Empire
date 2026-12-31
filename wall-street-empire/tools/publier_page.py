@@ -4,7 +4,7 @@
 Sortie : index.html, paquet-<n>.json ({chemin: base64}). L'interception d'Image.src lit les paquets ; un chemin inconnu suit le cours normal (repli du jeu)."""
 import base64, glob, json, os, sys
 ICI = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-DOS = ['terrain_aaa_v2', 'terrain_aaa', 'batiments_aaa', 'batiments_flux', 'chantier_naval_v2', 'mall_v3']
+DOS = ['terrain_aaa_v2', 'terrain_aaa', 'batiments_aaa', 'batiments_flux', 'chantier_naval_v2', 'mall_v3', 'interieurs_aaa']
 MIME = {'webp': 'image/webp', 'png': 'image/png', 'jpg': 'image/jpeg'}
 src, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)

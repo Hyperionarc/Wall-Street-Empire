@@ -11,6 +11,7 @@ COPY city*.html ./
 COPY assets/terrain_aaa assets/terrain_aaa/
 COPY assets/terrain_aaa_v2 assets/terrain_aaa_v2/
 COPY assets/batiments_aaa assets/batiments_aaa/
+COPY assets/interieurs_aaa assets/interieurs_aaa/
 COPY assets/batiments_flux assets/batiments_flux/
 COPY assets/chantier_naval_v2 assets/chantier_naval_v2/
 COPY assets/mall_v3 assets/mall_v3/
