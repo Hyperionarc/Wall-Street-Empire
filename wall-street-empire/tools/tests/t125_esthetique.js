@@ -4,6 +4,7 @@ exports.name = 'Cohérence esthétique : écoles européennes distinctes, aucun 
 const fs = require('fs'), path = require('path');
 const A = require('../audit_esthetique.js');
 const SCHOOLS = { lycee: ['lycee', [3, 2]], college: ['college', [2, 2]], maternelle: ['ecole_maternelle', [1, 1]], garderie: ['creche', [1, 1]] };
+const V6 = { lycee: 'city:aaa_u5_lycee', college: 'city:aaa_u5_college', maternelle: 'city:aaa_u5_maternelle', garderie: 'city:aaa_u5_creche' };   // rendus 3D v6, dessinés à la place des anciens sprites
 const PROC = ['ecole_maternelle', 'creche', 'college', 'lycee', 'pharmacie_quartier', 'cafe_quartier', 'restaurant_quartier', 'boulangerie_quartier', 'boutique_quartier', 'hotel_de_ville', 'hopital_ville', 'commissariat_ville'];
 exports.run = async (t, L) => {
   const pg = await L.newPage({ wait: 2500 });
@@ -17,7 +18,7 @@ exports.run = async (t, L) => {
     const [n, fp] = SCHOOLS[m], r = by['mon:' + m], d = info.dim[n] || [], dw = d[7] - d[6], cases = (fp[0] + fp[1]) / 2, mf = info.fp[m] || [1, 1];
     t.check(`${m} : emprise du barème ${fp.join(' × ')} et losange de la dalle = ${cases} case(s) × 396 px (±2 %)`, mf[0] === fp[0] && mf[1] === fp[1] && Math.abs(dw / cases / 396 - 1) < 0.02, `barème ${mf.join('×')}, losange ${dw} px`);
     t.check(`${m} : dessiné en HD par ${n} (ni vectoriel ni « ecole »), calé (débord ≤ 6 %, Δbas ≤ 0,3 TH, emprise remplie ≥ 90 %), défini (≥ 0,6), sans aplat`,
-      r && r.mode === 'HD' && r.spr === n && r.over <= 0.06 && Math.abs(r.dyB) <= 0.3 && r.fill >= 0.9 && r.def >= 0.6 && !r.aplat, r && JSON.stringify({ mode: r.mode, spr: r.spr, over: r.over, dyB: r.dyB, fill: r.fill, def: r.def }));
+      r && r.mode === 'HD' && r.spr === V6[m] && r.over <= 0.06 && Math.abs(r.dyB) <= 0.3 && r.fill >= 0.9 && r.def >= 0.6 && !r.aplat, r && JSON.stringify({ mode: r.mode, spr: r.spr, over: r.over, dyB: r.dyB, fill: r.fill, def: r.def }));
   });
   // 2. la ville au démarrage : aucun aplat sans détail, aucun repli vectoriel ni atlas (hors mall et aéroport, dessinés par le code à dessein)
   const npc = R.rows.filter(r => /^Ville|^Services|^Équipements/.test(r.fam));

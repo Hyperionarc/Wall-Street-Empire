@@ -27,7 +27,7 @@ exports.run = async (t, L) => {
     names: keys.map(k => [k, G.txt(k)]), coh: ['s1', 's2', 's3', 'stech', 'smode', 'shome', 'ssport', 'sbrico', 'wh', 'rd', 'dc', 'hq'].every(k => G.txt(k) === W.TYPES[k].name.toUpperCase()),
     pub: ['hospital', 'lycee', 'college', 'maternelle', 'hall'].map(m => G.txt('mon:' + m)), sv: ['station_service', 'station_recharge_electrique'].map(n => G.txt('sv:' + n)), gare: G.txt('sv:gare_ferroviaire') }; }, KEYS);
   t.check('window.WSE.sign : table SIGN pour les 15 types (magasins, entrepôt, R&D, data center, siège), textes en capitales', tb.api && !tb.bad.length, tb.bad.join(','));
-  t.check('noms tirés des tables de l\'interface (TYPES[..].name, équipements publics, services)', tb.coh && tb.pub.join('|') === 'HÔPITAL|LYCÉE|COLLÈGE|ÉCOLE MATERNELLE|HÔTEL DE VILLE' && tb.sv.join('|') === 'STATION-SERVICE|RECHARGE ÉLECTRIQUE' && !tb.gare, tb.pub.join('|') + ' · ' + tb.sv.join('|'));
+  t.check('noms tirés des tables de l\'interface (TYPES[..].name, équipements publics, services)', tb.coh && tb.pub.join('|') === 'HÔPITAL|LYCÉE|COLLÈGE|ÉCOLE MATERNELLE|MAIRIE' && tb.sv.join('|') === 'STATION-SERVICE|RECHARGE ÉLECTRIQUE' && !tb.gare, tb.pub.join('|') + ' · ' + tb.sv.join('|'));
   t.info(tb.names.map(n => n.join('=')).join(' · '));
   t.check('15 bâtiments posés en ville pour le test', Object.keys(w0.placed).length >= 12, Object.keys(w0.placed).join(','));
 

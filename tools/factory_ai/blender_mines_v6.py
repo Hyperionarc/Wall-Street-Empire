@@ -325,6 +325,13 @@ def mine_wb(B, M, rng):   # chantier du camp de bûcherons : clairière ouverte,
     [(B.cyl(ec, a, b, 0, .5, .36, 12), B.cyl(bt, a, b, .5, .52, .33, 12)) for a, b in ((-6.4, -1.6), (-3.4, -2.6), (-5.4, -4.4), (6.7, 1.0))]; [(U.cylh(B, ec, (-1.4, -4.4 - .8 * i, .4), (3.2, -4.4 - .8 * i, .4), .36, 12), U.cylh(B, bt, (3.2, -4.4 - .8 * i, .4), (3.22, -4.4 - .8 * i, .4), .33, 12)) for i in range(3)]; baraque(B, M, -4.8, -6.4, 0)
 
 
+def epu_scierie(B, M, rng):   # camp de bûcherons fermé : hangar vide, souches, jeunes plants en rangs
+    dormant(logging, ((6.4, -1.2, 2.8, .85),), ((-6.8, .6), (2.6, 1.0), (6.8, -6.2)), None, False, False)(B, M, rng); ec, bt = L.mat_bois('ecorce6', (.20, .125, .075), (.13, .08, .05), 1.0), S('bout_g', (.62, .43, .235), .85, bevel=0)
+    [(B.cyl(ec, a, b, 0, .55, .36, 12), B.cyl(bt, a, b, .55, .57, .33, 12)) for a, b in ((-6.2, -1.4), (-1.0, -1.0), (2.8, -1.8), (5.0, 1.6))]
+    for i in range(6):
+        for j in range(3): x, y, h = -5.8 + 1.9 * i + rng.uniform(-.15, .15), -5.9 + 1.6 * j + rng.uniform(-.15, .15), rng.uniform(.9, 1.5); [B.lathe(M.gazon, x, y, [(h * .34 * (1 - .28 * k), .12 + h * .28 * k), (.02, .12 + h * (.45 + .28 * k))], 10, closed=False) for k in range(3)]; B.cyl(ec, x, y, 0, .2, .05, 6)
+
+
 def _friche(B, M, rng, L_, n=26, libre=None):   # végétation qui a repris : arbustes et jeunes arbres
     arbres(B, M, rng, L_)
     for _ in range(n):
@@ -349,23 +356,23 @@ def epu_p(B, M, rng):   # puits rebouché : dalle de béton, tête scellée et s
     B.cub(M.beton, .4, 6.0, -5.0, -1.4, 0, .16); _friche(B, M, rng, [(3.6, 4.6, 3.4, 1.0), (6.4, 2.4, 2.8, .85), (.6, 6.2, 2.6, .8), (-6.8, -3.6, 3.0, .9), (6.6, -6.4, 2.6, .8)], 30, lambda a, b: not (-6.9 < a < -1.7 and b > .6) and not (0 < a < 6.3 and -5.3 < b < -1.1) and not (-5.6 < a < -3 and b < 1.2)); [U.buisson(B, M, a, b, .3, rng) for a, b in ((1.6, -3.2), (4.4, -2.2), (3.2, -4.4))]
 
 
-def dormant(fn, arb=(), buis=(), eau=None, sel=False):   # le même site, arrêté : ses bâtiments restent, engins partis, tas enherbés, bassins stagnants ou à sec, clôture devant
+def dormant(fn, arb=(), buis=(), eau=None, sel=False, grumes=True):   # le même site, arrêté : ses bâtiments restent, engins partis, tas enherbés, bassins stagnants ou à sec, clôture devant
     def f(B, M, rng):
-        G = globals(); K = {k: G[k] for k in ('site', 'tas', 'pelle', 'tombereau', 'chargeuse', 'S', 'tapis')}; fg = U.fourgon; cm = U.camion; M.v_allumee = M.v_shed; v = m_(M, 'friche', (.088, .112, .031), .9); rien = lambda *a, **k: None
+        G = globals(); K = {k: G[k] for k in ('site', 'tas', 'pelle', 'tombereau', 'chargeuse', 'S', 'tapis')}; fg = U.fourgon; cm = U.camion; cy = U.cylh; M.v_allumee = M.v_shed; v = m_(M, 'friche', (.088, .112, .031), .9); rien = lambda *a, **k: None
         def sol(B, M, so, g, front=None, amp=.1, n=84, piq=True):
             K['site'](B, M, so, g, front, .02, n, False); fr = front or (lambda x, y: 0); K['site'](B, M, v, g, lambda x, y: fr(x, y) + (.05 if fr(x, y) < .4 else -.05) + .34 * bruit(x, y, .55, g + 7) - (0 if fr(x, y) < .4 else .05), .06, n)
-        def mat(nom, c, *a, **k): return K['S'](nom + '_d', (eau or (.05, .085, .055)) if nom[:3] in ('lit', 'sal') else c, *a, **k)
+        def mat(nom, c, *a, **k): return K['S'](nom + '_d', eau, .92, bevel=0) if nom[:3] in ('lit', 'sal') else K['S'](nom + '_d', c, *a, **k)
         try:
-            G.update(site=sol, tas=(rien if sel else lambda B, m, x, y, r, h, *a: K['tas'](B, v, x, y, r, h * .62, *a)), pelle=rien, tombereau=rien, chargeuse=rien, S=mat); U.fourgon = U.camion = rien; G.update(tapis=rien if sel else K['tapis']); fn(B, M, rng)
-        finally: G.update(K); U.fourgon = fg; U.camion = cm
+            G.update(site=sol, tas=(rien if sel else lambda B, m, x, y, r, h, *a: K['tas'](B, v, x, y, r, h * .62, *a)), pelle=rien, tombereau=rien, chargeuse=rien, S=mat); U.fourgon = U.camion = rien; U.cylh = cy if grumes else rien; G.update(tapis=rien if sel else K['tapis']); fn(B, M, rng)
+        finally: G.update(K); U.fourgon = fg; U.camion = cm; U.cylh = cy
         arbres(B, M, rng, list(arb) + [(x, y, 0, rng.uniform(.28, .5)) for x, y in buis]); [U.cloture(B, M, a, b, 1.7) for a, b in (((-7.4, -7.3), (2.0, -7.3)), ((5.0, -7.3), (7.4, -7.3)))]; B.cub(M.beton, 2.4, 4.6, -7.5, -7.0, 0, .8)
     return f
 
 
 BUIS = ((-6.6, -1.6), (-5.2, -6.2), (-.6, -6.4), (1.6, -2.2), (3.2, -3.4), (6.6, -3.2), (6.2, -6.0), (.6, -4.0), (4.6, -1.2), (-6.9, .8)); ARB = ((-6.6, -5.0, 2.6, .8), (5.6, -4.8, 3.2, .95), (2.4, -5.0, 2.4, .75)); BAS = ((7.2, -3.0), (7.2, 5.6), (-7.3, 7.2), (6.4, -6.2))
 EPU = {'fer': dormant(miron, ARB, BUIS), 'charbon': dormant(mcoal, ARB, BUIS), 'or': dormant(mgold, ((-6.6, -6.0, 2.8, .85), (.2, -5.6, 3.0, .9)), BUIS[:5]), 'zinc': dormant(mzinc, ARB, BUIS), 'graphite': dormant(mgraphite, ARB, BUIS), 'potasse': dormant(mpotash, ARB, BUIS), 'phosphate': dormant(mphos, ((-6.6, -6.0, 2.6, .8), (6.0, -5.6, 3.2, .95)), BUIS), 'argile': dormant(qclay, ((-6.4, -5.6, 2.8, .85), (.2, -4.6, 2.4, .75)), BUIS), 'calcaire': dormant(qlime, ((-6.4, -4.0, 2.8, .85), (2.2, -6.0, 2.4, .75)), BUIS),
-    'sel': dormant(qsalt, ((-6.4, 5.6, 3.0, .9), (-2.0, 2.2, 2.6, .8)), BAS + ((-4.6, 1.2), (-.2, 5.0), (-3.6, 4.6), (1.8, .2)), (.30, .27, .20), True), 'lithium': dormant(mlithium, ((6.6, -6.0, 2.8, .85),), BAS + ((1.6, -5.4), (3.4, -4.8), (4.6, -6.0)), (.06, .09, .055), True),
-    'cuivre': lambda B, M, g: epu_c(B, M, g, ('cuivres', (.235, .175, .12))), 'silice': lambda B, M, g: epu_c(B, M, g, ('silices', (.72, .64, .48), .2, .6)), 'nickel': lambda B, M, g: epu_c(B, M, g, ('nickels', (.245, .155, .10))), 'bauxite': lambda B, M, g: epu_c(B, M, g, ('bauxites', (.30, .125, .066))), 'gravier': epu_c, 'petrole': epu_p}
+    'sel': dormant(qsalt, ((-6.4, 5.6, 3.0, .9), (-2.0, 2.2, 2.6, .8)), BAS + ((-4.6, 1.2), (-.2, 5.0), (-3.6, 4.6), (1.8, .2)), (.30, .27, .20), True), 'lithium': dormant(mlithium, ((6.6, -6.0, 2.8, .85),), BAS + ((1.6, -5.4), (3.4, -4.8), (4.6, -6.0)), (.36, .31, .20), True),
+    'cuivre': lambda B, M, g: epu_c(B, M, g, ('cuivres', (.235, .175, .12))), 'silice': lambda B, M, g: epu_c(B, M, g, ('silices', (.72, .64, .48), .2, .6)), 'nickel': lambda B, M, g: epu_c(B, M, g, ('nickels', (.245, .155, .10))), 'bauxite': lambda B, M, g: epu_c(B, M, g, ('bauxites', (.30, .125, .066))), 'gravier': epu_c, 'petrole': epu_p, 'scierie': epu_scierie}
 
 
 LOTS = {k: (1, 1, f, 560) for k, f in (('fer', miron), ('charbon', mcoal), ('cuivre', mcopper), ('or', mgold), ('zinc', mzinc), ('graphite', mgraphite), ('potasse', mpotash), ('phosphate', mphos), ('gravier', qgravel), ('gravier_c', gravier_c), ('gravier_c2', gravier_c2), ('gravier_c3', gravier_c3), ('gravier_w', gravier_w), ('gravier_x1', gravier_x1), ('gravier_x2', gravier_x2), ('mine_w1', mine_w1), ('mine_w2', mine_w2), ('mine_wp', mine_wp), ('mine_wc', mine_wc), ('mine_wb', mine_wb), ('calcaire', qlime), ('silice', qsilica), ('argile', qclay), ('nickel', mnicr), ('bauxite', mbauxite), ('lithium', mlithium), ('sel', qsalt), ('petrole', well), ('gaz', gwell), ('scierie', logging))}
