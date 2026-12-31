@@ -10829,7 +10829,7 @@ function place(x, y, key) {
   if (!T.ext && key !== 'road') rubAdd((T.w || 1) * (T.h || 1) * 60);   // gravats de chantier
   let b;
   if (key === 'road') { b = mkCell('road'); b.x = x; b.y = y; b.own = true; S.grid[idx(x, y)] = b; if (rfee) { const q = PR(); q.bl[idx(x, y)] = 1; q.st.roads++; q.st.spent += rfee; proDirty(); checkPro(); } }
-  else { b = placeBuilding(x, y, key); if (CH.on) CH.start(b, T); const pls = plandSum(x, y, key); if (land + pls > 0) { b.lp = land + pls; b.lpm = landMult(x, y); b.lpv = landFoot(x, y, key); } if (pls) { for (let ox = 0; ox < (T.w || 1); ox++) for (let oy = 0; oy < (T.h || 1); oy++) delete S.pland[idx(x + ox, y + oy)]; }
+  else { b = placeBuilding(x, y, key); if (CH.on) { CH.start(b, T); mineStart(b, T); } const pls = plandSum(x, y, key); if (land + pls > 0) { b.lp = land + pls; b.lpm = landMult(x, y); b.lpv = landFoot(x, y, key); } if (pls) { for (let ox = 0; ox < (T.w || 1); ox++) for (let oy = 0; oy < (T.h || 1); oy++) delete S.pland[idx(x + ox, y + oy)]; }
     if (key === 'res') { b.floors = 1; b.bday = S.day; b.invest = tot - land - prem; proWorks(b, 'new', 1, tot, proDays(8)); proDirty(); }
     if (T.ext && MINE_K[T.ext]) { const dd = S.dep[idx(x, y)]; b.acq = land + prem; if (dd && dd.k === T.ext && !dd.own) { dd.own = 1; const rs = X11().rs = X11().rs || { q: [], gen: {} }; rs.q.push({ k: T.ext, day: S.day + 12 + Math.floor(hash(S.day, x * 7 + y, 5) * 20) }); } } }
   { const dn = dOk ? dessBuild(dp) : 0; if (dn > 0) say(`Desserte : ${dn} case${dn > 1 ? 's' : ''} de route, avec l'électricité et l'eau, jusqu'au réseau public (${money(dp.cost)}, à ta charge hors des zones aménagées).`, 'info');
@@ -19680,11 +19680,12 @@ el('spd3').onclick = () => setSpeed(3);
 const SAT_Z = 0.115;
 let MZ = 0;   // passe 95 : vue satellite figée au redimensionnement (les paliers ne bougent plus quand la barre d'outils change de hauteur entre deux clics)
 function macroZ() { if (MZ) return MZ; const hud = $('#hud').getBoundingClientRect(), bar = $('#bar').getBoundingClientRect(); const aw = W - 12, ah = bar.top - hud.bottom - 12; return MZ = clamp(Math.min(aw / ((N + NY) / 2 * TW), ah / ((N + NY) / 2 * TH)), 0.03, 0.4); }
-function zlv() { const m = macroZ(), c = 1.3; return [0, 1, 2, 3].map(i => c * Math.pow(m / c, i / 4)); }   // retour de Rémy : le palier le plus large (vue satellite) est supprimé, tout y était trop flou : 4 paliers
-function zMin() { try { return Math.max(0.03, zlv()[3] * 0.94); } catch (e) { return 0.03; } }
+const Z_MAX = 1.8;   // zoom le plus proche, le même à la molette, aux boutons, au clavier et au pincement : les noms peints sur les façades s'y lisent
+function zlv() { const w = 1.3 * Math.pow(macroZ() / 1.3, 0.75); return [0, 1, 2, 3, 4].map(i => Z_MAX * Math.pow(w / Z_MAX, i / 4)); }   // retour de Rémy : pas de palier « vue satellite » (flou) ; 5 paliers à rapport constant, le plus large est inchangé
+function zMin() { try { return Math.max(0.03, zlv()[4] * 0.94); } catch (e) { return 0.03; } }
 let zTok = 0, zGoal = 0;
 function zoomLevel() { const L = zlv(); let b = 0; L.forEach((v, i) => { if (Math.abs(Math.log(z / v)) < Math.abs(Math.log(z / L[b]))) b = i; }); return b; }
-function updateZoomUI() { const l = zoomLevel(), pp = el('zpips'); if (pp) { let h = ''; for (let i = 3; i >= 0; i--) h += `<i class="${i === l ? 'on' : ''}"></i>`; if (pp.dataset.h !== h) { pp.innerHTML = h; pp.dataset.h = h; } } }
+function updateZoomUI() { const l = zoomLevel(), pp = el('zpips'); if (pp) { let h = ''; for (let i = 4; i >= 0; i--) h += `<i class="${i === l ? 'on' : ''}"></i>`; if (pp.dataset.h !== h) { pp.innerHTML = h; pp.dataset.h = h; } } }
 function zoomTo(target, px, py, center) {
   const z0 = z, t0 = performance.now(), id = ++zTok; fitted = true; zGoal = target;
   const c0 = { x: cam.x, y: cam.y }, cc = center ? iso(center.x, center.y) : null;
@@ -19694,8 +19695,8 @@ function zoomTo(target, px, py, center) {
 // voisin dans le sens demandé (et non au palier le plus proche + 1, qui faisait parfois un saut de deux crans)
 function zoomStep(d, px, py) {
   const L = zlv(), zc = zGoal || z; let l;
-  if (d < 0) { l = 3; while (l > 0 && L[l] <= zc * 1.04) l--; if (L[l] <= zc * 1.04) l = 0; }
-  else { l = 0; while (l < 3 && L[l] >= zc / 1.04) l++; if (L[l] >= zc / 1.04) l = 3; }
+  if (d < 0) { l = 4; while (l > 0 && L[l] <= zc * 1.04) l--; if (L[l] <= zc * 1.04) l = 0; }
+  else { l = 0; while (l < 4 && L[l] >= zc / 1.04) l++; if (L[l] >= zc / 1.04) l = 4; }
   zoomTo(L[l], px, py, null);
 }
 el('zin').onclick = () => zoomStep(-1);
@@ -19873,7 +19874,7 @@ const CH = (() => {
     } else if (a.works && a.works.k === 'new') { p = (df - a.works.t0) / Math.max(1, a.works.due - a.works.t0); n = 1; tall = true; }
     else if (a.works) { p = (df - a.works.t0) / Math.max(1, a.works.due - a.works.t0); mode = 'over'; tall = true; }
     else if (a.pal) { p = (df - a.pal.t0) / Math.max(1, a.pal.dur); mode = 'over'; tall = true; ext = true; }
-    else if (a.crb) { p = (df - a.crb.t0) / Math.max(1, a.crb.dur); mode = 'over'; ext = true; }
+    else if (a.crb && !vvOk('aaa_u5_gravier_w')) { p = (df - a.crb.t0) / Math.max(1, a.crb.dur); mode = 'over'; ext = true; }   // concasseur en montage : image dédiée (grue mobile qui pose la trémie), sans échafaudage
     else if (a.sd != null && !noSite(a.t)) p = (df - a.sd) / (a.sdur || DUR[n]);
     else if (a.owner && a.owner !== 'me' && a.bday != null && a.bday >= 1 && !noSite(a.t)) p = (df - a.bday) / DUR[n];
     if (p >= 1 && a.sd != null) delete a.sd;   // chantier fini : plus rien à retenir ni à sauvegarder
@@ -20326,7 +20327,7 @@ function zoomBy(f, px, py) {
   fitted = true;
   px = px == null ? vx : px; py = py == null ? vy : py;
   const wx = (px - vx) / z + cam.x, wy = (py - vy) / z + cam.y;
-  z = clamp(z * f, zMin(), 1.8);
+  z = clamp(z * f, zMin(), Z_MAX);
   cam.x = wx - (px - vx) / z; cam.y = wy - (py - vy) / z;
   if (typeof updateZoomUI === 'function') updateZoomUI();
 }
@@ -22449,8 +22450,8 @@ const SIGN_IMP = { s3: 3, s4: 3, hq: 3, port: 3, ewh: 3, 'mon:hospital': 3, 'mon
 const signImp = s => SIGN_IMP[s.key] || 1;
 const signMinImp = () => z < 0.3 ? 3 : z < 0.5 ? 2 : 1;   // zoom faible : seulement les grands repères (mall, aéroport, hôpital, hypermarché, siège…)
 function signBox(a, o) {   // passe 57 : silhouette approchée de chaque bâtiment dessiné (colonne de l'emprise, du toit au sommet bas), dans l'ordre de profondeur
-  if (!SG.on || o.ghost) return; const f = monMulti(a) ? { x: a.mx, y: a.my, w: a.mw, h: a.mh } : a, L = iso(f.x, f.y + f.h), R = iso(f.x + f.w, f.y), B = iso(f.x + f.w, f.y + f.h), t = a._top;
-  if (Number.isFinite(t)) SG.bb.push([++SG.ord, L.x, Math.min(t, B.y), R.x, B.y, a]);
+  if (!SG.on || o.ghost) return; const f = monMulti(a) ? { x: a.mx, y: a.my, w: a.mw, h: a.mh } : a, T = iso(f.x, f.y), L = iso(f.x, f.y + f.h), R = iso(f.x + f.w, f.y), B = iso(f.x + f.w, f.y + f.h), t = a._top;
+  if (Number.isFinite(t)) SG.bb.push([++SG.ord, L.x, Math.min(t, B.y), R.x, B.y, a, T.x, T.y - Math.min(t, T.y), L.y, R.y, T.y, B.x]);   // T.x, hauteur : le haut de la silhouette suit les bords arrière de la parcelle, le bas ses bords avant
 }
 function signCollect(a, o) {   // après drawOverlay, sur la case avant : bandeau uni sur l'ancienne enseigne (dans l'ordre de profondeur) et plaque mise en file
   if (!SG.on || o.ghost || a._chS) return; signBox(a, o); const t0 = performance.now(), key = signKey(a), D = key && SIGN[key]; if (!D) return;
@@ -22490,7 +22491,11 @@ function signFlush() {   // dessine les plaques à plat, en pixels physiques ent
   // priorité : bâtiment survolé ou sélectionné (toujours affiché, au premier plan), puis les grands bâtiments, puis les autres ; les perdants ne s'affichent pas
   const L = SG.list.sort((p, q) => (q.foc - p.foc) || q.pri - p.pri || p.wy - q.wy || p.wx - q.wx);
   const sc = (wx, wy) => [(vx + (wx - cam.x) * z) * dpr, (vy + (wy - cam.y) * z) * dpr];
-  const front = (s, r) => SG.bb.some(b => b[0] > s.ord && b[5] !== s.a && hit(r, [(vx + (b[1] - cam.x) * z) * dpr, (vy + (b[2] - cam.y) * z) * dpr, (vx + (b[3] - cam.x) * z) * dpr, (vy + (b[4] - cam.y) * z) * dpr], 0));
+  const inv = (px, py) => [(px / dpr - vx) / z + cam.x, (py / dpr - vy) / z + cam.y];
+  const front = (s, r) => { const a = inv(r[0], r[1]), c = inv(r[2], r[3]); return SG.bb.some(b => {   // l'enseigne r (px écran) est-elle sous la silhouette d'un bâtiment de devant ?
+    if (b[0] <= s.ord || b[5] === s.a || a[0] >= b[3] || c[0] <= b[1] || a[1] >= b[4] || c[1] <= b[2]) return false;
+    const x0 = Math.max(a[0], b[1]), x1 = Math.min(c[0], b[3]), hq = x => (x < b[6] ? b[8] + (b[10] - b[8]) * (x - b[1]) / Math.max(1, b[6] - b[1]) : b[10] + (b[9] - b[10]) * (x - b[6]) / Math.max(1, b[3] - b[6])) - b[7], bq = x => x < b[11] ? b[8] + (b[4] - b[8]) * (x - b[1]) / Math.max(1, b[11] - b[1]) : b[4] + (b[9] - b[4]) * (x - b[11]) / Math.max(1, b[3] - b[11]);
+    for (let i = 0; i <= 4; i++) { const x = x0 + (x1 - x0) * i / 4; if (c[1] > hq(x) + 2 && a[1] < bq(x) - 2) return true; } return false; }); };
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   for (const s of L) {
     let fs = signFs(s.D), al = signAl(fs);
@@ -23456,7 +23461,9 @@ function drawOverlay(a, o) {   // dessiné sur la case avant de l'emprise
     drawShip(p.x + 160, p.y + 78, Math.floor(a.seed * 10)); topY = p.y - 120;
   } else if (P2_EXT[a.t] && P2_IMG[P2_EXT[a.t]] && P2_IMG[P2_EXT[a.t]].ok) {
     const crOnly = a.t === 'qgravel' && a.cr > 0 && !(S.dep[idx(a.x, a.y)] && S.dep[idx(a.x, a.y)].r >= 1) && P2_IMG.concasseur_recyclage && P2_IMG.concasseur_recyclage.ok;   // passe 79 : gisement épuisé, le site vit de son concasseur : sprite HD du concasseur (livré pour la commande 55-1)
-    const crV = a.t === 'qgravel' && a.cr > 0 && vvOk('aaa_u5_gravier_c'), nm = crV ? 'aaa_u5_gravier_c' : crOnly ? 'concasseur_recyclage' : a.t === 'mcopper' && (a.lvl || 0) >= 2 && P2_IMG.mine_cuivre_niveau3 && P2_IMG.mine_cuivre_niveau3.ok ? 'mine_cuivre_niveau3' : a.t === 'qlime' && vvOk('aaa_u5_calcaire') ? 'aaa_u5_calcaire' : P2_EXT[a.t], ty = p2Draw(nm, p, 1, null, [1, 1]); topY = ty == null ? p.y - 40 : ty;
+    const crN = a.t !== 'qgravel' ? '' : a.cr > 0 ? a.crb && a.cr < 3 ? 'aaa_u5_gravier_x' + (a.cr | 0) : 'aaa_u5_gravier_c' + (a.cr > 2 ? '3' : a.cr > 1 ? '2' : '') : a.crb ? 'aaa_u5_gravier_w' : '', crV = !!crN && vvOk(crN), nm = crV ? crN : crOnly ? 'concasseur_recyclage' : a.t === 'mcopper' && (a.lvl || 0) >= 2 && P2_IMG.mine_cuivre_niveau3 && P2_IMG.mine_cuivre_niveau3.ok ? 'mine_cuivre_niveau3' : a.t === 'qlime' && vvOk('aaa_u5_calcaire') ? 'aaa_u5_calcaire' : P2_EXT[a.t], mW = a.sd == null ? null : mineSite(a); let ty;
+    if (mW) { const g0 = ctx.globalAlpha; ty = p2Draw(mW[0], p, 1, null, [1, 1]); if (mW[1] != null) { ctx.globalAlpha = g0 * mW[2]; p2Draw(mW[1] || nm, p, 1, null, [1, 1]); ctx.globalAlpha = g0; } } else ty = p2Draw(nm, p, 1, null, [1, 1]);
+    topY = ty == null ? p.y - 40 : ty;
     if (!crOnly && !crV && a.t === 'qgravel' && (a.cr > 0 || a.crb && !vvOk('aaa_u5_gravier_c'))) drawCrusher(p, now, a, conn);   // passe 79 : concasseur (dessin sobre en attendant le sprite commandé n° 79-1)
   } else if (a.t === 'well' || a.t === 'gwell') {
     drawPumpjack(p.x, p.y + 33, now, a.seed, conn && a.out > 0.01); topY = p.y - 50;
@@ -24843,7 +24850,7 @@ cvs.addEventListener('pointermove', e => {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    zoomBy(clamp(gesture.z0 * d / gesture.d0, zMin(), 1.8) / z, mx, my);
+    zoomBy(clamp(gesture.z0 * d / gesture.d0, zMin(), Z_MAX) / z, mx, my);
   } else if (gesture.mode === 'pend') {
     if (Math.abs(p.x - gesture.sx) + Math.abs(p.y - gesture.sy) > 10) {
       const g0 = gesture;
@@ -27882,12 +27889,20 @@ const BAT_AAA_CITY = {   // tours de la ville (CITY_MAP) : nom d'origine -> id A
 /* RENDU : sprites refusés par Rémy (architecture invraisemblable, à régénérer) : jamais utilisés, même avec ?batiments=aaa ; sans ?batiments=aaa explicite, seules les familles auditées restent
    (habitat, commerces de coin, bureaux : BAT_AAA_SLOTS / BAT_AAA_EXTRA ; tours : tour_* et BAT_AAA_CITY) ; équipements et spéciaux (port, usines, centrales, hôtel...) gardent leur sprite d'avant. */
 /* Usines, entrepôts, commerces et terminal du joueur, génération v5 (tools/factory_ai/blender_usines_v5.py) : toujours actifs avec les bâtiments AAA. Un id absent du dossier est ignoré (ancien sprite). */
-const U5_P2 = { puits_petrole: ['petrole'], puits_gaz: ['gaz'], mine_fer: ['fer'], mine_charbon: ['charbon'], mine_cuivre: ['cuivre'], mine_cuivre_niveau3: ['cuivre'], mine_or: ['or'], mine_nickel_chrome: ['nickel'], mine_bauxite: ['bauxite'], mine_lithium: ['lithium'], mine_zinc: ['zinc'], mine_graphite: ['graphite'], carriere_silice: ['silice'], carriere_argile: ['argile'], mine_sel: ['sel'], mine_phosphate: ['phosphate'], mine_potasse: ['potasse'], carriere: ['gravier'], carriere_chaux_v6: ['calcaire'], camp_bucherons: ['scierie'], boutique_luxe: ['luxe'], boutique_mode_luxe: ['mode'], boutique_high_tech: ['tech'], sport_loisirs: ['sport'], maison_deco: ['maison'], brico_outillage: ['brico'], concession_auto: ['auto'], marina_v6: ['marina'], carriere_concassage_v6: ['gravier_c'], ferme_algues: ['algues'], fsheep: ['bergerie'], ferme_corps_v6: ['corps'], ferme_chai_v6: ['chai'], ferme_sechoir_v6: ['sechoir'], ferme_hangar_v6: ['hangar'], usine_petite_f1: ['f1_a', 'f1_b'], usine_moyenne_f2: ['f2_a', 'f2_b'], usine_grande_f3: ['f3_a', 'f3_b'], usine_f4_mega: ['f4_a'], fonderie: ['fonderie'], entrepot: ['entrepot'], plateforme_logistique: ['logistique'], terminal_portuaire: ['port'],
+const U5_P2 = { puits_petrole: ['petrole'], puits_gaz: ['gaz'], mine_fer: ['fer'], mine_charbon: ['charbon'], mine_cuivre: ['cuivre'], mine_cuivre_niveau3: ['cuivre'], mine_or: ['or'], mine_nickel_chrome: ['nickel'], mine_bauxite: ['bauxite'], mine_lithium: ['lithium'], mine_zinc: ['zinc'], mine_graphite: ['graphite'], carriere_silice: ['silice'], carriere_argile: ['argile'], mine_sel: ['sel'], mine_phosphate: ['phosphate'], mine_potasse: ['potasse'], carriere: ['gravier'], carriere_chaux_v6: ['calcaire'], camp_bucherons: ['scierie'], boutique_luxe: ['luxe'], boutique_mode_luxe: ['mode'], boutique_high_tech: ['tech'], sport_loisirs: ['sport'], maison_deco: ['maison'], brico_outillage: ['brico'], concession_auto: ['auto'], carriere_concassage2_v6: ['gravier_c2'], carriere_concassage3_v6: ['gravier_c3'], carriere_montage_v6: ['gravier_w'], mine_terrassement_v6: ['mine_w1'], mine_montage_v6: ['mine_w2'], carriere_montage2_v6: ['gravier_x1'], carriere_montage3_v6: ['gravier_x2'], marina_v6: ['marina'], carriere_concassage_v6: ['gravier_c'], ferme_algues: ['algues'], fsheep: ['bergerie'], ferme_corps_v6: ['corps'], ferme_chai_v6: ['chai'], ferme_sechoir_v6: ['sechoir'], ferme_hangar_v6: ['hangar'], usine_petite_f1: ['f1_a', 'f1_b'], usine_moyenne_f2: ['f2_a', 'f2_b'], usine_grande_f3: ['f3_a', 'f3_b'], usine_f4_mega: ['f4_a'], fonderie: ['fonderie'], entrepot: ['entrepot'], plateforme_logistique: ['logistique'], terminal_portuaire: ['port'],
   petit_marche_n1: ['s1_b'], petit_marche_n2: ['s1_a'], banque: ['banque'], banque_neoclassique: ['banque'], agence_immo: ['agence'], centre_rd: ['labo'], station_service: ['essence'], station_recharge_electrique: ['recharge'], station_tv: ['media'], caserne_pompiers: ['caserne'],
   centrale_charbon: ['centrale'], centrale_nucleaire: ['nucleaire'], centrale_solaire: ['solaire'], eolienne: ['eolienne'], chantier_moyen: ['btp'], stade_sport: ['stade'], data_center: ['datacenter'], data_center_campus: ['datacenter'], siege_hq_n1: ['siege_n1'], siege_hq_n2: ['siege_n2'], siege_hq_n3: ['siege_n3'], mega_centre_commercial: ['mega'], bat_mega_centre_commercial: ['mega'] };
 [['supermarche', 's2'], ['hypermarche', 's3']].forEach(([n, k]) => [1, 2, 3].forEach(l => ['', 'bat_'].forEach(p => { U5_P2[p + n + (l > 1 ? '_n' + l : '')] = [k + '_n' + l]; })));
 Object.keys(U5_P2).forEach(k => { const l = U5_P2[k].map(i => 'u5_' + i).filter(i => BAT_AAA_D[i]); if (l.length) BAT_AAA_P2[k] = l; });
 const U5_T = { f1: 'usine_petite_f1', ewh: 'plateforme_logistique' };   // types dont le nom d'origine renvoie à une autre emprise
+/* Chantier d'une mine, d'un puits ou d'une carrière : deux images (terrassement, montage à la grue) puis le site fini ; purement visuel, la production ne change pas. */
+const MINE_DUR = 14;   // jours de jeu
+function mineStart(b, T) { if (b && T && T.ext && !T.nav && P2_EXT[b.t] && !isFarmT(b.t) && vvOk('aaa_u5_mine_w1') && vvOk('aaa_u5_mine_w2')) { b.sd = S.day; b.sdur = MINE_DUR; } }
+function mineSite(a) {   // [image, image suivante ou null, part de fondu] ; null si le site est fini
+  if (a.sd == null || a.ghost || !CH.on) return null; let d; try { d = agDayF(); } catch (e) { d = S.day; } const p = (d - a.sd) / (a.sdur || MINE_DUR);
+  if (!(p >= 0 && p < 1)) { delete a.sd; delete a.sdur; return null; }
+  return p < 0.42 ? ['aaa_u5_mine_w1', null, 0] : p < 0.44 ? ['aaa_u5_mine_w1', 'aaa_u5_mine_w2', (p - 0.42) / 0.02] : p < 0.98 ? ['aaa_u5_mine_w2', null, 0] : ['aaa_u5_mine_w2', '', (p - 0.98) / 0.02];
+}
 const U5_FUM = __U5FUM__;   // bouches de cheminée [x, y, rayon] en parts de l'image : la fumée du jeu sort au bon endroit
 /* Boutiques v6 : le nom est peint sur le bandeau d'enseigne de l'image. U5_FUM[id][0] = centre du bandeau et largeur utile ; [largeur, hauteur] du bandeau en mètres. */
 Object.entries({ slux: ['luxe', 5.2, 1.5, 'LUXE'], smode: ['mode', 8.6, 1.5, 'MODE'], stech: ['tech', 16, 1.5, 'NUMÉRIQUE'], ssport: ['sport', 13, 1.5, 'SPORT'], shome: ['maison', 12.8, 1.5, 'MAISON & DÉCO'], sbrico: ['brico', 6.8, 1.5, 'BRICO'], sauto: ['auto', 12.5, 1.65, 'AUTOMOBILES'] }).forEach(([t, [i, w, h, tx]]) => {
@@ -27906,7 +27921,7 @@ function u5Rotor(x, y, t0, n) {   // n pales posées (chantier) ; moyeu en (x, y
 let U5_BF = null; function u5Bouffee() {   // bouffée de fumée à bords fondus (dessinée une fois)
   if (U5_BF) return U5_BF; const c = U5_BF = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(240,242,245,.95)'); q.addColorStop(0.45, 'rgba(236,238,242,.6)'); q.addColorStop(1, 'rgba(232,235,240,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return c; }
 function u5Fum(a, now) {   // fumée d'une usine qui tourne, au-dessus de ses vraies cheminées
-  const c = SG.cur, F = c && /^aaa_u5_/.test(c.n) && U5_FUM[c.n.slice(7)]; if (F && a.t === 'wind') { if (!a._chFree) u5Pales(a, now); return; } if (!F || a._chFree || !(a.conn && (a.util || 0) > 0.05)) return; const d = P2DIM[c.n];
+  const c = SG.cur, F = c && /^aaa_u5_/.test(c.n) && U5_FUM[c.n.slice(7)]; if (F && a.t === 'wind') { if (!a._chFree) u5Pales(a, now); return; } if (!F || a._chFree || a.sd != null || !(a.conn && (a.util || 0) > 0.05)) return; const d = P2DIM[c.n];
   const ga = ctx.globalAlpha; F.forEach((q, j) => { const x = c.x + q[0] * d[0] * c.kx, y = c.y + q[1] * d[1] * c.ky, r = Math.max(1.6, q[2] * d[0] * c.kx * 1.1), gros = r > 12; for (let i = 0; i < 5; i++) { const g = ((now / 5200) + i * 0.2 + (a.seed || 0) + j * 0.37) % 1; const al = Math.sin(Math.PI * Math.min(1, g * 1.15 + 0.12)) * 0.62 * (1 - g), R = r * (gros ? 1.0 + g * 1.5 : 1.15 + g * 3.4); if (al < 0.02) continue; ctx.globalAlpha = ga * al; ctx.drawImage(u5Bouffee(), x + g * g * 20 + Math.sin(g * 7 + j) * 1.5 - R, y - g * (gros ? 46 : 34) - (gros ? r * 0.35 : 0) - R, 2 * R, 2 * R); } ctx.globalAlpha = ga; });
 }
 const BAT_AAA_REFUSE = ['eq_banque_a', 'eq_rd_a'];
