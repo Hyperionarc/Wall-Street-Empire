@@ -330,7 +330,7 @@ def cta(B, M, x, y, z, l=3.0, w=1.7, h=1.5, r=0):
     q = Loc(B, x, y, r); q.box(M.gris_f, -l / 2, l / 2, -w / 2, w / 2, z, z + 0.25); q.box(M.blanc, -l / 2 + 0.05, l / 2 - 0.05, -w / 2 + 0.05, w / 2 - 0.05, z + 0.25, z + h)
     for k in range(6): q.box(M.gris_f, -l / 2 + 0.2, -l / 2 + 1.0, -w / 2 - 0.01, w / 2 + 0.01, z + 0.42 + k * 0.16, z + 0.48 + k * 0.16); q.box(M.gris_f, l / 2 - 0.06, l / 2, -w * 0.36, w * 0.36, z + 0.42 + k * 0.16, z + 0.48 + k * 0.16)
     a = q.p(l * 0.2, 0, 0); B.cyl(M.gris_f, a[0], a[1], z + h, z + h + 0.16, 0.55, 16); B.cyl(M.noir, a[0], a[1], z + h + 0.1, z + h + 0.18, 0.46, 16)
-    q.box(M.galva, l / 2, l / 2 + 0.9, -0.4, 0.4, z + 0.5, z + 1.15); q.box(M.galva, l / 2 + 0.55, l / 2 + 0.95, -0.4, 0.4, z, z + 1.15)
+    q.box(M.galva, l / 2, l / 2 + 0.9, -0.4, 0.4, z + 0.5, z + 1.15); q.box(M.galva, l / 2 + 0.55, l / 2 + 0.95, -0.44, 0.44, z, z + 1.19)
 
 
 def tourelles(B, M, x0, y0, z, n, dx=1.6, dy=0.0):

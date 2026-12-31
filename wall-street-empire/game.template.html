@@ -22449,8 +22449,11 @@ const SIGN_IMP = { s3: 3, s4: 3, hq: 3, port: 3, ewh: 3, 'mon:hospital': 3, 'mon
   s2: 2, sauto: 2, stech: 2, shome: 2, ssport: 2, sbrico: 2, dc: 2, rd: 2, wh: 2, tv: 2, 'mon:lycee': 2 };
 const signImp = s => SIGN_IMP[s.key] || 1;
 const signMinImp = () => z < 0.3 ? 3 : z < 0.5 ? 2 : 1;   // zoom faible : seulement les grands repères (mall, aéroport, hôpital, hypermarché, siège…)
+function signTop(a) {   // sommet visible du bâtiment : a._top est le bord haut de l'image, marge transparente comprise
+  const c = SG.cur, d = c && c.a === a && c.y === a._top && P2DIM[c.n]; return d && d[3] > 0 && d[3] < d[1] * 0.6 ? a._top + d[3] * c.ky : a._top;
+}
 function signBox(a, o) {   // passe 57 : silhouette approchée de chaque bâtiment dessiné (colonne de l'emprise, du toit au sommet bas), dans l'ordre de profondeur
-  if (!SG.on || o.ghost) return; const f = monMulti(a) ? { x: a.mx, y: a.my, w: a.mw, h: a.mh } : a, T = iso(f.x, f.y), L = iso(f.x, f.y + f.h), R = iso(f.x + f.w, f.y), B = iso(f.x + f.w, f.y + f.h), t = a._top;
+  if (!SG.on || o.ghost) return; const f = monMulti(a) ? { x: a.mx, y: a.my, w: a.mw, h: a.mh } : a, T = iso(f.x, f.y), L = iso(f.x, f.y + f.h), R = iso(f.x + f.w, f.y), B = iso(f.x + f.w, f.y + f.h), t = signTop(a);
   if (Number.isFinite(t)) SG.bb.push([++SG.ord, L.x, Math.min(t, B.y), R.x, B.y, a, T.x, T.y - Math.min(t, T.y), L.y, R.y, T.y, B.x]);   // T.x, hauteur : le haut de la silhouette suit les bords arrière de la parcelle, le bas ses bords avant
 }
 function signCollect(a, o) {   // après drawOverlay, sur la case avant : bandeau uni sur l'ancienne enseigne (dans l'ordre de profondeur) et plaque mise en file
@@ -22459,7 +22462,7 @@ function signCollect(a, o) {   // après drawOverlay, sur la case avant : bandea
   // passe 77 : enseigne peinte sur la façade, prioritaire quand elle est lisible ; l'ancien bandeau de recouvrement n'est alors plus posé
   let face = cur ? signFaceGeo(key, cur) : null; if (face && ![face.x, face.y, face.w, face.h].every(Number.isFinite)) face = null;
   const fOk = !!face && signFacePx(face.t || signTxt(key), face.w * z * dpr, face.h * z * dpr) >= SIGN_FACE_MIN * dpr, C = !fOk && cur && SIGN_COVER[cur.n];
-  const fx = iso(a.x + a.w / 2, a.y + a.h / 2).x, fy = a._top;   // position flottante (au-dessus du toit) : repli d'une plaque posée que masque un bâtiment de devant
+  const fx = iso(a.x + a.w / 2, a.y + a.h / 2).x, fy = signTop(a);   // position flottante (au-dessus du toit) : repli d'une plaque posée que masque un bâtiment de devant
   if (C) {
     const M = (u, v) => [cur.x + (C.c[0] + u[0] + v[0]) * cur.kx, cur.y + (C.c[1] + u[1] + v[1]) * cur.ky], U = C.u, V = C.v, nU = [-U[0], -U[1]], nV = [-V[0], -V[1]];
     const pts = [M(nU, nV), M(U, nV), M(U, V), M(nU, V)]; ctx.fillStyle = C.f; ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fill();
@@ -22492,7 +22495,8 @@ function signFlush() {   // dessine les plaques à plat, en pixels physiques ent
   const L = SG.list.sort((p, q) => (q.foc - p.foc) || q.pri - p.pri || p.wy - q.wy || p.wx - q.wx);
   const sc = (wx, wy) => [(vx + (wx - cam.x) * z) * dpr, (vy + (wy - cam.y) * z) * dpr];
   const inv = (px, py) => [(px / dpr - vx) / z + cam.x, (py / dpr - vy) / z + cam.y];
-  const front = (s, r) => { const a = inv(r[0], r[1]), c = inv(r[2], r[3]); return SG.bb.some(b => {   // l'enseigne r (px écran) est-elle sous la silhouette d'un bâtiment de devant ?
+  const front = (s, r) => { const a = inv(r[0], r[1]), c = inv(r[2], r[3]); return SG.bb.some(b0 => {   // murs seuls : la bande de trottoir (un dixième de case) ne masque rien
+    const b = b0.slice(); b[1] += 13.2; b[3] -= 13.2; b[4] -= 6.6; b[10] += 6.6; b[7] += 3;   // l'enseigne r (px écran) est-elle sous la silhouette d'un bâtiment de devant ?
     if (b[0] <= s.ord || b[5] === s.a || a[0] >= b[3] || c[0] <= b[1] || a[1] >= b[4] || c[1] <= b[2]) return false;
     const x0 = Math.max(a[0], b[1]), x1 = Math.min(c[0], b[3]), hq = x => (x < b[6] ? b[8] + (b[10] - b[8]) * (x - b[1]) / Math.max(1, b[6] - b[1]) : b[10] + (b[9] - b[10]) * (x - b[6]) / Math.max(1, b[3] - b[6])) - b[7], bq = x => x < b[11] ? b[8] + (b[4] - b[8]) * (x - b[1]) / Math.max(1, b[11] - b[1]) : b[4] + (b[9] - b[4]) * (x - b[11]) / Math.max(1, b[3] - b[11]);
     for (let i = 0; i <= 4; i++) { const x = x0 + (x1 - x0) * i / 4; if (c[1] > hq(x) + 2 && a[1] < bq(x) - 2) return true; } return false; }); };
@@ -27890,7 +27894,7 @@ const BAT_AAA_CITY = {   // tours de la ville (CITY_MAP) : nom d'origine -> id A
    (habitat, commerces de coin, bureaux : BAT_AAA_SLOTS / BAT_AAA_EXTRA ; tours : tour_* et BAT_AAA_CITY) ; équipements et spéciaux (port, usines, centrales, hôtel...) gardent leur sprite d'avant. */
 /* Usines, entrepôts, commerces et terminal du joueur, génération v5 (tools/factory_ai/blender_usines_v5.py) : toujours actifs avec les bâtiments AAA. Un id absent du dossier est ignoré (ancien sprite). */
 const U5_P2 = { puits_petrole: ['petrole'], puits_gaz: ['gaz'], mine_fer: ['fer'], mine_charbon: ['charbon'], mine_cuivre: ['cuivre'], mine_cuivre_niveau3: ['cuivre'], mine_or: ['or'], mine_nickel_chrome: ['nickel'], mine_bauxite: ['bauxite'], mine_lithium: ['lithium'], mine_zinc: ['zinc'], mine_graphite: ['graphite'], carriere_silice: ['silice'], carriere_argile: ['argile'], mine_sel: ['sel'], mine_phosphate: ['phosphate'], mine_potasse: ['potasse'], carriere: ['gravier'], carriere_chaux_v6: ['calcaire'], camp_bucherons: ['scierie'], boutique_luxe: ['luxe'], boutique_mode_luxe: ['mode'], boutique_high_tech: ['tech'], sport_loisirs: ['sport'], maison_deco: ['maison'], brico_outillage: ['brico'], concession_auto: ['auto'], carriere_concassage2_v6: ['gravier_c2'], carriere_concassage3_v6: ['gravier_c3'], carriere_montage_v6: ['gravier_w'], mine_terrassement_v6: ['mine_w1'], mine_montage_v6: ['mine_w2'], carriere_montage2_v6: ['gravier_x1'], carriere_montage3_v6: ['gravier_x2'], marina_v6: ['marina'], carriere_concassage_v6: ['gravier_c'], ferme_algues: ['algues'], fsheep: ['bergerie'], ferme_corps_v6: ['corps'], ferme_chai_v6: ['chai'], ferme_sechoir_v6: ['sechoir'], ferme_hangar_v6: ['hangar'], usine_petite_f1: ['f1_a', 'f1_b'], usine_moyenne_f2: ['f2_a', 'f2_b'], usine_grande_f3: ['f3_a', 'f3_b'], usine_f4_mega: ['f4_a'], fonderie: ['fonderie'], entrepot: ['entrepot'], plateforme_logistique: ['logistique'], terminal_portuaire: ['port'],
-  petit_marche_n1: ['s1_b'], petit_marche_n2: ['s1_a'], banque: ['banque'], banque_neoclassique: ['banque'], agence_immo: ['agence'], centre_rd: ['labo'], station_service: ['essence'], station_recharge_electrique: ['recharge'], station_tv: ['media'], caserne_pompiers: ['caserne'],
+  petit_marche_n1: ['s1_b'], petit_marche_n2: ['s1_a'], banque: ['banque'], banque_neoclassique: ['banque'], agence_immo: ['agence'], centre_rd: ['labo'], station_service: ['essence'], station_recharge_electrique: ['recharge'], station_tv: ['media'], caserne_pompiers: ['caserne'], commissariat_ville: ['police'], commissariat: ['police'], hopital_ville: ['hopital'], hopital: ['hopital'],
   centrale_charbon: ['centrale'], centrale_nucleaire: ['nucleaire'], centrale_solaire: ['solaire'], eolienne: ['eolienne'], chantier_moyen: ['btp'], stade_sport: ['stade'], data_center: ['datacenter'], data_center_campus: ['datacenter'], siege_hq_n1: ['siege_n1'], siege_hq_n2: ['siege_n2'], siege_hq_n3: ['siege_n3'], mega_centre_commercial: ['mega'], bat_mega_centre_commercial: ['mega'] };
 [['supermarche', 's2'], ['hypermarche', 's3']].forEach(([n, k]) => [1, 2, 3].forEach(l => ['', 'bat_'].forEach(p => { U5_P2[p + n + (l > 1 ? '_n' + l : '')] = [k + '_n' + l]; })));
 Object.keys(U5_P2).forEach(k => { const l = U5_P2[k].map(i => 'u5_' + i).filter(i => BAT_AAA_D[i]); if (l.length) BAT_AAA_P2[k] = l; });
@@ -27909,6 +27913,8 @@ Object.entries({ slux: ['luxe', 5.2, 1.5, 'LUXE'], smode: ['mode', 8.6, 1.5, 'MO
   const q = U5_FUM[i] && U5_FUM[i][0]; if (q) (SIGN_FACE[t] = SIGN_FACE[t] || {})['aaa_u5_' + i] = { face: 'L', ax: q[0], ay: q[1], w: q[2], h: q[2] / (0.92 * w) * 1.224 * h, k: 0.5, t: tx }; delete U5_FUM[i];   // ce point est une enseigne, pas une cheminée
 });
 delete U5_FUM.marina;
+{ const q = U5_FUM.hopital && U5_FUM.hopital[0]; if (q) (SIGN_FACE['mon:hospital'] = SIGN_FACE['mon:hospital'] || {}).aaa_u5_hopital = { face: 'L', ax: q[0], ay: q[1], w: q[2], h: q[2] / (0.92 * 13.2) * 1.224 * 2.92, k: 0.5, t: 'HÔPITAL' }; delete U5_FUM.hopital;
+  const p = U5_FUM.police && U5_FUM.police[0]; if (p) (SIGN_FACE['mon:police'] = SIGN_FACE['mon:police'] || {}).aaa_u5_police = { face: 'L', ax: p[0], ay: p[1], w: p[2], h: p[2] / (0.92 * 6) * 1.224 * 1.55, k: 0.5, t: 'POLICE' }; delete U5_FUM.police; }
 function u5Pales(a, now) {   // rotor d'éolienne : trois pales effilées dans le plan du rotor (6 m de haut vers la vue), vitesse selon le vent
   const c = SG.cur, q = c && U5_FUM.eolienne && U5_FUM.eolienne[0]; if (!q) return; const d = P2DIM[c.n], x = c.x + q[0] * d[0] * c.kx, y = c.y + q[1] * d[1] * c.ky, w = a.conn === false ? 0 : 0.35 + 1.1 * (S.wind || 0.6), t0 = now / 1000 * w + (a.x * 1.7 + a.y * 2.3); u5Rotor(x, y, t0, 3);
 }
