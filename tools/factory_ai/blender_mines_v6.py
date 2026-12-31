@@ -1,0 +1,243 @@
+"""Mines, carrières, puits et exploitation forestière (une case = 16 m) : Europe de l'Ouest, matériel réaliste, sol à la couleur du minerai.
+Usage : python3 blender_mines_v6.py [--id a,b] [--samples 40] --out DIR   ->  u5_<id>.png / .json"""
+import argparse, math, os, random, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blender_usines_v5 as U
+import blender_ville_v6 as W6
+import blender_vegetation_v6 as VG
+import blender_iso_commun as C
+import blender_bat_lib as L
+from mathutils import Vector as V, noise
+S = U.S; Loc = U.Loc
+
+
+def bruit(x, y, e=1.0, g=0.0): return noise.noise(V((x * e + g, y * e - g, g * .37)))
+
+
+def contour(t, g, a=7.9):   # rayon du site dans la direction t : carré arrondi au bord irrégulier, le terrain naturel reprend autour
+    c, s_ = abs(math.cos(t)), abs(math.sin(t)); r = a / (c ** 7 + s_ ** 7) ** (1 / 7); return r * (.965 - .045 * (noise.noise(V((math.cos(t) * 2.2 + g, math.sin(t) * 2.2 - g, 0))) + .4) - .022 * abs(noise.noise(V((math.cos(t) * 11 + g, math.sin(t) * 11, 3)))))
+
+
+def site(B, M, sol, g, front=None, amp=.10, n=84):   # sol du site, maillage qui épouse le contour ; front(x, y) : hauteur ajoutée (gradins)
+    P, F = [], []
+    for j in range(n + 1):
+        for i in range(n + 1):
+            u, v = -1 + 2 * i / n, -1 + 2 * j / n; q = max(abs(u), abs(v)); t = math.atan2(v, u) if q else 0; k = q * contour(t, g) / math.hypot(u, v) if q else 0; x, y = u * k, v * k
+            z = .03 + amp * max(0, bruit(x, y, .8, g) + .35) + (front(x, y) if front else 0); P.append((x, y, z if q < 1 else z if z > .5 else 0.004))
+    F = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)]; B.add(sol, P, F, False)
+    if front:   # flancs du massif jusqu'au sol
+        E = [i for i in range(n + 1)] + [j * (n + 1) + n for j in range(1, n + 1)] + [n * (n + 1) + i for i in range(n - 1, -1, -1)] + [j * (n + 1) for j in range(n - 1, 0, -1)]
+        for a, b in zip(E, E[1:] + E[:1]):
+            if max(P[a][2], P[b][2]) > .5: B.qo(sol, [P[a], P[b], (P[b][0], P[b][1], 0), (P[a][0], P[a][1], 0)], (P[a][0], P[a][1], 0))
+    [B.cub(M.bois5, sx * 7.86 - .06, sx * 7.86 + .06, sy * 7.86 - .06, sy * 7.86 + .06, 0, .7) for sx in (-1, 1) for sy in (-1, 1)]   # piquets de bornage aux quatre coins
+
+
+def gradins(g, hs=(1.5, 3.2, 5.0), pas=2.1, coin=(-8, 8), recul=6.6):   # front de taille en gradins, dans le coin du fond
+    def f(x, y):
+        d = max((x - coin[0]), (coin[1] - y)) if False else min((x - coin[0]), (coin[1] - y)); d += .5 * bruit(x, y, .6, g + 3); h = 0
+        for k, z in enumerate(hs):
+            r = recul - pas * (k + 1) - .1
+            t = max(0, min(1, (r + .28 - d) / .5)); h = h + (z - h) * t if t > 0 else h
+        h *= max(0, min(1, (y + 3.4 + bruit(x, y, .5, g)) / 3.6)); return h + (.22 * bruit(x, y, 1.6, g) if h > .3 else 0)
+    return f
+
+
+def tas(B, m, x, y, r, h, g=0, n=30, k=9):   # tas de minerai : cône d'éboulis bosselé
+    P = [(x, y, h)]; F = []
+    for j in range(1, k + 1):
+        t = j / k
+        for i in range(n):
+            a = 6.2832 * i / n; q = r * t * (1 + .13 * bruit(math.cos(a) * 2 + x, math.sin(a) * 2 + y, .9, g)); z = h * (1 - t) ** 1.06 + .16 * h ** .5 * bruit(x + q * math.cos(a), y + q * math.sin(a), 2.1, g) * (1 - t) ** .4
+            P.append((x + q * math.cos(a), y + q * math.sin(a), max(.0, z) if j < k else 0))
+    F = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)] + [(1 + (j - 1) * n + i, 1 + j * n + i, 1 + j * n + (i + 1) % n, 1 + (j - 1) * n + (i + 1) % n) for j in range(1, k) for i in range(n)]
+    B.add(m, P, F, False)
+    rr = random.Random(int(x * 97 + y * 31 + g)); [B.sphere(m, x + (r * rr.uniform(.85, 1.2)) * math.cos(a), y + (r * rr.uniform(.85, 1.2)) * math.sin(a), .05, rr.uniform(.10, .24), 5) for a in [rr.uniform(0, 6.28) for _ in range(12)]]
+
+
+def tapis(B, M, p0, p1, larg=.7, pieds=(.35, .75), m=None, capot=False):   # convoyeur à bande sur treillis
+    p0, p1 = V(p0), V(p1); d = p1 - p0; n = V((-d.y, d.x, 0)).normalized() * larg / 2; h = V((0, 0, .42)); m = m or M.acier
+    for s in (-1, 1): B.barre(m, p0 + n * s, p1 + n * s, .13); B.barre(m, p0 + n * s - h, p1 + n * s - h, .09)
+    k = max(2, round(d.length / 1.1)); [B.barre(m, p0 + d * (i / k) + n * s, p0 + d * ((i + .5) / k) + n * s - h, .06) for i in range(k) for s in (-1, 1)]; [B.barre(m, p0 + d * ((i + .5) / k) + n * s - h, p0 + d * ((i + 1) / k) + n * s, .06) for i in range(k) for s in (-1, 1)]
+    B.plaque_haut(M.t_gris if capot else M.noir, M.gris_f, [tuple(p0 - n * .8 + V((0, 0, .1))), tuple(p1 - n * .8 + V((0, 0, .1))), tuple(p1 + n * .8 + V((0, 0, .1))), tuple(p0 + n * .8 + V((0, 0, .1)))], .08)
+    for t in pieds:
+        c = p0 + d * t; [B.barre(m, c + n * s - h, V((c.x, c.y, 0)) + n * s * 1.9, .13) for s in (-1, 1)]; B.barre(m, c + n - h * 2.2, c - n - h * 2.2, .08)
+    B.cylh = None
+
+
+def pelle(B, M, x, y, r, k=1.0, z=0, m=None):   # pelle hydraulique sur chenilles
+    m = m or M.jaune; q = Loc(B, x, y, r); bx = lambda mt, a, b, c, d, e, f: q.box(mt, a * k, b * k, c * k, d * k, z + e * k, z + f * k); p = lambda a, b, c: q.p(a * k, b * k, z + c * k)
+    [bx(M.noir, -1.7, 1.7, s * 1.05 - .28, s * 1.05 + .28, .05, .85) for s in (-1, 1)]; bx(m, -1.7, 1.1, -1.15, 1.15, .95, 2.0); bx(M.gris_f, -1.9, -1.5, -1.1, 1.1, 1.0, 2.1); bx(M.v_sombre, .1, 1.15, .2, 1.12, 1.95, 3.0); bx(m, .05, 1.2, .15, 1.17, 3.0, 3.12)
+    P = [p(1.0, -.3, 1.7), p(3.2, -.3, 4.0), p(5.0, -.3, 2.9), p(5.2, -.3, 1.0)]; [B.barre(m, P[i], P[i + 1], w * k) for i, w in enumerate((.5, .42, .34))]; B.barre(M.galva, p(1.3, -.3, 1.5), p(2.6, -.3, 3.2), .16 * k); bx(M.gris_f, 4.6, 5.5, -.85, .25, .2, 1.0)
+
+
+def chargeuse(B, M, x, y, r, m=None, charge=None):   # chargeuse sur pneus, godet à l'avant
+    m = m or M.jaune; q = Loc(B, x, y, r); q.box(m, -2.4, -.2, -.85, .85, .8, 1.9); q.box(M.gris_f, -2.5, -2.3, -.8, .8, .8, 1.7); q.box(M.v_sombre, -.3, .7, -.7, .7, 1.3, 2.7); q.box(m, -.4, .8, -.78, .78, 2.7, 2.84); q.box(m, .5, 1.7, -.6, .6, .7, 1.4)
+    [q.roue(M.noir, u, v, .68, .5, M.jaune) for u in (-1.5, 1.2) for v in (-1.0, 1.0)]; [B.barre(m, q.p(1.0, s, 1.4), q.p(2.6, s, .7), .2) for s in (-.5, .5)]; q.box(M.gris_f, 2.5, 3.4, -1.25, 1.25, .15, .95)
+    if charge: q.box(charge, 2.6, 3.3, -1.1, 1.1, .9, 1.12)
+
+
+def tombereau(B, M, x, y, r, charge, m=None):   # tombereau articulé, benne chargée
+    m = m or M.jaune; q = Loc(B, x, y, r); q.box(m, 1.4, 3.2, -1.05, 1.05, .9, 1.9); q.box(M.v_sombre, .9, 1.9, -.95, .95, 1.9, 2.8); q.box(m, .8, 2.0, -1.02, 1.02, 2.8, 2.93); q.box(M.gris_f, -3.2, 1.0, -.7, .7, .75, 1.05)
+    q.profil(m, [(-3.6, 1.7), (-2.6, 1.1), (.4, 1.1), (.75, 2.5), (-3.4, 2.5)], -1.25, 1.25); q.box(charge, -3.0, .4, -1.05, 1.05, 2.5, 2.72); [q.roue(M.noir, u, v, .62, .48, M.jaune) for u in (-2.5, -1.1, 2.3) for v in (-1.0, 1.0)]
+
+
+def chevalement(B, M, x, y, h, m, r=1, larg=1.7):   # tour d'extraction : quatre montants, deux jambes de force vers la machine, deux molettes
+    q = Loc(B, x, y, r); w = larg; C4 = [(-w, -w), (w, -w), (w, w), (-w, w)]; pt = lambda k, z: V(q.p(C4[k][0] * (1 - .35 * z / h), C4[k][1] * (1 - .35 * z / h), z)); nv = max(3, round(h / 2.7))
+    for k in range(4):
+        B.barre(m, pt(k, 0), pt(k, h), .26); B.cub(M.beton, pt(k, 0).x - .35, pt(k, 0).x + .35, pt(k, 0).y - .35, pt(k, 0).y + .35, 0, .35)
+        for i in range(nv): z0, z1 = h * i / nv, h * (i + 1) / nv; B.barre(m, pt(k, z1), pt((k + 1) % 4, z1), .15); B.barre(m, pt(k, z0), pt((k + 1) % 4, z1), .10); B.barre(m, pt((k + 1) % 4, z0), pt(k, z1), .10)
+    for s in (-1, 1): B.barre(m, q.p(w * .65, s * w * .62, h), q.p(w * .65 + h * .52, s * w * 1.0, 0), .32); B.barre(m, q.p(w * .65 + h * .26, -w * .78, h * .5), q.p(w * .65 + h * .26 + .02, w * .78, h * .5 + .03), .17)
+    a, b = q.p(-w * .8, -w * .8, 0), q.p(w * .8, w * .8, 0); B.cub(m, min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]), h, h + .16); [B.barre(m, q.p(u, v, h), q.p(u, v, h + 1.0), .06) for u in (-w * .8, w * .8) for v in (-w * .8, 0, w * .8)]; [B.barre(m, q.p(-w * .8, v, h + 1), q.p(w * .8, v, h + 1), .06) for v in (-w * .8, w * .8)]; [B.barre(m, q.p(u, -w * .8, h + 1), q.p(u, w * .8, h + 1), .06) for u in (-w * .8, w * .8)]
+    for v in (-.45, .45):
+        c, R = (0, v, h + 1.05), 1.05; ring = [V(q.p(R * math.cos(6.2832 * i / 22), v, h + 1.05 + R * math.sin(6.2832 * i / 22))) for i in range(22)]; [B.barre(M.gris_f, ring[i], ring[(i + 1) % 22], .13) for i in range(22)]; [B.barre(M.gris_f, V(q.p(*c)), ring[i], .06) for i in range(0, 22, 3)]
+        B.barre(M.noir, q.p(R * .7, v, h + 1.8), q.p(w * .65 + h * .74, v, 2.2), .05); B.barre(M.noir, q.p(-R, v, h + 1), q.p(-R * .6, v, 0), .05)
+    a, b = q.p(-w * .8, -w * .8, 0), q.p(w * .8, w * .8, 0); B.cub(M.t_gris, min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]), 0, 2.7)
+
+
+def bati(B, M, rng, x0, x1, y0, y1, h, mur, toit=None, rise=1.0, axe='x', portes=1, sock=True, fen=True):   # petit bâtiment industriel à deux pans
+    U.murs(B, M, mur, x0, x1, y0, y1, h, M.beton if sock else None, .6); U.pignon(B, M, mur, x0, x1, y0, y1, h, rise, axe, toit); F, G = U.FY(y0, x0), U.FX(x1, y0); w = x1 - x0; l = min(2.6, w * .5)
+    if portes: U.rideau(B, M, F, .5, .5 + l, min(h - .7, 3.0), M.t_anth, .02)
+    if fen: U.vitrage_atelier(B, M, F, .5 + (l + .4 if portes else 0), w - .5, h * .5, h - .6, rng, -.03) if w - 1 - (l + .4 if portes else 0) > .8 else None; U.vitrage_atelier(B, M, G, .5, y1 - y0 - .5, h * .5, h - .6, rng, -.03)
+
+
+def concasseur(B, M, x, y, r, sortie, m=None):   # groupe de concassage : trémie, caisson, crible incliné, deux tapis de sortie
+    m = m or M.t_vert6; q = Loc(B, x, y, r); [B.barre(M.acier, q.p(u, v, 0), q.p(u, v, 2.3), .2) for u in (-2.2, 0, 2.2) for v in (-.9, .9)]; q.box(m, -.9, 1.0, -.95, .95, 1.3, 3.3); q.box(M.gris_f, -1.0, 1.1, -1.0, 1.0, 2.1, 2.3)
+    q.profil(M.jaune, [(-2.9, 4.1), (-1.0, 4.1), (-1.3, 2.7), (-2.4, 2.7)], -1.15, 1.15); q.box(M.noir, -2.7, -1.2, -.95, .95, 4.1, 4.12); q.profil(m, [(1.0, 3.6), (3.4, 2.6), (3.4, 1.8), (1.0, 2.8)], -.85, .85); [q.roue(M.noir, u, v, .5, .3, M.gris_f) for u in (-.6, .5) for v in (-1.1, 1.1)]
+    q.box(M.galva, -1.0, 1.0, -1.7, -1.0, 2.3, 2.4); [B.barre(M.jaune, q.p(u, -1.65, 2.4), q.p(u, -1.65, 3.4), .06) for u in (-.95, 0, .95)]; B.barre(M.jaune, q.p(-.95, -1.65, 3.4), q.p(.95, -1.65, 3.4), .06)
+    for p0, p1 in sortie: tapis(B, M, p0, p1, .7, (.55,))
+
+
+def arbres(B, M, rng, L_): [VG.feuillu(B, M, VG.teintes(), x, y, h, r, rng, 'chene') if h > 0 else U.buisson(B, M, x, y, r, rng) for x, y, h, r in L_]
+
+
+def m_(M, n, c, t=.35, g=1.0):   # sol ou minerai : couleur c, taches t
+    return U.mat_sol('mi_' + n, c, t, g)
+
+
+def bassin(B, M, x0, x1, y0, y1, eau, z=.32, e=.34, bord=None):
+    b = bord or M.beton_c; B.cub(eau, x0 + e, x1 - e, y0 + e, y1 - e, .05, z, 'z'); [B.cub(b, *k, 0, z + .16) for k in ((x0, x1, y0, y0 + e), (x0, x1, y1 - e, y1), (x0, x0 + e, y0 + e, y1 - e), (x1 - e, x1, y0 + e, y1 - e))]
+
+
+# ------------------------------------------------------------------------------------------------ mines souterraines
+def _fond(B, M, rng, g, sol, mine, mur, acier, h, toit=None, brique=False):   # carreau de mine : chevalement, machine d'extraction, tapis vers le tas, bâtiment
+    site(B, M, sol, g); chevalement(B, M, -3.6, 3.4, h, acier, 0, 1.5); x = -3.6 + 1.5 * .65 + h * .74
+    bati(B, M, rng, x - .4, 7.2, 1.5, 6.8, 4.2, mur, toit, 1.3, 'y'); tapis(B, M, (-4.4, 1.2, 1.0), (-2.6, -3.6, 4.4), .7, (.45, .85)); tas(B, mine, -2.3, -4.4, 2.75, 3.1, g)
+
+
+def miron(B, M, rng): m = m_(M, 'fer', (.215, .072, .042)); _fond(B, M, rng, 11, m_(M, 'fers', (.215, .115, .072)), m, M.t_rouge, M.rouille6, 10.0); tombereau(B, M, 3.6, -4.6, 0, m); tas(B, m, 5.9, -.9, 1.3, 1.3, 4); arbres(B, M, rng, [(-6.9, -6.4, 0, .5)])
+
+
+def mcoal(B, M, rng):
+    m = m_(M, 'charbon', (.022, .022, .025), .5); _fond(B, M, rng, 23, m_(M, 'charbons', (.13, .118, .105)), m, M.br_r, M.acier_v, 11.0, M.tuile6); tas(B, m, 2.2, -5.2, 1.9, 1.9, 7); U.chem_brique(B, M, 6.4, 7.1, 11.0, .55, M.br_o); chargeuse(B, M, 5.4, -2.6, 2, None, m); arbres(B, M, rng, [(-7.0, -6.6, 0, .5)])
+
+
+def mzinc(B, M, rng): m = m_(M, 'zinc', (.25, .28, .32)); _fond(B, M, rng, 37, m_(M, 'zincs', (.27, .25, .22)), m, M.t_bleu, M.acier_b, 9.0); tombereau(B, M, 3.4, -5.0, 2, m); U.cuve(B, M, 6.2, -1.2, 2.8, 1.1, M.galva, False)
+
+
+def mgold(B, M, rng):   # mine d'or : chevalement, broyeur à boulets sous hangar, épaississeur circulaire
+    m = m_(M, 'or', (.40, .325, .215)); site(B, M, m_(M, 'ors', (.265, .205, .135)), 41); chevalement(B, M, -4.6, 4.2, 8.0, M.acier_v, 0, 1.3); bati(B, M, rng, 1.8, 7.2, 2.0, 6.9, 4.8, M.t_sable, None, 1.2)
+    B.cyl(M.beton_c, 4.6, -3.6, 0, 1.3, 2.7, 40); B.cyl(M.boue, 4.6, -3.6, 1.3, 1.32, 2.45, 40); B.barre(M.jaune, (1.9, -3.6, 1.75), (7.3, -3.6, 1.75), .24); B.cyl(M.jaune, 4.6, -3.6, 1.3, 2.4, .35, 12); [B.barre(M.jaune, (x, -3.95, 1.75), (x, -3.95, 2.7), .05) for x in (2.0, 3.3, 5.9, 7.2)]; B.barre(M.jaune, (2.0, -3.95, 2.7), (7.2, -3.95, 2.7), .05)
+    tapis(B, M, (-4.4, 2.2, 1.2), (-3.6, -2.6, 3.6), .7, (.5,)); tas(B, m, -3.5, -3.6, 2.4, 2.6, 3); U.conduite(B, M.galva, [(2.4, 2.0, .9), (2.4, -1.2, .9), (3.4, -1.9, 1.4)], .14); chargeuse(B, M, -4.0, -6.2, 0, None, m)
+
+
+def mcopper(B, M, rng):   # mine de cuivre : carreau à ciel ouvert, concasseur, cellules de flottation
+    m = m_(M, 'cuivre', (.115, .185, .155)); site(B, M, m_(M, 'cuivres', (.235, .175, .12)), 53, gradins(53)); concasseur(B, M, .6, 1.8, 0, [((3.8, 1.8, 2.0), (6.2, -1.6, 3.2))]); tas(B, m, 6.0, -2.4, 1.75, 2.1, 5); pelle(B, M, -3.6, -.4, 1, .8); tombereau(B, M, -3.4, -5.2, 0, m)
+    [(B.cub(M.t_bleu, 1.0 + 1.7 * i, 2.5 + 1.7 * i, -6.4, -4.9, .3, 1.7), B.cub(m, 1.1 + 1.7 * i, 2.4 + 1.7 * i, -6.3, -5.0, 1.7, 1.72), B.cyl(M.jaune, 1.75 + 1.7 * i, -5.65, 1.72, 2.4, .22, 10)) for i in range(3)]; None
+
+
+def mgraphite(B, M, rng):
+    m = m_(M, 'graphite', (.045, .046, .052), .4); site(B, M, m_(M, 'graphites', (.20, .185, .165)), 61); bati(B, M, rng, -7.2, .2, 1.6, 7.0, 5.4, M.t_anth, None, 1.4); U.silo(B, M, 2.5, 5.2, 7.4, 1.35); U.silo(B, M, 5.6, 5.2, 7.4, 1.35, ech=False); U.conduite(B, M.galva, [(-.6, 5.2, 7.4), (2.5, 5.2, 8.5), (5.6, 5.2, 8.5)], .16)
+    tas(B, m, -4.3, -3.6, 2.5, 2.7, 2); tapis(B, M, (-4.0, -2.4, 3.2), (-2.2, 1.6, 3.9), .7, (.4,)); tas(B, m, .2, -5.4, 1.5, 1.4, 9); chargeuse(B, M, 3.8, -4.6, 2, None, m); [B.cub(M.blanc, 4.0 + 1.1 * i, 4.9 + 1.1 * i, .2, 1.1, .12 + 1.0 * j, 1.05 + 1.0 * j) for i in range(3) for j in range(2 - (i == 2))]
+
+
+def mpotash(B, M, rng):   # potasse : tour de puits en béton, halle de stockage en ogive, tapis couvert
+    m = m_(M, 'potasse', (.54, .38, .32)); site(B, M, m_(M, 'potasses', (.30, .255, .205)), 71); B.cub(M.beton_c, -6.8, -3.4, 3.2, 6.8, 0, 12.0); B.cub(M.t_gris, -7.0, -3.2, 3.0, 7.0, 9.4, 12.6); U.bandeau_fen(B, M, U.FY(3.0, -7.0), .5, 3.3, 10.4, 11.6, rng, 1.3); U.bandeau_fen(B, M, U.FX(-3.2, 3.0), .5, 3.5, 10.4, 11.6, rng, 1.3); U.rideau(B, M, U.FY(3.2, -6.8), .6, 2.8, 2.8, M.t_anth, .02)
+    x0, x1, yc, R = -1.6, 7.2, 3.6, 3.5; n = 16; P = [(yc + R * math.cos(math.pi * i / n), 5.0 * math.sin(math.pi * i / n) ** .8) for i in range(n + 1)]; [B.qo(M.t_clair, [(x0, a[0], a[1]), (x1, a[0], a[1]), (x1, b[0], b[1]), (x0, b[0], b[1])], (0, (a[0] + b[0]) / 2 - yc, (a[1] + b[1]) / 2 + .1)) for a, b in zip(P, P[1:])]; [B.ngon(M.beton_c, [(x, a, z) for a, z in P]) for x in (x0, x1)]; B.cub(M.t_anth, x1, x1 + .06, yc - 1.2, yc + 1.2, 0, 2.9)
+    [B.barre(M.gris_f, (x, a[0], a[1] + .02), (x, b[0], b[1] + .02), .10) for x in (-1.5, .6, 2.8, 5.0, 7.1) for a, b in zip(P, P[1:])]; tapis(B, M, (-3.4, 4.6, 7.6), (1.8, 3.9, 5.5), .8, (), None, True); tas(B, m, -3.0, -4.2, 2.6, 2.6, 8); chargeuse(B, M, 1.4, -3.6, 2, None, m); U.camion(B, M, 5.4, -4.8, 1, M.t_gris, M.caisses[3], 5.6, 'benne')
+
+
+def mphos(B, M, rng):   # phosphate : tambour sécheur rotatif, silo, tas couverts
+    m = m_(M, 'phos', (.45, .385, .275)); site(B, M, m_(M, 'phoss', (.275, .225, .16)), 83); [B.cub(M.beton, x - .4, x + .4, 3.6, 5.6, 0, 1.6 + (x + 5) * .05) for x in (-5.4, -1.2)]; U.cylh(B, M.rouille6, (-6.6, 4.6, 2.7), (.6, 4.6, 3.1), 1.05, 28); [U.cylh(B, M.gris_f, (x, 4.6, 2.76 + (x + 5) * .055), (x + .35, 4.6, 2.78 + (x + 5) * .055), 1.25, 28) for x in (-5.6, -1.4)]; B.cub(M.t_sable, .6, 2.6, 3.4, 5.8, 0, 5.2); U.chem_acier(B, M, 1.6, 5.2, 9.0, .34, 5.2)
+    U.silo(B, M, 5.6, 4.6, 8.0, 1.5); tapis(B, M, (1.6, 3.4, 1.0), (4.6, 4.4, 6.6), .6, (.5,)); concasseur(B, M, -4.4, -.8, 0, [((-1.0, -.8, 1.9), (1.6, -2.6, 3.0))]); tas(B, m, 1.9, -3.4, 2.1, 2.3, 4); tas(B, m, -4.6, -5.4, 1.8, 1.7, 5); tombereau(B, M, 5.9, -3.6, 1, m)
+
+
+# ------------------------------------------------------------------------------------------------ carrières
+def gravier_c(B, M, rng): m = m_(M, 'gravier', (.33, .335, .34), .3); site(B, M, m_(M, 'graviers', (.345, .325, .30)), 91, gradins(91)); concasseur(B, M, .4, 1.9, 0, [((3.6, 1.9, 2.0), (6.0, -.6, 3.4)), ((.4, .8, 1.6), (-.2, -2.6, 3.0))], M.t_vert); tas(B, m, 5.9, -1.6, 1.8, 2.3, 1); tas(B, m, -.3, -3.6, 1.9, 2.1, 2); tas(B, m_(M, 'sable', (.52, .44, .31), .2), 3.6, -5.4, 1.7, 1.7, 3); pelle(B, M, -4.0, -.6, 1, .8); chargeuse(B, M, -4.4, -5.4, 0, None, m)
+def qgravel(B, M, rng):   # carrière simple : front de taille, pelle, tombereau, tas ; le concasseur vient avec l'amélioration (gravier_c)
+    m = m_(M, 'gravier', (.33, .335, .34), .3); site(B, M, m_(M, 'graviers', (.345, .325, .30)), 91, gradins(91)); pelle(B, M, -.6, .9, 0, .95); tombereau(B, M, 1.4, -1.9, 0, m); tas(B, m, -4.2, -.6, 2.2, 2.3, 1); tas(B, m, -3.6, -5.2, 2.0, 2.0, 2); tas(B, m_(M, 'sable', (.52, .44, .31), .2), 5.6, -5.0, 1.8, 1.8, 3); chargeuse(B, M, .6, -5.6, 2, None, m)
+
+
+def qlime(B, M, rng):   # calcaire : front clair, four à chaux vertical, silo
+    m = m_(M, 'calcaire', (.68, .645, .56), .25); site(B, M, m_(M, 'calcaires', (.55, .505, .42)), 97, gradins(97)); B.lathe(M.beton_c, 4.6, 4.6, [(1.75, 0), (1.55, 5.0), (1.25, 8.2)], 28, closed=False); B.cyl(M.t_gris, 4.6, 4.6, 8.2, 9.4, 1.5, 24); [U.garde(B, M.jaune, 2.9, 6.3, 2.9, 6.3, z, .9) for z in (5.0,)]; tapis(B, M, (1.0, 1.6, 1.0), (4.0, 3.8, 9.0), .7, (.35, .7)); U.silo(B, M, 6.4, 1.0, 5.6, 1.0, ech=False)
+    tas(B, m, .4, .4, 1.6, 1.4, 1); concasseur(B, M, -.6, -3.4, 0, [((2.6, -3.4, 2.0), (5.0, -4.6, 3.0))]); tas(B, m, 5.2, -5.2, 1.9, 2.1, 2); pelle(B, M, -4.2, -1.0, 1, .8); tombereau(B, M, -3.6, -6.4, 0, m)
+
+
+def qsilica(B, M, rng):   # sable de silice : pelle au pied du front, crible, trois cônes, camion
+    m = m_(M, 'silice', (.80, .745, .61), .15, .6); site(B, M, m_(M, 'silices', (.72, .64, .48), .2, .6), 103, gradins(103, (1.2, 2.4, 3.6))); concasseur(B, M, .6, 1.6, 0, [((3.8, 1.6, 2.0), (6.0, -.8, 3.4)), ((.6, .5, 1.6), (.4, -2.8, 3.1))], M.t_bleu); tas(B, m, 6.0, -1.7, 1.75, 2.2, 1); tas(B, m, .4, -3.8, 2.1, 2.2, 2); pelle(B, M, -4.0, -.8, 1, .8); U.camion(B, M, .4, -6.1, 0, M.t_gris, M.caisses[0], 5.0, 'benne'); chargeuse(B, M, -4.4, -4.6, 0, None, m)
+
+
+def qclay(B, M, rng):   # argile : front ocre, séchoir ouvert où l'argile mûrit, pelle, briques empilées
+    m = m_(M, 'argile', (.345, .165, .078), .3, .6); site(B, M, m_(M, 'argiles', (.315, .175, .095), .3, .6), 109, gradins(109, (1.1, 2.3, 3.4))); x0, x1, y0, y1, h = 0.6, 7.2, 2.4, 6.9, 3.8; U.murs(B, M, M.bardage6, x0, x1, y1 - .2, y1, h); [B.barre(M.bois5, (x, y0 + .15, 0), (x, y0 + .15, h), .24) for x in (.8, 2.9, 5.0, 7.0)]; [B.barre(M.bois5, (7.0, y, 0), (7.0, y, h), .22) for y in (4.6,)]; U.pignon(B, M, M.bardage6, x0, x1, y0, y1, h, 1.4, 'x', M.tuile6); tas(B, m, 3.6, 4.6, 1.9, 1.7, 2)
+    pelle(B, M, -3.4, -.6, 1, .82); tombereau(B, M, 1.6, -1.6, 0, m); tas(B, m, -4.6, -5.2, 2.0, 1.8, 4); [B.cub(M.br_o, 2.2 + 1.5 * i, 3.4 + 1.5 * i, -5.9, -4.8, .08, 1.15 - .3 * (i == 2)) for i in range(3)]; arbres(B, M, rng, [(6.9, -.6, 0, .55)])
+
+
+def mnicr(B, M, rng):   # nickel et chrome : deux minerais, concasseur, pelle
+    a, b = m_(M, 'nickel', (.155, .195, .115)), m_(M, 'chrome', (.085, .085, .095)); site(B, M, m_(M, 'nickels', (.245, .155, .10)), 113, gradins(113)); concasseur(B, M, .6, 2.0, 0, [((3.8, 2.0, 2.0), (6.0, -.4, 3.2)), ((.6, .9, 1.6), (.2, -2.4, 3.0))]); tas(B, a, 5.9, -1.4, 1.8, 2.2, 1); tas(B, b, .1, -3.4, 2.0, 2.2, 2); pelle(B, M, -4.0, -.8, 1, .8); tombereau(B, M, 4.2, -5.5, 0, a); tas(B, a, -4.6, -4.8, 1.7, 1.5, 3)
+
+
+def mbauxite(B, M, rng):   # bauxite : latérite rouge, trommel laveur, bassin de boues
+    m = m_(M, 'bauxite', (.30, .092, .042)); site(B, M, m_(M, 'bauxites', (.30, .125, .066)), 127, gradins(127, (1.2, 2.5, 3.8))); U.cylh(B, M.t_bleu, (-.6, 2.4, 2.6), (3.6, 2.4, 2.2), .95, 24); [B.barre(M.acier, (x, y, 0), (x, y, 1.8), .18) for x in (-.4, 1.5, 3.4) for y in (1.5, 3.3)]; tapis(B, M, (-3.6, 1.8, .8), (-.6, 2.4, 3.3), .7, (.5,)); tapis(B, M, (3.6, 2.4, 1.8), (6.0, .2, 3.0), .7, (.55,)); tas(B, m, 6.0, -.8, 1.75, 2.0, 1)
+    bassin(B, M, .4, 6.6, -6.8, -3.6, M.boue_r); pelle(B, M, -4.0, -1.0, 1, .8); tombereau(B, M, -3.4, -5.0, 0, m)
+
+
+# ------------------------------------------------------------------------------------------------ bassins, puits, forêt
+def mlithium(B, M, rng):   # saumure de lithium : bassins d'évaporation du bleu au jaune, station de pompage, sel blanc
+    site(B, M, m_(M, 'lithiums', (.56, .51, .42), .2, .6), 131, None, .05); E = [S('lit%d' % i, c, .08, bevel=0) for i, c in enumerate(((.045, .23, .29), (.07, .32, .32), (.20, .42, .30), (.50, .50, .17)))]; P = ((-7.0, -.4, 1.8, 7.0), (-7.0, -.4, -3.0, 1.4), (.0, 5.2, -3.0, 1.4), (-7.0, -.4, -7.0, -3.4)); [bassin(B, M, *p, E[i], .3, .3, m_(M, 'digue', (.66, .62, .54), .2, .6)) for i, p in enumerate(P)]
+    bati(B, M, rng, 1.0, 5.6, 3.4, 6.9, 3.2, M.t_clair, None, .8); U.cuve(B, M, 6.7, 2.4, 2.8, .85, M.galva, False); U.conduite(B, M.galva, [(.2, 4.4, .55), (1.0, 4.4, .55)], .13); U.conduite(B, M.galva, [(5.8, 1.6, .5), (5.8, -4.0, .5), (.2, -4.0, .5)], .11); w = m_(M, 'sel', (.84, .83, .80), .1, .4); tas(B, w, 2.6, -5.6, 1.6, 1.6, 1); tas(B, w, 5.4, -5.8, 1.3, 1.2, 2)
+
+
+def qsalt(B, M, rng):   # salins : tables salantes, montagne de sel et tapis, chargeuse
+    w = m_(M, 'sel', (.84, .83, .80), .1, .4); site(B, M, m_(M, 'sels', (.62, .57, .49), .25, .6), 137, None, .05); E = [S('sal%d' % i, c, .07, bevel=0) for i, c in enumerate(((.42, .30, .28), (.30, .34, .36), (.50, .40, .37)))]; [bassin(B, M, x, x + 4.6, -7.0, -2.6, E[i], .24, .22, m_(M, 'digue', (.66, .62, .54), .2, .6)) for i, x in enumerate((-7.2, -2.4, 2.4))]
+    tas(B, w, -3.0, 3.2, 4.0, 4.3, 1, 40, 12); tapis(B, M, (3.0, 1.0, .9), (-2.4, 2.9, 5.2), .8, (.3, .62)); chargeuse(B, M, 5.6, .8, 2, None, w); bati(B, M, rng, 3.2, 7.2, 3.6, 6.9, 3.2, M.bardage6, M.tuile6, 1.2)
+
+
+def well(B, M, rng):   # puits de pétrole : pompe à balancier, deux bacs dans leur cuvette, réchauffeur
+    site(B, M, m_(M, 'petroles', (.33, .295, .24), .35, .8), 139, None, .04); g = M.vert_p; B.cub(M.beton, -6.6, 2.6, 1.6, 4.4, 0, .4); y = 3.0
+    for s in (-.7, .7): B.barre(g, (-2.6, y + s, .4), (-1.7, y + s * .4, 5.2), .24); B.barre(g, (-.6, y + s, .4), (-1.5, y + s * .4, 5.2), .24); B.barre(g, (-2.2, y + s * .75, 2.4), (-1.05, y + s * .75, 2.4), .14)
+    a, b = V((-5.6, y, 6.0)), V((1.0, y, 5.0)); d = (b - a).normalized(); n = V((0, 0, 1)); B.cub(g, -1.9, -1.3, y - .35, y + .35, 5.1, 5.5); [B.barre(g, a + n * k, b + n * k, .30) for k in (-.12, .22)]
+    c = V((-5.7, y, 6.0)); arc = [c + V((-1.0 * math.cos(t), 0, 1.55 * math.sin(t))) for t in [(-1.0 + 2.0 * i / 8) for i in range(9)]]; [B.barre(g, p, q, .44) for p, q in zip(arc, arc[1:])]; [B.barre(g, a, p, .15) for p in (arc[0], arc[4], arc[8])]; B.barre(M.noir, (-6.6, y, 5.9), (-6.6, y, 1.5), .07); B.cyl(M.rouge, -6.6, y, 0, 1.3, .26, 14); B.barre(M.rouge, (-7.1, y, .9), (-6.1, y, .9), .2)
+    B.cub(M.gris_f, .4, 2.3, y - .75, y + .75, .4, 1.9); [(B.barre(M.jaune, (1.3, y + s * .95, 1.6), (.4, y + s * .95, 2.6), .38), B.barre(g, (.6, y + s * .8, 2.3), (.95, y + s * .4, 4.95), .15), B.cub(M.jaune, -.35, .5, y + s * .95 - .12, y + s * .95 + .12, 2.2, 3.4)) for s in (-1, 1)]; B.cub(M.t_bleu, 2.7, 4.2, y - .6, y + .6, .1, 1.5)
+    bassin(B, M, -.6, 7.2, -6.8, -1.8, M.beton, .06, .22); [U.cuve(B, M, x, -4.3, 3.8, 1.55, M.blanc, i == 0) for i, x in enumerate((1.5, 5.1))]; U.conduite(B, M.galva, [(-6.6, 2.4, .4), (-6.6, -.6, .4), (1.4, -.6, .4), (1.4, -2.8, .4)], .13); U.cylh(B, M.galva, (-6.0, -3.6, 1.2), (-2.6, -3.6, 1.2), .72, 24); [B.cub(M.beton, x - .2, x + .2, -4.2, -3.0, 0, .7) for x in (-5.2, -3.4)]; U.chem_acier(B, M, -5.4, -3.6, 4.2, .16, 1.8, True, None, False); U.fourgon(B, M, -3.9, -6.3, 0)
+
+
+def gwell(B, M, rng):   # puits de gaz : tête de puits, séparateurs, tour de déshydratation, armoires, clôture
+    site(B, M, m_(M, 'gazs', (.44, .415, .37), .3, .9), 149, None, .04); B.cub(M.beton, -6.6, -3.0, 2.2, 5.8, 0, .3); x, y = -4.8, 4.0; B.cyl(M.rouge, x, y, .3, 3.4, .22, 16); [B.cyl(M.galva, x, y, z, z + .16, .42, 16) for z in (.6, 1.3, 2.1, 2.9)]; [(B.barre(M.rouge, (x - 1.1, y, z), (x + 1.1, y, z), .24), [(B.cyl(M.galva, x + s, y, z - .24, z + .24, .2, 12), U.cylh(B, M.jaune, (x + s, y - .5, z), (x + s, y - .42, z), .32, 16), B.barre(M.jaune, (x + s, y - .45, z), (x + s, y, z), .07)) for s in (-.9, .9)]) for z in (1.75, 2.6)]; B.cyl(M.jaune, x, y, 3.4, 3.5, .36, 16)
+    for i, yy in enumerate((5.4, 3.4)): U.cylh(B, M.blanc, (.2, yy, 1.7), (5.6, yy, 1.7), .78, 28, .4); [B.cub(M.beton, xx - .22, xx + .22, yy - .7, yy + .7, 0, 1.05) for xx in (1.3, 4.5)]; B.cyl(M.galva, 2.9, yy, 2.4, 3.2, .18, 12)
+    U.conduite(B, M.galva, [(-3.7, 4.0, 1.75), (-1.4, 4.0, 1.75), (-1.4, 5.4, 1.75), (-.2, 5.4, 1.75)], .15); U.conduite(B, M.jaune, [(6.0, 3.4, 1.7), (6.9, 3.4, 1.7), (6.9, -1.4, .6), (4.6, -1.4, .6)], .15)
+    B.cyl(M.blanc, 3.6, -1.6, .4, 6.8, .62, 24); B.lathe(M.blanc, 3.6, -1.6, [(.62, 6.8), (.42, 7.15), (.05, 7.3)], 24, closed=False); B.cyl(M.beton, 3.6, -1.6, 0, .4, .95, 24); U.echelle(B, M.jaune, 4.3, -1.9, .4, 6.6); [B.cyl(M.galva, 3.6, -1.6, z, z + .1, .8, 20) for z in (2.4, 4.6)]; U.cuve(B, M, -.6, -1.6, 3.0, 1.15, M.blanc, False)
+    B.cub(M.t_vert6, -6.8, -3.0, -3.2, -1.0, .15, 2.7); F = U.FY(-3.2, -6.8); U.porte(B, M, F, 1.0, .9, 2.0, M.t_anth, False); U.boite_f(B, M.grille, F, 2.1, 3.4, 1.0, 2.0, -.03, .02); U.fourgon(B, M, 1.6, -5.2, 0); [U.cloture(B, M, p, q, 2.0) for p, q in (((-7.5, -7.2), (-1.4, -7.2)), ((4.6, -7.2), (7.5, -7.2)), ((7.5, -7.2), (7.5, 7.4)))]
+
+
+def logging(B, M, rng):   # scierie forestière : hangar ouvert, piles de grumes, planches, chargeur à grumes, sciure
+    site(B, M, m_(M, 'scierie', (.30, .22, .135), .4), 151, None, .06); bt = S('bout_g', (.62, .43, .235), .85, bevel=0); ec = L.mat_bois('ecorce6', (.20, .125, .075), (.13, .08, .05), 1.0); ec2 = L.mat_bois('ecorce6b', (.28, .18, .105), (.19, .12, .075), 1.0)
+    def grumes(x, y, l, n, ax=0):
+        for j in range(n):
+            for i in range(n - j):
+                r = .36 * rng.uniform(.86, 1.08); o = (i + j / 2 - (n - 1) / 2) * .78; z = .38 + j * .66; q0, q1 = ((x - l / 2 + rng.uniform(-.2, .2), y + o, z), (x + l / 2 + rng.uniform(-.2, .2), y + o, z)) if not ax else ((x + o, y - l / 2 + rng.uniform(-.2, .2), z), (x + o, y + l / 2 + rng.uniform(-.2, .2), z)); U.cylh(B, rng.choice((ec, ec2)), q0, q1, r, 12); d = (V(q1) - V(q0)).normalized() * .012; U.cylh(B, bt, V(q0) - d, V(q0), r * .93, 12); U.cylh(B, bt, V(q1), V(q1) + d, r * .93, 12)
+    x0, x1, y0, y1, h = -7.0, 1.4, 1.8, 6.9, 4.0; U.murs(B, M, M.bardage6, x0, x1, y1 - .2, y1, h); B.cub(M.bardage6, x0 + .01, x0 + .2, y0, y1 - .21, 0, h - .02); [B.barre(M.bois5, (x, y0 + .15, 0), (x, y0 + .15, h), .26) for x in (-6.8, -4.1, -1.4, 1.2)]; B.barre(M.bois5, (x0, y0 + .15, h - .12), (x1, y0 + .15, h - .12), .24); B.barre(M.bois5, (1.2, 4.4, 0), (1.2, 4.4, h), .24); U.pignon(B, M, M.bardage6, x0, x1, y0, y1, h, 1.6, 'x')
+    B.cub(M.acier, -5.6, .2, 3.4, 4.3, .5, .8); U.cylh(B, ec2, (-4.6, 3.85, 1.18), (-1.0, 3.85, 1.18), .36, 14); B.cub(M.jaune, -2.6, -1.9, 3.0, 4.7, .8, 2.7); [B.cub(M.bois5, 3.2 + 2.2 * i, 5.0 + 2.2 * i, 3.4, 6.8, .2 + .42 * j, .54 + .42 * j) for i in range(2) for j in range(4 - i)]; [B.cub(M.gris_f, 3.2 + 2.2 * i, 5.0 + 2.2 * i, y, y + .2, 0, .2) for i in range(2) for y in (3.8, 6.0)]
+    grumes(-4.2, -2.0, 5.4, 4); grumes(-3.6, -5.6, 5.0, 4); grumes(5.8, -.6, 4.2, 3, 1); q = Loc(B, 1.6, -4.0, 1); chargeuse(B, M, 1.7, -3.8, 1, M.orange5); tas(B, m_(M, 'sciure', (.66, .49, .29), .15, .5), 5.2, -5.2, 1.7, 1.5, 3); None
+
+
+LOTS = {k: (1, 1, f, 560) for k, f in (('fer', miron), ('charbon', mcoal), ('cuivre', mcopper), ('or', mgold), ('zinc', mzinc), ('graphite', mgraphite), ('potasse', mpotash), ('phosphate', mphos), ('gravier', qgravel), ('gravier_c', gravier_c), ('calcaire', qlime), ('silice', qsilica), ('argile', qclay), ('nickel', mnicr), ('bauxite', mbauxite), ('lithium', mlithium), ('sel', qsalt), ('petrole', well), ('gaz', gwell), ('scierie', logging))}
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(); ap.add_argument('--id', default=''); ap.add_argument('--ppc', type=int, default=0); ap.add_argument('--samples', type=int, default=40); ap.add_argument('--out', default='/tmp/mines'); a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); U.CAT.update(LOTS); base = U.matieres
+    def mat6():
+        M = W6.plus(base()); M.t_vert6 = U.mat_tole('t_vert6', (.13, .25, .19), salete=.45); M.rouille6 = C.mat_metal('rouil6', (.19, .085, .05), .8, bruit=.5); M.acier_v = C.mat_metal('aciv6', (.065, .11, .095), .55, bruit=.3); M.acier_b = C.mat_metal('acib6', (.095, .14, .19), .5, bruit=.3); M.vert_p = S('vertp6', (.06, .17, .13), .5)
+        M.bardage6 = L.mat_lames('bard6m', (.30, .20, .125), (.22, .145, .09), .2); M.tuile6 = L.mat_tuiles('tuile6m', (.46, .20, .11), (.34, .14, .08), (.12, .06, .04), .34, .24); M.boue = S('boue6', (.33, .29, .22), .2, bevel=0); M.boue_r = S('boue6r', (.36, .125, .065), .15, bevel=0); return M
+    U.matieres = mat6
+    for i in (a.id.split(',') if a.id else list(LOTS)):
+        try: U.rendre(i, a.ppc, a.samples, a.out)
+        except Exception as e:
+            import traceback; print('ERREUR', i, repr(e)); traceback.print_exc()
