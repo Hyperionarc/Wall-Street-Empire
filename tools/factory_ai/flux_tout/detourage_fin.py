@@ -29,8 +29,9 @@ def detourer(brut, gab_rgba, haut=70, cote=3):
     ciel = (yy < sommet[None, :]) & (yy >= sommet[None, :] - haut) & (yy < bas_dalle - 0.12 * larg) & ga.any(0)[None, :]
     fins = ga & ~ndi.binary_opening(ga, structure=np.ones((9, 9))); fins = ndi.binary_dilation(fins, iterations=6)
     zone = ndi.binary_dilation(ga, iterations=cote) | ciel | (fins & (yy < bas_dalle))
-    k = rgb.mean(-1) / np.maximum(1, bg.mean(-1)); g = rgb.mean(-1); ec = np.sqrt(np.maximum(0, ndi.uniform_filter(g * g, 7) - ndi.uniform_filter(g, 7) ** 2))
-    portee = (np.abs(rgb - k[..., None] * bg).max(-1) < 9) & (k > 0.55) & (k < 0.985) & (ec < 5); portee = ndi.binary_dilation(ndi.binary_opening(portee, iterations=2), iterations=5)      # ombre portée sur le fond : gris du fond assombri, sans matière
+    haut_voisin = ndi.minimum_filter1d(sommet, 2 * int(0.15 * larg) + 1); pied = sommet > haut_voisin + 60 + 0.1 * larg                    # colonnes au pied d'un mur plus haut : c'est là que tombe l'ombre du bâtiment, jamais sur le toit principal
+    g = rgb.mean(-1); ec = np.sqrt(np.maximum(0, ndi.uniform_filter(g * g, 9) - ndi.uniform_filter(g, 9) ** 2))
+    portee = ndi.binary_dilation(ndi.binary_opening((g < 0.93 * bg.mean(-1)) & (ec < 4) & ~ga, iterations=3), iterations=8) & pied[None, :]   # grande plage lisse plus sombre que le fond = ombre portée
     voile = ciel & (portee | ~ndi.binary_dilation(d > 26, iterations=3)); doux = np.where(voile, 0, doux)        # ciel : une ombre ou un voile diffus peint sur le fond n'est pas un objet
     fort = plein | ((doux > 0.35) & zone); lab, n = ndi.label(fort, structure=np.ones((3, 3)))
     if n:                                                                                          # seulement ce qui touche le corps du bâtiment (plus de balise flottante ni de poussière)
@@ -40,6 +41,8 @@ def detourer(brut, gab_rgba, haut=70, cote=3):
     # couronne hors gabarit sur les côtés et en bas : l'ombre au sol (grise, peu colorée) n'est pas du bâtiment
     ch = rgb.max(-1) - rgb.min(-1); ombre = zone & ~ga & ~ciel & ~fins & (ch < 22); al[ombre] = 0
     lisse = ndi.gaussian_filter(al, 0.6); al = np.where(plein, 1.0, np.where(fins | ciel, al, lisse)); al[al < 0.06] = 0
+    creux, nc = ndi.label(al < 0.5); tc = np.bincount(creux.ravel()); petits = np.isin(creux, np.nonzero(tc < 260)[0]) & (creux > 0) & ndi.binary_fill_holes(al >= 0.5)      # petits trous du gris du fond dans un climatiseur ou une corniche
+    al[petits] = 1.0; plein = plein | petits
     a = np.maximum(al, 0.25)[..., None]; net = np.where(plein[..., None], rgb, (rgb - (1 - a) * bg) / a)                    # couleur débarrassée du gris du fond
     return Image.fromarray(np.dstack([net.clip(0, 255), al * 255]).astype(np.uint8), 'RGBA'), al > 0.5
 
