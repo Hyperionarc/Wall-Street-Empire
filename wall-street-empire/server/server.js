@@ -33,7 +33,7 @@ function cityFile() {
 }
 // Images du rendu amélioré (/assets/...) : LISTE BLANCHE stricte. Un seul niveau de dossier parmi ASSET_DIRS, un nom de fichier sans « / », extension png, webp, jpg ou json ; tout le reste (traversée « .. », « %2e », autres dossiers, listage) répond 404.
 // Dossiers servis : tuiles de sol AAA (v1 et v2), sprites Blender, sprites FLUX retenus, chantier naval v2. Les sprites de la ville vivante (humains_v2, 47 Mo) ne sont pas servis en ligne.
-const ASSET_RE = /^\/assets\/(terrain_aaa|terrain_aaa_v2|batiments_aaa|batiments_flux|chantier_naval_v2)\/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*)\.(webp|png|jpg|json)$/;
+const ASSET_RE = /^\/assets\/(terrain_aaa|terrain_aaa_v2|batiments_aaa|batiments_flux|chantier_naval_v2|mall_v3)\/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*)\.(webp|png|jpg|json)$/;
 const ASSET_TYPES = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', json: 'application/json; charset=utf-8' };
 const ASSETS = path.join(ROOT, 'assets');
 function serveAsset(req, res, u) {

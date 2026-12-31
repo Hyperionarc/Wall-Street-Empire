@@ -13,6 +13,7 @@ COPY assets/terrain_aaa_v2 assets/terrain_aaa_v2/
 COPY assets/batiments_aaa assets/batiments_aaa/
 COPY assets/batiments_flux assets/batiments_flux/
 COPY assets/chantier_naval_v2 assets/chantier_naval_v2/
+COPY assets/mall_v3 assets/mall_v3/
 ENV NODE_ENV=production PORT=8080
 EXPOSE 8080
 USER node

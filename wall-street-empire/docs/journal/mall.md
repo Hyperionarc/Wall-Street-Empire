@@ -59,3 +59,8 @@ Conçu en propre : tout est dessiné par le code (isoP, quad, sbox, person : la 
 - La cellule choisie pour une boutique installée depuis le hall n'est pas sauvegardée (pour ne pas ajouter de clé) : après rechargement, ta boutique reprend une cellule « à toi » selon l'ordre fixe.
 - Escaliers mécaniques et ascenseur : décor animé, pas de parcours entre étages ; quelques visiteurs peuvent frôler une jardinière.
 - Pas de version nuit / éclairage selon l'heure.
+
+## Mall v3 : le hall en rendu 3D (31 décembre)
+- Décor : `tools/factory_ai/blender_mall_v3.py <sortie> decor|ferme|plans|marcheurs`, puis `mall_v3_planches.py <sortie> wall-street-empire/assets/mall_v3` (4 images webp servies + `mall_v3.json`, recopié dans la constante `MH3` du gabarit).
+- Jeu : `MH_IMG` charge les images (repli : ancien dessin) ; `mhBg3` pose enseignes et rideaux ; `mhScene3` dessine les visiteurs (planche 8 personnes × 8 caps × 7 images) et redessine par-dessus, selon la profondeur, les objets découpés ; `mhVivant` (marches) et `mhEau` (fontaine) animent le décor.
+- Limites relevées par l'audit (7/10) : bord du sol visible en bas à gauche, groupes serrés devant la fontaine et l'ascenseur, 6 poses de marche, eau du bassin peu lisible.

@@ -48,3 +48,9 @@ Reste à faire (lots suivants) :
 ## Note du responsable Vente aux commerces (branche `vente-commerces`)
 Commerce de quartier de la ville (pharmacie, boulangerie, café, restaurant, boutique de mode) : « Ouvrir » sur l'étiquette entre dans le commerce (fenêtre des magasins, lecture seule) au lieu
 d'ouvrir la fiche de l'immeuble ; la fiche reste accessible (« Racheter l'immeuble… ») et porte un bouton « Vendre ici ». L'étiquette ajoute « Vend : … · tes produits : N ». Aucun pop-up ajouté.
+
+## Usine : catalogue, commandes et messages (31 décembre)
+- « Possible tout de suite » (`facReco`) : uniquement ce que CETTE usine peut fabriquer sans autre bâtiment, matières achetées, au gain réel du jour (matières livrées, salaires, entretien, export et sa congestion). Le gain baisse ensuite si l'on inonde le marché (béton, verre).
+- Vue plein écran : au repos, seules les fiches d'information s'effacent ; avant, les commandes devenaient inertes après 3,2 s et le premier clic était perdu. Les messages passent devant l'image. Double-clic réparé.
+- Petit écran : la consigne « Prochaine étape » passe sous la trésorerie et la date, qu'elle écrasait.
+- Horloge : temps réel écoulé (au plus 1 s par image). Copie de secours de la sauvegarde (`_bak`) tous les 5 jours de jeu.
