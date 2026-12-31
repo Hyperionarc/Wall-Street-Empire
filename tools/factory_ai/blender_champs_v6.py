@@ -19,12 +19,12 @@ def mm(n, c, r=.9): return S(n, c, r, bevel=0)
 
 def palette():
     P = {'terre': U.mat_sol('ch_terre', (.175, .092, .038), .25, 1.0), 'terre_h': U.mat_sol('ch_terreh', (.13, .067, .028), .25, 1.0), 'terre_s': U.mat_sol('ch_terres', (.235, .150, .078), .3, 1.0), 'herbe': C.mat_gazon('ch_herbe', (.115, .175, .045), (.165, .235, .065)), 'paille_sol': U.mat_sol('ch_ps', (.36, .27, .135), .3, 1.0)}
-    T = {'lev': ((.10, .22, .035), (.17, .33, .055), (.24, .42, .08)), 'ble_v': ((.055, .13, .025), (.105, .23, .045), (.19, .34, .075)), 'ble_d': ((.33, .20, .055), (.52, .345, .10), (.68, .475, .165)), 'paille': ((.36, .26, .12), (.50, .38, .19), (.60, .48, .26)),
-         'colza_v': ((.05, .125, .03), (.09, .20, .05), (.15, .29, .075)), 'colza_f': ((.09, .19, .03), (.62, .50, .02), (.80, .66, .03)), 'colza_s': ((.20, .13, .06), (.32, .22, .10), (.42, .31, .15)), 'mais_v': ((.045, .115, .02), (.085, .20, .035), (.16, .31, .06)), 'mais_s': ((.26, .175, .07), (.42, .30, .13), (.56, .43, .21)),
+    T = {'lev': ((.10, .22, .035), (.17, .33, .055), (.24, .42, .08)), 'ble_v': ((.055, .13, .025), (.105, .23, .045), (.19, .34, .075)), 'ble_d': ((.60, .385, .10), (.87, .59, .175), (.90, .68, .27)), 'paille': ((.36, .26, .12), (.50, .38, .19), (.60, .48, .26)),
+         'colza_v': ((.05, .125, .03), (.09, .20, .05), (.15, .29, .075)), 'colza_f': ((.09, .19, .03), (.62, .50, .02), (.80, .66, .03)), 'colza_s': ((.36, .27, .115), (.55, .43, .20), (.68, .55, .29)), 'mais_v': ((.045, .115, .02), (.085, .20, .035), (.16, .31, .06)), 'mais_s': ((.26, .175, .07), (.42, .30, .13), (.56, .43, .21)),
          'coton_v': ((.05, .12, .03), (.09, .19, .045), (.15, .27, .07)), 'coton_o': ((.12, .115, .05), (.20, .17, .08), (.28, .23, .11)), 'canne': ((.06, .135, .03), (.12, .25, .045), (.22, .37, .08)), 'vigne': ((.05, .125, .025), (.09, .21, .035), (.17, .32, .055)), 'vigne_a': ((.30, .07, .02), (.52, .22, .03), (.62, .40, .06)), 'trefle': ((.075, .15, .035), (.12, .22, .05), (.18, .29, .075))}
-    LUM = {'lev': 1.5, 'ble_v': 1.75, 'ble_d': 1.35, 'colza_v': 1.7, 'colza_f': .82, 'colza_s': 1.35, 'mais_v': 1.8, 'mais_s': 1.35, 'coton_v': 1.6, 'coton_o': 1.35, 'canne': 1.5, 'vigne': 1.6, 'vigne_a': 1.2}
+    LUM = {'lev': 1.5, 'ble_v': 1.75, 'ble_d': 1.0, 'colza_v': 1.7, 'colza_f': .82, 'colza_s': 1.35, 'mais_v': 1.8, 'mais_s': 1.35, 'coton_v': 1.6, 'coton_o': 1.35, 'canne': 1.5, 'vigne': 1.6, 'vigne_a': 1.2}
     for k, c in T.items(): P[k] = [mm('ch_%s%d' % (k, i), tuple(min(.9, v * LUM.get(k, 1)) for v in q)) for i, q in enumerate(c)]
-    P['tige'] = mm('ch_tige', (.16, .20, .06)); P['bois'] = mm('ch_bois', (.115, .080, .055)); P['pieu'] = mm('ch_pieu', (.30, .25, .19)); P['fil'] = mm('ch_fil', (.35, .36, .37), .5); P['coton'] = mm('ch_coton', (.86, .85, .80)); P['raisin'] = mm('ch_raisin', (.075, .025, .085), .45); P['epi'] = mm('ch_epi', (.62, .40, .06)); P['fleche'] = mm('ch_fleche', (.44, .33, .15)); return P
+    P['tige'] = mm('ch_tige', (.16, .20, .06)); P['bois'] = mm('ch_bois', (.115, .080, .055)); P['pieu'] = mm('ch_pieu', (.30, .25, .19)); P['fil'] = mm('ch_fil', (.35, .36, .37), .5); P['coton'] = mm('ch_coton', (.95, .94, .90)); P['raisin'] = mm('ch_raisin', (.13, .035, .15), .45); P['epi'] = mm('ch_epi', (.62, .40, .06)); P['fleche'] = mm('ch_fleche', (.44, .33, .15)); return P
 
 
 def brin(B, m, x, y, z0, h, l, a, pen, k=0.0):
@@ -77,7 +77,7 @@ def coton(ouvert):
         terre(B, P['terre_s']); T = P['coton_o' if ouvert else 'coton_v']
         for x, y, i, j in rangs(1.0, .5, r, .25, .05):
             VG.feuillage(B, T, (x, y, .50), (.36, .38, .44), 20 if not ouvert else 15, .13, r, .45); B.barre(P['bois'], (x, y, 0), (x, y, .75), .035)
-            for _ in range(5 if ouvert else 0): a = r.uniform(0, 6.28); z = r.uniform(.38, 1.0); q = .36 * math.sqrt(max(.1, 1 - ((z - .5) / .56) ** 2)); B.sphere(P['coton'], x + q * math.cos(a), y + q * math.sin(a), z, r.uniform(.075, .11), 6)
+            for _ in range(9 if ouvert else 0): a = r.uniform(0, 6.28); z = r.uniform(.45, 1.02); q = .38 * math.sqrt(max(.1, 1 - ((z - .5) / .56) ** 2)); B.sphere(P['coton'], x + q * math.cos(a), y + q * math.sin(a), z, r.uniform(.115, .165), 6)
     return f
 
 
@@ -102,7 +102,8 @@ def vigne(etat):
                 if etat != 'hiver':
                     for u in (-.38, 0, .38): VG.feuillage(B, P['vigne_a' if etat == 'automne' else 'vigne'], (x + u, y, 1.28), (.36, .30, .62), 30 if etat != 'automne' else 20, .15, r, .35, .3)
                     if etat == 'mur':
-                        for _ in range(4): u = x + r.uniform(-.5, .5); [B.sphere(P['raisin'], u + r.uniform(-.05, .05), y + s * .27, .84 - .07 * q, .085 - .015 * q, 6) for q in range(3) for s in (-1,)]
+                        for _ in range(5): u = x + r.uniform(-.55, .55); zz = r.uniform(.88, 1.35); [B.sphere(P['raisin'], u + r.uniform(-.05, .05), y - .40, zz - .10 * q, .125 - .025 * q, 6) for q in range(3)]
+                        VG.feuillage(B, P['vigne_a'], (x + r.uniform(-.4, .4), y - .05, 1.55), (.40, .30, .35), 5, .15, r, .35, .3)
     return f
 
 
@@ -185,6 +186,17 @@ def chai(B, M, rng):   # domaine viticole : chai de pierre à tuiles, porche vo�
     U.arbre(B, M, 6.4, -5.6, 4.6, 1.3, rng); [U.buisson(B, M, x, -6.9, .5, rng) for x in (-6.6, -5.4, 2.4, 3.6)]
 
 
+def hangar(B, M, rng):   # annexe : hangar agricole ouvert (poteaux de bois, toit de tôle), balles rondes à l'abri, remorque de paille, cuve à eau
+    murets(M); cour(B, M, 8, 8); U.bande(B, M.grav6, -7.4, 7.4, -7.4, 6.9); x0, x1, y0, y1, h = -6.8, 5.6, .2, 6.6, 4.3
+    U.murs(B, M, M.bardage, x0, x1, y1 - .2, y1, h); [B.barre(M.bois5, (x, y, 0), (x, y, h), .24) for x in (-6.6, -2.6, 1.4, 5.4) for y in (.4,)]; B.barre(M.bois5, (x0, .4, h - .1), (x1, .4, h - .1), .22); B.cub(M.bardage, x1 - .2, x1 - .01, 3.2, y1 - .21, 0, h - .02); B.cub(M.bardage, x0 + .01, x0 + .2, .2, y1 - .21, 0, h - .02)
+    U.pignon(B, M, M.bardage, x0, x1, y0, y1, h, 1.7, 'x')
+    for c in range(2):
+        for k in range(6 - c): botte(B, M.paille6, -5.7 + k * 1.4 + .7 * c, 2.6, 1.32 * c)
+    B.cub(M.bois5, -5.6, -1.4, -4.6, -2.7, .75, .95); [B.barre(M.bois5, (x, y, .95), (x, y, 1.9), .1) for x in (-5.5, -1.5) for y in (-4.5, -2.8)]; [U.cylh(B, M.noir, (x, y - .12, .42), (x, y + .12, .42), .42, 16) for x in (-4.6, -2.4) for y in (-4.65, -2.65)]; B.barre(M.acier, (-1.4, -3.65, .8), (.1, -3.65, .5), .12)
+    [B.cub(M.paille6, -5.4 + i * 1.3, -4.2 + i * 1.3, -4.4, -2.9, .96 + .62 * j, 1.55 + .62 * j) for i in range(3) for j in range(2)]
+    U.cuve(B, M, 4.6, -3.6, 2.2, 1.0, M.galva, False); [U.buisson(B, M, x, -6.9, .5, rng) for x in (-6.4, 6.2)]
+
+
 def sechoir(B, M, rng):   # séchoir à latex : bâtiment de bois ajouré, toit de tôle, cuves de coagulation, feuilles qui sèchent
     murets(M); cour(B, M, 8, 8); U.bande(B, M.grav6, -7.4, 7.4, -7.4, 1.2); x0, x1, y0, y1, h = -6.8, 4.2, .4, 6.6, 4.2; U.murs(B, M, M.bardage, x0, x1, y0, y1, h, M.beton, .7); U.pignon(B, M, M.bardage, x0, x1, y0, y1, h, 1.9, 'x'); F = U.FY(y0, x0); portail(B, M, F, 5.5, 2.6, 3.0)
     for u in (1.6, 3.2, 8.0, 9.6): [U.boite_f(B, M.noir, F, u - .55, u + .55, z, z + .16, -.02, .05) for z in (1.5, 1.85, 2.2, 2.55, 2.9)]
@@ -232,7 +244,7 @@ def algues(B, M, rng):   # ferme d'algues 3×3 : quatre bassins à roue, serre d
     U.massif(B, M, rng, -21, 3, 1.6, 2.9, 0); U.massif(B, M, rng, 21.0, 22.4, 2, 16, 4)
 
 
-LOTS = {'corps': (1, 1, corps, 560), 'chai': (1, 1, chai, 560), 'sechoir': (1, 1, sechoir, 560), 'bergerie': (2, 2, bergerie, 430), 'algues': (3, 3, algues, 350)}
+LOTS = {'hangar': (1, 1, hangar, 560), 'corps': (1, 1, corps, 560), 'chai': (1, 1, chai, 560), 'sechoir': (1, 1, sechoir, 560), 'bergerie': (2, 2, bergerie, 430), 'algues': (3, 3, algues, 350)}
 
 
 HAUTES = ('ble_vert', 'ble_mur', 'colza_vert', 'colza_fleur', 'colza_sec', 'mais_vert', 'mais_sec', 'canne', 'coton_mur', 'vigne_ete', 'vigne_mur', 'vigne_aut')   # + variante « _b » : case en lisière avant, flancs au soleil
