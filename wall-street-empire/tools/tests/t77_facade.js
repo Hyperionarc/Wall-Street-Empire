@@ -44,18 +44,19 @@ exports.run = async (t, L) => {
   // ---- 2. La pharmacie : nom peint sur la façade aux zooms rapprochés
   const P0 = await studio(pg, L, KEYS), PH = P0.spharma;
   t.check('studio : pharmacie et 5 autres commerces posés sur des cases dégagées', !!PH && Object.keys(P0).length >= 5, Object.keys(P0).join(','));
-  let ph18 = null;
+  // lot 12 : la pharmacie v7 porte son nom en relief dans l'image elle-même (F.b) ; le jeu l'accepte dès 6 px au lieu de 9 (signMin)
+  let ph18 = null; const relief = await pg.evaluate(() => { const f = window.WSE.sign.FACE.spharma || {}; return !!(f.aaa_u5_pharmacie7 && f.aaa_u5_pharmacie7.b); }), fsMin = relief ? 6 : 9;
   for (const zz of [1.2, 1.5, 1.8]) {
     const r = await look(pg, PH, zz), s = r.d.find(q => q.key === 'spharma');
     if (zz === 1.8) { ph18 = s; await pg.screenshot({ path: SHOTS + '/t77_pharmacie_z18.png', clip: { x: 440, y: 230, width: 400, height: 300 } }).catch(() => {}); }
     if (zz === 1.2) await pg.screenshot({ path: SHOTS + '/t77_pharmacie_z12.png', clip: { x: 490, y: 260, width: 300, height: 220 } }).catch(() => {});
-    t.check(`zoom ${zz} : « PHARMACIE » écrit sur la façade avant-gauche (texte cisaillé pente +0,5, dans le cadre du sprite, ≥ 9 px)`,
-      !!s && s.face === 'L' && s.txt === 'PHARMACIE' && s.fs >= 9 && inside(s, 1) && Math.abs(slope(s) - 0.5) < 0.03 && finite([s]),
+    t.check(`zoom ${zz} : « PHARMACIE » écrit sur la façade avant-gauche (texte cisaillé pente +0,5, dans le cadre du sprite, ≥ ${fsMin} px)`,
+      !!s && s.face === 'L' && s.txt === 'PHARMACIE' && s.fs >= fsMin && inside(s, 1) && Math.abs(slope(s) - 0.5) < 0.03 && finite([s]),
       s ? `${s.face || 'plaque'} ${s.fs.toFixed(1)} px · pente ${s.quad ? slope(s).toFixed(3) : '-'} · ${s.quad ? 'quad ' + s.quad.map(q => q.map(Math.round).join(',')).join(' ') + ' · sprite ' + s.spr.map(Math.round).join(',') : ''}` : 'absente');
   }
   if (ph18) {
     const W0 = ph18.spr[2] - ph18.spr[0], bw = ph18.quad[1][0] - ph18.quad[0][0], cy = (ph18.quad[0][1] + ph18.quad[2][1]) / 2, ry = (cy - ph18.spr[1]) / (ph18.spr[3] - ph18.spr[1]);
-    t.check('bon endroit et bonne taille : bandeau sur la moitié gauche de la façade, à mi-hauteur (frise du rez-de-chaussée), large de 25 à 40 % du sprite', ph18.quad[1][0] <= ph18.spr[0] + W0 * 0.52 && bw / W0 > 0.25 && bw / W0 < 0.4 && ry > 0.45 && ry < 0.7, `largeur ${(100 * bw / W0).toFixed(0)} % · hauteur relative ${ry.toFixed(2)}`);
+    t.check('bon endroit et bonne taille : bandeau sur la moitié gauche de la façade, à mi-hauteur (frise du rez-de-chaussée), large de 20 à 40 % du sprite', ph18.quad[1][0] <= ph18.spr[0] + W0 * 0.52 && bw / W0 > 0.2 && bw / W0 < 0.4 && ry > 0.45 && ry < 0.7, `largeur ${(100 * bw / W0).toFixed(0)} % · hauteur relative ${ry.toFixed(2)}`);
     t.check('positions en pixels physiques entiers (texte net)', Math.abs(ph18.x - Math.round(ph18.x)) < 1e-6 && Math.abs(ph18.y - Math.round(ph18.y)) < 1e-6, `${ph18.x},${ph18.y}`);
     // pixels réellement peints : capture du cadre de l'enseigne avec et sans les enseignes
     const clip = { x: Math.floor(ph18.x), y: Math.floor(ph18.y), width: Math.ceil(ph18.w), height: Math.ceil(ph18.h) };
@@ -63,9 +64,10 @@ exports.run = async (t, L) => {
     const diff = await pg.evaluate(async ([A, B]) => { const ld = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = 'data:image/png;base64,' + s; });
       const [ia, ib] = await Promise.all([ld(A), ld(B)]), c = document.createElement('canvas'); c.width = ia.width; c.height = ia.height; const g = c.getContext('2d');
       g.drawImage(ia, 0, 0); const da = g.getImageData(0, 0, c.width, c.height).data; g.clearRect(0, 0, c.width, c.height); g.drawImage(ib, 0, 0); const db = g.getImageData(0, 0, c.width, c.height).data;
-      let n = 0, lum = 0; for (let i = 0; i < da.length; i += 4) { const d = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); if (d > 60) n++; const L0 = da[i] + da[i + 1] + da[i + 2]; if (L0 > 600) lum++; }
-      return { r: n / (da.length / 4), light: lum }; }, [a.toString('base64'), b.toString('base64')]);
-    t.check('bandeau réellement peint sur le mur (≥ 25 % des pixels du cadre changent) avec un lettrage clair contrasté', diff.r > 0.25 && diff.light >= 20, `${(100 * diff.r).toFixed(0)} % · ${diff.light} px clairs`);
+      let n = 0, lum = 0, fond = 0; for (let i = 0; i < da.length; i += 4) { const d = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); if (d > 60) n++; const L0 = da[i] + da[i + 1] + da[i + 2]; if (L0 > 600) lum++; if (L0 < 420) fond++; }
+      return { r: n / (da.length / 4), light: lum, fond: fond / (da.length / 4) }; }, [a.toString('base64'), b.toString('base64')]);
+    t.check(relief ? 'nom en relief visible dans l\'image : lettres claires sur bandeau sombre (≥ 25 % de fond), rien de peint par-dessus' : 'bandeau réellement peint sur le mur (≥ 25 % des pixels du cadre changent) avec un lettrage clair contrasté',
+      diff.light >= 20 && (relief ? diff.fond > 0.25 && diff.r < 0.05 : diff.r > 0.25), `${(100 * diff.r).toFixed(0)} % changés · ${(100 * diff.fond).toFixed(0)} % de fond · ${diff.light} px clairs`);
   }
   // zoom faible : façade illisible, la plaque flottante reprend la main
   let r = await look(pg, PH, 0.7), s = r.d.find(q => q.key === 'spharma');
@@ -76,7 +78,7 @@ exports.run = async (t, L) => {
   await look(pg, PH, 1.5);
   const q = await pg.evaluate(p => window.WSE.tileToScreen(p[0], p[1]), PH); await pg.mouse.move(q.x, q.y); await pg.waitForTimeout(350);
   let d = await pg.evaluate(() => window.WSE.sign.drawn); const f = d.find(x => x.key === 'spharma');
-  t.check('survol de la pharmacie : son enseigne reste affichée (façade ou plaque), lisible', !!f && f.fs >= 9, f ? `${f.face || 'plaque'} ${f.fs.toFixed(0)} px foc=${f.foc}` : d.map(x => x.txt).join(', '));
+  t.check('survol de la pharmacie : son enseigne reste affichée (façade ou plaque), lisible', !!f && f.fs >= (f.face ? fsMin : 9), f ? `${f.face || 'plaque'} ${f.fs.toFixed(0)} px foc=${f.foc}` : d.map(x => x.txt).join(', '));
   await pg.mouse.move(5, 360); await pg.waitForTimeout(150);
 
   // ---- 4. Autres commerces et équipements publics

@@ -20,18 +20,19 @@ def diamant(im):
 def generer(root, ecrire_webp=True):
     d = os.path.join(root, 'assets', 'batiments_aaa'); out = {}
     if not os.path.isdir(d): return json.dumps(out)
+    lf = os.path.join(d, 'u5_losanges.json'); los = json.load(open(lf, encoding='utf-8')) if os.path.exists(lf) else {}   # repère exact de la case fourni par le rendu Blender {id: [x gauche, x droite, y du centre]} : la mesure sur l'image se trompe quand le sol n'atteint pas les coins (mines)
     for f in sorted(os.listdir(d)):
         if not (f.startswith('aaa_') and f.endswith('.png')): continue
         pid = f[4:-4]; p = os.path.join(d, f); w = os.path.join(d, 'aaa_%s.webp' % pid)
         im = Image.open(p).convert('RGBA')
         if ecrire_webp and (not os.path.exists(w) or os.path.getmtime(w) < os.path.getmtime(p)): im.save(w, 'WEBP', quality=92, alpha_quality=100, method=6)
         im = Image.open(w).convert('RGBA') if os.path.exists(w) else im
-        bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox(); dm = diamant(im)
+        bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox(); dm = (los.get(pid[3:]) if pid.startswith('u5_') else None) or diamant(im)
         dw = max(1, dm[1] - dm[0]); hc = round((dm[2] - bb[1]) / (24.25 * dw / 396.0) / 10.0, 2)
         out[pid] = {'a': {'largeur': im.width, 'hauteur': im.height, 'ancre_x': im.width / 2, 'ancre_y': im.height, 'emprise_px': im.width, 'bb': list(bb), 'dm': dm, 'sy': 1.0, 'hc': hc}, 'x': 'webp', 'dim': [im.width, im.height] + list(bb) + dm + [1.0]}   # dim : même format que P2DIM (largeur, hauteur, emprise opaque, losange de la dalle, sy) pour brancher les équipements sur le rendu des sprites HD
     for f in sorted(os.listdir(d)):   # sprites déjà convertis dont le PNG source n'est pas dans le dépôt
         if f.startswith('aaa_') and f.endswith('.webp') and f[4:-5] not in out:
-            pid = f[4:-5]; im = Image.open(os.path.join(d, f)).convert('RGBA'); bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox(); dm = diamant(im); dw = max(1, dm[1] - dm[0])
+            pid = f[4:-5]; im = Image.open(os.path.join(d, f)).convert('RGBA'); bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox(); dm = (los.get(pid[3:]) if pid.startswith('u5_') else None) or diamant(im); dw = max(1, dm[1] - dm[0])
             out[pid] = {'a': {'largeur': im.width, 'hauteur': im.height, 'ancre_x': im.width / 2, 'ancre_y': im.height, 'emprise_px': im.width, 'bb': list(bb), 'dm': dm, 'sy': 1.0, 'hc': round((dm[2] - bb[1]) / (24.25 * dw / 396.0) / 10.0, 2)}, 'x': 'webp', 'dim': [im.width, im.height] + list(bb) + dm + [1.0]}
     print('batiments AAA :', len(out), 'sprites (webp + ancres injectees dans le jeu)')
     return json.dumps(out, separators=(',', ':'))

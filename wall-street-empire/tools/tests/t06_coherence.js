@@ -42,7 +42,7 @@ exports.run = async (t, L) => {
   rep('chiffre d\'affaires mensuel', [{ s: 'HUD', v: hudCA }, ...vals(E, /^Chiffre d'affaires \/ mois/i).map(v => ({ s: 'Empire mensuel', v })), ...vals(E, /^Chiffre d'affaires \(détail/i).map(v => ({ s: 'Empire compte de résultat', v })), { s: 'Finances (Σ lignes)', v: caFin }, ...vals(Fi, /^Total encaissé/).map(v => ({ s: 'réconciliation', v }))]);
   // 4. EBE mensuel : Empire vs EBE recalculé depuis les lignes du compte de résultat de Finances
   const g = l => vals(Fi, l, { sameLine: false })[0] || 0;
-  const ebeFin = caFin + g('Salaires') + g('Coûts d\'exploitation') + g('Transport') + g('Publicité') + g('Importations (port)');
+  const ebeFin = caFin + g('Salaires') + g('Coûts d\'exploitation') + g('Transport') + g('Publicité') + g('Marchandises et importations');
   rep('EBE mensuel', [{ s: 'Empire', v: vals(E, /^EBE \/ mois/i)[0] }, { s: 'Finances (recalculé)', v: ebeFin }, { s: 'HUD/m30', v: C.mo.ebe }]);
   // 5. Salaires totaux : Finances vs Empire vs somme des fiches de bâtiments
   const salE = vals(E, /^Salaires, coûts d'exploitation, transport/i)[0];

@@ -8,7 +8,7 @@ exports.run = async (t, L) => {
   // ---------- 1. Bureau et tablette : rail, dock, HUD minimal, chaque entrée ouvre une fenêtre (croix ≥ 44 px, Échap) ----------
   for (const [w, h] of [[1280, 800], [900, 800]]) {
     const ctx = await (await L.browser()).newContext({ viewport: { width: w, height: h } });
-    const pg = await L.newPage({ ctx, wait: 1500 }); await L.setup(pg, { cash: 4e7 }); await L.inject(pg); await pg.addStyleTag({ content: HIDE });
+    const pg = await L.newPage({ ctx, wait: 1500 }); await L.setup(pg, { cash: 4e7 }); await L.inject(pg); await pg.addStyleTag({ content: HIDE }); await pg.evaluate(() => { const m = document.getElementById('modesel'); if (m) m.hidden = true; });   /* le rail est masqué tant que le choix du mode est ouvert */
     await pg.evaluate(() => { const W = window.WSE, T = window.T; window._shop = T.inC('s1'); T.inC('s1'); T.inC('res'); T.inP('f1'); for (let i = 0; i < 45; i++) W.step(); });
     const r = await pg.evaluate(() => {
       const vis = e => !!e && !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0, nav = document.getElementById('vnav'), R = nav.getBoundingClientRect();
@@ -87,7 +87,7 @@ exports.run = async (t, L) => {
   }
   // ---------- 2. Téléphone 390×844 : bouton Menu en bas à gauche, tiroir, fenêtre plein écran ----------
   const ctx = await (await L.browser()).newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  const pg = await L.newPage({ ctx, wait: 1500 }); await L.setup(pg, { cash: 4e7 }); await L.inject(pg); await pg.addStyleTag({ content: HIDE });
+  const pg = await L.newPage({ ctx, wait: 1500 }); await L.setup(pg, { cash: 4e7 }); await L.inject(pg); await pg.addStyleTag({ content: HIDE }); await pg.evaluate(() => { const m = document.getElementById('modesel'); if (m) m.hidden = true; });   /* le rail est masqué tant que le choix du mode est ouvert */
   await pg.evaluate(() => { const W = window.WSE, T = window.T; T.inC('s1'); T.inC('res'); for (let i = 0; i < 40; i++) W.step(); });
   const m0 = await pg.evaluate(() => { const nav = document.getElementById('vnav').getBoundingClientRect(), b = document.getElementById('vnMob').getBoundingClientRect(), bar = document.getElementById('bar').getBoundingClientRect(); return { navRight: nav.right, b: [b.left, b.width, b.height, bar.top - b.bottom], sw: document.documentElement.scrollWidth }; });
   t.check('390×844 : rail replié hors écran, bouton Menu (≥ 44 px) en bas à gauche au-dessus de la barre d\'outils', m0.navRight <= 1 && m0.b[0] < 20 && m0.b[1] >= 44 && m0.b[2] >= 44 && m0.b[3] >= 0 && m0.b[3] < 30 && m0.sw <= 390, JSON.stringify(m0));

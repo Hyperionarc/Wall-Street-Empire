@@ -147,7 +147,8 @@ exports.run = async (t, L) => {
     t.check(`interface ${vp.w}px : « Tester » ouvre la prévision fabriquer / acheter côte à côte avec essai pilote`, Tt.vis && Tt.cols === 2 && Tt.sum && Tt.pilot === 2, JSON.stringify(Tt));
     await pu.click('#mkview [data-sg="close"]');
     const before = await pu.evaluate(() => Object.keys(window.WSE.S.prod).filter(k => window.WSE.S.prod[k].st === 'on').length);
-    await pu.click('#sgcards [data-sg^="buy:"]:not([disabled])'); await pu.waitForTimeout(200);
+    await pu.click('#sgcards [data-sg^="buy:"]:not([disabled])'); await pu.waitForTimeout(350);
+    if (await pu.evaluate(b => Object.keys(window.WSE.S.prod).filter(k => window.WSE.S.prod[k].st === 'on').length === b, before)) { await pu.click('#sgcards [data-sg^="buy:"]:not([disabled])'); await pu.waitForTimeout(200); }   // aucun magasin : le premier clic annonce le prix de la construction, le second confirme
     const after = await pu.evaluate(() => Object.keys(window.WSE.S.prod).filter(k => window.WSE.S.prod[k].st === 'on').length);
     t.check(`interface ${vp.w}px : « Acheter à X » depuis une carte met le produit en rayon`, after === before + 1, `${before} -> ${after}`);
     await pu.evaluate(() => window.WSE.setPview(false));

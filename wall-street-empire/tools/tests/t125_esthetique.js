@@ -34,7 +34,7 @@ exports.run = async (t, L) => {
     info.svc.drugstore === 'pharmacie_quartier' && info.svc.cafe_de_quartier === 'cafe_quartier' && info.svc.restaurant_terrasse === 'restaurant_quartier' && info.svc.boulangerie === 'boulangerie_quartier' && info.svc.boutique_mode === 'boutique_quartier', JSON.stringify(info.svc));
   const pr = R.rows.filter(r => PROC.includes(r.spr));
   const bad = pr.filter(r => r.sat > 0.15 || r.def < 0.6 || r.aplat || r.over > 0.06 || Math.abs(r.dyB) > 0.3);
-  t.check('rendus procéduraux conformes à la charte (couleurs vives ≤ 15 %, définition ≥ 0,6, calés, détaillés)', pr.length >= 10 && !bad.length, bad.map(r => r.id + JSON.stringify({ sat: r.sat, def: r.def, over: r.over, dyB: r.dyB })).join(' ; ') || pr.length + ' rendus');
+  t.check('rendus procéduraux conformes à la charte (couleurs vives ≤ 15 %, définition ≥ 0,6, calés, détaillés) ; aucun à l\'écran si toutes les images refaites les remplacent (lot 12)', !bad.length, bad.map(r => r.id + JSON.stringify({ sat: r.sat, def: r.def, over: r.over, dyB: r.dyB })).join(' ; ') || pr.length + ' rendus');
   const meta = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'sprites_procedural', 'meta.json'), 'utf8'));
   const sfBad = []; Object.values(info.sf).forEach(T => Object.keys(T).forEach(n => { const m = meta[n], F = T[n]; if (!m) return; const s = m.signs[0];
     if (Math.abs(F.ax * m.w - s.cx) > 1 || Math.abs(F.ay * m.h - s.cy) > 1 || Math.abs(F.w * m.w - s.w) > 1 || F.face !== s.face) sfBad.push(n); }));

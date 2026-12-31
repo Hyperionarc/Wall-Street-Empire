@@ -9,7 +9,7 @@ const VV_NAMES = ['boulangerie_quartier', 'boutique_quartier', 'cafe_quartier', 
   'navire_cargo',   // Responsable Véhicules : veh_*, voiture_ville_*, camion_ville remplacés par l'atlas 3D des véhicules (t127) 'grue_portique', 'conteneur_bleu', 'conteneur_rouge', 'conteneur_pile',
   'balles_foin', 'meule_foin', 'fermier_seau', 'vendangeur', 'vigneron_hotte', 'champ_ble_vert', 'champ_ble_mur',
   'maison_n1', 'maison_n2', 'maison_n3', 'immeuble_n1', 'immeuble_n2', 'tour_bureaux', 'tour_logements', 'tour_tech', 'tour_pnj_a', 'tour_pnj_b', 'siege_hq_n1', 'siege_hq_n2', 'siege_hq_n3', 'supermarche_n2', 'supermarche_n3', 'hypermarche_n2', 'hypermarche_n3',
-  'parc_urbain', 'rochers_a', 'rochers_b', 'gisement_or', 'batiment_abandonne', 'chantier_petit'];
+  'parc_urbain', 'rochers_a', 'rochers_b', 'gisement_or', 'chantier_petit'];
 const SCAN = `(() => { const W = window.WSE, S = W.S, N = W.N, V = W.vv, cnt = V.svc(), L = V.list(), ring = (x, y) => Math.max(0, Math.hypot(x - 30, y - 30) - W.mall.K.MALL_SH);
   const road = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(d => { const c = S.grid[(y + d[1]) * N + x + d[0]]; return c && c.t === 'road'; });
   let npc = 0, mons = {}; for (let i = 0; i < N * N; i++) { const c = S.grid[i]; if (c && c.t === 'npc') { npc++; if (c.k === 'mon') mons[c.m] = 1; } }
@@ -31,11 +31,11 @@ exports.run = async (t, L) => {
 
   // ---- 2. Services dans la ville de départ, aux endroits cohérents, densité clairsemée gardée
   const a = await pg.evaluate(SCAN), C = a.cells;
-  const want = ['restaurant_terrasse', 'cafe_de_quartier', 'boulangerie', 'boutique_mode', 'drugstore', 'barre_hlm', 'immeuble_en_construction', 'batiment_abandonne'];   /* urbanisme : stations au bord des routes d'accès, hors de la ville (voir plus bas) */   // plus de gare pour l'instant
+  const want = ['restaurant_terrasse', 'cafe_de_quartier', 'boulangerie', 'boutique_mode', 'drugstore', 'barre_hlm', 'immeuble_en_construction'];   /* urbanisme : stations au bord des routes d'accès, hors de la ville (voir plus bas) */   // plus de gare pour l'instant
   t.check('chaque service de quartier est présent dans la ville de départ', want.every(n => a.cnt[n] >= 1), JSON.stringify(a.cnt));
   const cen = C.filter(c => c.zone === 'c'), per = C.filter(c => c.zone === 'p');
   t.check('centre : restaurants, cafés, boulangeries, boutiques à moins de 9 cases du bord du mall', cen.length >= 8 && cen.every(c => c.ring < 9), cen.map(c => c.n.slice(0, 4) + ':' + c.ring.toFixed(1)).join(' '));
-  t.check('périphérie : friches à 9 cases ou plus (plus d\'églises) ; aucune gare ; aucune station sur un lot de la ville', per.length >= 1 && per.every(c => c.ring >= 9) && !C.some(c => /gare|station/.test(c.n)), per.map(c => c.n.slice(0, 6) + ':' + c.ring.toFixed(1)).join(' '));
+  t.check('plus aucune ruine ni église dans la ville (retour de Rémy) ; aucune gare ; aucune station sur un lot de la ville', !C.some(c => /abandonne|eglise|gare|station/.test(c.n)), per.map(c => c.n.slice(0, 6) + ':' + c.ring.toFixed(1)).join(' '));
   t.check('stations-service (3) et de recharge (2) au bord des routes d\'accès, sur la campagne libre hors de la ville', a.fuel.filter(f => f.n === 'station_service').length === 3 && a.fuel.filter(f => f.n === 'station_recharge_electrique').length === 2 && a.fuel.every(f => f.road && f.free && f.ring >= 14), a.fuel.map(f => f.n.slice(8, 12) + '@' + f.x + ',' + f.y + (f.road ? 'r' : '')).join(' '));
   t.check('équipements publics en HD : hôpital, écoles, hôtel de ville, stades', ['hospital', 'lycee', 'hall', 'stadium'].every(m => a.mons.includes(m)) && a.monOk, a.mons.join(',') + ' · sprites ' + a.monOk);
   t.check('les services habillent des immeubles existants (maison, logements, bureaux) : densité de la ville inchangée, moins de 12 % du bâti', C.every(c => /^(house|res|off)$/.test(c.k)) && C.length <= 0.12 * a.npc, `${C.length} services sur ${a.npc} bâtiments PNJ`);

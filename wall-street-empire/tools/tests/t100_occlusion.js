@@ -62,7 +62,7 @@ exports.run = async (t, L) => {
   t.check('survol quitté : plus aucun masquant, fondu terminé', back.n === 0 && back.f === 0 && back.d === 0, JSON.stringify(back));
 
   // ---- 4. Bâtiment sélectionné (sans survol)
-  const sel = await pg.evaluate(async p => { const O = window.WSE.occ; O.select(p.x, p.y); O.compute(); const r = O.list().some(o => o.x === p.fx && o.y === p.fy); O.select(null); return r; }, sc);
+  const sel = await pg.evaluate(async p => { const O = window.WSE.occ, g = document.getElementById('selTag'), h0 = g.hidden; g.hidden = false; O.select(p.x, p.y); O.compute(); const r = O.list().some(o => o.x === p.fx && o.y === p.fy); O.select(null); g.hidden = h0; return r; }, sc);
   t.check('bâtiment sélectionné : sa tour de devant devient transparente', sel);
 
   // ---- 5. Outils : Rachat / Démolir / Améliorer, emprise de pose

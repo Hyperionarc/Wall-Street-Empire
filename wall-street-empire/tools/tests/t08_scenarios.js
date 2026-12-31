@@ -3,7 +3,7 @@
 exports.name = 'Scénarios et tutoriel';
 
 const SPOT = `(key) => { const W = window.WSE, N = W.N, S = W.S; const T = W.TYPES[key], w = T.w || 1, h = T.h || 1; const isRoad = (x, y) => { const c = S.grid[y * N + x]; return c && c.t === 'road'; };
- const out = []; for (let y = 12; y <= 50; y++) for (let x = 12; x <= 50; x++) { if (S.grid[y * N + x]) continue; if (W.footprintError(x, y, key)) continue; let adj = false; for (let ox = -1; ox <= w; ox++) for (let oy = -1; oy <= h; oy++) { if ((ox >= 0 && ox < w) && (oy >= 0 && oy < h)) continue; if ((ox < 0 || ox >= w) && (oy < 0 || oy >= h)) continue; if (isRoad(x + ox, y + oy)) adj = true; } if (adj) out.push([x, y, Math.hypot(x - 30, y - 30)]); }
+ const out = []; for (let y = 12; y <= 50; y++) for (let x = 12; x <= 50; x++) { if (S.grid[y * N + x]) continue; if (x >= 20 && x < 36 && y >= 20 && y < 36) continue; /* juste derrière le Mall : le bâtiment serait caché, un joueur ne pourrait pas le cliquer */ if (W.footprintError(x, y, key)) continue; let adj = false; for (let ox = -1; ox <= w; ox++) for (let oy = -1; oy <= h; oy++) { if ((ox >= 0 && ox < w) && (oy >= 0 && oy < h)) continue; if ((ox < 0 || ox >= w) && (oy < 0 || oy >= h)) continue; if (isRoad(x + ox, y + oy)) adj = true; } if (adj) out.push([x, y, Math.hypot(x - 30, y - 30)]); }
  out.sort((a, b) => a[2] - b[2]); return out.slice(0, 40); }`;
 
 exports.run = async (t, L) => {

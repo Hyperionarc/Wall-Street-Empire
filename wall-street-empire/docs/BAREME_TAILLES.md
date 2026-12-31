@@ -53,7 +53,7 @@ Colonnes : clé du type, nom, emprise avant → après (largeur × profondeur), 
 | `wh` | Entrepôt | 1 × 1 | 1 × 1 | 1 | dépôt |
 | `f2` | Usine moyenne | 2 × 1 | 2 × 1 | 2 |  |
 | `btp` | Entreprise de BTP | 2 × 1 | 2 × 1 | 2 | bureaux + dépôt de matériel |
-| `plant` | Centrale électrique | 2 × 1 | 2 × 1 | 2 |  |
+| `plant` | Centrale à charbon | 2 × 1 | 3 × 3 | 9 | parc à charbon, bande, chaudière, tour de refroidissement |
 | `f3` | Grande usine | 2 × 2 | 2 × 2 | 4 |  |
 | `port` | Terminal portuaire | 2 × 2 | 2 × 2 | 4 |  |
 | `f4` | Méga-usine | 3 × 3 | 3 × 3 | 9 |  |

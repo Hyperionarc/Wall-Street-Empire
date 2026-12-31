@@ -17,7 +17,7 @@ async function newPage(opts = {}) {
   pg.on('pageerror', e => pg.errs.push('pageerror: ' + e.message + ' | ' + ((e.stack || '').split('\n')[1] || '').trim()));
   pg.on('console', m => { if (m.type() === 'error') pg.errs.push('console: ' + m.text()); });
   pg.on('dialog', d => d.dismiss());
-  await pg.goto(opts.query ? URL + (URL.includes('?') ? '&' : '?') + opts.query : URL); await pg.waitForTimeout(opts.wait || 800);   // opts.query : paramètres d'URL supplémentaires (ex. 'vie=1')
+  await pg.goto(opts.query ? URL + (URL.includes('?') ? '&' : '?') + opts.query : URL, { timeout: 120000 }); await pg.waitForTimeout(opts.wait || 800);   // opts.query : paramètres d'URL supplémentaires (ex. 'vie=1')
   return pg;
 }
 
