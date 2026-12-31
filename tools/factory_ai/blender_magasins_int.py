@@ -251,7 +251,64 @@ def restaurant(s):
     t = {'haut': lin('#f1ede4'), 'bas': lin('#1f2126')}; s.gens([(-4.6, -1.0, 0, 'debout', t), (-2.7, -2.5, 60, 'marche', dict(t, coiffure='queue')), (-0.08, -1.4, 90, 'assis', {}), (1.28, -1.4, -90, 'assis', {'coiffure': 'long'}), (2.32, -1.4, 90, 'assis', {}), (6.08, -1.4, -90, 'assis', {'coiffure': 'chignon'}), (-1.88, -3.7, 90, 'assis', {'coiffure': 'long'}), (-0.52, -3.7, -90, 'assis', {}), (5.88, -3.8, -90, 'assis', {}), (4.52, -3.8, 90, 'assis', {'coiffure': 'long'}), (1.32, -3.8, 90, 'assis', {})]); s.plante(7.0, -0.7, 1.2)
 
 
-CAT = {'pharmacie': pharmacie, 'epicerie': epicerie, 'supermarche': supermarche, 'hypermarche': lambda s: supermarche(s, True), 'mode': mode, 'luxe': luxe, 'brico': brico, 'tech': tech, 'maison': maison, 'sport': sport, 'boulangerie': boulangerie, 'cafe': cafe, 'restaurant': restaurant}
+def voiture3d(x, y, cap, teinte, suv=False):
+    """Voiture générique (aucun modèle réel) : carrosserie lissée par sections, vitrages, roues à rayons, phares ; x, y au sol, cap en degrés, longueur 4,4 m."""
+    def mat(n, c, r, me=0.0, coat=0.0, em=None):
+        m = bpy.data.materials.new('auto_' + n); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = r; b.inputs['Metallic'].default_value = me
+        if 'Coat Weight' in b.inputs: b.inputs['Coat Weight'].default_value = coat
+        if em: b.inputs['Emission Color'].default_value = (*c, 1); b.inputs['Emission Strength'].default_value = em
+        return m
+    k = 0.16 if suv else 0.0
+    S = [(2.27, .40, .60, .64, .66, .50), (2.14, .26, .70, .76, .84, .62), (1.35, .22, .82, .89, .91, .66), (0.86, .21, .88, .95, .92, .68), (0.12, .21, .92, 1.36 + k, .92, .61), (-0.65, .21, .94, 1.43 + k, .92, .62), (-1.38, .21, .96, 1.36 + k, .92, .59), (-2.0 - k * .6, .23, .97, 1.06 + k * .7, .90, .62), (-2.2 - k * .4, .32, .88, .94, .84, .60), (-2.28 - k * .4, .42, .74, .78, .74, .52)]
+    V_, F_, I_ = [], [], []
+    for (u, zb, be, zt, w, wt) in S:
+        h = [(0, zb), (w * .84, zb), (w, zb + .13), (w * 1.0, (zb + be) / 2 + .04), (w * .955, be), (wt, zt - .045), (wt * .62, zt), (0, zt + .012)]; V_ += [(u, a, z) for a, z in h] + [(u, -a, z) for a, z in h[1:-1][::-1]]
+    n = 14
+    for i in range(len(S) - 1):
+        for j in range(n):
+            q = j if j < 7 else 13 - j; vit = (i in (4, 5) and q == 4) or (i in (3, 6) and q in (5, 6)) or (i in (3, 6) and q == 4); F_.append((i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j)); I_.append(1 if vit else 0)
+    F_ += [tuple(range(n)), tuple((len(S) - 1) * n + j for j in range(n))]; I_ += [0, 0]
+    root = bpy.data.objects.new('auto', None); bpy.context.scene.collection.objects.link(root)
+    def objet(nom, v, f, mats, idx=None, sub=0):
+        me = bpy.data.meshes.new(nom); me.from_pydata(v, [], f); [me.materials.append(m) for m in mats]
+        for i, pl in enumerate(me.polygons): pl.use_smooth = True; pl.material_index = idx[i] if idx else 0
+        import bmesh; bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+        o = bpy.data.objects.new(nom, me); bpy.context.scene.collection.objects.link(o); o.parent = root
+        if nom == 'caisse':   # arêtes de caisse : ceinture, bas de caisse et pavillon tenus par un pli partiel
+            cr = me.attributes.new('crease_edge', 'FLOAT', 'EDGE'); T = {4: .55, 10: .55, 2: .35, 12: .35, 5: .5, 9: .5}
+            for i, ed in enumerate(me.edges):
+                a, b = ed.vertices; cr.data[i].value = T.get(a % 14, 0) if a % 14 == b % 14 else .45 if abs(a - b) in (1, 13) and a // 14 in (3, 4, 6, 7) and a % 14 in (4, 5, 6, 7, 8, 9, 10) else 0
+        if sub: d = o.modifiers.new('s', 'SUBSURF'); d.levels = d.render_levels = sub
+        return o
+    c = mat('laque', teinte, 0.22, 0.35, 1.0); g = mat('vitre', (0.012, 0.016, 0.02), 0.05); noir = mat('pneu', (0.012, 0.012, 0.013), 0.75); jante = mat('jante', (0.62, 0.63, 0.65), 0.25, 0.9); ph = mat('phare', (0.95, 0.96, 1.0), 0.1, em=1.6); fr = mat('feu', (0.55, 0.02, 0.02), 0.2, em=0.8); objet('caisse', V_, F_, [c, g], I_, 3)
+    def disque(m, u, w, z, r, e, seg=36):   # cylindre d'axe Y
+        v = [(u + r * math.cos(6.2832 * i / seg), w + d, z + r * math.sin(6.2832 * i / seg)) for d in (-e, e) for i in range(seg)]; objet('roue', v, [(i, (i + 1) % seg, seg + (i + 1) % seg, seg + i) for i in range(seg)] + [tuple(range(seg)), tuple(range(seg, 2 * seg))], [m]).data.polygons.foreach_set('use_smooth', [i < seg for i in range(seg + 2)])
+    def bloc(m, u0, u1, w0, w1, z0, z1, sub=2): objet('bloc', [(a, b, d) for a in (u0, u1) for b in (w0, w1) for d in (z0, z1)], [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)], [m], None, sub)
+    for u in (1.36, -1.42):
+        for w in (-1, 1):
+            disque(noir, u, w * .80, .35, .385, .115); disque(noir, u, w * .84, .335, .33, .10); disque(jante, u, w * .935, .335, .055, .012, 16)
+            for q in range(5): a = 6.2832 * q / 5 + .3; t = .035; e = (math.cos(a), math.sin(a)); objet('rayon', [(u + e[0] * r + e[1] * s_, w * .945, .335 + e[1] * r - e[0] * s_) for r, s_ in ((.03, t), (.03, -t), (.235, -t * .8), (.235, t * .8))], [(0, 1, 2, 3)], [jante])
+            seg = 36; objet('jonc', [(u + r * math.cos(6.2832 * i / seg), w * .944, .335 + r * math.sin(6.2832 * i / seg)) for r in (.225, .25) for i in range(seg)], [(i, (i + 1) % seg, seg + (i + 1) % seg, seg + i) for i in range(seg)], [jante])
+    for w in (-1, 1): bloc(ph, 1.98, 2.24, w * .48, w * .80, .60, .72); bloc(fr, -2.22 - k * .5, -2.08, w * .50, w * .84, .78, .90); bloc(c, .42, .62, w * .90, w * 1.06, .93, 1.07)
+    for w in (-1, 1):
+        for u in (.62, -.42): bloc(noir, u - .008, u + .008, w * .905, w * .9235, .34, .93, 0)
+        for u in (-.22, -1.12): bloc(jante, u - .09, u + .09, w * .91, w * .945, .83, .86, 1)
+        bloc(noir, 1.0, -1.05, w * .86, w * .925, .20, .27, 0); bloc(noir, -.40, -.33, w * .60, w * .925, .95, 1.36 + k, 0) if False else None
+    bloc(noir, 2.05, 2.275, -.48, .48, .36, .52, 1); root.location = (x, y, 0.10); root.rotation_euler = (0, 0, math.radians(cap)); return root
+
+
+def auto(s):
+    p = PAL['tech']; s.piece(lin('#c4c2bd'), lin('#e4e3df'), carre=1.6, lum=4.6, bandeau=lin('#23282f')); M, L = s.M, s.L
+    for x0, x1 in ((-7.2, -2.6), (-1.9, 1.9), (2.6, 7.2)): M.box(x0, -0.10, 0.5, x1, -0.02, 2.5, lin('#2c3138'), R_MAT); [L.box(a, -0.11, b, c, -0.09, d, P.chaud2, EM(5)) for a, b, c, d in ((x0, 2.5, x1, 2.53), (x0, 0.47, x1, 0.5))]
+    for x in (-6.6, -5.5, -4.4, -3.3):   # jantes au mur
+        for r, c, e in ((0.36, P.noir, 0.0), (0.27, P.acier, 0.02), (0.20, P.noir, 0.03), (0.06, P.acier, 0.05)): s.env.H.ellipsoid((x, -0.17 - e, 1.5), r, 0.035, r, c, R_METAL if c is P.acier else R_MAT, n=36, m=8)
+    [M.box(3.0 + 0.62 * k, -0.13, 1.1, 3.5 + 0.62 * k, -0.10, 1.95, lin(c), (0.15, 0.3, 0.6)) for k, c in enumerate(('#8f2b2b', '#24466e', '#e8e6e0', '#3c4147', '#a88b52', '#2f5a48'))]   # nuancier de laques
+    for x in (-2.6, 2.6): M.cyl(x, -2.35, 0, 0.10, 2.3, lin('#f0efeb'), R_POLI, n=72); L.cyl(x, -2.35, 0.01, 0.05, 2.315, P.chaud2, EM(3), n=72)
+    voiture3d(-2.6, -2.35, -152, lin('#8f2b2b')); voiture3d(2.6, -2.35, -32, lin('#2b4f7c'), True)
+    s.plante(-7.0, -0.7, 1.2); s.plante(7.0, -0.7, 1.2); t = {'haut': lin('#23282f'), 'bas': lin('#23282f')}; s.gens([(-0.35, -2.0, 60, 'discute', dict(t, coiffure='queue')), (0.3, -2.15, -110, 'debout'), (-5.4, -1.2, 180, 'vitrine', {'coiffure': 'long'}), (5.6, -3.9, 200, 'marche', {'coiffure': 'chignon'}), (5.2, -1.2, 180, 'vitrine')])
+
+
+CAT = {'pharmacie': pharmacie, 'epicerie': epicerie, 'supermarche': supermarche, 'hypermarche': lambda s: supermarche(s, True), 'mode': mode, 'luxe': luxe, 'brico': brico, 'tech': tech, 'maison': maison, 'sport': sport, 'boulangerie': boulangerie, 'cafe': cafe, 'restaurant': restaurant, 'auto': auto}
 
 
 def rendre(id_, a):

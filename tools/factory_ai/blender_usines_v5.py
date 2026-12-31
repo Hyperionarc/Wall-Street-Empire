@@ -213,7 +213,7 @@ def bande(B, m, x0, x1, y0, y1): sol_plat(B, m, x0, x1, y0, y1, 0.012)
 
 
 def entree(B, M, a, b, x0, x1, t=1.1):   # bateau d'accès : le trottoir s'abaisse
-    B.cub(M.enrobe, x0, x1, -b - 0.0, -b + t + 0.2, 0.0, 0.165, 'z'); B.cub(M.pb, x0 + 0.3, x1 - 0.3, -b + t + 0.02, -b + t + 0.17, 0.16, 0.172, 'z')
+    B.cub(M.enrobe, x0, x1, -b - 0.02, -b + t + 0.2, 0.0, 0.165, 'z'); B.cub(M.pb, x0 + 0.3, x1 - 0.3, -b + t + 0.02, -b + t + 0.17, 0.16, 0.172, 'z')
 
 
 def places(B, M, rng, x0, y0, n, r=1, remplis=0.7, pas=2.6, prof=5.0):
