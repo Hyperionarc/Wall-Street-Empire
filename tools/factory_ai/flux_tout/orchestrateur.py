@@ -271,11 +271,14 @@ def finaliser(j, brut, meta, essai=None):
         im = TC.harmoniser(ga, brut, j.get('post', 'C'))
     else:
         import declinaison as DC
-        im, _ = DC.detourer(Image.open(brut), gaim, marge=40 if j['qc'] == 'vache_pose' else 2 if j['famille'] == 'vache' else 3)
+        if j['famille'] == 'batiment':
+            import detourage_fin as DF
+            im, _ = DF.detourer(Image.open(brut), gaim)
+        else: im, _ = DC.detourer(Image.open(brut), gaim, marge=40 if j['qc'] == 'vache_pose' else 2 if j['famille'] == 'vache' else 3)
     for bx in RETOUCHES.get(j['id'], []):          # retouches locales décidées après audit (ex. brindille au sabot)
         a_ = np.asarray(im).copy(); x0, y0, x1, y1 = bx; ouv = ndi.binary_opening(a_[..., 3] > 127, structure=np.ones((11, 11))); zone = np.zeros(ouv.shape, bool); zone[y0:y1, x0:x1] = True
         a_[..., 3][zone & ~ndi.binary_dilation(ouv, iterations=1)] = 0; im = Image.fromarray(a_, 'RGBA')
-    ra = CG.controle_alpha(gaim, im, avec_corpulence=(j['famille'] == 'vache' and j.get('pose') != 'couchee'), cap=(j.get('cap') if j['famille'] == 'vache' else None), pose=j.get('pose'), seuils=dict(hors_gab_pct=(None, 40.0), manque_gab_pct=(None, 25.0), panneau_pct=(None, 40.0)) if j['qc'] == 'vache_pose' else None)
+    ra = CG.controle_alpha(gaim, im, avec_corpulence=(j['famille'] == 'vache' and j.get('pose') != 'couchee'), cap=(j.get('cap') if j['famille'] == 'vache' else None), pose=j.get('pose'), seuils=dict(hors_gab_pct=(None, 40.0), manque_gab_pct=(None, 25.0), panneau_pct=(None, 40.0)) if j['qc'] == 'vache_pose' else dict(hors_gab_pct=(None, 7.0), panneau_pct=(None, 6.5)) if j['famille'] == 'batiment' else None)   # bâtiments : ce qui dépasse du toit est voulu (detourage_fin ne garde que ce qui touche le bâtiment)
     if j['famille'] == 'vache' and j.get('cap'):                  # unicité inter-poses : deux poses d'une même direction ne doivent pas être la même silhouette (doublon debout_SE / broute_SE, IoU 0,99)
         import glob
         a1 = np.asarray(im)[..., 3] > 127; u = 0.0; avec = ''
