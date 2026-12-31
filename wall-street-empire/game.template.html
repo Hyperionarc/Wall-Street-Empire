@@ -19798,14 +19798,17 @@ const CH = (() => {
   const stat = { drawn: 0, workers: 0, cranes: 0 };
   const geo = n => { const h = 5 * n, mb = n === 1 ? 1.3 : 2.6, mf = n === 1 ? 3.4 : 5.2; return { n, h, bu0: -h + mb, bu1: h - mf, bv0: -h + mb, bv1: h - mf, nl: LV[n], fh: 3.2, pit: n === 1 ? 2.4 : 3.6, cu: n === 1 ? 0 : h - 2.9, cv: -0.2 * h, gate: h * 0.15 }; };
   const G = [null, geo(1), geo(2), geo(3), geo(4)], GB = G.map(g => g && Object.assign({}, g, { nl: 2, bas: 1 }));   // GB : bâtiments bas (commerces, ateliers, usines) : deux niveaux
-  const HAUT = { tech: 1, hq: 1, off: 1, res: 1, npc: 1 }, OUVERT = { wind: 1, solar: 1, sfuel: 1, scharge: 1 };   // tours et immeubles : structure à étages ; équipements de plein air : jamais d'immeuble, on s'arrête aux fondations
+  const HAUT = { tech: 1, hq: 1, off: 1, res: 1, npc: 1 }, OUVERT = { solar: 1, sfuel: 1, scharge: 1, dc: 1, sauto: 1, sport: 1, wind: 3, plant: 3, nuclear: 3, foundry: 3, f4: 3, btp: 3 };   // 1 : équipement posé rangée par rangée ; 3 : installation industrielle montée du bas vers le haut
+  // tours et immeubles : structure à étages ; équipements de plein air : jamais d'immeuble, on s'arrête aux fondations
   const geoOf = s => (s.bas ? GB : G)[s.n];
   const sizeOf = a => Math.max(1, Math.min(4, Math.min(a.w || 1, a.h || 1)));
   const noSite = t => t === 'road' || t === 'pylon' || t === 'cable' || t === 'pipeline' || t === 'part' || t === 'port' || t === 'marina' || t === 'shipyd' || t === 'npc' || !!(TYPES[t] && (TYPES[t].ext || TYPES[t].nav)) || isFarmT(t);   // fermes, mines et puits (joueur ou rival) : pas d'immeuble en chantier
   const dayF = () => { try { return agDayF(); } catch (e) { return S ? S.day || 0 : 0; } };
+  // étapes (part de la durée) : 1 piquetage, 2 terrassement, 3 fondations, 4 le bâtiment monte étage par étage, 5 finitions (l'échafaudage descend) ; à ciel ouvert (centrale solaire…) : 1, 2, puis pose
+  const SEUIL = [0, 0.08, 0.18, 0.3, 0.86, 1], SEUIL_O = [0, 0.1, 0.35, 2, 3, 4];
   // --- état de chantier d'une cellule (objet réutilisé : aucune allocation par image) ---
   function siteOf(a) {
-    if (!on || !S || a.ghost) return null;
+    if (!on || !S || a.ghost || a._chFree) return null;
     let p = -1, mode = 'site', n = sizeOf(a), tall = false, w = a.w || 1, h = a.h || 1, ext = false;
     const df = dayF();
     if (a.t === 'npc') {
@@ -19818,12 +19821,12 @@ const CH = (() => {
     else if (a.sd != null && !noSite(a.t)) p = (df - a.sd) / (a.sdur || DUR[n]);
     else if (a.owner && a.owner !== 'me' && a.bday != null && a.bday >= 1 && !noSite(a.t)) p = (df - a.bday) / DUR[n];
     if (p >= 1 && a.sd != null) delete a.sd;   // chantier fini : plus rien à retenir ni à sauvegarder
-    if (!(p >= 0 && p < 1)) { if (a._chS) { a._chS = 0; a._chA = 0; if (!a.pal && !a.crb) { a.born = performance.now(); burst(a); } } return null; }
+    if (!(p >= 0 && p < 1)) { a._chF = null; if (a._chS) { a._chS = 0; a._chA = 0; if (!a.pal && !a.crb) { a.born = performance.now(); burst(a); } } return null; }
     if (mode === 'site' && a._chOk === undefined) a._chOk = vvOk('chantier_n1_e1');
     if (mode === 'site' && !a._chOk) { return null; }
     const s = a._ch || (a._ch = { mode: 'site', p: 0, st: 1, f: 0, n: 1, x0: 0, y0: 0, tall: false, w: 1, h: 1, seed: 0, ext: false });
     s.mode = mode; s.p = p; s.n = n; s.w = w; s.h = h; s.tall = tall; s.ext = ext; s.x0 = a.x + w - n; s.y0 = a.y + h - n; s.seed = hash(a.x, a.y, 91); s.bas = a.t === 'npc' ? !tall : !HAUT[a.t];
-    const q = p * (OUVERT[a.t] ? 3 : 5); s.st = Math.min(5, 1 + Math.floor(q)); s.f = q - Math.floor(q);
+    s.open = OUVERT[a.t] === 1 || a.t === 'wind'; s.ind = a.t === 'wind'; const T = s.open ? SEUIL_O : SEUIL; let k = 0; while (k < 4 && p >= T[k + 1]) k++; s.st = k + 1; s.f = (p - T[k]) / (T[k + 1] - T[k]);
     a._chS = mode === 'site' ? 1 : 0; a._chA = 1; return s;
   }
   function start(b, T) {   // posé par le joueur : durée visuelle (aucune durée de travaux dans le jeu pour ces types)
@@ -19840,9 +19843,17 @@ const CH = (() => {
     if (flip) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(e.im, -ax * kk, -ay * kk, w, h); ctx.restore(); } else ctx.drawImage(e.im, x - ax * kk, y - ay * kk, w, h);
     return true;
   }
+  function plate(nm, n, x, y) {   // plate-forme clôturée : losange de l'image calé exactement sur la parcelle (p2Draw la réduisait à 84 % sur une case : le chantier flottait)
+    const e = P2_IMG[nm], d = P2DIM[nm]; if (!e || !e.ok || !d) return null; const y0 = y - (d[1] - 16 - 66 * n) * K; ctx.drawImage(e.im, x - d[0] / 2 * K, y0, d[0] * K, d[1] * K); return y0; }
+  let manS = 1;   // ouvriers un peu plus petits sur une parcelle d'une case (bâtiments à échelle réduite)
+  let engins = [];   // engins garés (x, y, k) : aucun ouvrier dessiné par-dessus
+  let manDir = -1;   // direction imposée (rangée de l'atlas : 0 dos, 1 droite-haut, 2 droite, 3 droite-bas, 4 face, 5 gauche-bas, 6 gauche, 7 gauche-haut)
   // --- petits personnages : 14 px de haut (1,75 m) ---
   const VEST = ['#e0861b', '#d9a21c', '#e0861b', '#c96a1a'], HELM = ['#f1efe8', '#e9c52e', '#f1efe8', '#d8d6cf'], PANT = ['#3d4a63', '#5b5240', '#33383f', '#4a5560'], SKIN = ['#d9a883', '#c58f6a', '#e5bb98', '#a97652'];
-  function man(x, y, i, pose, t, fl, load) {   // x, y : pieds ; pose : 0 debout, 1 marche, 2 marteau, 3 maçonne, 4 soude (accroupi), 5 porte, 6 penché ; fl : face à droite (1) ou à gauche (-1)
+  function man(x, y, i, pose, t, fl, load) { for (const e of engins) if (Math.abs(x - e.x) < 42 * e.k && y > e.y - 40 * e.k && y < e.y + 24 * e.k) return;   // x, y : pieds ; pose : 0 debout, 1 marche, 2 marteau, 3 maçonne, 4 soude (accroupi), 5 porte, 6 penché ; fl : face à droite (1) ou à gauche (-1)
+    const eh = P2_IMG.chantier_hommes; if (eh && eh.ok) {   // ouvriers en 3D (atlas : marche 4, travail 1, porte 4 ; 8 directions) : 1,75 m, à l'échelle des étages
+      const go = pose === 1 || pose === 5, col = pose === 5 ? 5 + (Math.floor(t * 5) & 3) : go ? Math.floor(t * 5) & 3 : pose === 0 ? 1 : 4, row = manDir >= 0 ? manDir : fl > 0 ? (go ? 3 : 1) : (go ? 5 : 7), kk = 17 / 90 * manS, dy = pose === 2 || pose === 3 ? Math.abs(Math.sin(t * 5)) * 0.7 : 0;
+      ctx.fillStyle = 'rgba(20,18,14,.26)'; ctx.beginPath(); ctx.ellipse(x + 1.6 * manS, y, 4.4 * manS, 1.7 * manS, 0, 0, 7); ctx.fill(); ctx.drawImage(eh.im, col * eh.im.naturalWidth / 9, row * eh.im.naturalHeight / 8, eh.im.naturalWidth / 9, eh.im.naturalHeight / 8, x - 40 * kk, y - 100 * kk + dy, 80 * kk, 112 * kk); return; }
     ctx.save(); ctx.translate(x, y); ctx.scale(1.4, 1.4); ctx.translate(-x, -y);   // 1,4 × : ≈ 20 px, proche des piétons 3D
     const c = i & 3, sw = pose === 1 || pose === 5 ? Math.sin(t * 7) : 0, bob = (pose === 1 || pose === 5) ? Math.abs(Math.sin(t * 7)) * 0.8 : 0, cr = pose === 4 ? 4 : 0, lean = pose === 6 ? 2.5 : 0;
     ctx.lineCap = 'round'; ctx.lineWidth = 1.7;
@@ -19860,7 +19871,8 @@ const CH = (() => {
     else { ctx.moveTo(hx - 2 * fl, ty - 4); ctx.lineTo(hx - 2 * fl - sw * 2 * fl, ty - 0.6); ctx.moveTo(hx + 2 * fl, ty - 4); ctx.lineTo(hx + 2 * fl + sw * 2 * fl, ty - 0.6); ctx.stroke(); }
     ctx.restore();
   }
-  function barrow(x, y, fl, load) {   // brouette poussée (vue de trois quarts) : benne, roue, mancherons
+  const pris = (x, y) => engins.some(e => Math.abs(x - e.x) < 42 * e.k && y > e.y - 40 * e.k && y < e.y + 24 * e.k);
+  function barrow(x, y, fl, load) { if (pris(x, y) || pris(x + 11 * fl, y)) return;   // brouette poussée (vue de trois quarts) : benne, roue, mancherons
     ctx.fillStyle = '#6f757c'; ctx.beginPath(); ctx.moveTo(x + 4 * fl, y - 5); ctx.lineTo(x + 11 * fl, y - 5); ctx.lineTo(x + 9.5 * fl, y - 1.6); ctx.lineTo(x + 5 * fl, y - 1.6); ctx.closePath(); ctx.fill();
     if (load) { ctx.fillStyle = load; ctx.beginPath(); ctx.moveTo(x + 4.8 * fl, y - 5); ctx.lineTo(x + 7.5 * fl, y - 7); ctx.lineTo(x + 10 * fl, y - 5); ctx.closePath(); ctx.fill(); }
     ctx.fillStyle = '#25262a'; ctx.beginPath(); ctx.arc(x + 11.5 * fl, y - 1.2, 1.5, 0, 7); ctx.fill();
@@ -19871,9 +19883,9 @@ const CH = (() => {
   function plan(g, st) {
     const h = g.h, P = [], add = (k, a, b, T, ph) => P.push({ k, a, b, T: T || 14, ph: ph || 0 });
     const fb = g.n > 1 ? 3.0 : 1.2;   // arrière-cour
-    if (st === 1) { add('v', [g.bu0 + 1, g.bv0 + 1, 0]); add('c', [-h * 0.5, -h + 3, 0], [g.bu1, g.bv1, 0], 16, 0.2); add('s', [-h + 3.6, h - 4.0, 0]); if (g.n > 2) add('b', [h * 0.4, -h + 2.5, 0], [-h * 0.3, g.bv1 + 2.2, 0], 18, 0.5); if (g.n > 3) add('c', [g.bu1, g.bv0, 0], [g.bu0, g.bv1, 0], 20, 0.7); }
+    if (st === 1) { add('v', g.n > 1 ? [h * 0.15, -h * 0.15, 0] : [1.2, 0.4, 0]); add('c', [-h * 0.5, -h + 5.6, 0], [g.bu1, g.bv1, 0], 16, 0.2); add('s', [-h + 3.6, h - 4.0, 0]); if (g.n > 2) add('b', [h * 0.4, -h + 2.5, 0], [-h * 0.3, g.bv1 + 2.2, 0], 18, 0.5); if (g.n > 3) add('c', [g.bu1, g.bv0, 0], [g.bu0, g.bv1, 0], 20, 0.7); }
     else if (st === 2) { add('s', [g.bu1 + 1.2, g.bv0 + 2.5, 0]); add('m', [g.bu1 - 1.5, g.bv1 - 1.5, -g.pit + 0.1]); add('b', [-h + 3.2, h - 3.8, 0], [g.bu1 + 2.2, h - 3.8, 0], 18, 0.1); if (g.n > 1) add('c', [g.bu0 + 2, g.bv1 + 0.8, 0], [g.bu1, g.bv1 + 0.8, 0], 15, 0.4); if (g.n > 2) add('m', [g.bu0 + 3, g.bv1 - 2, -g.pit + 0.1]); }
-    else if (st === 3) { add('m', [g.bu0 + 0.5, g.bv1 + 0.8, 0.4]); add('v', [g.bu1 - 2, g.bv0 + 2, 0.45]); add('c', [h * 0.45, -h + 1.8, 0], [g.bu1, g.bv1, 0], 14, 0.3); add('b', [-0.5, h - 3.5, 0], [g.bu0 + 2, g.bv1 + 1.8, 0], 12, 0.6); if (g.n > 1) add('m', [g.bu1 + 0.6, g.bv0 + 3, 0.4]); if (g.n > 2) add('c', [g.bu0, g.bv0, 0.4], [g.bu1, g.bv1, 0.4], 18, 0.9); }
+    else if (st === 3) { if (g.n === 1) { add('m', [-2.4, 0.9, 0.45]); add('s', [0.9, 1.2, 0.45]); add('c', [-0.6, 2.3, 0], [1.6, 2.3, 0], 12, 0.3); } else add('m', [g.bu0 + 0.5, g.bv1 + 0.8, 0.4]); if (g.n > 1) { add('v', [g.bu1 - 2, g.bv0 + 2, 0.45]); add('c', [h * 0.45, -h + 1.8, 0], [g.bu1, g.bv1, 0], 14, 0.3); } if (g.n > 1) add('b', [-0.5, h - 3.5, 0], [g.bu0 + 2, g.bv1 + 1.8, 0], 12, 0.6); if (g.n > 1) add('m', [g.bu1 + 0.6, g.bv0 + 3, 0.4]); if (g.n > 2) add('c', [g.bu0, g.bv0, 0.4], [g.bu1, g.bv1, 0.4], 18, 0.9); }
     else if (st === 4) { const z = (g.nl - 1) * g.fh + 0.1; add('w', [g.bu0 + 3, g.bv1 - 0.4, z]); add('m', [g.bu1 - 2, g.bv1 - 0.4, z]); add('c', [g.bu0 + 1, g.bv1 + 0.45, 2.0], [g.bu1 - 1, g.bv1 + 0.45, 2.0], 13, 0.2); add('c', [g.bu1 + 0.45, g.bv0 + 1, 4.0], [g.bu1 + 0.45, g.bv1 - 1, 4.0], 14, 0.5); add('b', [h * 0.5, -h + 2.5, 0], [-0.5, g.bv1 + 2.4, 0], 17, 0.1); if (g.n > 1) add('s', [g.bu1 + 1.4, g.bv1 - 1.4, 0]); if (g.n > 2) add('w', [g.bu1 - 3, g.bv0 + 1, z]); }
     else { add('l', [g.bu0 + 3, g.bv1 + 0.45, 2.0]); add('l', [g.bu0 + 6.5, g.bv1 + 0.45, 4.0]); add('l', [g.bu1 + 0.45, g.bv0 + 3, 2.0]); add('c', [g.bu0 + 1, g.bv1 + 0.45, 2.0], [g.bu1 - 1, g.bv1 + 0.45, 2.0], 12, 0.3); add('b', [h * 0.5, -h + 2.2, 0], [0.5, g.bv1 + 2.4, 0], 17, 0.2); if (g.n > 1) { add('l', [g.bu1 + 0.45, g.bv0 + 7, 4.0]); add('s', [g.bu1 + 1.4, g.bv1 - 1.4, 0]); } if (g.n > 2) add('l', [g.bu0 + 11, g.bv1 + 0.45, 6.0]); }
     return P;
@@ -19889,9 +19901,12 @@ const CH = (() => {
         const f = ph < 0.5 ? ph * 2 : 2 - ph * 2, m = f < 0.1 ? 0 : f > 0.9 ? 1 : (f - 0.1) / 0.8;   // aller (chargé), retour (à vide), courtes pauses aux extrémités
         u = w.a[0] + (w.b[0] - w.a[0]) * m; v = w.a[1] + (w.b[1] - w.a[1]) * m; zz = w.a[2] + (w.b[2] - w.a[2]) * m; pose = (f < 0.1 || f > 0.9) ? 0 : (w.k === 'c' && ph < 0.5 ? 5 : 1);
         fl = (ph < 0.5 ? (w.b[0] - w.a[0] + (w.b[1] - w.a[1])) : (w.a[0] - w.b[0] + (w.a[1] - w.b[1]))) >= 0 ? 1 : -1;
-        pt(s, u, v, zz); if (w.k === 'b' && pose) { barrow(PX, PY, fl, ph < 0.5 ? LOADS[(i + s.st) & 3] : null); } man(PX, PY, i + s.seed * 7 | 0, w.k === 'b' ? 1 : pose, t + i, fl, LOADS[(i + 1) & 3]);
+        { const bk = ph < 0.5 ? 1 : -1, du = (w.b[0] - w.a[0]) * bk, dv = (w.b[1] - w.a[1]) * bk; manDir = Math.abs(du) > Math.abs(dv) ? (du > 0 ? 3 : 7) : (dv > 0 ? 5 : 1); }
+        if (s.st < 4 && u < -g.h + (s.n > 1 ? 7.6 : 4.8) && v > g.h - (s.n > 1 ? 7.6 : 5.4)) { manDir = -1; continue; }
+        pt(s, u, v, zz); if (w.k === 'b' && pose) { barrow(PX, PY, fl, ph < 0.5 ? LOADS[(i + s.st) & 3] : null); } man(PX, PY, i + s.seed * 7 | 0, w.k === 'b' ? 1 : pose, t + i, fl, LOADS[(i + 1) & 3]); manDir = -1;
       } else {
         pose = w.k === 'm' ? 2 : w.k === 'l' ? 3 : w.k === 'w' ? 4 : w.k === 'v' ? 6 : 0; fl = (i & 1) ? -1 : 1;
+        if (zz < 1 && s.st < 4 && u < -g.h + (s.n > 1 ? 7.6 : 4.8) && v > g.h - (s.n > 1 ? 7.6 : 5.4)) { if (s.n < 2) continue; u = -g.h + 8.4; }   // jamais devant le mur du bungalow
         pt(s, u, v, zz); man(PX, PY, i + s.seed * 7 | 0, pose, t + i * 1.7, fl);
         if (w.k === 'w') { const fk = Math.sin(t * 31 + i) > 0.1; if (fk) { ctx.fillStyle = '#fff6c8'; ctx.fillRect(PX + 5 * fl, PY - 3, 1.6, 1.6); ctx.fillStyle = '#ffb347'; ctx.fillRect(PX + 6.5 * fl + Math.sin(t * 40) * 1.5, PY - 2 + Math.cos(t * 23) * 1.5, 1.2, 1.2); ctx.fillRect(PX + 4 * fl, PY - 1.2, 1, 1); } }
         if (w.k === 'm' && Math.sin(t * 9 + i) > 0.96) { ctx.fillStyle = 'rgba(230,220,190,.7)'; ctx.fillRect(PX + 6 * fl, PY - 2, 1.4, 1.4); }
@@ -19900,25 +19915,207 @@ const CH = (() => {
       stat.workers++;
     }
   }
+  const NU = {}; function nuage(col, x, y, r) {   // poussière : disque à bord fondu (image mise en cache), jamais un rond net
+    let c = NU[col]; if (!c) { c = NU[col] = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), n = parseInt(col.slice(1), 16), k = (n >> 16) + ',' + (n >> 8 & 255) + ',' + (n & 255); for (let i = 0; i < 9; i++) { const A = i * 2.4, R = i ? 9 + (i % 3) * 3 : 0, X = 32 + Math.cos(A) * R, Y = 32 + Math.sin(A) * R * 0.8, q = i ? 12 + (i % 4) * 2 : 20, G = g.createRadialGradient(X, Y, 0, X, Y, q); G.addColorStop(0, 'rgba(' + k + ',.42)'); G.addColorStop(1, 'rgba(' + k + ',0)'); g.fillStyle = G; g.fillRect(0, 0, 64, 64); } }
+    ctx.drawImage(c, x - r * 1.5, y - r * 1.5, r * 3, r * 3); }
   function puff(x, y, t, ph, r0, col) {   // bouffée de poussière : monte, grossit, s'estompe (une par appel)
-    const f = (t * 0.45 + ph) % 1; ctx.globalAlpha = 0.34 * (1 - f) * (f < 0.1 ? f * 10 : 1); ctx.fillStyle = col || '#d6c7a0';
-    ctx.beginPath(); ctx.arc(x + Math.sin(f * 5 + ph * 9) * 3 + f * 4, y - f * 16, r0 + f * 7, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    const f = (t * 0.45 + ph) % 1; ctx.globalAlpha = 0.6 * (1 - f) * (f < 0.1 ? f * 10 : 1);
+    nuage(col || '#d6c7a0', x + Math.sin(f * 5 + ph * 9) * 3 + f * 4, y - f * 16, r0 + f * 7); ctx.globalAlpha = 1;
   }
   function burst(a) { a._chB = performance.now(); }
   function crane(s, x, y, k, now) {   // grue à tour, dessinée à la place du site dans le tri du bâti : un bâtiment situé devant la cache normalement
     const sw = Math.sin(now / 9000 + s.seed * 6.283) * 2.6 + s.seed * 12, c = ((Math.round(sw) % 12) + 12) % 12;
-    if (prop('chantier_grue_' + (s.st >= 4 ? 'h' : 'b') + '_' + c, x, y, false, k)) stat.cranes++;
+    if (prop('chantier_grue_' + (s.st >= 4 || s.ind ? 'h' : 'b') + '_' + c, x, y, false, k)) stat.cranes++;
   }
   // --- dessin d'un site (case avant de l'emprise) ---
+  /* --- le VRAI bâtiment monte (Rémy, 31/12 : « on s'attend à ce qu'il se termine au fur et à mesure que le temps passe ») ---
+     finalOf : le bâtiment fini est dessiné une fois hors écran (même code que dans la ville) ; sa silhouette donne la largeur des murs et la hauteur de l'égout.
+     rise    : gros œuvre (modules Blender chantier_et / chantier_ht) qui avance étage par étage, vraie façade qui suit deux étages plus bas (découpée au niveau atteint), échafaudage (chantier_ec) autour des derniers étages. */
+  const DEMI = [0, 3.8, 8, 12.6], MODK = TW / 528;   // demi-côté (m) des modules ; px monde par px de sprite (rendus à 528 px par case)
+  const ACIER = { wh: 1, ewh: 1, s2: 1, s3: 1, s4: 1, sbrico: 1, stech: 1, shome: 1, ssport: 1, smode: 1, rd: 1, immo: 1, tv: 1, port: 1, plant: 1, f4: 1, nuclear: 1, foundry: 1, btp: 1 };   // ossature métallique (façades vitrées, entrepôts, installations) ; les autres bâtiments bas sont en maçonnerie
+  const ETAGES = { hq: [46, 79, 125] };   // hauteur de chaque étage fini (px monde), quand les étages sont inégaux
+  const MUR = { hq: [.258, .513, .749, .16, .475], f1: [.25, .605, .86, .135, .088], f2: [.29, .6, .795, .155, .078], duo: [.29, .6, .795, .155, .078], wh: [.085, .475, .915, .09, .108], ewh: [.085, .475, .915, .09, .108], s2: [.085, .53, .915, .11, .193], s3: [.085, .525, .91, .11, .197], port: [.17, .425, .745, .22, .138], tv: [.26, .6, .855, .155, .15], stech: [.285, .525, .72, .145, .18], shome: [.265, .53, .735, .12, .215], ssport: [.28, .51, .72, .125, .2], plant: [.24, .515, .77, .17, .16], f4: [.06, .505, .95, .08, .24], nuclear: [.08, .5, .92, .11, .3], foundry: [.16, .515, .88, .15, .3], btp: [.24, .5, .76, .15, .33], sbrico: [.06, .67, .945, .03, .18] };   // bâtiments dont les murs ne sont pas centrés sur le lot (parvis, quai) : gauche, angle avant, droite, en part de la largeur du lot, puis hauteur du pied de l'angle au-dessus de la pointe avant et hauteur des murs
+  function finalOf(a, now) {
+    const key = [a.t, a.k, a.floors, a.lvl, a.works && a.works.to].join(), f0 = a._chF, duo = a.t === 'f3' && a.w === 2 && a.h === 2 && vvOk(P2_F3_DUO) && !(BAT_AAA_ON && (vvOk('aaa_spc_usine3_b') || vvOk('aaa_spc_usine3_c'))); if (f0 && f0.key === key && !(f0.re && now > f0.re)) return f0;
+    const w = a.t === 'npc' ? 1 : a.w || 1, h = a.t === 'npc' ? 1 : a.h || 1, X0 = (a.x - a.y - h) * TW / 2, X1 = (a.x + w - a.y) * TW / 2, xT = (a.x - a.y) * TW / 2, Yt = (a.x + a.y) * TH / 2, Y1 = (a.x + w + a.y + h) * TH / 2;
+    const c0 = ctx, sg = SG.cur, sv = [a.conn, a.cd, a.works, a.floors, a._top, a._spr, a.pal], o = { now, fr: 0 }; let cv = null, wy = 0, sc = 1, tp = 0;
+    const paint = () => { if (a.duo) { const q = iso(a.x + (a.w - 1) / 2, a.y); a._top = p2Draw(P2_F3_DUO, null, 1, { x: q.x, y: q.y + TH / 2 }, [a.w, 1]); return; } for (let gy = 0; gy < h; gy++) for (let gx = 0; gx < w; gx++) drawTileOf(a, a.x + gx, a.y + gy, gx, gy, o); };
+    try {
+      a._chFree = 1; a.conn = true; a.cd = null; if (a.works && a.works.to) a.floors = Math.max(a.floors || 0, a.works.k === 'new' ? a.works.to : 0); a.works = undefined; a.pal = undefined;
+      const c1 = document.createElement('canvas'); c1.width = c1.height = 1; ctx = c1.getContext('2d'); paint(); tp = a._top; if (!Number.isFinite(tp)) tp = Yt - 70 - 32 * (a.floors || 1);
+      wy = Math.floor(Math.min(tp, Yt) - 24); sc = Math.min(2.6, 2600 / (Y1 + 8 - wy), 1800 / (X1 - X0 + 16)); cv = document.createElement('canvas'); cv.width = Math.ceil((X1 - X0 + 16) * sc); cv.height = Math.ceil((Y1 + 8 - wy) * sc);
+      ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.setTransform(sc, 0, 0, sc, -(X0 - 8) * sc, -wy * sc); paint();
+    } catch (e) { cv = null; } finally { ctx = c0; SG.cur = sg; a._chFree = 0; [a.conn, a.cd, a.works, a.floors, a._top, a._spr, a.pal] = sv; if (sv[2] === undefined) delete a.works; if (sv[6] === undefined) delete a.pal; }
+    const mu = !a.lvl && MUR[a.duo ? 'duo' : a.t]; const F = { key, t: a.t, w, h, lw: w / (w + h), cv, wx: X0 - 8, wy, sc, X0, X1, Yt, Y1, re: performance.now() < 25000 ? now + 6000 : 0 }, WD = X1 - X0; let xl = X0 + WD * 0.14, xr = X1 - WD * 0.14, tl = null, tr = null;
+    if (cv) try {   // silhouette à 1 px monde : bord gauche et bord droit de chaque ligne ; le mur est la verticale la plus longue au-dessus de la dalle
+      const m = document.createElement('canvas'), mw = m.width = Math.ceil(WD + 16), mh = m.height = Math.ceil(Y1 + 8 - wy), g = m.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0, mw, mh); const D = g.getImageData(0, 0, mw, mh).data, cL = new Map(), cR = new Map(), L = [], R = [];
+      const yl = (a.x + a.y + h) * TH / 2, yr = (a.x + w + a.y) * TH / 2;
+      for (let j = 0; j < mh; j++) { const y = wy + j; let l = -1, q = -1; for (let i = 0; i < mw; i++) if (D[(j * mw + i) * 4 + 3] > 140) { l = i; break; } if (l >= 0) for (let i = mw - 1; i >= 0; i--) if (D[(j * mw + i) * 4 + 3] > 140) { q = i; break; }
+        const pl = xT - Math.max(0, y - Yt) * 2 - F.wx, pr = xT + Math.max(0, y - Yt) * 2 - F.wx;
+        L[j] = l >= 0 && y < yl - 4 && (y < Yt || l < pl - 3) ? l : -1; R[j] = q >= 0 && y < yr - 4 && (y < Yt || q > pr + 3) ? q : -1;
+        if (L[j] >= 0 && l < 8 + WD * 0.36) cL.set(l, (cL.get(l) || 0) + 1); if (R[j] >= 0 && q > 8 + WD * 0.64) cR.set(q, (cR.get(q) || 0) + 1); }   // ni cheminée ni antenne : un mur est dans le tiers extérieur
+      const mode = C => { let b = -1, n = 0; C.forEach((v, k) => { const t = v + (C.get(k + 1) || 0) + (C.get(k - 1) || 0); if (t > n) { n = t; b = k; } }); return n >= 7 ? b : -1; }, topOf = (A, k) => { for (let j = 0; j < mh - 4; j++) if (Math.abs(A[j] - k) < 2.5 && Math.abs(A[j + 3] - k) < 2.5) return wy + j; return null; };
+      const ml = mu ? Math.round(X0 + WD * mu[0] - F.wx) : mode(cL), mr = mu ? Math.round(X0 + WD * mu[2] - F.wx) : mode(cR); if (ml >= 0) { xl = F.wx + ml; tl = topOf(L, ml); } if (mr >= 0) { xr = F.wx + mr + 1; tr = topOf(R, mr); }
+      if (xr - xl < WD * 0.42) { xl = X0 + WD * 0.14; xr = X1 - WD * 0.14; tl = tr = null; }
+      if (ml < 0 && mr >= 0) xl = X0 + X1 - xr; if (mr < 0 && ml >= 0) xr = X0 + X1 - xl;
+    } catch (e) { }
+    const W1 = xr - xl, cy = (Yt + Y1) / 2; F.xl = xl; F.xr = xr; F.xf = mu ? X0 + WD * mu[1] : xl + W1 * w / (w + h); F.yF = mu ? Y1 - WD * mu[3] : cy + W1 / 4; F.yL = F.yF - (F.xf - xl) / 2; F.yR = F.yF - (xr - F.xf) / 2;
+    const hs = [tl == null ? null : F.yL - tl, tr == null ? null : F.yR - tr].filter(v => v != null && v > 8); F.H = mu ? WD * mu[4] : hs.length ? Math.min(...hs) : Math.max(18, (cy - tp) * 0.72);
+    const sm = Math.min(F.xf - xl, xr - F.xf); F.mod = sm * 2 < 145 ? 1 : sm * 2 < 265 ? 2 : 3; F.k = sm / (DEMI[F.mod] * TW / 10); F.cx = F.xf + (xl + xr - 2 * F.xf) / 2;   // module carré calé sur le petit côté ; le grand côté est couvert par tranches
+    const fh = 3.2 * HM * F.k; F.hall = a.t !== 'npc' && !HAUT[a.t]; F.ind = OUVERT[a.t] === 3; F.acier = !!ACIER[a.t]; F.nf = Math.max(1, Math.ceil(F.H / fh - (F.ind || F.hall ? 0.04 : 0.35))); F.fh = F.H / F.nf; F.low = F.hall || F.nf <= 2; if (F.nf === 1) F.fh = Math.min(fh, F.fh); F.c0 = F.xl - WD * 0.2; F.c1 = F.xf + F.nf * F.fh + WD * 0.2;
+    F.grue = !F.low && (F.H > 110 || F.mod > 1 && F.H > 60) || F.ind && Y1 - Yt > 60 && Yt - tp > 10;
+    if (duo) F.parts = [0, 1].map(k => finalOf({ t: 'f3', duo: 1, x: a.x, y: a.y + k, w: a.w, h: 1, seed: a.seed, conn: true }, now));   // deux halls séparés par une cour : chacun sa charpente et son échafaudage
+    return (a._chF = F);
+  }
+  function coupeV(F, c, zt, side) {   // même coupe que « coupe », perpendiculaire à l'axe v (pied sur la façade droite)
+    const y = F.yF - (c - F.xf) / 2, D = 3000; ctx.beginPath(); ctx.moveTo(c + D, y + D / 2); ctx.lineTo(c, y); ctx.lineTo(c, y - zt); ctx.lineTo(c - D, y - zt - D / 2); if (side > 0) ctx.lineTo(c + D, y - zt - D / 2); else ctx.lineTo(c - D, y + D / 2); ctx.closePath(); }
+  function modul(F, nm, z) {   // module empilable ; sur un bâtiment rectangulaire, tranches jointives du fond vers l'avant (une seule grande carcasse, sans murs intérieurs doublés)
+    const n = 'chantier_' + nm + '_' + F.mod, e = P2_IMG[n], d = P2DIM[n]; if (!e || !e.ok || !d) return false;
+    const kk = MODK * F.k, U = F.xf - F.xl, V = F.xr - F.xf, sm = Math.min(U, V), L = Math.max(U, V), N0 = L > sm * 1.06 ? Math.ceil(L / sm - 0.06) : 1, dx = N0 > 1 ? (L - sm) / (N0 - 1) : 0, sg = U >= V ? -1 : 1, cp = sg < 0 ? coupe : coupeV, zt = z + (nm === 'ht' || nm === 'hu' ? 3 : F.fh);
+    const nat = { mu: 3.7, pu: 3.7, pw: 3.2, mw: 3.2, pv: 3.2, mv: 3.2, ma: 1.6, mb: 2.6, mt: 3.7, pt: 3.7 }[nm] || 0, bas = !nat ? 0 : F.nf === 1 ? Math.max(0, 3.7 * HM * F.k - F.H) * nat / 3.7 : nat > 3 ? Math.max(0, z + nat * HM * F.k - F.H) : 0;   // hall plus bas que le mur type : le module s'enfonce pour finir pile sous le toit
+    for (let b = N0 - 1; b >= 0; b--) { const x = F.xf + sg * dx * b, y = F.yF - sm / 2 - dx * b / 2 - z; ctx.save(); if (b < N0 - 1) { cp(F, x + sg * (sm + dx) / 2, zt, -1); ctx.clip(); } if (b > 0) { cp(F, x + sg * (sm - dx) / 2 - sg * 0.9, zt, 1); ctx.clip(); } if (bas > 0.5 && z < 1) { ctx.beginPath(); ctx.moveTo(F.xl - 9, F.wy - 60); ctx.lineTo(F.xl - 9, F.yL - 3); ctx.lineTo(F.xl, F.yL + 1.5); ctx.lineTo(F.xf, F.yF + 1.5); ctx.lineTo(F.xr, F.yR + 1.5); ctx.lineTo(F.xr + 9, F.yR - 3); ctx.lineTo(F.xr + 9, F.wy - 60); ctx.closePath(); ctx.clip(); } ctx.drawImage(e.im, x - d[10] * kk, y + bas - d[11] * kk, d[0] * kk, d[1] * kk); ctx.restore(); }
+    return true;
+  }
+  function charpente(F, g) {   // image gardée en mémoire, redessinée seulement quand une pièce de plus est posée
+    const n = Math.floor(clamp(g, 0, 1) * 48 + 1e-6), q = 2.4, U = F.xf - F.xl, V = F.xr - F.xf, x0 = F.xl - 12, y0 = F.yF - (U + V) / 2 - F.H - 14, w = Math.ceil((U + V + 24) * q), h = Math.ceil((F.yF + 10 - y0) * q); let c = F._cp;
+    if (!c || c.n !== n || c.x0 !== x0 || c.y0 !== y0) { const m = c && c.m || document.createElement('canvas'), z = ctx; m.width = w; m.height = h; try { ctx = m.getContext('2d'); ctx.setTransform(q, 0, 0, q, -x0 * q, -y0 * q); charpente0(F, n / 48); } finally { ctx = z; } c = F._cp = { n, m, x0, y0 }; }
+    ctx.drawImage(c.m, x0, y0, w / q, h / q); }
+  function charpente0(F, g) {   // ossature d'acier d'un seul tenant, aux cotes exactes du bâtiment : poteaux du fond vers l'avant, sablières, contreventements, fermes puis pannes ; une pièce n'apparaît que lorsque ses appuis sont en place
+    const U = F.xf - F.xl, V = F.xr - F.xf, H = F.H - 2, pas = clamp(Math.min(U, V) / 3, 17, 30), nu = Math.max(2, Math.round(U / pas)), nv = Math.max(2, Math.round(V / pas)), w = clamp(F.H / 26, 1.7, 2.9), xT = F.X0 + F.h * TW / 2;
+    const P = (i, j, z) => [F.xf - U * (1 - i / nu) + V * (1 - j / nv), F.yF - U * (1 - i / nu) / 2 - V * (1 - j / nv) / 2 - z], t0 = (i, j) => (i / nu + j / nv) * 0.27, L = (A, B, e, c, c2) => { ctx.strokeStyle = c; ctx.lineWidth = e; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); if (c2) { const v = Math.abs(A[0] - B[0]) < 0.5, d = e * 0.27; ctx.strokeStyle = c2; ctx.lineWidth = e * 0.42; ctx.beginPath(); ctx.moveTo(A[0] - (v ? d : 0), A[1] - (v ? 0 : d)); ctx.lineTo(B[0] - (v ? d : 0), B[1] - (v ? 0 : d)); ctx.stroke(); } };
+    const pot = (i, j) => { if (g < t0(i, j)) return; const A = P(i, j, 0); if (!i || !j) A[1] = Math.max(A[1], F.Yt + Math.abs(A[0] - xT) / 2 + 3); ctx.fillStyle = 'rgba(40,36,30,.3)'; ctx.beginPath(); ctx.ellipse(A[0] + w * 0.8, A[1] + 0.3, w * 1.7, w * 0.8, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#d5d0c4'; ctx.beginPath(); ctx.ellipse(A[0], A[1], w * 1.15, w * 0.6, 0, 0, 7); ctx.fill(); L(A, P(i, j, H), w, '#5b6269', '#a6adb3'); };
+    const pan = (a, c, n) => { for (let k = 0; k < n; k++) { const A = a(k), B = a(k + 1), t = Math.max(t0(...A), t0(...B)) + 0.08; if (g < t) continue;   // une travée de façade : sablière, lisse, croix aux deux bouts
+      const nz = F.H > 60 ? 3 : 2; for (let z = 1; z < nz; z++) L(P(...A, H * z / nz), P(...B, H * z / nz), w * 0.5, '#7b8289'); if ((!k || k === n - 1) && g > t + 0.05) { L(P(...A, 2), P(...B, H - 2), w * 0.36, '#969da3'); L(P(...B, 2), P(...A, H - 2), w * 0.36, '#969da3'); } L(P(...A, H), P(...B, H), w, c, '#b4bac0'); } };
+    ctx.save(); ctx.lineCap = 'butt'; for (let k = 0; k <= nu; k++) pot(k, 0); for (let k = 1; k <= nv; k++) pot(0, k); pan(k => [k, 0], '#656c73', nu); pan(k => [0, k], '#6d747b', nv);
+    const tf = i => t0(i, nv) + 0.16, f2 = H - Math.max(3, w * 1.8); for (let i = 1; i < nu; i++) if (g >= tf(i)) { L(P(i, 0, f2), P(i, nv, f2), w * 0.45, '#6d747b'); for (let j = 0; j < nv * 2; j++) L(P(i, j / 2, j & 1 ? H : f2), P(i, (j + 1) / 2, j & 1 ? f2 : H), w * 0.32, '#858c93'); L(P(i, 0, H), P(i, nv, H), w * 0.8, '#666d74', '#b4bac0'); }   // fermes
+    const np = nv * 2; for (let j = 1; j < np; j++) for (let i = 0; i < nu; i++) if (g >= Math.min(1, Math.max(tf(i), tf(i + 1)) + 0.1 + 0.12 * j / np)) L(P(i, j / 2, H + 0.8), P(i + 1, j / 2, H + 0.8), w * 0.42, '#a9b0b5');   // pannes
+    for (let k = 1; k <= nv; k++) pot(nu, nv - k); for (let k = 0; k <= nu; k++) pot(k, nv); pan(k => [nu, k], '#656c73', nv); pan(k => [k, nv], '#6d747b', nu); ctx.restore(); }
+  const facade = (F, z) => {   // chemin : les deux faces visibles, du sol à la hauteur z
+    ctx.beginPath(); ctx.moveTo(F.xl - 1.5, F.yL - z); ctx.lineTo(F.xf, F.yF - z); ctx.lineTo(F.xr + 1.5, F.yR - z); ctx.lineTo(F.xr + 1.5, F.yR + 2); ctx.lineTo(F.xf, F.yF + 2); ctx.lineTo(F.xl - 1.5, F.yL + 2); ctx.closePath(); };
+  const img = F => ctx.drawImage(F.cv, F.wx, F.wy, F.cv.width / F.sc, F.cv.height / F.sc);
+  function img0(F) {   // bâtiment pas encore livré : le camion garé devant l'hypermarché est remplacé par la travée voisine
+    img(F); if (F.t !== 's3') return; const q = 1 / 2.6; ctx.save(); ctx.beginPath(); [[428, 575], [532, 627], [532, 690], [428, 690]].forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](F.wx + x * q, F.wy + y * q)); ctx.closePath(); ctx.clip(); ctx.translate(97 * q, 47 * q); img(F); ctx.restore(); }
+  function crew(F, s0, t, deck, z0, z1, xm) { const s = { seed: (s0.seed + (F.X0 + F.Yt) * 0.0137 % 1 + 1) % 1 };   // ouvriers : sur la dalle du haut, sur les planchers d'échafaudage et au sol
+    const k = F.k, big = F.mod, P = (x, y, i, pose, dir) => { manDir = dir; man(x, y, i, pose, t + i * 1.3, 1); manDir = -1; stat.workers++; }, wW = 2 * Math.min(F.xf - F.xl, F.xr - F.xf), cx = F.cx, cy = F.yF - (F.xr - F.xl) / 4;
+    if (deck != null) for (let i = 0; i < big + 1; i++) { const ph = (t / (11 + i * 2) + i * 0.37 + s.seed) % 1, f = ph < 0.5 ? ph * 2 : 2 - ph * 2, q = 0.12 + 0.07 * i; if (i & 1) P(cx + (f - 0.5) * wW * 0.5, cy + wW * q - (f - 0.5) * wW * 0.25 - deck - 2, i, ph < 0.5 ? 5 : 1, ph < 0.5 ? 1 : 5); else P(cx - wW * (0.2 - 0.1 * i), cy + wW * 0.06 * (i + 1) - deck - 2, i, i % 4 ? 2 : 3, i % 4 ? 5 : 3); }
+    const hz = F.fh; for (let i = 0; i < big + 2; i++) { const nl = Math.max(1, Math.floor((z1 - z0) / hz)), l = Math.floor(((s.seed * 97 + i * 0.618) % 1) * nl), z = z0 + l * hz, side = i & 1, sp = side ? F.xr - F.xf : F.xf - F.xl, ph = (t / (15 + i) + i * 0.29) % 1, f = ph < 0.5 ? ph * 2 : 2 - ph * 2, mv = i % 3 === 2, u = mv ? 0.12 + 0.76 * f : 0.2 + 0.6 * ((i * 0.41 + s.seed * 7) % 1), o = 7 * k;
+      if (z1 <= z0) break; const x = side ? F.xf + sp * u + o : F.xl + sp * u - o, y = (side ? F.yF - sp * u / 2 : F.yL + sp * u / 2) + o / 2 - z; if (xm != null && x < xm) continue; P(x, y, i + 3, mv ? (ph < 0.5 ? 5 : 1) : i % 2 ? 2 : 3, mv ? (side ? (ph < 0.5 ? 1 : 5) : (ph < 0.5 ? 3 : 7)) : side ? 7 : 1); }
+  }
+  /* coupe : plan vertical perpendiculaire à l'axe u, posé en c (abscisse écran de son pied sur la façade gauche) ; côté 1 = déjà franchi (fond de la parcelle), -1 = reste à faire (devant). Le pied court au sol, monte à l'égout zt, puis file sur le toit : la limite suit la perspective du bâtiment au lieu d'une coupe verticale. */
+  function coupe(F, c, zt, side) {
+    const y = F.yL + (c - F.xl) / 2, D = 3000; ctx.beginPath(); ctx.moveTo(c - D, y + D / 2); ctx.lineTo(c, y); ctx.lineTo(c, y - zt); ctx.lineTo(c + D, y - zt - D / 2); if (side > 0) ctx.lineTo(c - D, y - zt - D / 2); else ctx.lineTo(c + D, y + D / 2); ctx.closePath(); }
+  const cutOf = (F, s) => s.open && !s.ind ? F.c0 + (F.c1 - F.c0) * clamp((s.p - SEUIL_O[2]) / (0.97 - SEUIL_O[2]), 0, 1) : null;   // plein air : limite entre rangées posées et terrain ; bâtiment : null (il monte)
+  const solA = s => s.ind ? (s.p < 0.97 ? 1 : 0) : s.st < 5 || s.f < 0.82 ? 1 : 0;
+  const repli = s => (s.ind ? s.p >= 0.92 : s.st === 5 && s.f >= 0.58);   // repli : l'échafaudage est démonté d'abord, puis clôture et cabane partent (terre nivelée), la terre en dernier
+  const toitImg = (F, al) => { if (al <= 0) return; ctx.save(); ctx.globalAlpha *= Math.min(1, al); ctx.beginPath(); facade2(F); ctx.clip(); img0(F); ctx.restore(); };
+  /* VOL : montage des installations avec de vrais volumes posés au sol (sprites Blender chantier_cy/cg/cr/co/cd/cp), aux cotes relevées sur l'image du bâtiment fini (2,6 px par unité), du fond vers l'avant ; jamais un morceau découpé.
+     c [x, y du pied, rayon bas, rayon haut, hauteur, début, fin, matière, options : p pieds, t toit, d dôme, z hauteur d'appui] ; r passerelle [x0, y0, x1, y1, hauteur, travées, début, fin] ; f ossature puis façade [coin avant x, y, gauche, droite, hauteur, début, milieu, fin]. fin : fondu vers le bâtiment fini. */
+  const VOL = {
+    foundry: { fin: 0.81, L: [['c', 158, 246, 25, 18, 176, 0.3, 0.68, 'cy', 'n'], ['f', 183, 291, 78, 243, 58, 0.03, 0.3, 0.62]] },
+    plant: { fin: 0.81, L: [['c', 351, 250, 25, 18, 180, 0.34, 0.76, 'cr', 'n'], ['c', 243, 226, 21, 14, 102, 0.26, 0.5, 'cg', 'n'], ['c', 297, 256, 21, 13, 90, 0.3, 0.56, 'cg', 'n'], ['f', 293, 292, 165, 403, 40, 0.03, 0.26, 0.56]] },
+    nuclear: { fin: 0.81, L: [['c', 627, 470, 100, 60, 372, 0.4, 0.8, 'cg', ''], ['c', 482, 560, 172, 172, 80, 0.02, 0.3, 'cg', 'd'], ['c', 790, 580, 108, 62, 372, 0.24, 0.66, 'cg', '']] },
+    f4: { fin: 0.81, L: [['c', 497, 320, 16, 14, 248, 0.6, 0.8, 'cy', ''], ['c', 463, 345, 52, 52, 98, 0.44, 0.6, 'cy', 't'], ['c', 633, 306, 15, 13, 196, 0.52, 0.72, 'cy', ''], ['c', 314, 388, 47, 47, 84, 0.4, 0.54, 'cy', 't'], ['c', 314, 292, 14, 12, 116, 0.56, 0.7, 'cy', ''], ['r', 305, 520, 700, 322, 74, 7, 0.38, 0.54],
+      ['c', 633, 440, 34, 34, 128, 0.36, 0.5, 'cy', 't'], ['r', 370, 420, 610, 540, 74, 5, 0.3, 0.44],
+      ['c', 839, 400, 15, 13, 130, 0.5, 0.62, 'cy', ''], ['c', 797, 500, 35, 35, 100, 0.26, 0.38, 'cy', 'pt'], ['c', 893, 468, 24, 24, 88, 0.22, 0.34, 'cy', 'pt'], ['c', 845, 496, 29, 29, 100, 0.18, 0.3, 'cy', 'pt'], ['c', 743, 545, 47, 47, 118, 0.12, 0.26, 'cy', 'pt'], ['c', 682, 556, 37, 37, 108, 0.08, 0.2, 'cy', 'pt'], ['c', 657, 584, 25, 25, 88, 0.04, 0.15, 'cy', 'pt'], ['c', 600, 588, 31, 31, 86, 0, 0.12, 'cy', 'pt'], ['r', 200, 412, 640, 632, 78, 8, 0.24, 0.42]] },
+    btp: { fin: 0.34, L: [] } };
+  const WIND = [{ p: [196, 395, 222, 395, 240, 690, 252, 700, 255, 735, 210, 762, 160, 738, 160, 710, 178, 698], y0: 686, a: 0, b: 0.6 }, { p: [152, 350, 175, 336, 205, 355, 222, 375, 234, 395, 215, 414, 192, 410, 160, 378], a: 0.62 }, { p: [16, 505, 22, 478, 150, 393, 190, 386, 202, 405, 150, 448, 40, 508], a: 0.7 }, { p: [215, 377, 235, 338, 340, 226, 360, 228, 358, 252, 262, 362, 235, 387], a: 0.79 }, { p: [215, 407, 230, 390, 262, 408, 368, 553, 364, 572, 343, 567, 258, 480], a: 0.88 }];
+  const tubeT = (x, y, w, h) => { ctx.fillStyle = '#c3c7ca'; ctx.beginPath(); ctx.ellipse(x, y, w, h, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#34383d'; ctx.beginPath(); ctx.ellipse(x, y + h * 0.06, Math.max(0.5, w - 1.4), Math.max(0.4, h - 0.9), 0, 0, 7); ctx.fill(); };   // haut d'un anneau : bord clair, intérieur sombre
+  function rond(nm, x, y, R) {   // sprite rond : rayon R (unités du monde), pied en (x, y) ; renvoie l'échelle
+    const n = 'chantier_' + nm, e = P2_IMG[n], d = P2DIM[n], q = R / 46.67, k = MODK * q; if (e && e.ok && d) ctx.drawImage(e.im, x - d[10] * k, y - d[11] * k, d[0] * k, d[1] * k); return q; }
+  function cuve(F, q, u) {   // cylindre monté anneau par anneau, avec pieds puis toit
+    const [, x, y, r0, r1, H, a, b, m, o] = q; if (u <= a) return; const X = F.wx + x / 2.6; let Y = F.wy + y / 2.6; const f = clamp((u - a) / (b - a), 0, 1), h = H / 2.6, n = Math.max(2, Math.ceil(h / (r0 / 2.6 * 0.64)));
+    if (!o.includes('n')) { ctx.fillStyle = 'rgba(30,26,20,.28)'; ctx.beginPath(); ctx.ellipse(X + r0 * 0.12, Y + r0 * 0.05, r0 / 2.6 * 1.2, r0 / 2.6 * 0.6, 0, 0, 7); ctx.fill(); }   // ombre de contact
+    if (o.includes('p')) Y -= 5.3 * HM * rond('cp', X, Y, r0 / 2.6);
+    const v = Math.ceil(f * n); for (let i = 0; i < v; i++) rond(m, X, Y - h * i / n, (r0 + (r1 - r0) * i / n) / 2.6);
+    if (f >= 1 && (o.includes('t') || o.includes('d'))) { const z = r1 / 2.6 / 46.67 * 4 * HM; rond(o.includes('d') ? 'cd' : 'co', X, Y - h * (n - 1) / n - z, r1 / 2.6); } }
+  function passerelle(F, q, u) {   // passerelle à treillis sur poteaux, posée travée par travée
+    const [, x0, y0, x1, y1, H, n, a, b] = q, f = clamp((u - a) / (b - a), 0, 1), v = Math.ceil(f * n); if (u <= a) return; const P = (i, z, d) => [F.wx + (x0 + (x1 - x0) * i / n) / 2.6 + (d ? 5 : 0) * (y1 > y0 ? 1 : -1), F.wy + (y0 + (y1 - y0) * i / n) / 2.6 - z / 2.6 - (d ? 2.5 : 0)], L = (A, B, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); };
+    ctx.lineCap = 'butt'; for (const d of [1, 0]) { for (let i = 0; i <= v; i++) { L(P(i, 0, d), P(i, H, d), 2.2, d ? '#54595f' : '#7b8187'); if (!d) L([P(i, 0, d)[0] - 0.6, P(i, 0, d)[1]], [P(i, H, d)[0] - 0.6, P(i, H, d)[1]], 0.7, '#a9aeb3'); }
+      if (!d) { ctx.fillStyle = '#8f959a'; const A = P(0, H, 0), B = P(v, H, 0), C = P(v, H, 1), D = P(0, H, 1); ctx.beginPath(); [A, B, C, D].forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p[0], p[1])); ctx.closePath(); ctx.fill(); }
+      L(P(0, H, d), P(v, H, d), 1.6, d ? '#5d6268' : '#8a9096'); L(P(0, H * 0.84, d), P(v, H * 0.84, d), 1.2, d ? '#54595f' : '#747a80'); if (!d) for (let i = 0; i < v * 3; i++) L(P(i / 3, i & 1 ? H : H * 0.84, 0), P((i + 1) / 3, i & 1 ? H * 0.84 : H, 0), 0.8, '#9aa0a5'); } }
+  function ossature(F, q, u) {   // halle de l'installation : charpente niveau par niveau, puis façades du sol à l'égout
+    const [, xf, yf, xl, xr, H, a, m, b] = q, G = Object.assign({}, F), X = x => F.wx + x / 2.6; if (u <= a) return; G.xf = X(xf); G.xl = X(xl); G.xr = X(xr); G.yF = F.wy + yf / 2.6; G.yL = G.yF - (G.xf - G.xl) / 2; G.yR = G.yF - (G.xr - G.xf) / 2; G.H = H / 2.6;
+    const fo = F.t === 'foundry'; if (fo) { G.xr = X(237); G.yR = G.yF - (G.xr - G.xf) / 2; } G._cp = F._cpi; charpente(G, clamp((u - a) / (m - a), 0, 1)); F._cpi = G._cp;
+    const v = clamp((u - m) / (b - m), 0, 1), z = (0.3 + 0.7 * v) * G.H; if (v <= 0) return; ctx.save(); ctx.globalAlpha *= clamp(v * 8, 0, 1); facade(G, z); ctx.clip(); img(F);
+    if (fo) { ctx.beginPath(); ctx.moveTo(X(184), 0 + G.yF - z - 9); ctx.lineTo(G.xr + 2, G.yF - z - 40); ctx.lineTo(G.xr + 2, G.yF + 9); ctx.lineTo(X(184), G.yF + 9); ctx.closePath(); ctx.clip(); const q = F.cv.height / F.sc; for (let k = 0; k < 10; k++) ctx.drawImage(F.cv, 184 / 2.6 * F.sc, 0, 6 / 2.6 * F.sc, F.cv.height, X(184 + 6 * k), F.wy - 3 * k / 2.6, 6 / 2.6 + 0.4, q); const yb = x => G.yF - (x - G.xf) / 2, bd = (h0, h1, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(X(184), yb(X(184)) - h0); ctx.lineTo(G.xr + 1.5, yb(G.xr + 1.5) - h0); ctx.lineTo(G.xr + 1.5, yb(G.xr + 1.5) - h1); ctx.lineTo(X(184), yb(X(184)) - h1); ctx.closePath(); ctx.fill(); }; bd(-2.5, 3, '#4b5058'); bd(2.6, 3.5, '#7c828a'); }   // pignon nu : l'escalier est posé avec les équipements
+    ctx.restore(); if (fo) four(F, z); }
+  function four(F, z) {   // four éteint tant que l'usine n'est pas livrée
+    const X = x => F.wx + x / 2.6, Y = y => F.wy + y / 2.6, haut = () => { const x0 = X(78), x1 = X(190), y1 = Y(294), y0 = y1 - (x1 - x0) / 2; ctx.beginPath(); ctx.moveTo(x0, y0 - z); ctx.lineTo(x1, y1 - z); ctx.lineTo(x1, y1 + 14); ctx.lineTo(x0, y0 + 22); ctx.closePath(); ctx.clip(); };
+    ctx.save(); haut(); ctx.save(); ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.beginPath(); ctx.moveTo(X(104), Y(262)); ctx.bezierCurveTo(X(100), Y(200), X(160), Y(208), X(166), Y(256)); ctx.lineTo(X(168), Y(283)); ctx.lineTo(X(104), Y(251)); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.beginPath(); ctx.moveTo(X(113), Y(260)); ctx.lineTo(X(113), Y(243)); ctx.bezierCurveTo(X(114), Y(212), X(154), Y(218), X(156), Y(254)); ctx.lineTo(X(156), Y(276)); ctx.closePath(); ctx.fillStyle = '#25272b'; ctx.fill(); ctx.restore(); }
+  const sol = (F, u, v) => [F.X0 + (F.h * 10 + u - v) * TW / 20, F.Yt + (u + v) * TH / 20];   // mètres de parcelle → monde
+  function radier(F, al, enr = 0) {   // dalle coulée sur le ferraillage, joints tous les 5 m
+    if (al <= 0) return; const m = F.X1 - F.X0 > 200 && F.w > 1 && F.h > 1 ? 2.2 : 0.9, e = F.w > 1 && F.h > 1 ? 4.6 : F.t === 'wind' ? 2 : 2.9, U = F.w * 10 - e, V = F.h * 10 - e; ctx.save(); ctx.globalAlpha *= al; ctx.beginPath(); [[m, m], [U, m], [U, V], [m, V]].forEach(([u, v], i) => ctx[i ? 'lineTo' : 'moveTo'](...sol(F, u, v))); ctx.closePath(); ctx.fillStyle = '#bdb6a6'; ctx.fill(); if (enr > 0) { ctx.fillStyle = 'rgba(92,96,103,' + 0.8 * enr + ')'; ctx.fill(); } ctx.strokeStyle = 'rgba(90,82,68,.35)'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); for (let u = 5; u < U; u += 5) { ctx.moveTo(...sol(F, u, m)); ctx.lineTo(...sol(F, u, V)); } for (let v = 5; v < V; v += 5) { ctx.moveTo(...sol(F, m, v)); ctx.lineTo(...sol(F, U, v)); } ctx.stroke(); ctx.restore(); }
+  function machines(F, D, u) {
+    const tout = clamp((u - D.fin) / 0.15, 0, 1);
+    if (tout < 1) { D.L.forEach(q => (q[0] === 'c' ? cuve : q[0] === 'r' ? passerelle : ossature)(F, q, u)); }
+    if (tout > 0) { ctx.save(); ctx.globalAlpha *= tout; const xb = F.X0 + (F.X1 - F.X0) * F.lw, m = 5; ctx.beginPath(); ctx.moveTo(F.X0 + m, F.wy - 9); ctx.lineTo(F.X1 - m, F.wy - 9); ctx.lineTo(F.X1 - m, F.Y1 - (F.X1 - xb) / 2); ctx.lineTo(xb, F.Y1 - m); ctx.lineTo(F.X0 + m, F.Y1 - (xb - F.X0) / 2); ctx.closePath(); ctx.clip(); img(F); ctx.restore(); }
+    if (F.t === 'foundry' && u >= D.L[1][8]) four(F, 40); }
+  function mature(F, u) {   // éolienne : mât par anneaux, nacelle, puis les trois pales
+    const X = x => F.wx + x / 2.6, Y = y => F.wy + y / 2.6, trace = P => { ctx.beginPath(); for (let i = 0; i < P.length; i += 2) i ? ctx.lineTo(X(P[i]), Y(P[i + 1])) : ctx.moveTo(X(P[0]), Y(P[1])); ctx.closePath(); };
+    WIND.forEach((q, n) => { if (u <= q.a) return; ctx.save(); ctx.globalAlpha *= clamp((u - q.a) / 0.05, 0, 1); if (n) { trace(q.p); ctx.clip(); img(F); ctx.restore(); return; }
+      const f = clamp(u / q.b, 0, 1), yc = 686 - 291 * Math.ceil(f * 14) / 14; ctx.save(); ctx.beginPath(); ctx.rect(X(0), Y(yc), 2000, 3000); ctx.clip(); trace(q.p); ctx.clip(); img(F); ctx.restore(); if (f < 1) { const w = (14 + 16 * (yc - 395) / 291) / 2.6; tubeT(X(208), Y(yc), w, w * 0.42); } ctx.restore(); });
+    if (u > 0.64) { const hx = X(205), hy = Y(384), g = ctx.createRadialGradient(hx - 3, hy - 3.5, 1, hx, hy, 9); g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#e3e6e9'); g.addColorStop(1, '#a3aab1'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, 8, 0, 7); ctx.fill(); } }
+  function bande(F, s, t) {   // ouvriers dans la bande avant de la parcelle, entre les machines et la clôture
+    const xb = F.X0 + (F.X1 - F.X0) * F.lw, n = F.X1 - F.X0 > 250 ? 4 : F.X1 - F.X0 > 150 ? 3 : 2, e = 9; for (let i = 0; i < (F.t === 'foundry' ? 3 : n); i++) { if (i === 1 && F.t === 'foundry') continue; const g = i % 3 !== 1, A = g ? F.X0 : F.X1, d = Math.abs(xb - A), ph = (t / (16 + 3 * i) + i * 0.37 + s.seed) % 1, f = ph < 0.5 ? ph * 2 : 2 - ph * 2, mv = i & 1, u = mv ? 0.35 + 0.5 * f : 0.6 + 0.12 * i - (i > 2 ? 0.4 : 0), x = g ? A + d * u + e : A - d * u - e, y = F.Y1 - d * (1 - u) / 2 - e / 2; manDir = mv ? (g ? (ph < 0.5 ? 3 : 7) : (ph < 0.5 ? 5 : 1)) : g ? 1 : 7; man(x, y, i + 2, mv ? (ph < 0.5 ? 5 : 1) : i ? 2 : 0, t + i * 1.4, 1); manDir = -1; stat.workers++; } }
+  function corps(F, s, now) {   // gros œuvre, façade et échafaudage d'un volume ; l'échafaudage part toujours du sol, monte avec le bâtiment et ne se démonte qu'à la fin, du haut vers le bas
+    const t = now / 1000, st = s.st, u = st === 4 ? s.f : 1, wW = F.xr - F.xl, H = F.nf * F.fh; let ks = F.nf, deck = null, sweep = null;
+    if (F.ind) { if (st === 4) machines(F, VOL[F.t] || VOL.btp, u); if (st === 4 || s.f < 0.5) bande(F, s, t); return F.wy + 24; }
+    if (st === 4 && F.low) {   // bas : murs par assises (ou ossature d'acier), niveau après niveau, puis façade du sol à l'égout, puis couverture ; jamais de coupe
+      const g = clamp(u / 0.4, 0, 1) * F.nf, lv = Math.min(F.nf - 1, Math.floor(g)), gl = g - lv, zf = clamp((u - 0.4) / 0.4, 0, 1) * H * (F.hall ? 1 : 0.5), al = clamp((u - 0.82) / 0.1, 0, 1), P = F.acier ? 'p' : 'm'; ks = lv + 1;
+      if (F.acier) { ks = u < 0.34 ? 0 : Math.min(F.nf, Math.floor(zf / F.fh) + 1); if (u < 0.97) charpente(F, clamp(u / 0.36, 0, 1)); if (u < 0.34) { deck = 0; bande(F, s, t); } } else if (F.hall ? u < 0.97 : al < 1) for (let i = 0; i <= lv; i++) { const fin = i < lv || gl >= (F.nf === 1 ? 0.8 : F.acier ? 0.5 : 0.66), hd = i === F.nf - 1; modul(F, !F.acier && !fin ? (i ? 'n' : 'm') + (gl < (F.nf === 1 ? 0.4 : 0.33) ? 'a' : 'b') : P + (F.nf === 1 ? (fin ? 'u' : 'w') : hd && fin ? 't' : i ? 'v' : 'w'), i * F.fh); }
+      if (zf > 1) { ctx.save(); facade(F, zf); ctx.clip(); img0(F); ctx.restore(); }
+      if (F.hall && u > 0.8) { const c = F.c0 + (F.xf + H + wW * 0.2 - F.c0) * clamp((u - 0.8) / 0.17, 0, 1); ctx.save(); if (u < 0.97) { coupe(F, c, H, 1); ctx.clip(); } toitImg(F, 1); ctx.restore(); } else if (!F.hall) toitImg(F, al);   // couverture posée rang par rang, du fond vers l'avant
+    } else if (st === 4) {   // immeuble : la structure avance étage par étage, la façade suit deux niveaux plus bas, puis l'étanchéité et l'acrotère
+      const fl = u * (F.nf + 2.6), zf = clamp(fl - 2, 0, F.nf) * F.fh, k0 = Math.min(F.nf - 1, Math.floor(zf / F.fh + 0.001)), al = clamp((fl - F.nf - 1.9) / 0.6, 0, 1); ks = Math.min(F.nf, Math.floor(fl) + (fl > 0.15 ? 1 : 0)); const zs = ks * F.fh;
+      if (F.grue) { const kk = F.mod > 1 ? 1 : 0.62, mast = 30 * HM * kk, z = Math.max(0, zs + 46 - mast); crane(s, F.xf + (F.cx - F.xf) * 1.94, F.yF - wW * 0.47 - z, kk, now); }
+      if (al < 1) { for (let i = k0; i < ks; i++) modul(F, 'et', i * F.fh); modul(F, 'ht', zs); }
+      const N = ETAGES[F.t] || Array.from({ length: F.nf }, (_, i) => (i + 1) * F.fh), zi = zf / F.H * N.length, e0 = Math.floor(zi + 1e-6), z0 = e0 ? N[e0 - 1] : 0, a1 = clamp((zi - e0) * 1.6, 0, 1);
+      if (e0 < N.length && a1 > 0) { ctx.save(); ctx.globalAlpha *= a1; facade(F, N[e0]); ctx.clip(); img0(F); ctx.restore(); } if (z0 > 1) { ctx.save(); facade(F, z0); ctx.clip(); img0(F); ctx.restore(); } toitImg(F, al); if (al < 0.4) deck = zs;
+    }
+    const g = st === 5 ? clamp((s.f - 0.1) / 0.45, 0, 1) : 0, top = st === 5 ? (F.nf === 1 ? 1 : Math.ceil(F.nf * (1 - g))) : ks, e = null, ae = st === 5 && F.nf === 1 ? clamp((1 - g) * 3, 0, 1) : 1;
+    if (top > 0 && g < 1) { ctx.save(); if (sweep != null) { coupe(F, sweep, H, 1); ctx.clip(); } ctx.globalAlpha *= ae; for (let i = 0; i < top; i++) modul(F, 'ec', i * F.fh); ctx.restore(); }
+    if (sweep != null) crew(F, s, t, 0, 0, 0); else if (g < (F.nf === 1 ? 0.6 : 0.8)) crew(F, s, t, deck, Math.max(0, top - 5) * F.fh, top * F.fh, e);
+    puff(F.xf - wW * 0.3, F.yF + 4, t, 0.2, 2.4, '#cfc9bc'); return F.low || st === 5 ? F.wy + 24 : Math.max(F.wy + 24, F.yF - wW / 2 - ks * F.fh - 12);
+  }
+  function rise(a, s, now, F) {
+    const P = F.parts || [F]; if (F.grue && (F.low || s.st === 5) && !(s.st === 5 && s.f > 0.3)) { const kk = F.mod > 1 ? 1 : 0.62, z = F.low ? 0 : Math.max(0, F.H + 46 - 30 * HM * kk); crane(s, F.ind ? F.X0 + (F.X1 - F.X0) * (1 - F.lw) : F.xf + (F.cx - F.xf) * 1.94, F.ind ? F.Yt + 7 + 17 * kk : F.yF - (F.xr - F.xl) * 0.47 - z, kk, now); } if (s.st === 5) { const v = clamp((s.f - 0.6) / 0.16, 0, 1); if (v < 1) P.forEach(q => q.ind ? machines(q, { fin: 0, L: [0, [0, 0, 0, 0, 0, 0, 0, 0, 0]] }, 1) : toitImg(q, 1)); if (v > 0) { ctx.save(); ctx.globalAlpha *= v; img(F); ctx.restore(); } }
+    let y = Infinity; P.forEach(q => { y = Math.min(y, corps(q, s, now)); }); return y;
+  }
+  const facade2 = F => { const H = F.H - 6, ma = F.t === 'npc', d0 = ma ? 22 : 0, e0 = F.low ? 3 : 12; [[-40, F.wy - 9, 0], [40, F.wy - 9, 1], [40, F.yR - H, 1], [e0, F.yR - H + d0, 1], [e0, F.yR - 16, 1], [3, F.yR - 10, 1], [3, F.yR + 1, 1]].forEach(([d, y, k], i) => ctx[i ? 'lineTo' : 'moveTo']((k ? F.xr : F.xl) + d, y)); ctx.lineTo(F.xf, F.yF + 2); ctx.lineTo(F.xl - 3, F.yL + 1); ctx.lineTo(F.xl - 3, F.yL - 10); ctx.lineTo(F.xl - e0, F.yL - 16); ctx.lineTo(F.xl - e0, F.yL - H + d0); ctx.lineTo(F.xl - 40, F.yL - H); ctx.closePath(); };
+  function wrap(a, now, s) {   // agrandissement d'un bâtiment existant : l'échafaudage monte, reste, puis redescend ; dalle neuve en haut si des étages s'ajoutent
+    const F = finalOf(a, now); if (!F.cv || !vvOk('chantier_ec_' + F.mod)) return false; const p = s.p, n = p < 0.25 ? Math.ceil(F.nf * p / 0.25) : p > 0.85 ? Math.ceil(F.nf * (1 - p) / 0.15) : F.nf;
+    const lo = Math.max(0, n - 10); for (let i = lo; i < n; i++) modul(F, 'ec', i * F.fh); crew(F, s, now / 1000, null, lo * F.fh, n * F.fh); return true;
+  }
+  const poids = k => { ctx.fillStyle = 'rgba(38,24,10,.26)'; ctx.beginPath(); ctx.ellipse(PX + 2 * k, PY - 1.5, 22 * k, 9.5 * k, 0.16, 0, 7); ctx.fill(); };   // ombre de contact d'un engin
+  function garer(s, g, nm) { if (s.n === 1) return;   // camion garé dans la bande avant, derrière la clôture, entre le bungalow et le portail
+    const k = s.n === 1 ? 0.42 : s.n === 2 ? 0.7 : 0.8; pt(s, s.n === 1 ? 2 : -g.h + 6.8 + 4.4 * k, g.bv1 + (s.n === 1 ? 0.7 : 1.9), 0); poids(k); prop(nm, PX, PY, false, k); engins.push({ x: PX, y: PY, k }); }
+  const base = (a, s) => s.n === 1 && a.t !== 'npc' && a.w === 2 && a.h === 1 && vvOk('chantier_d1_e3') ? 'chantier_d1' : 'chantier_n' + s.n;   // parcelle 2 × 1 : un seul chantier, sans clôture au milieu
   function drawSite(a, s, now) {
-    const im = st => { const b = 'chantier_n' + s.n + '_b' + st; return s.bas && st >= 4 && vvOk(b) ? b : 'chantier_n' + s.n + '_e' + st; }, nm = im(s.st), q = iso(s.x0 + (s.n - 1) / 2, s.y0 + (s.n - 1) / 2), c = { x: q.x, y: q.y + TH / 2 };
+    if (s.st >= 4 || s.open && s.st === 3) {
+      const F = finalOf(a, now); if (F.cv) {
+        const b = repli(s) && vvOk('chantier_n' + s.n + '_e6') ? 'chantier_n' + s.n + '_e6' : base(a, s) + (s.open && !s.ind ? '_e1' : '_e3'), q0 = iso(s.x0 + (s.n - 1) / 2, s.y0 + (s.n - 1) / 2), cs = cutOf(F, s);
+        const sa = solA(s); if (vvOk(b) && (cs != null ? cs < F.c1 : sa > 0)) { ctx.save(); ctx.globalAlpha *= sa; if (cs != null) { coupe(F, cs, 0, -1); ctx.clip(); } plate(b, s.n, q0.x, q0.y + TH / 2); if (!s.open && s.st === 5 && s.f >= 0.58 && s.f < 0.68) { ctx.globalAlpha *= (0.68 - s.f) / 0.1; plate(base(a, s) + '_e3', s.n, q0.x, q0.y + TH / 2); } ctx.restore(); }
+        if (a.t !== 'npc' && (s.ind || !s.open)) radier(F, s.ind ? clamp((s.p - SEUIL_O[2]) / 0.03, 0, 1) * solA(s) : s.st === 4 ? clamp(s.f / 0.05, 0, 1) : solA(s), F.ind && a.t !== 'wind' && a.t !== 'plant' ? (s.st === 5 ? 1 : clamp((s.f - 0.35) / 0.4, 0, 1)) : 0);   // dalle coulée sur le ferraillage, gardée jusqu'à la livraison
+        stat.drawn++; if (s.ind) {   // éolienne : le mât monte, grue derrière, puis la nacelle et les pales sont posées
+          const q = clamp((s.p - SEUIL_O[2]) / 0.55, 0, 1), xm = F.X0 + 72; if (q < 0.99) crane(s, xm + 18, F.Yt + 24, 0.68, now); if (q < 0.96) mature(F, q); else img(F); return (a._top = F.wy + 24); }
+        if (s.open) { ctx.save(); coupe(F, cs, 22, 1); ctx.clip(); img(F); ctx.restore(); return (a._top = F.wy + 24); }   // plein air (centrale solaire, éolienne…) : l'équipement est posé rangée par rangée
+        manS = clamp((F.parts ? F.parts[0] : F).k, 0.62, s.n === 1 ? 0.8 : 1); const top = rise(a, s, now, F); manS = 1; return (a._top = top); }
+    }
+    const im = st => { const b = 'chantier_n' + s.n + '_b' + st; return s.bas && st >= 4 && vvOk(b) ? b : base(a, s) + '_e' + st; }, nm = im(s.ind && s.st === 2 && s.p > 0.22 ? 3 : s.st), q = iso(s.x0 + (s.n - 1) / 2, s.y0 + (s.n - 1) / 2), c = { x: q.x, y: q.y + TH / 2 };
     const fp = [s.n, s.n]; let top = null;
-    if (s.f < 0.14 && s.st > 1) { const pv = im(s.st - 1); if (vvOk(pv)) p2Draw(pv, null, s.n, c, fp); const g0 = ctx.globalAlpha; ctx.globalAlpha = g0 * (s.f / 0.14); top = vvOk(nm) ? p2Draw(nm, null, s.n, c, fp) : null; ctx.globalAlpha = g0; }
-    else top = vvOk(nm) ? p2Draw(nm, null, s.n, c, fp) : null;
+    if (s.f < 0.14 && s.st > 1) { const pv = im(s.st - 1); if (vvOk(pv)) plate(pv, s.n, c.x, c.y); const g0 = ctx.globalAlpha; ctx.globalAlpha = g0 * (s.f / 0.14); top = vvOk(nm) ? plate(nm, s.n, c.x, c.y) : null; ctx.globalAlpha = g0; }
+    else top = vvOk(nm) ? plate(nm, s.n, c.x, c.y) : null;
     stat.drawn++; a._top = top == null ? q.y - 60 : top; return top;
   }
   function yardTile(a, s, x, y) {   // case de l'emprise hors du carré rendu (emprise rectangulaire) : 2 × 1 = même étape sur les deux cases ; plus grand = aire de stockage clôturée
-    const st = s.n === 1 ? s.st : 1, b = 'chantier_n1_b' + st, nm = s.bas && st >= 4 && vvOk(b) ? b : 'chantier_n1_e' + st, p = iso(x, y); if (vvOk(nm)) p2Draw(nm, null, 1, { x: p.x, y: p.y + TH / 2 }, [1, 1]);
+    const F = (s.st >= 4 || s.open && s.st === 3) ? finalOf(a, performance.now()) : null, cs = F && F.cv ? cutOf(F, s) : null, p = iso(x, y); if (F && F.cv && (cs != null ? cs >= F.c1 : solA(s) <= 0)) return;
+    ctx.save(); ctx.globalAlpha *= solA(s); if (cs != null) { coupe(F, cs, 0, -1); ctx.clip(); }
+    if (s.n === 1) { const nm = repli(s) ? 'chantier_n1_e6' : (base(a, s) === 'chantier_d1' ? 'chantier_g1' : 'chantier_n1') + '_e' + Math.min(3, s.st); if (vvOk(nm)) plate(nm, 1, p.x, p.y + TH / 2); }
+    else { ctx.fillStyle = '#c4a071'; ctx.beginPath(); ctx.moveTo(p.x, p.y - 0.5); ctx.lineTo(p.x + TW / 2 + 1, p.y + TH / 2); ctx.lineTo(p.x, p.y + TH + 0.5); ctx.lineTo(p.x - TW / 2 - 1, p.y + TH / 2); ctx.closePath(); ctx.fill();   // terre décapée, traces d'engins
+      ctx.strokeStyle = 'rgba(96,70,40,.28)'; ctx.lineWidth = 1.6; const h = hash(x, y, 94); for (const k of [0.3 + 0.3 * h, 0.42 + 0.3 * h]) { const A = cp(x, y, k, 0.08, 0), B = cp(x, y, k + 0.06, 0.92, 0); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); } }
+    ctx.restore();
   }
   // --- API ---
   function tile(a, x, y, o, s) {   // appelé par drawTileOf : le bâtiment n'est pas dessiné pendant son chantier
@@ -19926,8 +20123,10 @@ const CH = (() => {
     if (!inSq) { yardTile(a, s, x, y); return; }
     if (x === a.x + (a.w || 1) - 1 && y === a.y + (a.h || 1) - 1) drawSite(a, s, o.now);
   }
-  function over(a, o, s, topY) {   // appelé par drawOverlay (case avant) : accessoires, ouvriers, poussière ; grues en file différée
+  function over0(a, o, s, topY) {   // appelé par drawOverlay (case avant) : accessoires, ouvriers, poussière ; grues en file différée
     const now = o.now, t = now / 1000; if (!s) return null;
+    if (s.mode === 'site' && a._chF && a._chF.cv && (s.st >= 4 || s.open && s.st === 3)) { if (s.open && s.p < (s.ind ? 0.9 : 0.6)) { manS = s.n === 1 ? 0.8 : 1; if (s.ind) bande(a._chF, s, t); else workers(a, Object.assign({}, s, { st: 1 }), now); manS = 1; } return null; }   // tout est dessiné par rise
+    if (s.mode === 'over' && wrap(a, now, s)) return null;
     if (s.mode === 'over') {   // travaux sur un bâtiment existant : échafaudage léger = grue et ouvriers sur le toit
       const ty = a._top == null ? topY : a._top, q = iso(a.x + (a.w || 1) - 1 + 0.5, a.y + (a.h || 1) - 1 + 0.5), cx = q.x, cy = ty + 14;
       for (let i = 0; i < 3; i++) { const ph = (t / 15 + i * 0.33) % 1, xx = cx - 18 + ph * 36 * (i & 1 ? -1 : 1); man(xx + (i & 1 ? 36 : 0), cy + 6, i + 5, ph < 0.5 ? 1 : 3, t + i, i & 1 ? -1 : 1); }
@@ -19937,15 +20136,15 @@ const CH = (() => {
     }
     const g = geoOf(s), st = s.st;
     // grue à tour (emprises 2+ ; 1×1 : seulement pour les grands immeubles), étapes 3 à 5
-    if (st >= 3 && !s.bas && (s.n >= 2 || s.tall)) { pt(s, s.n >= 2 ? g.cu : g.h - 1.4, s.n >= 2 ? g.cv : -g.h + 1.6, 0); crane(s, PX, PY, s.n >= 2 ? 1 : 0.62, now); }
+    if (st >= 4 && !s.bas && (s.n >= 2 || s.tall)) { pt(s, s.n >= 2 ? g.cu : g.h - 1.4, s.n >= 2 ? g.cv : -g.h + 1.6, 0); crane(s, PX, PY, s.n >= 2 ? 1 : 0.62, now); }
     // accessoires au sol
-    if (st === 2) {
-      const f = Math.floor(t * 0.9 + s.seed * 4) % 4; pt(s, g.bu0 + 2.6, g.bv0 + 3.0, -g.pit + 0.15); prop('chantier_pelle_' + f, PX, PY, false, s.n === 1 ? 0.6 : 0.85);
+    if (st === 2 && !(s.ind && s.p > 0.22)) {
+      const f = Math.floor(t * 0.9 + s.seed * 4) % 4; if (s.n === 1) pt(s, -1.0, -1.2, -1.4); else pt(s, g.bu0 + 2.6, g.bv0 + 3.0, -g.pit + 0.15); poids(s.n === 1 ? 0.6 : 0.8); prop('chantier_pelle_' + f, PX, PY, false, s.n === 1 ? 0.6 : 0.8); engins.push({ x: PX, y: PY, k: s.n === 1 ? 0.6 : 0.8 });
       puff(PX + 10, PY - 6, t, 0.2, 2.5, '#c2a780'); puff(PX + 14, PY - 4, t, 0.7, 2.2, '#c2a780');
-      pt(s, -g.h * 0.35, g.bv1 + 2.8, 0); prop('chantier_benne', PX, PY, false, s.n === 1 ? 0.5 : s.n === 2 ? 0.75 : 0.9);
+      garer(s, g, 'chantier_benne');
     } else if (st === 3) {
-      pt(s, -g.h * 0.3, g.bv1 + 2.9, 0); prop('chantier_toupie_' + (Math.floor(t * 5) & 1), PX, PY, false, s.n === 1 ? 0.5 : s.n === 2 ? 0.75 : 0.9);
-      pt(s, g.bu0 + 2, g.bv1 + 0.8, 0.5); ctx.strokeStyle = '#3a3d42'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(PX - 16, PY + 8); ctx.quadraticCurveTo(PX - 10, PY - 6 + Math.sin(t * 2) * 1.5, PX + 8, PY - 3); ctx.stroke();
+      garer(s, g, 'chantier_toupie_' + (Math.floor(t * 5) & 1));
+      pt(s, g.bu0 + 2, g.bv1 + 0.8, 0.5);
       puff(PX + 10, PY, t, 0.4, 2.4, '#cfc9bc');
     } else if (st === 4) {
       pt(s, g.bu1 + 0.5, g.bv1 + 3.2, 0); puff(PX, PY - 6, t, 0.3, 2.4); pt(s, g.bu1 + 1.6, g.bv1 - 1.4, 0);
@@ -19954,13 +20153,18 @@ const CH = (() => {
       pt(s, g.bu0 + 4, g.bv1 + 2.6, 0.6); puff(PX, PY - 4, t, 0.1, 3, '#cfc9bc'); puff(PX + 6, PY - 3, t, 0.6, 2.6, '#cfc9bc');   // gravats : poussière au pied de la goulotte
     }
     if (st === 1) { pt(s, g.h - 3.0, g.h - 3.2, 0); puff(PX, PY - 3, t, 0.5, 2.2, '#c2a780'); }
-    workers(a, s, now);
+    manS = s.n === 1 ? 0.8 : 1; workers(a, s, now); manS = 1; engins = [];
     return null;
   }
+  const over = (a, o, s, topY) => { const v = over0(a, o, s, topY); if (s && s.mode === 'site') avant(a, s); return v; };
+  function avant(a, s) {
+    const al = s.open ? solA(s) : s.st < 5 ? 1 : clamp((0.68 - s.f) / 0.1, 0, 1); if (al <= 0 || s.ind && repli(s)) return; const F = a._chF, cs = F && F.cv && s.st >= 3 ? cutOf(F, s) : null; if (cs != null && cs >= F.c1) return;
+    const q = iso(s.x0 + (s.n - 1) / 2, s.y0 + (s.n - 1) / 2), d1 = base(a, s) === 'chantier_d1'; ctx.save(); ctx.globalAlpha *= al; if (cs != null) { coupe(F, cs, 0, -1); ctx.clip(); }
+    if (d1 && vvOk('chantier_g1_av')) { const g = iso(a.x, a.y); plate('chantier_g1_av', 1, g.x, g.y + TH / 2); } const nm = base(a, s) + '_av'; if (vvOk(nm)) plate(nm, s.n, q.x, q.y + TH / 2); ctx.restore(); }
   function after(a, o) {   // fin de chantier : nuage de poussière et de gravats pendant 2,4 s, le bâtiment grandit (a.born)
     const dt = Math.max(0, o.now - a._chB); if (dt > 2400) { a._chB = 0; return; }
     const q = iso(a.x + (a.w || 1) / 2 - 0.5, a.y + (a.h || 1) / 2 - 0.5), f = dt / 2400;
-    for (let i = 0; i < 7; i++) { const ph = i / 7, r = 6 + f * 22 + (i & 1) * 4; ctx.globalAlpha = 0.5 * (1 - f) * (1 - f); ctx.fillStyle = i & 1 ? '#d6c7a0' : '#cfc9bc'; ctx.beginPath(); ctx.arc(q.x + Math.cos(ph * 6.283) * (8 + f * 40), q.y + TH / 2 + Math.sin(ph * 6.283) * (4 + f * 18) - f * 26, r, 0, 7); ctx.fill(); }
+    for (let i = 0; i < 7; i++) { const ph = i / 7, r = 6 + f * 22 + (i & 1) * 4; ctx.globalAlpha = 0.75 * (1 - f) * (1 - f); const L = ((a.w || 1) + (a.h || 1)) * TW / 8; nuage(i & 1 ? '#d6c7a0' : '#cfc9bc', q.x + Math.cos(ph * 6.283) * (L + f * 26), q.y + TH / 2 + Math.sin(ph * 6.283) * (L / 2 + f * 13) - f * 10, r); }   // au pied des murs, tout autour
     ctx.globalAlpha = 1;
   }
   // --- extension de la ville : voirie en cours de pose, parcelles piquetées, blocs annoncés ; camions de chantier guidés vers les sites ---
@@ -19986,15 +20190,7 @@ const CH = (() => {
     const a = cp(x, y, fx, fy, 0), b = cp(x, y, fx, fy, 2.4); ctx.strokeStyle = '#7a5b34'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(a[0] - 7, a[1]); ctx.lineTo(b[0] - 7, b[1] + 8); ctx.moveTo(a[0] + 7, a[1]); ctx.lineTo(b[0] + 7, b[1] + 8); ctx.stroke();
     ctx.fillStyle = '#ecebe6'; ctx.fillRect(b[0] - 11, b[1] - 2, 22, 14); ctx.fillStyle = '#d79a1c'; ctx.fillRect(b[0] - 11, b[1] - 2, 22, 4); ctx.fillStyle = '#7d838a'; ctx.fillRect(b[0] - 8, b[1] + 4, 14, 1); ctx.fillRect(b[0] - 8, b[1] + 7, 10, 1);
   }
-  // chantiers « d'ambiance » : sur une partie des parcelles viabilisées et des lots des blocs annoncés, un petit chantier tourne (30 jours, puis une pause) pour que le quartier vive ; sans effet sur le jeu
-  const AMB = new Map(), AMB_P = 70, AMB_L = 30;
-  function ambient(x, y, i, now, frac) {
-    if (hash(x, y, 94) >= frac || !vvOk('chantier_n1_e1')) return false;
-    const df = dayF(), cyc = (df + hash(x, y, 95) * AMB_P) % AMB_P; if (cyc >= AMB_L) return false;
-    let a = AMB.get(i); if (!a) { a = { x, y, w: 1, h: 1, t: 'amb', _ch: { mode: 'site', p: 0, st: 1, f: 0, n: 1, x0: x, y0: y, tall: false, w: 1, h: 1, seed: hash(x, y, 91), ext: false } }; AMB.set(i, a); }
-    const s = a._ch, q = cyc / AMB_L * 5; s.p = cyc / AMB_L; s.st = Math.min(5, 1 + Math.floor(q)); s.f = q - Math.floor(q);
-    drawSite(a, s, now); over(a, { now }, s, 0); return true;
-  }
+  // plus de chantiers « d'ambiance » (Rémy, 31/12) : ils tournaient en boucle sans jamais devenir un bâtiment ; seuls les vrais chantiers restent, et ils se terminent
   function cell(x, y, i, p, now, rc) {   // appelé par la passe 2 sur chaque case visible : voirie neuve, parcelles piquetées, blocs annoncés
     const m = MASK[i]; if (!m) return; const t = now / 1000, df = dayF();
     if (m === 1) {
@@ -20009,20 +20205,14 @@ const CH = (() => {
       return;
     }
     if (rc) return;
-    if (m === 2) { if (ambient(x, y, i, now, 0.5)) return; const h1 = hash(x, y, 86); stake(x, y, 0.1, 0.1, 0.9); stake(x, y, 0.9, 0.1, 0.9); stake(x, y, 0.1, 0.9, 0.9); stake(x, y, 0.9, 0.9, 0.9); tapeLine(x, y, 0.1, 0.1, 0.9, 0.1, 0.7); tapeLine(x, y, 0.9, 0.1, 0.9, 0.9, 0.7); tapeLine(x, y, 0.1, 0.1, 0.1, 0.9, 0.7); tapeLine(x, y, 0.1, 0.9, 0.9, 0.9, 0.7); if (h1 < 0.2) signPost(x, y, 0.5, 0.78); return; }
-    // blocs annoncés : bordure (3) en ruban et palissade basse, intérieur (4) : piquets épars et cordeau
-    const bx = Math.floor(x / GRID), by = Math.floor(y / GRID);
+    if (m === 2) { const h1 = hash(x, y, 86); stake(x, y, 0.1, 0.1, 0.9); stake(x, y, 0.9, 0.1, 0.9); stake(x, y, 0.1, 0.9, 0.9); stake(x, y, 0.9, 0.9, 0.9); tapeLine(x, y, 0.1, 0.1, 0.9, 0.1, 0.7); tapeLine(x, y, 0.9, 0.1, 0.9, 0.9, 0.7); tapeLine(x, y, 0.1, 0.1, 0.1, 0.9, 0.7); tapeLine(x, y, 0.1, 0.9, 0.9, 0.9, 0.7); if (h1 < 0.2) signPost(x, y, 0.5, 0.78); return; }
+    // blocs annoncés : piquets de géomètre aux quatre coins du bloc, un panneau, de rares jalons à l'intérieur (plus de cônes ni de cordeaux sur chaque case : Rémy, 31/12)
+    const ux = ((x % GRID) + GRID) % GRID, uy = ((y % GRID) + GRID) % GRID;
     if (m === 3) {
-      const e = x % GRID === 0 ? 0 : x % GRID === 5 || x % GRID === GRID - 0 ? 1 : -1;
-      ctx.fillStyle = 'rgba(122,90,54,.82)'; ctx.beginPath(); ctx.moveTo(p.x, p.y + 3); ctx.lineTo(p.x + TW / 2 - 4, p.y + TH / 2); ctx.lineTo(p.x, p.y + TH - 3); ctx.lineTo(p.x - TW / 2 + 4, p.y + TH / 2); ctx.closePath(); ctx.fill();   // plate-forme de la future voie : terre décapée
-      stake(x, y, 0.5, 0.5, 1.1); tapeLine(x, y, 0, 0.5, 1, 0.5, 0.9); tapeLine(x, y, 0.5, 0, 0.5, 1, 0.9);
-      for (const q of [[0.2, 0.2], [0.5, 0.5], [0.8, 0.8], [0.2, 0.8], [0.8, 0.2]]) { const a = cp(x, y, q[0], q[1], 0); ctx.fillStyle = '#e8661c'; ctx.beginPath(); ctx.moveTo(a[0] - 3, a[1]); ctx.lineTo(a[0] + 3, a[1]); ctx.lineTo(a[0], a[1] - 9); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#f1efe8'; ctx.fillRect(a[0] - 1.8, a[1] - 5, 3.6, 1.4); }   // cônes de chantier
-      if (hash(x, y, 87) < 0.16) signPost(x, y, 0.5, 0.6);
-    } else {
-      if (ambient(x, y, i, now, 0.22)) return;
-      if (hash(x, y, 93) < 1.1) { ctx.fillStyle = 'rgba(118,90,56,.42)'; ctx.beginPath(); ctx.moveTo(p.x, p.y + 4); ctx.lineTo(p.x + TW / 2 - 6, p.y + TH / 2); ctx.lineTo(p.x, p.y + TH - 4); ctx.lineTo(p.x - TW / 2 + 6, p.y + TH / 2); ctx.closePath(); ctx.fill(); }
-      if (hash(x, y, 88) < 0.85) stake(x, y, 0.3 + 0.4 * hash(x, y, 89), 0.3 + 0.4 * hash(x, y, 90), 0.9);
-      if (hash(x, y, 92) < 0.05) { const a = cp(x, y, 0.5, 0.5, 0); man(a[0], a[1], (x * 7 + y) | 0, 6, t, 1); ctx.strokeStyle = '#4a4d52'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a[0] + 8, a[1]); ctx.lineTo(a[0] + 8, a[1] - 11); ctx.moveTo(a[0] + 5.5, a[1]); ctx.lineTo(a[0] + 8, a[1] - 11); ctx.moveTo(a[0] + 10.5, a[1]); ctx.lineTo(a[0] + 8, a[1] - 11); ctx.stroke(); }
+      if (ux === 0 && uy === 0) { stake(x, y, 0.5, 0.5, 1.2); stake(x, y, 0.8, 0.5, 0.8); stake(x, y, 0.5, 0.8, 0.8); }
+      else if (ux === 3 && uy === 0 && !isRoad(x, y - 1)) signPost(x, y, 0.5, 0.6);
+    } else if (hash(x, y, 88) < 0.22) { stake(x, y, 0.3 + 0.4 * hash(x, y, 89), 0.3 + 0.4 * hash(x, y, 90), 0.8);
+      if (hash(x, y, 92) < 0.12) { const a = cp(x, y, 0.5, 0.5, 0); man(a[0], a[1], (x * 7 + y) | 0, 6, t, 1); ctx.strokeStyle = '#4a4d52'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a[0] + 8, a[1]); ctx.lineTo(a[0] + 8, a[1] - 11); ctx.moveTo(a[0] + 5.5, a[1]); ctx.lineTo(a[0] + 8, a[1] - 11); ctx.moveTo(a[0] + 10.5, a[1]); ctx.lineTo(a[0] + 8, a[1] - 11); ctx.stroke(); }
     }
   }
   const maskTick = () => { if (!on || !S) return; const k = ((dayF() * 2) | 0) + '|' + ((S.cityExt || []).length) + '|' + (S.pop > 0 ? 1 : 0); if (k !== maskKey) { maskKey = k; rebuildMask(); } };
@@ -20044,7 +20234,7 @@ const CH = (() => {
     if (cand.length) cand[Math.floor(Math.random() * cand.length)].chd = { D, age: 0 };
   }
   const guide = (c, L) => { const d = c.chd; if (!d) return null; d.age++; if (d.age > 4000) { c.chd = null; return null; } let b = null, bd = 1e9; L.forEach(a => { const v = inb(a[0], a[1]) ? d.D[idx(a[0], a[1])] : -1; if (v >= 0 && v < bd) { bd = v; b = a; } }); if (b && bd <= 0) c.chd = null; return b; };
-  return { on, siteOf, start, tile, over, after, burst, stat, G, dur: DUR, durNpc: DUR_NPC, cell, maskTick, MASK, next: () => NEXT, sites, pickTruck, guide, rebuild: () => { maskKey = ''; maskTick(); } };
+  return { on, finalOf, siteOf, start, tile, over, after, burst, stat, G, dur: DUR, durNpc: DUR_NPC, cell, maskTick, MASK, next: () => NEXT, sites, pickTruck, guide, rebuild: () => { maskKey = ''; maskTick(); } };
 })();
 function centerOn(tx, ty) { const c = iso(tx + 0.5, ty + 0.5); cam.x = c.x; cam.y = c.y - 10; }
 
@@ -21343,6 +21533,7 @@ function terAO(vr) {   // ombres portées au sol (soleil du jeu : propagation (0
     const rc = S.grid[idx(x, y)]; if (!rc || rc.t === 'road' || rc.t === 'pylon' || rc.t === 'cable' || rc.t === 'pipeline') return;
     const a = anchorOf(rc); if (!a || seen.has(a) || a.t === 'road') return; seen.add(a);
     if ((a.t === 'npc' && (a.k === 'park' || a.k === 'mon')) || (typeof farmOn === 'function' && farmOn(a)) || monMulti(a) || isMall(a)) return;
+    if (a._chS === 1 && a._ch && (a._ch.st < 4 || a._ch.open)) return;   // chantier : la plate-forme clôturée a déjà ses ombres ; l'ombre du lot entier la faisait flotter
     items.push(a);
   });
   const lo_z = z < 0.6, flat = L <= 1 || lo_z, sil = (L >= 3 && z >= 0.35) || (L === 2 && z >= 1.0), full = L >= 3 && z >= 0.35;   // flat : une seule teinte d'ombre, un seul fill pour tous les bâtiments
@@ -23053,7 +23244,7 @@ function drawTileOf(a, x, y, ox, oy, o) {
   if (P2_TYPE[a.t] && p2Ready(a.t) && !dcVec(a)) {   // sprite HD de la phase 2 : une seule image calée sur le losange de l'emprise, posée sur la case avant
     const fe = farmExt(a); if (fe && !(x < a.x + fe.bw && y < a.y + fe.bh)) farmExtTile(a, fe, x, y, p);   // passe 87 : case annexée (champ ou pâturage) dessinée à son tour
     if (fe && (o.fr || (x === a.x + a.w - 1 && y === a.y + a.h - 1))) { const q = iso(a.x + (fe.bw - 1) / 2, a.y + (fe.bh - 1) / 2), ty = p2Draw(vvP2Name(a), p, Math.min(fe.bw, fe.bh), { x: q.x, y: q.y + TH / 2 }, [fe.bw, fe.bh]); a._top = ty == null ? p.y - 40 : ty; farmExtFx(a, fe, o.now); }   // corps de ferme dans le coin nord, champs et annexes devant
-    else if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { const q = iso(a.x + (a.w - 1) / 2, a.y + (a.h - 1) / 2), ty = a.t === 'f3' && a.w === 2 && a.h === 2 && vvOk(P2_F3_DUO) && !(BAT_AAA_ON && (vvOk('aaa_spc_usine3_b') || vvOk('aaa_spc_usine3_c'))) ? drawF3Duo(a) : p2Draw(vvP2Name(a), p, Math.min(a.w, a.h) * (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t]) ? P2_REPLI_K[a.t] || 1 : 1), { x: q.x, y: q.y + TH / 2 }, [a.w, a.h]); a._top = ty == null ? p.y - 40 : ty; farmFx(a, o.now); if (VV_FARM[a.t]) vvFarm(a); if ((a.t === 's2' || a.t === 's3') && a.w === a.h && !/^(bat_|aaa_)/.test(SG.cur && SG.cur.n || '')) { const cur = SG.cur; drawCarts(a); SG.cur = cur; } }   // ville vivante : variantes de niveau (supermarché, hypermarché) et détails des fermes ; barème : sprite carré sur toute l'emprise carrée, caddies sur le parking
+    else if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { const q = iso(a.x + (a.w - 1) / 2, a.y + (a.h - 1) / 2), ty = a.t === 'f3' && a.w === 2 && a.h === 2 && vvOk(P2_F3_DUO) && !(BAT_AAA_ON && (vvOk('aaa_spc_usine3_b') || vvOk('aaa_spc_usine3_c'))) ? drawF3Duo(a) : p2Draw(vvP2Name(a), p, Math.min(a.w, a.h) * (P2_REPLI[a.t] && vvOk(P2_REPLI[a.t]) ? P2_REPLI_K[a.t] || 1 : 1), { x: q.x, y: q.y + TH / 2 - (a.t === 'wind' ? 22 : 0) }, [a.w, a.h]); a._top = ty == null ? p.y - 40 : ty; farmFx(a, o.now); if (VV_FARM[a.t]) vvFarm(a); if ((a.t === 's2' || a.t === 's3') && a.w === a.h && !/^(bat_|aaa_)/.test(SG.cur && SG.cur.n || '')) { const cur = SG.cur; drawCarts(a); SG.cur = cur; } }   // ville vivante : variantes de niveau (supermarché, hypermarché) et détails des fermes ; barème : sprite carré sur toute l'emprise carrée, caddies sur le parking
   } else if ((a.t === 's2' || a.t === 's3') && !a.fpOld) {
     if (x === a.x + a.w - 1 && y === a.y + a.h - 1) { drawRetailBox(a, grow); drawCarts(a); }   // repli sans sprite (jamais l'ancien atlas en losanges)
   } else if (a.t === 'npc' && vvNpc(a, p, x, y)) {

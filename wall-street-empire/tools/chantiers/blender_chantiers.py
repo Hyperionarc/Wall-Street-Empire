@@ -34,9 +34,9 @@ COL = dict(
     concrete=('#a8a398', '#948f84'), concrete_new=('#b9b4a9', '#a8a398'), rebar=('#44403b', '#5a4a3c'), wood=('#c7a46c', '#b28f58'),
     wood_old=('#a08760', '#8a7350'), hoard=('#b4a98f', '#a29778'), galva=('#aeb3b8', '#9aa0a6'), net=('#58795a', '#4f6e37'),
     cabin=('#dedcd5', '#cfcdc6'), cabin_trim=('#5f6c78', '#55616c'), amber=('#d79a1c', '#c88a14'), amber_dark=('#9a6a10', '#85590c'),
-    steel=('#7d838a', '#6d737a'), black=('#2a2c2f', '#232528'), rubber=('#25262a', '#1d1e22'), glass=('#8aa0b2', '#6f8597'),
+    rouge=('#b04a42', '#9d4039'), ombre=('#4a4e53', '#43474c'), steel=('#7d838a', '#6d737a'), black=('#2a2c2f', '#232528'), rubber=('#25262a', '#1d1e22'), glass=('#8aa0b2', '#6f8597'),
     plaster=('#e5dcc6', '#dbd1ba'), panel=('#d9d3c4', '#cdc6b6'), brick=('#9d5f47', '#8c5340'), white=('#ecebe6', '#e0dfd9'),
-    soil=('#5e4a33', '#503e2a'), rubble=('#8f8678', '#6f675b'), clay=('#80603f', '#6d5033'), tape=('#c9442b', '#b53a24'),
+    soil=('#5e4a33', '#503e2a'), rubble=('#8f8678', '#6f675b'), cache=('#a8a398', '#948f84'), clay=('#80603f', '#6d5033'), tape=('#c9442b', '#b53a24'),
 )
 
 
@@ -185,34 +185,41 @@ def tracks(mb, S, z=0.012):
         mb.quad('dirt_dark', MB.W(h - 0.2, h - 3.2 + off - w / 2, z), MB.W(h - 0.2, h - 3.2 + off + w / 2, z), MB.W(-h * 0.25, h - 3.2 + off + w / 2, z), MB.W(-h * 0.25, h - 3.2 + off - w / 2, z))
 
 
+AVANT = False   # étape 7 : clôture avant et bungalow seuls, redessinés par-dessus le chantier
+DEMI2 = ''   # 'g' / 'd' : moitié d'un chantier 2 x 1, sans clôture entre les deux cases
+
+
 def fence(mb, S, front_open=True):
     h = S.h - 0.4; H = 2.2
+    E = lambda x: x * S.h / h if (DEMI2 == 'g' and x > 0) or (DEMI2 == 'd' and x < 0) else x   # prolongée jusqu'à la case voisine
     # fond (u- et v-) : palissade pleine en panneaux de contreplaqué, vue de l'intérieur ; montants tous les 2,5 m
     n = max(2, int(round(2 * h / 2.5)))
-    for k in range(n):
+    for k in range(n if not AVANT else 0):
         a = -h + 2 * h * k / n; b = -h + 2 * h * (k + 1) / n
         tone = 'hoard' if k % 2 == 0 else 'wood_old'
-        mb.box(tone, a + 0.04, b - 0.04, -h, -h + 0.1, 0, H)         # côté v-
-        mb.box(tone, -h, -h + 0.1, a + 0.04, b - 0.04, 0, H)         # côté u-
-        mb.box('wood', a, b, -h - 0.02, -h + 0.12, H, H + 0.08)
-        mb.box('wood', -h - 0.02, -h + 0.12, a, b, H, H + 0.08)
-    for k in range(n + 1):
+        mb.box(tone, E(a) + 0.04, E(b) - 0.04, -h, -h + 0.1, 0, H)         # côté v-
+        if DEMI2 != 'd': mb.box(tone, -h, -h + 0.1, a + 0.04, b - 0.04, 0, H); mb.box('wood', -h - 0.02, -h + 0.12, a, b, H, H + 0.08)   # côté u-
+        mb.box('wood', E(a), E(b), -h - 0.02, -h + 0.12, H, H + 0.08)
+    for k in range(n + 1 if not AVANT else 0):
         a = -h + 2 * h * k / n
-        mb.box('wood', a - 0.07, a + 0.07, -h - 0.04, -h + 0.14, 0, H + 0.12); mb.box('wood', -h - 0.04, -h + 0.14, a - 0.07, a + 0.07, 0, H + 0.12)
+        mb.box('wood', E(a) - 0.07, E(a) + 0.07, -h - 0.04, -h + 0.14, 0, H + 0.12)
+        if DEMI2 != 'd': mb.box('wood', -h - 0.04, -h + 0.14, a - 0.07, a + 0.07, 0, H + 0.12)
     # avant (u+ et v+) : barrière légère (poteaux, deux lisses, filet vert translucide de 1,1 m), porte coulissante côté v+ ; ouverture vers le terrain
     gate0, gate1 = h * 0.15, h * 0.15 + 4.4   # porte sur le côté v+ (vers la gauche de l'écran), plage en u
-    for side in ('v', 'u'):
+    if DEMI2 == 'g': gate0, gate1 = 1e3, 1e3 + 1
+    for side in (('v',) if DEMI2 == 'g' else ('v', 'u')):
         for k in range(n + 1):
             a = -h + 2 * h * k / n
-            if side == 'v' and gate0 - 0.2 < a < gate1 + 0.2: continue
+            if side == 'v' and gate0 - 0.2 < a < gate1 + 0.2 or side == 'u' and k == n: continue
             (mb.box('galva', a - 0.05, a + 0.05, h - 0.05, h + 0.05, 0, 1.25) if side == 'v' else mb.box('galva', h - 0.05, h + 0.05, a - 0.05, a + 0.05, 0, 1.25))
         for k in range(n):
             a = -h + 2 * h * k / n; b = -h + 2 * h * (k + 1) / n
             if side == 'v' and (b > gate0 and a < gate1): continue
             if side == 'v':
-                mb.box('net', a, b, h - 0.015, h + 0.015, 0.15, 1.15); mb.box('galva', a, b, h - 0.03, h + 0.03, 1.15, 1.2); mb.box('galva', a, b, h - 0.03, h + 0.03, 0.12, 0.17)
+                a, b = E(a), E(b); mb.box('net', a, b, h - 0.015, h + 0.015, 0.15, 1.15); mb.box('galva', a, b, h - 0.03, h + 0.03, 1.15, 1.2); mb.box('galva', a, b, h - 0.03, h + 0.03, 0.12, 0.17)
             else:
                 mb.box('net', h - 0.015, h + 0.015, a, b, 0.15, 1.15); mb.box('galva', h - 0.03, h + 0.03, a, b, 1.15, 1.2); mb.box('galva', h - 0.03, h + 0.03, a, b, 0.12, 0.17)
+    if DEMI2 == 'g': return
     # portail : deux piliers et un vantail coulissant ouvert (posé contre la palissade) + panneau de chantier (blanc, bande ambre, aucun texte)
     mb.box('galva', gate0 - 0.12, gate0 + 0.12, h - 0.12, h + 0.12, 0, 2.4); mb.box('galva', gate1 - 0.12, gate1 + 0.12, h - 0.12, h + 0.12, 0, 2.4)
     mb.box('galva', gate0 - 4.2, gate0 - 0.12, h - 0.06, h + 0.06, 0.2, 1.9); mb.box('amber', gate0 - 4.2, gate0 - 0.12, h - 0.07, h + 0.07, 1.9, 2.0)
@@ -240,6 +247,7 @@ def stakes(mb, S, n_s=14):
 
 
 def cabin(mb, S, u, v, z=0.0, w=6.0, d=2.5, hgt=2.7):
+    if DEMI2 == 'd': return
     mb.box('galva', u - w / 2 + 0.2, u - w / 2 + 0.3, v - d / 2 + 0.2, v - d / 2 + 0.3, 0, 0.3); mb.box('galva', u + w / 2 - 0.3, u + w / 2 - 0.2, v + d / 2 - 0.3, v + d / 2 - 0.2, 0, 0.3)
     mb.box('cabin', u - w / 2, u + w / 2, v - d / 2, v + d / 2, 0.3, 0.3 + hgt); mb.box('cabin_trim', u - w / 2 - 0.05, u + w / 2 + 0.05, v - d / 2 - 0.05, v + d / 2 + 0.05, 0.3 + hgt, 0.45 + hgt)
     for k in range(2): mb.box('glass', u - w / 2 + 0.7 + k * 1.7, u - w / 2 + 1.9 + k * 1.7, v + d / 2 - 0.01, v + d / 2 + 0.04, 1.2, 2.2)
@@ -318,7 +326,7 @@ def shoring(mb, S, d):
     for z in (-1.1, -2.2):
         for k in range(1, int((v1 - v0 - 2 * s) / 3.0) + 1):
             v = v0 + s + k * 3.0
-            if v < v1 - s - 0.5: mb.bar('wood', (u0 + s * (1 + z / -d) * 0.0 + s * (-z) / d, v, z), (u1 - s * (-z) / d, v, z), 0.2)
+            if v < v1 - s - 0.5 and (S.h < 6 or v > v0 + s + 6.5): mb.bar('wood', (u0 + s * (1 + z / -d) * 0.0 + s * (-z) / d, v, z), (u1 - s * (-z) / d, v, z), 0.2)
 
 
 def toilet(mb, u, v):
@@ -425,6 +433,7 @@ def facade(mb, S, nlev, frac_by_level):
 
 def formwork(mb, S, z=0.0):
     for (a, b) in (((S.bu0 - 0.5, S.bv0 - 0.5), (S.bu1 + 0.5, S.bv0 - 0.5)), ((S.bu1 + 0.5, S.bv0 - 0.5), (S.bu1 + 0.5, S.bv1 + 0.5)), ((S.bu1 + 0.5, S.bv1 + 0.5), (S.bu0 - 0.5, S.bv1 + 0.5)), ((S.bu0 - 0.5, S.bv1 + 0.5), (S.bu0 - 0.5, S.bv0 - 0.5))):
+        if (DEMI2 == 'g' and a[0] == b[0] == S.bu1 + 0.5) or (DEMI2 == 'd' and a[0] == b[0] == S.bu0 - 0.5): continue
         mb.bar('wood', (a[0], a[1], z + 0.2), (b[0], b[1], z + 0.2), 0.28)
 
 
@@ -439,19 +448,30 @@ def rebar_mat(mb, S, z):
 def scene_site(n, stage, bas=False):   # bas : bâtiment bas (commerce, atelier, usine) : deux niveaux, sans noyau d'ascenseur ni édicule
     S = Site(n); mb = MB(); h = S.h
     door = h * 0.15
+    if stage == 3 and DEMI2 == 'g': S.bu1 = h - 0.5   # parcelle 2 x 1 : un seul radier, continu d'une case à l'autre
+    if stage == 3 and DEMI2 == 'd': S.bu0 = -h + 0.5
     if stage == 1:
         ground(mb, S); tracks(mb, S); stakes(mb, S, 8 + 4 * n)
-        cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
+        if n > 1 or DEMI2: cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
         lumber_stack(mb, -h * 0.55, -h + 3.2 if n > 1 else -h + 2.0, L=(3.6 if n > 1 else 2.4)); pallet_blocks(mb, h * 0.45, -h + 2.2); pile(mb, 'sand', -h + 2.6, -h * 0.2, 1.7 if n > 1 else 1.2, 1.1, 3)
         cones(mb, [(h - 1.2, h - 3.6), (h - 1.2, h - 5.2), (h * 0.1, h - 1.2)])
         if n >= 2: barrels(mb, [(-h + 1.2, -h + 4.8), (-h + 1.9, -h + 4.8)]); pile(mb, 'gravel', h * 0.5, -h * 0.35, 1.9, 1.2, 4)
+    elif stage == 7:
+        global AVANT; AVANT = True; (cabin if n > 1 or DEMI2 else (lambda *a, **k: None))(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5); fence(mb, S); AVANT = False
+        return mb, S, 6.0
+    elif stage == 6:   # repli : clôture, cabane et engins partis, terre nivelée, derniers matériaux
+        ground(mb, S); cones(mb, [(h - 1.2, h - 1.4), (-h + 1.2, h - 1.2), (h * 0.1, h - 1.2)]); pile(mb, 'gravel', -h + 1.9, -h + 1.9, 1.3 if n > 1 else 0.9, 0.7, 12)
+        return mb, S, 3.0
     elif stage == 2:
         d = 3.6 if n > 1 else 2.4
         ground(mb, S, pit=(S.bu0 - 0.6, S.bu1 + 0.6, S.bv0 - 0.6, S.bv1 + 0.6, d)); tracks(mb, S)
         # rampe d'accès côté v+ et déblais
         mb.quad('dirt_dark', MB.W(S.bu0 + 1.0, S.bv1 + 0.6, 0.0), MB.W(S.bu0 + 3.6, S.bv1 + 0.6, 0.0), MB.W(S.bu0 + 3.2, S.bv1 - d * 0.9 + 0.6, -d), MB.W(S.bu0 + 1.4, S.bv1 - d * 0.9 + 0.6, -d))
-        pile(mb, 'soil', S.bu1 + 3.0 if n > 1 else S.bu1 + 1.4, S.bv0 - 0.5, 2.8 if n > 1 else 1.8, 2.0, 5); pile(mb, 'clay', -h + 2.2, S.bv0 + 2.0, 2.4 if n > 1 else 1.4, 1.5, 6)
-        cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
+        e2 = (h - 0.4 - S.bu1 - 0.6) / 2.0
+        if e2 > 0.7: pile(mb, 'soil', S.bu1 + 0.6 + e2, S.bv0 + (1.4 if n > 1 else 0.6), min(e2, 1.9), 1.7 if n > 1 else 1.2, 5)
+        e = (S.bu0 - 0.6 + h - 0.5) / 2.0   # place entre la clôture et la fouille : le tas ne déborde jamais sur le trou
+        if e > 0.8: pile(mb, 'clay', -h + 0.4 + e, S.bv0 + 2.0, min(e, 2.4), 1.5, 6)
+        if n > 1 or DEMI2: cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
         cones(mb, [(S.bu1 + 1.4, S.bv1 + 1.2), (S.bu0 + 4.6, S.bv1 + 1.3), (S.bu0 + 0.4, S.bv1 + 1.3)]); lumber_stack(mb, h * 0.5, -h + 2.6 if n > 1 else -h + 1.6, L=2.4); shoring(mb, S, d)
         if n >= 2: toilet(mb, -h + 1.4, h - 6.0)
         if n >= 2: rebar_bundle(mb, -h * 0.2, -h + 1.4, L=5.0)
@@ -468,9 +488,10 @@ def scene_site(n, stage, bas=False):   # bas : bâtiment bas (commerce, atelier,
                 mb.box('concrete', x - 0.2, x + 0.2, y - 0.2, y + 0.2, 0.4, 1.3)
                 for dx, dy in ((-0.12, -0.12), (0.12, -0.12), (0.12, 0.12), (-0.12, 0.12)): mb.bar('rebar', (x + dx, y + dy, 1.3), (x + dx, y + dy, 2.6), 0.04)
         formwork(mb, S)
-        cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
-        pile(mb, 'soil', S.bu1 + 3.0 if n > 1 else S.bu1 + 1.4, S.bv0 - 0.5, 2.4 if n > 1 else 1.5, 1.6, 8); pile(mb, 'gravel', -h + 2.4, S.bv0 + 2.0, 2.0 if n > 1 else 1.2, 1.2, 9)
-        rebar_bundle(mb, h * 0.45, -h + 1.8, L=4.5 if n > 1 else 3.0); pallet_blocks(mb, h * 0.6, S.bv0 + 2.0); cones(mb, [(S.bu1 + 1.2, S.bv1 + 1.2), (S.bu0 + 0.4, S.bv1 + 1.3)])
+        if n > 1 or DEMI2: cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
+        if DEMI2 != 'g': pile(mb, 'soil', S.bu1 + 2.6 if n > 1 else S.bu1 + 1.6, S.bv0 + (1.4 if n > 1 else 0.6), 1.7 if n > 1 else 1.0, 1.4 if n > 1 else 1.0, 8)
+        if DEMI2 != 'd': pile(mb, 'gravel', -h + 2.4, S.bv0 + 2.0, 2.0 if n > 1 else 1.2, 1.2, 9)
+        rebar_bundle(mb, h * 0.45, -h + 1.8, L=4.5 if n > 1 else 3.0); pallet_blocks(mb, h * 0.6, S.bv0 + 2.0); cones(mb, [(S.bu0 + 0.4, S.bv1 + 1.3)] + ([] if DEMI2 == 'g' else [(S.bu1 + 1.2, S.bv1 + 1.2)]))
         if n >= 2: pipes(mb, -h * 0.1, -h + 1.5); banches(mb, -h * 0.5, S.bv0 + 1.2); toilet(mb, -h + 1.4, h - 6.0)
         else: stone_stack(mb, h * 0.5, S.bv0 + 1.4, 2)
     elif stage == 4:
@@ -479,7 +500,7 @@ def scene_site(n, stage, bas=False):   # bas : bâtiment bas (commerce, atelier,
         mb.box('concrete_new', S.bu0 - 0.5, S.bu1 + 0.5, S.bv0 - 0.5, S.bv1 + 0.5, 0.0, 0.4)
         frame(mb, S, nl, last_open=True, core=not bas)
         scaffold(mb, S, 'u', (nl - 1) * S.fh + 0.2, lift=2.0); scaffold(mb, S, 'v', (nl - 1) * S.fh + 0.2, lift=2.0)
-        cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
+        if n > 1 or DEMI2: cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
         pile(mb, 'gravel', -h + 2.4, S.bv0 + 2.0, 1.8 if n > 1 else 1.1, 1.1, 10); pallet_blocks(mb, h * 0.62, S.bv0 + 2.2); pallet_blocks(mb, h * 0.62 + 1.6, S.bv0 + 2.2, rows=2)
         lumber_stack(mb, h * 0.55, -h + 2.1, L=3.0); cones(mb, [(S.bu1 + 1.2, S.bv1 + 1.4), (S.bu0 + 0.4, S.bv1 + 1.4)])
         (None if bas else hoist(mb, S, nl * S.fh - 1.0)); ladder(mb, S.bu1 + 0.9, S.bv0 + 1.0, 0, 6.0)
@@ -496,7 +517,7 @@ def scene_site(n, stage, bas=False):   # bas : bâtiment bas (commerce, atelier,
         mb.box('concrete', S.bu0 - 0.4, S.bu1 + 0.4, S.bv0 - 0.4, S.bv1 + 0.4, zt, zt + 0.2, top='steel')
         if not bas: mb.box('concrete', S.bu0 + 1.0, S.bu0 + 4.0 if n > 1 else S.bu0 + 2.2, S.bv0 + 1.0, S.bv0 + 3.4 if n > 1 else S.bv0 + 2.2, zt + 0.2, zt + 2.4)
         scaffold(mb, S, 'u', zt - 0.4, net_to=zt * 0.42, lift=2.0); scaffold(mb, S, 'v', zt - 0.4, net_to=0.0, lift=2.0)
-        cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
+        if n > 1 or DEMI2: cabin(mb, S, -h + (3.6 if n > 1 else 2.4), h - 2.4, w=(6.0 if n > 1 else 3.2), d=2.4, hgt=2.5)
         pile(mb, 'sand', -h + 2.6, S.bv0 + 2.4, 1.5 if n > 1 else 1.0, 1.0, 11); pallet_blocks(mb, h * 0.62, S.bv0 + 2.2); lumber_stack(mb, h * 0.55, -h + 2.1, L=3.0)
         cones(mb, [(S.bu1 + 1.2, S.bv1 + 1.4), (S.bu0 + 0.4, S.bv1 + 1.4)])
         (None if bas else hoist(mb, S, nl * S.fh)); skip_chute(mb, S, nl * S.fh * 0.7); stone_stack(mb, h * 0.2, -h + 1.6, 3)
@@ -555,7 +576,7 @@ def scene_crane(variant, k, nk):
         q0 = R(-Lc + 0.4 + i * 0.9, -0.8, zt + 0.5); q1 = R(-Lc + 1.1 + i * 0.9, 0.8, zt + 2.4)
         mb.bar('concrete', R(-Lc + 0.75 + i * 0.9, 0, zt + 0.55), R(-Lc + 0.75 + i * 0.9, 0, zt + 2.1), 0.0001) if False else None
     for i in range(3):
-        mb.bar('concrete', R(-Lc + 0.8 + i * 0.95, 0, zt + 0.55), R(-Lc + 0.8 + i * 0.95, 0, zt + 2.2), 1.3)
+        mb.tube('concrete', R(-Lc + 0.8 + i * 0.95, 0, zt + 0.55), R(-Lc + 0.8 + i * 0.95, 0, zt + 2.2), 0.72, n=8)
     # haubans de flèche et chariot, câble et crochet
     mb.bar('steel', R(0, 0, zt + 6.2), R(Lj * 0.85, 0, zt + 0.5), 0.05); mb.bar('steel', R(0, 0, zt + 6.2), R(-Lc, 0, zt + 0.7), 0.05)
     tl = Lj * 0.62
@@ -645,6 +666,137 @@ def scene_dump(f):
     return mb, 5.0
 
 
+# ---------------------------------------------------------------------------------------------------- modules empilables : le jeu monte le VRAI bâtiment étage par étage (docs/journal/chantiers.md, « le bâtiment monte »)
+MOD_B = {1: 3.8, 2: 8.0, 3: 12.6}   # demi-côté (m) de la structure du module ; le jeu met le module à la largeur du bâtiment
+def scene_cylindre(kind):
+    """volumes ronds empilables (rayon 5 m) : cy / cg / cr anneau de 4 m en acier, béton, rouge ; co toit conique ; cd dôme ; cp pieds de silo."""
+    mb = MB(); N = 56; mat = {'cy': 'steel', 'cg': 'concrete', 'cr': 'rouge'}.get(kind)
+    def anneau(m, r0, r1, z0, z1):
+        for k in range(N):
+            a, b = 2 * math.pi * k / N, 2 * math.pi * (k + 1) / N
+            mb.quad(m, *[MB.W(math.cos(t) * r, math.sin(t) * r, z) for t, r, z in ((a, r0, z0), (b, r0, z0), (b, r1, z1), (a, r1, z1))])
+    if mat:
+        anneau(mat, 5.0, 5.0, 0, 4.0); anneau(mat, 5.0, 4.7, 4.0, 4.0); anneau('ombre', 4.7, 4.7, 4.0, 0.3); anneau('ombre', 4.7, 0.01, 0.3, 0.3)
+        for z in (0.0, 3.72): anneau(mat, 5.0, 5.13, z, z); anneau(mat, 5.13, 5.13, z, z + 0.28); anneau(mat, 5.13, 5.0, z + 0.28, z + 0.28)
+        for k in range(12): a = 2 * math.pi * (k + 0.5) / 12; c, d = math.cos(a) * 5.02, math.sin(a) * 5.02; mb.box(mat, c - 0.05, c + 0.05, d - 0.05, d + 0.05, 0, 4.0)
+        return mb, 4.6
+    if kind == 'co':
+        anneau('steel', 5.25, 5.25, 0, 0.35); anneau('steel', 5.25, 0.9, 0.35, 2.0); anneau('steel', 0.9, 0.9, 2.0, 2.7); anneau('steel', 0.9, 0.01, 2.7, 2.8)
+        for k in range(16): a = 2 * math.pi * k / 16; mb.bar('galva', (math.cos(a) * 5.2, math.sin(a) * 5.2, 0.4), (math.cos(a) * 0.9, math.sin(a) * 0.9, 2.05), 0.09)
+        return mb, 3.4
+    if kind == 'cd':
+        for i in range(12): a, b = math.pi / 2 * i / 12, math.pi / 2 * (i + 1) / 12; anneau('concrete', 5.0 * math.cos(a), max(0.01, 5.0 * math.cos(b)), 3.2 * math.sin(a), 3.2 * math.sin(b))
+        return mb, 4.0
+    for k in range(8):
+        a, b = 2 * math.pi * (k + 0.5) / 8, 2 * math.pi * (k + 1.5) / 8; A, B = (math.cos(a) * 4.6, math.sin(a) * 4.6), (math.cos(b) * 4.6, math.sin(b) * 4.6)
+        mb.box('steel', A[0] - 0.3, A[0] + 0.3, A[1] - 0.3, A[1] + 0.3, 0, 5.5); mb.bar('steel', (A[0], A[1], 0.6), (B[0], B[1], 4.9), 0.14); mb.bar('steel', (A[0], A[1], 5.1), (B[0], B[1], 5.1), 0.4)
+        mb.box('concrete', A[0] - 0.6, A[0] + 0.6, A[1] - 0.6, A[1] + 0.6, 0, 0.25)
+    anneau('ombre', 4.6, 1.2, 5.4, 3.2)
+    return mb, 6.0
+
+
+def scene_module(kind, n):
+    """et : un étage de gros œuvre (dalle, poteaux, étais, noyau) ; ht : dernier niveau (dalle fraîche, ferraillage en attente, banches, garde-corps, matériaux) ; ec : un étage d'échafaudage et filet sur les deux faces visibles."""
+    B = MOD_B[n]; fh = 3.2; mb = MB(); rnd = random.Random(40 + n); nb = {1: 2, 2: 4, 3: 6}[n]; xs = [-B + 0.25 + (2 * B - 0.5) * i / nb for i in range(nb + 1)]
+    cs = 1.3 if n == 1 else 2.0
+    if kind == 'et':
+        mb.box('concrete', -B - 0.12, B + 0.12, -B - 0.12, B + 0.12, 0, 0.26, top='concrete_new')
+        for i, x in enumerate(xs):
+            for j, y in enumerate(xs):
+                mb.box('concrete', x - 0.21, x + 0.21, y - 0.21, y + 0.21, 0.26, fh)
+        mb.box('concrete', -cs - 0.4, cs - 0.4, -cs - 0.4, cs - 0.4, 0.26, fh)                                  # noyau d'escalier
+        for a in range(nb * 2):                                                                                  # étais métalliques et bastaings sous la dalle du dessus
+            for b_ in range(nb * 2):
+                x = -B + 1.0 + (2 * B - 2.0) * a / (nb * 2 - 1); y = -B + 1.0 + (2 * B - 2.0) * b_ / (nb * 2 - 1)
+                if (a + b_) % 2 == 0: mb.box('amber_dark', x - 0.045, x + 0.045, y - 0.045, y + 0.045, 0.26, fh - 0.12)
+        for a in range(nb): y = -B + 1.0 + (2 * B - 2.0) * a / max(1, nb - 1); mb.box('wood', -B + 0.5, B - 0.5, y - 0.06, y + 0.06, fh - 0.14, fh)
+        for f in ('u', 'v'):                                                                                     # garde-corps de rive et matériaux près du bord
+            for z in (0.75, 1.25): (mb.bar('amber', (B + 0.02, -B, z), (B + 0.02, B - 0.05, z), 0.05) if f == 'u' else mb.bar('amber', (-B, B + 0.02, z), (B - 0.05, B + 0.02, z), 0.05))
+        for q in range(nb + 1): u = -B + 0.9 + (2 * B - 2.6) * (q + 0.4) / (nb + 1) + 0.05 * q; mb.box(rnd.choice(['concrete_new', 'brick', 'white', 'wood']), u - 0.5, u + 0.5, B - 1.3, B - 0.5, 0.26, 0.26 + rnd.uniform(0.5, 1.1)) if q % 2 == 0 else mb.box(rnd.choice(['concrete_new', 'brick', 'wood']), B - 1.3, B - 0.5, u - 0.5, u + 0.5, 0.26, 0.26 + rnd.uniform(0.5, 1.1))
+        mb.box('cache', -B - 0.12, B + 0.12, -B - 0.12, B + 0.12, fh + 0.01, fh + 0.3)   # dalle du dessus : fait de l'ombre, invisible à la caméra
+        return mb, fh + 1
+    if kind in ('ht', 'hu'):   # deux variantes, alternées d'un étage à l'autre : le chantier ne « monte » pas comme un ascenseur
+        alt = kind == 'hu'; q0 = 2 if alt else 0
+        mb.box('concrete_new', -B - 0.12, B + 0.12, -B - 0.12, B + 0.12, 0, 0.26)
+        for i, x in enumerate(xs):
+            for j, y in enumerate(xs):
+                if (i + j * 3 + n + q0) % 4 == 0 and i < nb: mb.box('wood', x - 0.34, x + 0.34, y - 0.34, y + 0.34, 0.26, 2.7); mb.box('amber', x - 0.4, x + 0.4, y - 0.4, y + 0.4, 1.3, 1.42)   # poteau en cours de coffrage
+                for dx, dy in ((-0.13, -0.13), (0.13, -0.13), (0.13, 0.13), (-0.13, 0.13)): mb.bar('rebar', (x + dx, y + dy, 0.26), (x + dx, y + dy, 1.75 if (i + j * 3 + n + q0) % 4 else 3.3), 0.05)
+        mb.box('concrete', -cs - 0.4, cs - 0.4, -cs - 0.4, cs - 0.4, 0.26, 1.3 if alt else 2.6); mb.box('steel', -cs - 0.5, cs - 0.3, cs - 0.42, cs - 0.3, 0.3, 2.9)                                         # noyau en avance, banche
+        for t in range(int(2 * B / 0.5)):                                                                       # treillis soudé posé sur la moitié de la dalle
+            u = -B + 0.4 + t * 0.5
+            if alt:   # treillis sur l'autre moitié (côté u+)
+                if u < B - 0.4: mb.box('rebar', 0.2, B - 0.4, u - 0.02, u + 0.02, 0.28, 0.31)
+                if 0.2 + t * 0.5 < B - 0.4: mb.box('rebar', 0.2 + t * 0.5 - 0.02, 0.2 + t * 0.5 + 0.02, -B + 0.4, B - 0.4, 0.31, 0.34)
+                continue
+            if u < B - 0.4: mb.box('rebar', u - 0.02, u + 0.02, 0.2, B - 0.4, 0.28, 0.31)
+            if 0.2 + t * 0.5 < B - 0.4: mb.box('rebar', -B + 0.4, B - 0.4, 0.2 + t * 0.5 - 0.02, 0.2 + t * 0.5 + 0.02, 0.31, 0.34)
+        for z in (0.8, 1.3):
+            for a, b_ in (((B, -B + 0.04), (B, B - 0.04)), ((-B + 0.04, B), (B - 0.04, B)), ((-B + 0.04, -B), (B - 0.04, -B)), ((-B, -B + 0.04), (-B, B - 0.04))): mb.bar('amber', (a[0], a[1], z), (b_[0], b_[1], z), 0.06)
+        for t in range(nb * 2 + 1):
+            q = -B + 2 * B * t / (nb * 2)
+            for p in (((B, q), (q, B), (-B, q), (q, -B)) if 0 < t < nb * 2 else ((B, q), (-B, q))): mb.box('amber', p[0] - 0.04, p[0] + 0.04, p[1] - 0.04, p[1] + 0.04, 0.26, 1.35)
+        def lift(f):   # objets posés sur la dalle
+            m2 = MB(); f(m2)
+            for mat, (v, fc) in m2.mats.items(): i0 = len(mb._m(mat)[0]); mb._m(mat)[0].extend([(p[0], p[1], p[2] + 0.26) for p in v]); mb._m(mat)[1].extend([tuple(i + i0 for i in ff) for ff in fc])
+        if alt: lift(lambda m: pallet_blocks(m, -B + 1.5, B - 1.5)); lift(lambda m: lumber_stack(m, B * 0.35, -B + 1.4, L=2.4 if n == 1 else 3.4))
+        else: lift(lambda m: pallet_blocks(m, B - 1.5, -B + 1.4)); lift(lambda m: lumber_stack(m, -B * 0.35, B - 1.3 if n > 1 else B - 1.1, L=2.4 if n == 1 else 3.4))
+        if n > 1 and alt: lift(lambda m: rebar_bundle(m, -B * 0.5, -B * 0.3, L=4.5)); lift(lambda m: pallet_blocks(m, -B + 3.2, -B * 0.55))
+        elif n > 1: lift(lambda m: rebar_bundle(m, B * 0.4, -B * 0.55, L=4.5)); lift(lambda m: pallet_blocks(m, B - 3.2, -B + 1.4, rows=2)); lift(lambda m: pallet_blocks(m, B - 1.6, B * 0.35))
+        return mb, 6.0
+    # murs qui montent par assises : ma / mb (rez, 1,1 m puis 2,1 m), na / nb (étages) ; p* : mêmes volumes en ossature d'acier seule (magasins vitrés, entrepôts, installations)
+    acier = kind in ('pu', 'pw', 'pv', 'pt'); part = {'ma': 1.15, 'na': 1.15, 'mb': 2.15, 'nb': 2.15}.get(kind)
+    if acier: kind = 'm' + kind[1]
+    elif part: kind = 'mw' if kind[0] == 'm' else 'mv'
+    if kind in ('mu', 'mw', 'mv', 'mt'):   # mu : hall d'un niveau ; hall plus haut = mw (pied, dallage) + mv (milieu) + mt (tête, charpente)
+        pied, tete = kind in ('mu', 'mw'), kind in ('mu', 'mt')
+    if kind in ('mu', 'mw', 'mv', 'mt'):   # bâtiment bas : dallage, murs en maçonnerie avec baies, portiques et pannes d'acier, sans couverture (on voit l'intérieur)
+        if pied and not acier: mb.box('concrete_new', -B - 0.12, B + 0.12, -B - 0.12, B + 0.12, 0, 0.2)   # ossature d'acier : la dalle est dessinée par le jeu, à l'intérieur de la clôture
+        tk = 0.3; nw = {1: 3, 2: 6, 3: 9}[n]; H = 3.0 if tete else fh + 0.2; Z0 = 0.2
+        if part: fh = part + 0.45   # poteaux un peu plus hauts que l'assise en cours
+        for side in range(0 if acier else 4):
+            for i in range(nw):
+                a0 = -B + 2 * B * i / nw; a1 = -B + 2 * B * (i + 1) / nw; m = (a1 - a0) * 0.24; ouv = (i + side) % 3 != 2; haut = part - 0.35 * ((i * 5 + side * 3 + n) % 3) if part else H if (i * 5 + side * 3 + n) % 7 or not tete else 2.0
+                def pan(b0, b1, z0, z1, mat='brick'):
+                    e = 0.025 if mat != 'brick' else 0.0; c0, c1 = (B - tk - e, B + e) if side < 2 else (-B - e, -B + tk + e)
+                    if side % 2: b0 = max(b0, -B + tk + 0.004); b1 = min(b1, B - tk - 0.004)   # pas de faces confondues aux angles
+                    mb.box(mat, c0, c1, b0, b1, z0, z1) if side % 2 == 0 else mb.box(mat, b0, b1, c0, c1, z0, z1)
+                if ouv: pan(a0, a0 + m, 0.2, haut); pan(a1 - m, a1, 0.2, haut); pan(a0 + m, a1 - m, 0.2, min(1.0, haut)); (pan(a0 + m, a1 - m, 2.35, haut), pan(a0 + m * 0.7, a1 - m * 0.7, 2.18, 2.42, 'concrete_new')) if haut > 2.4 else None
+                else: pan(a0, a1, 0.2, haut)
+        for i in range(nb + 1):   # portiques : poteaux et poutres d'acier ; pannes
+            x = xs[i]; q = max(0.35, tk + 0.1)
+            z0 = lambda dos: (-1.9 if n == 3 and dos else 0.0) if acier and pied else 0.2 if pied else 0.0   # grand hall : la rangée du fond descend jusqu'au pied de la clôture
+            for y in (-B + q, B - q): mb.box('steel', x - 0.11, x + 0.11, y - 0.11, y + 0.11, z0(y < 0 or i == 0), 3.29 if tete else fh)
+            if acier and 0 < i < nb:
+                for y in (-B + q, B - q): mb.box('steel', y - 0.11, y + 0.11, x - 0.11, x + 0.11, z0(y < 0), 3.29 if tete else fh)   # potelets de pignon
+            if tete: mb.box('steel', x - 0.12, x + 0.12, -B + 0.1, B - 0.1, 3.3, 3.62)
+        for j in range(nb * 2 + 1 if tete else 0): y = -B + 0.3 + (2 * B - 0.6) * j / (nb * 2); mb.box('galva', -B + 0.1, B - 0.1, y - 0.06, y + 0.06, 3.62, 3.76)
+        if acier:   # lisses et croix de contreventement
+            for f in range(4):
+                Q = (lambda a, z: (B - 0.2, a, z), lambda a, z: (a, B - 0.2, z), lambda a, z: (-B + 0.2, a, z), lambda a, z: (a, -B + 0.2, z))[f]
+                mb.bar('steel', Q(-B + 0.2, fh - 0.1), Q(B - 0.2, fh - 0.1), 0.2); w_ = 2 * B / nb
+                mb.bar('galva', Q(-B + 0.3, 0.3), Q(-B + w_, fh - 0.2), 0.08); mb.bar('galva', Q(-B + w_, 0.3), Q(-B + 0.3, fh - 0.2), 0.08)
+        def lift(f):
+            m2 = MB(); f(m2)
+            for mat, (v, fc) in m2.mats.items(): i0 = len(mb._m(mat)[0]); mb._m(mat)[0].extend([(p[0], p[1], p[2] + 0.2) for p in v]); mb._m(mat)[1].extend([tuple(i + i0 for i in ff) for ff in fc])
+        if pied: lift(lambda m: pallet_blocks(m, B * 0.45, B * 0.35)); lift(lambda m: lumber_stack(m, -B * 0.4, B * 0.45, L=2.2 if n == 1 else 3.2))
+        return mb, fh + 1.6
+    # échafaudage : façade u+ et façade v+ ; deux planchers par étage, garde-corps, croix, filet clair très transparent
+    off, g = 1.0, 0.18; o0, o1 = B + g, B + g + off; nbay = {1: 4, 2: 7, 3: 11}[n]
+    for face in ('u', 'v'):
+        P = (lambda a, d, z: (d, a, z)) if face == 'u' else (lambda a, d, z: (a, d, z)); L0, L1 = -B - 0.1, (o1 if face == 'u' else o0 - 0.3)
+        for i in range(nbay + 1):
+            a = L0 + (L1 - L0) * i / nbay
+            for d in (o0, o1): mb.bar('galva', P(a, d, 0), P(a, d, fh - 0.01), 0.09)
+            mb.bar('galva', P(a, o0, 0.02), P(a, o1, 0.02), 0.07)
+            if i < nbay and i % 3 == 0: b_ = L0 + (L1 - L0) * (i + 1) / nbay; mb.bar('galva', P(a, o1, 0), P(b_, o1, fh), 0.06)
+        for z in (0.0,):
+            (mb.box('wood', o0, o1 - 0.04, L0, L1, z, z + 0.08) if face == 'u' else mb.box('wood', L0, L1, o0, o1 - 0.04, z, z + 0.08))
+            for dz in (0.5, 1.0): mb.bar('galva', P(L0, o1, z + dz), P(L1, o1, z + dz), 0.055)
+            mb.bar('wood_old', P(L0, o1 + 0.03, z + 0.12), P(L1, o1 + 0.03, z + 0.12), 0.1)
+    return mb, fh + 1
+
+
 # ---------------------------------------------------------------------------------------------------- Blender : scène, caméra, rendu
 def setup_scene(bpy, mathutils, samples):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -692,7 +844,8 @@ def render_one(name, builder, cam_kind, args, M, bpy, mathutils):
     sc = setup_scene(bpy, mathutils, args.samples)
     M2 = build_materials(bpy)
     mb, hgt = builder[0], builder[1]
-    mb.build(bpy, M2, name)
+    for ob in mb.build(bpy, M2, name):
+        if ob.name.endswith('_cache'): ob.visible_camera = False
     res, anchor, meta = cam_kind(hgt)
     co, pix = set_camera(bpy, mathutils, sc, res, anchor, args.ppc)
     sc.render.filepath = os.path.join(args.sortie, name + '.png')
@@ -727,13 +880,20 @@ def main():
     meta = json.load(open(META)) if os.path.exists(META) else {}
     jobs = []
     for n in (1, 2, 3, 4):
-        for s in (1, 2, 3, 4, 5): jobs.append(('chantier_n%d_e%d' % (n, s), ('site', n, s)))
+        for s in (1, 2, 3, 4, 5, 6): jobs.append(('chantier_n%d_e%d' % (n, s), ('site', n, s)))
+        jobs.append(('chantier_n%d_av' % n, ('site', n, 7)))
         for s in (4, 5): jobs.append(('chantier_n%d_b%d' % (n, s), ('site', n, s, True)))
+    for c in 'gd':
+        for e in (1, 2, 3): jobs.append(('chantier_%s1_e%d' % (c, e), ('site', 1, e, False, c)))
+        jobs.append(('chantier_%s1_av' % c, ('site', 1, 7, False, c)))
     for var in ('b', 'h'):
         for k in range(12): jobs.append(('chantier_grue_%s_%d' % (var, k), ('grue', var, k)))
     for f in range(4): jobs.append(('chantier_pelle_%d' % f, ('pelle', f)))
     for f in range(2): jobs.append(('chantier_toupie_%d' % f, ('toupie', f)))
     jobs.append(('chantier_benne', ('benne', 0)))
+    for n in (1, 2, 3):
+        for k in ('et', 'ht', 'hu', 'ec', 'mu', 'mw', 'mv', 'mt', 'ma', 'mb', 'na', 'nb', 'pu', 'pw', 'pv', 'pt'): jobs.append(('chantier_%s_%d' % (k, n), ('module', k, n)))
+    for k in ('cy', 'cg', 'cr', 'co', 'cd', 'cp'): jobs.append(('chantier_%s' % k, ('cylindre', k)))
     if args.liste:
         print('\n'.join(j[0] for j in jobs)); return
     only = [x for x in args.only.split(',') if x]
@@ -742,7 +902,8 @@ def main():
         ppc = args.ppc
         if spec[0] == 'site':
             n, s = spec[1], spec[2]
-            mb, S, hgt = scene_site(n, s, len(spec) > 3)
+            global DEMI2; DEMI2 = spec[4] if len(spec) > 4 else ''
+            mb, S, hgt = scene_site(n, s, len(spec) > 3 and spec[3])
             cam = GAB.camera((n, n), ppc, hgt, marge_px=16)
             def cam_kind(hh, cam=cam, n=n):
                 return cam['res'], (cam['res'][0] / 2.0, cam['yc']), dict(dia=[[0, 0]] * 4, half=5.0 * n, cases=[n, n], w=cam['res'][0], h=cam['res'][1])
@@ -752,11 +913,15 @@ def main():
             if spec[0] == 'grue': mb, hgt = scene_crane(spec[1], spec[2], 12)
             elif spec[0] == 'pelle': mb, hgt = scene_excavator(spec[1])
             elif spec[0] == 'toupie': mb, hgt = scene_mixer(spec[1])
+            elif spec[0] == 'module': mb, hgt = scene_module(spec[1], spec[2])
+            elif spec[0] == 'cylindre': mb, hgt = scene_cylindre(spec[1])
             else: mb, hgt = scene_dump(spec[1])
-            ext = {'grue': 36.0, 'pelle': 7.0, 'toupie': 6.0, 'benne': 6.0}[spec[0]]   # demi-étendue au sol (m)
+            ext = {'grue': 36.0, 'pelle': 7.0, 'toupie': 6.0, 'benne': 6.0, 'cylindre': 6.5, 'module': 1.5 * MOD_B.get(spec[-1], 4) + 3 if spec[0] == 'module' else 0}[spec[0]]   # demi-étendue au sol (m)
             def cam_kind(hh, ext=ext, kind=spec[0]):
                 pxm = ppc / (CASE * math.sqrt(2)); wpx = int(math.ceil(2 * ext * pxm * 0.82)) + 8; hpx = int(math.ceil((hh * 8.091 * ppc / 132 + ext * pxm * 0.9))) + 8
                 if kind != 'grue': wpx = int(math.ceil(2 * ext * pxm * 0.82)) + 8; hpx = int(math.ceil(hh * 8.091 * ppc / 132 + ext * pxm * 0.7)) + 12
+                if kind == 'cylindre': wpx = int(3.0 * ext * pxm); hpx = int(hh * 8.091 * ppc / 132 + 1.5 * ext * pxm); return (wpx, hpx), (wpx / 2.0, hpx - 0.75 * ext * pxm), dict(kind=kind, demi=5.0)
+                if kind == 'module': wpx = int(2.9 * ext * pxm); hpx = int(hh * 8.091 * ppc / 132 + 1.5 * ext * pxm); return (wpx, hpx), (wpx / 2.0, hpx - 0.75 * ext * pxm), dict(kind=kind, demi=MOD_B[spec[2]])
                 return (wpx, hpx), (wpx / 2.0, hpx - (ext * pxm * 0.42 if kind == 'grue' else ext * pxm * 0.3) - 4), dict(kind=kind)
             m = render_one(name, (mb, hgt), cam_kind, args, None, bpy, mathutils)
             m.update(dict(kind=spec[0], ppc=ppc)); meta[name] = m

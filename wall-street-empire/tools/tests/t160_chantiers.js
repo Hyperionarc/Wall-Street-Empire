@@ -36,9 +36,9 @@ exports.run = async (t, L) => {
     const k = [c.x, c.y, c.sd, c.sdur]; W.save(); W.load(); const d = W.S.grid[k[1] * W.N + k[0]]; return { k, d: d ? [d.sd, d.sdur] : null }; });
   t.check('sauvegarde : début et durée visuels du chantier retrouvés après enregistrement et rechargement', !!P && !!P.d && P.d[0] === P.k[2] && P.d[1] === P.k[3], JSON.stringify(P));
   const E = await p1.evaluate(() => { const W = window.WSE, S = W.S, C = W.ch, out = [], c = (() => { for (let i = 0; i < W.N * W.N; i++) { const q = S.grid[i]; if (q && q.sd != null && q.t === 'f1') return q; } })();
-    const d0 = S.day; for (const p of [0.05, 0.25, 0.45, 0.65, 0.85, 0.999]) { c.sd = S.day - p * c.sdur; const s = C.siteOf(c); out.push(s ? s.st : 0); }
+    const d0 = S.day; for (const p of [0.05, 0.12, 0.25, 0.5, 0.9, 0.999]) { c.sd = S.day - p * c.sdur; const s = C.siteOf(c); out.push(s ? s.st : 0); }
     c.sd = S.day - 1.2 * c.sdur; const fin = C.siteOf(c) === null; c.sd = S.day - 0.3 * c.sdur; return { out, fin, d0 }; });
-  t.check('étapes : 1 à 5 dans l\'ordre selon l\'avancement 5 %, 25 %, 45 %, 65 %, 85 %, 99,9 %', E.out.join() === '1,2,3,4,5,5', E.out.join());
+  t.check('étapes : 1 à 5 dans l\'ordre selon l\'avancement 5 %, 12 %, 25 %, 50 %, 90 %, 99,9 %', E.out.join() === '1,2,3,4,5,5', E.out.join());
   t.check('étapes : à la fin du chantier le bâtiment réel est rendu (plus de site)', E.fin === true, '');
   const hqS = await place(p1, 'hq');   // siège social : seul immeuble haut du test, il porte la grue
   // Rendu : plusieurs chantiers à l'écran, grues et ouvriers dessinés, aucune erreur
@@ -48,7 +48,7 @@ exports.run = async (t, L) => {
     await new Promise(r => setTimeout(r, 2500)); const o = { drawn: C.stat.drawn, workers: C.stat.workers };
     let h = null, u = null; for (let i = 0; i < W.N * W.N; i++) { const q = S.grid[i]; if (q && q.sd != null) { if (q.t === 'hq') h = q; if (q.t === 'f3') u = q; } }
     o.basHq = h && C.siteOf(h).bas; o.basF3 = u && C.siteOf(u).bas; const sd = h && h.sd;
-    if (h) { W.zoomTo(1.0, 640, 400, { x: h.x + 1, y: h.y + 1 }); C.stat.cranes = 0; await new Promise(r => setTimeout(r, 1500)); o.cranes = C.stat.cranes; h.sd = S.day - 2 * h.sdur; await new Promise(r => setTimeout(r, 800)); C.stat.cranes = 0; await new Promise(r => setTimeout(r, 1200)); o.cranesBas = C.stat.cranes; h.sd = sd; }
+    if (h) { W.zoomTo(1.0, 640, 400, { x: h.x + 1, y: h.y + 1 }); C.stat.cranes = 0; await new Promise(r => setTimeout(r, 1500)); o.cranes = C.stat.cranes; h.sd = S.day - 2 * h.sdur; const nu = S.grid.filter(q => q && q.t === 'nuclear' && q.sd != null), nsd = nu.map(q => q.sd); nu.forEach(q => { q.sd = S.day - 2 * q.sdur; });   /* la centrale a sa propre grue : elle est terminée le temps de compter celles des usines basses */ await new Promise(r => setTimeout(r, 800)); C.stat.cranes = 0; await new Promise(r => setTimeout(r, 1200)); o.cranesBas = C.stat.cranes; h.sd = sd; nu.forEach((q, i) => { q.sd = nsd[i]; }); }
     return o; });
   t.check('rendu : sites dessinés, ouvriers animés et grue à tour (étape 4) à l\'écran', !!hqS && R.drawn > 0 && R.workers > 0 && R.cranes > 0, JSON.stringify(R));
   t.check('bâtiments bas (commerces, usines) : structure à deux niveaux, sans grue à tour ; siège social : structure à étages', R.basHq === false && R.basF3 === true && R.cranesBas === 0, JSON.stringify(R));
@@ -57,15 +57,25 @@ exports.run = async (t, L) => {
     for (let y = 54; y < 90 && !c; y++) for (let x = 60; x < 95 && !c; x++) if (!W.footprintError(x, y, 'res') && W.place(x, y, 'res')) c = S.grid[y * W.N + x];
     if (!c) return null; const sd0 = c.sd; c.works = { k: 'new', to: 1, due: S.day + 5, cost: 0, t0: S.day - 5 }; const s = C.siteOf(c); const r = { sd0, st: s && s.st, mode: s && s.mode, p: s && +s.p.toFixed(2) };
     delete c.works; return r; });
-  t.check('travaux réels (logements du promoteur) : avancement = (jour − début) / (fin − début), étape 3 à mi-chemin', !!W2 && W2.sd0 === undefined && W2.mode === 'site' && W2.st === 3 && W2.p === 0.5, JSON.stringify(W2));
+  t.check('travaux réels (logements du promoteur) : avancement = (jour − début) / (fin − début), étape 4 (le bâtiment monte) à mi-chemin', !!W2 && W2.sd0 === undefined && W2.mode === 'site' && W2.st === 4 && W2.p === 0.5, JSON.stringify(W2));
   // ---- 3. Extension de la ville
   const X = await p1.evaluate(() => { const W = window.WSE, S = W.S, C = W.ch; for (let i = 0; i < 30; i++) W.step(); C.rebuild(); const nx = C.next(); let k = [0, 0, 0, 0, 0]; for (let i = 0; i < C.MASK.length; i++) k[C.MASK[i]]++;
     const e0 = (S.cityExt || []).length; return { nx: nx.length, k, e0, day: S.day, trucks: C.sites().length >= 0 }; });
   t.check('extension : blocs annoncés (≥ 1) avec bordures et parcelles piquetées marquées', X.nx >= 1 && X.k[3] + X.k[4] > 0, JSON.stringify(X));
   const Y = await p1.evaluate(() => { const W = window.WSE, S = W.S, C = W.ch; const n0 = (S.cityExt || []).length; S.cityExt = S.cityExt || []; const bk = C.next()[0]; if (!bk) return null;
     S.cityExt.push([bk[0], bk[1], S.day]); C.rebuild(); let k = [0, 0, 0, 0, 0]; for (let i = 0; i < C.MASK.length; i++) k[C.MASK[i]]++; S.cityExt.pop(); C.rebuild(); return { k, n0 }; });
-  const AM = await p1.evaluate(async () => { const W = window.WSE, C = W.ch; C.rebuild(); const nx = C.next()[0]; if (!nx) return null; W.zoomTo(1.0, 640, 400, { x: nx[0] * 6 + 3, y: nx[1] * 6 + 3 }); C.stat.drawn = 0; await new Promise(r => setTimeout(r, 2500)); return { drawn: C.stat.drawn }; });
-  t.check('extension : des chantiers d\'ambiance sont dessinés sur les lots du bloc annoncé (la ville vit)', !!AM && AM.drawn > 0, JSON.stringify(AM));
+  const AM = await p1.evaluate(async () => { const W = window.WSE, C = W.ch; C.rebuild(); const nx = C.next()[0]; if (!nx) return null; W.zoomTo(1.0, 640, 400, { x: nx[0] * 6 + 3, y: nx[1] * 6 + 3 }); for (const q of W.S.grid) if (q && q.t === 'npc' && q.cd != null) q.cd = null;   // vrais chantiers de la ville écartés : il ne doit rien rester
+    await new Promise(r => setTimeout(r, 300)); C.stat.drawn = 0; await new Promise(r => setTimeout(r, 2500)); return { drawn: C.stat.drawn }; });
+  t.check('extension : aucun faux chantier sur les blocs annoncés (Rémy, 31/12 : un chantier se termine toujours en bâtiment)', !!AM && AM.drawn === 0, JSON.stringify(AM));
+  // ---- 4. Le vrai bâtiment monte au fil du temps, puis reste
+  const PR = await p1.evaluate(async () => { const W = window.WSE, S = W.S, C = W.ch; W.setSpeed(0); const pick = t => { for (let i = 0; i < W.N * W.NY; i++) { const q = S.grid[i]; if (q && q.t === t && q.sdur) return q; } };
+    const cvs = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0], g = cvs.getContext('2d'), r = {};
+    for (const t of ['f3', 'hq']) { const c = pick(t); if (!c) { r[t] = null; continue; } W.zoomTo(1.0, 640, 400, { x: c.x + 1, y: c.y + 1 }); const im = [], dt = () => new Uint8ClampedArray(g.getImageData(cvs.width / 2 - 150, cvs.height / 2 - 220, 300, 320).data);
+      for (const p of [0.2, 0.4, 0.55, 0.7, 0.8, 0.95, 1.2]) { c.sd = S.day - p * c.sdur; if (!c.sdur) c.sdur = 30; await new Promise(q => setTimeout(q, 450)); im.push(dt()); }
+      const E = im.slice(0, -1).map(a => { const b = im[im.length - 1]; let d = 0; for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60 ? 1 : 0; return Math.round(1000 * d / (a.length / 4)) / 10; });
+      r[t] = { ecart: E, fini: C.siteOf(c) === null, libere: !c._chF }; }
+    return r; });
+  for (const k of ['f3', 'hq']) { const q = PR[k]; t.check('le bâtiment monte (' + k + ') : l\'image se rapproche du bâtiment fini, le chantier se termine et libère son dessin', !!q && q.fini && q.libere && q.ecart[5] < q.ecart[1] && q.ecart[4] < q.ecart[0], JSON.stringify(q)); }
   t.check('extension : un bloc ouvert ce jour montre voirie en pose (1) et parcelles piquetées (2)', !!Y && Y.k[1] + Y.k[2] > 0, JSON.stringify(Y));
   await p1.evaluate(() => window.WSE.zoomTo(0.9, 640, 400, { x: 9, y: 27 })); await p1.waitForTimeout(1500);
   t.check('chantiers : aucune erreur de page (rendu, extension, pose)', p1.errs.length === 0, p1.errs.slice(0, 3).join(' ; '));

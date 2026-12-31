@@ -498,6 +498,8 @@ CH_META = json.load(open(CH_META_PATH)) if os.path.exists(CH_META_PATH) else {}
 P2_NAMES += [_n for _n in CH_META if _n not in P2_NAMES]
 for _n, _m in CH_META.items():
     if _m.get('kind') == 'site': P2_FP[_n] = _m['n']
+    if _m.get('kind') in ('module', 'cylindre'): P2_FP[_n] = 2 * _m['demi'] / 10   # étages empilables : largeur en cases
+    if _m.get('kind') == 'hommes': P2_FP[_n] = 4   # planche des ouvriers : jamais réduite
 P2_DEFRINGE = {}
 # Isométrie v2 : sprites de bâtiments concernés = ceux que l'audit (tools/factory_ai/iso_audit.py) liste ; ISO2 est vide si iso_geom/iso_audit manquent (le jeu reste alors inchangé)
 ISO2 = {}; ISO2_NAMES = set()

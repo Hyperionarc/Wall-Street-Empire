@@ -38,15 +38,21 @@ Interrupteur : `city.html?chantiers=1`. **Éteint par défaut** : à n'allumer p
 
 ## 5. Limites connues (honnêtes)
 - **Esthétique non validée** : la palette des sprites reste plus claire et plus sobre que la cible Anno (peu de couleurs, pas de brique ni de bois patiné) ; ouvriers de 14 px (lisibles au zoom ≥ 0,8, des points en dessous). C'est à Rémy de juger ; relecture indépendante demandée.
-- Le sprite de l'étape 5 est un bloc générique (silhouette du bâtiment final non reprise : demanderait un rendu Blender par bâtiment) ; le nuage de poussière masque le raccord. Palette encore plus sobre qu'Anno (pas de brique ni de bâches colorées dans les sites).
 - Les chantiers d'ambiance ne sont pas des bâtiments : décor pur, ne se sauvegardent pas.
 - Les emprises ≥ 5 cases (solaire, centre de données) sont dessinées avec un site 4 cases au fond et une cour ; pas de grue sur les 1 × 1 sauf logements du promoteur.
 - Travaux « sur bâtiment existant » (paliers, étage du promoteur) : simple échafaudage, ouvriers et grue de toit dessinés en canevas, pas de séquence en cinq étapes.
 - Sprites de grue : 12 caps seulement (rotation par paliers de 30°).
 - Camions de chantier : guidage par routes, ils repartent ensuite dans la circulation (pas d'arrêt animé devant le site).
 
-## Carte doublée, gisements et corrections après audit (30 décembre)
-- (Remplacée le jour même par la carte carrée 142 × 142 : `carte_carree.md`.) Carte 100 × 200 (`N` = 100, `NY` = 200) : tout l'ajout est au sud, `idx = y * N + x` inchangé ; anciennes sauvegardes complétées par `genSud()`.
-- Gisements : tuiles `ta_gm_<minerai>_<0..3>` (`tools/teinter_gisements.py`), sol continu et bords fondus peints dans `gtBake`.
-- Chantiers bas : `chantier_n*_b4` / `_b5` (deux niveaux, sans grue) pour tout ce qui n'est pas dans `HAUT` ; équipements de `OUVERT` arrêtés aux fondations ; aucune ferme, mine ou puits en chantier.
-- La grue est dessinée avec son site, dans le tri du bâti (plus de couche finale).
+## Le vrai bâtiment monte (31 décembre)
+Demande de Rémy : « améliorer le rendu de ces chantiers et surtout on s'attend à ce qu'il se termine au fur et à mesure que le temps passe ».
+- Fin des faux chantiers : `ambient()` ne pose plus de site décoratif ; les pâtés annoncés ne portent que quelques piquets et un panneau.
+- `finalOf(a)` dessine le bâtiment fini hors écran et mesure ses murs ; `MUR` donne les cotes à la main quand les murs ne sont pas centrés sur le lot (usines, entrepôts, magasins, installations).
+- `corps()` : immeubles = structure étage par étage, façade deux niveaux plus bas, puis toit ; bâtiments bas = murs par assises (`chantier_ma/mb/na/nb`) ou ossature d'acier (`ACIER`, `chantier_pu/pw/pv/pt`), puis façade du sol à l'égout, puis couverture. L'échafaudage (`chantier_ec`) part toujours du sol et se démonte du haut vers le bas à la fin. Jamais de coupe du bâtiment fini.
+- Bâtiments rectangulaires : tranches jointives (`modul`, `coupe`, `coupeV`). Grande usine : deux halls (`F.parts`). Parcelle 2 × 1 : un seul chantier (`chantier_g1_*` au fond, `chantier_d1_*` devant).
+- Installations (centrale, fonderie, nucléaire, complexe industriel) : table `VOL`, vrais volumes Blender posés au sol (`chantier_cy/cg/cr` anneaux de cuve, `co` toit, `cd` dôme, `cp` pieds), passerelles et ossature, puis fondu vers le bâtiment fini. Ne jamais découper l'image finale : refusé par cinq audits. Éolienne : `WIND` (mât par anneaux, nacelle, pales).
+- `radier()` : dalle coulée dès le début du gros œuvre et gardée jusqu'à la livraison ; les ossatures d'acier n'ont plus de dalle propre, et celle du grand hall descend au pied de la clôture du fond.
+- `_av` : clôture et cabane de devant redessinées par-dessus le bâtiment. `_e6` : terre nivelée du repli.
+- Repli : échafaudage démonté, puis clôture et cabane, puis terre ; la grue part au début des finitions.
+- Modules : `blender_chantiers.py --only chantier_ec_ --ppc 528 --samples 24` (préfixes acceptés, liste séparée par des virgules), puis copie dans `assets/phase2_hd/` et `grade.py` pour les sites.
+- Limites : les installations passent en fondu des volumes au bâtiment fini ; fermes et mines toujours sans chantier.
