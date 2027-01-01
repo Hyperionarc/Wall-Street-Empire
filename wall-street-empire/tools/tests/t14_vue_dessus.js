@@ -83,14 +83,14 @@ exports.run = async (t, L) => {
     o.anch = !!(F.FAC_SPEC.rack_stockage && F.FAC_SPEC.rack_stockage.ancre_x > 0 && F.FAC_SPEC.camion_blanc.echelle_px_par_m > 0);
     const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const q = cv.getContext('2d'); q.fillStyle = '#ff00ff'; q.fillRect(0, 0, 64, 96); const uri = cv.toDataURL('image/png');
     o.before = window.PIX(W.scene.W * 0.5, W.scene.H * 0.5, 900).mag;
-    o.ok = F.load('arbre', uri); await new Promise(r => setTimeout(r, 700)); for (let i = 0; i < 3; i++) W.sceneFrame(0.03); await new Promise(r => setTimeout(r, 100));
+    o.ok = F.load('bureau_vitre', uri); await new Promise(r => setTimeout(r, 700)); for (let i = 0; i < 3; i++) W.sceneFrame(0.03); await new Promise(r => setTimeout(r, 100));
     o.mag = window.PIX(W.scene.W * 0.5, W.scene.H * 0.5, 900).mag;
     // repli : tous les sprites retirés -> dessin vectoriel complet, aucune erreur, image non vide
     F.FAC_NAMES.forEach(n => F.unload(n)); await new Promise(r => setTimeout(r, 600)); for (let i = 0; i < 3; i++) W.sceneFrame(0.03); await new Promise(r => setTimeout(r, 100));
     o.left = F.FAC_NAMES.filter(n => F.img(n)).length; o.vec = window.PIX(W.scene.W * 0.5, W.scene.H * 0.5, 600); o.magAfter = window.PIX(W.scene.W * 0.5, W.scene.H * 0.5, 900).mag; o.top = W.scene.top;
     return o; });
   t.check('chargeur de sprites : 29 noms (bobines, plaques, palettes, racks, camions et camions ouverts, convoyeurs, machine, presse, robot, ouvriers, bureau, arbre, buisson, herbe, sol, quai, chariot...) avec leurs ancres', sp.n === 29 && sp.nAll >= 29 && /rack_stockage/.test(sp.names) && /camion_bleu_ouvert/.test(sp.names) && /quai_chargement/.test(sp.names) && sp.anch && sp.bad === false, sp.names.slice(0, 80));
-  t.check('les sprites embarqués sont actifs dans la vue Dessus (≥ 25 sur 29) ; un PNG chargé (arbre) remplace le dessin des arbres', sp.active >= 25 && sp.ok && sp.mag > 800 && sp.before === 0, `actifs ${sp.active} · pixels magenta ${sp.before} → ${sp.mag}`);
+  t.check('les sprites embarqués sont actifs dans la vue Dessus (≥ 25 sur 29) ; un PNG chargé (bureau) remplace le dessin du bureau', sp.active >= 25 && sp.ok && sp.mag > 800 && sp.before === 0, `actifs ${sp.active} · pixels magenta ${sp.before} → ${sp.mag}`);
   t.check('repli vectoriel : sans aucun sprite la vue se redessine entièrement en vectoriel, sans erreur', sp.left === 0 && sp.top && sp.vec.s > 0 && sp.magAfter === 0, `sprites restants ${sp.left}`);
   t.check('aucune erreur de page (sprites)', pg.errs.length === 0, pg.errs.slice(0, 2).join(' | '));
   await pg.context().close();

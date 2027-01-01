@@ -594,6 +594,7 @@ if os.path.exists(_ma) and os.path.exists(_mm):
 _u5f = os.path.join(ROOT, 'assets', 'batiments_aaa', 'u5_fumees.json'); _u5fum = open(_u5f, encoding='utf8').read().strip() if os.path.exists(_u5f) else '{}'   # bouches de cheminée des usines v5
 _a3f = os.path.join(ROOT, 'assets', 'batiments_aaa', 'air_donnees.json')   # aéroport 3D : échelles et ancrages des couches
 if os.path.exists(_a3f): tpl = tpl.replace('/*__AIR3__*/null', open(_a3f, encoding='utf8').read().strip())
+_bid = os.path.join(ROOT, 'assets', 'interieurs_aaa'); tpl = tpl.replace('/*__BINT_OK__*/null', json.dumps(sorted(f[4:-5] for f in os.listdir(_bid) if f.startswith('int_') and f.endswith('.webp'))))   # photos d'intérieur disponibles
 _vgf = os.path.join(ROOT, 'assets', 'batiments_aaa', 'veg_donnees.json')   # végétation v6 : taille, ancre et échelle de chaque arbre ou massif
 if os.path.exists(_vgf): tpl = tpl.replace('/*__VEG__*/null', open(_vgf, encoding='utf8').read().strip())
 _chf = os.path.join(ROOT, 'assets', 'batiments_aaa', 'ch_donnees.json')   # champs v6 : taille, ancre et échelle des tuiles de culture
