@@ -23196,14 +23196,16 @@ function mbGround(Q, lite) {   // sol de l'emprise : dalle de pierre claire, joi
   if (!ter) for (let k = 1; k < 10; k++) { flat(k - 0.015, 0.06, k + 0.015, 9.94, 1.2, 'rgba(120,112,100,.16)'); flat(0.06, k - 0.015, 9.94, k + 0.015, 1.2, 'rgba(120,112,100,.16)'); }
   for (let v = 7; v < 9.9; v += 0.5) flat(M.ES.u0, v, M.ES.u1, v + 0.5, 1.4, ter ? (Math.round(v * 2) % 2 ? 'rgba(235,231,222,.14)' : 'rgba(226,221,210,.10)') : (Math.round(v * 2) % 2 ? '#ebe7de' : '#e2ddd2'));   // parvis (sud) : granit clair en bandes
   for (let u = 7; u < 9.9; u += 0.5) flat(u, M.EE.v0, u + 0.5, M.EE.v1, 1.4, ter ? (Math.round(u * 2) % 2 ? 'rgba(230,225,214,.14)' : 'rgba(221,215,203,.10)') : (Math.round(u * 2) % 2 ? '#e6e1d6' : '#ddd7cb'));   // parvis (est)
-  flat(6.98, 7.18, 9.48, 9.62, 1.3, 'rgba(150,132,104,.13)'); for (let u = 7.0; u < 9.45; u += 0.25) flat(u, 7.18, u + 0.012, 9.62, 1.35, 'rgba(120,108,90,.12)');   // abords : sol du marché (pavés de grès en bandes)
+  MB_SQ.beds.forEach((b, n) => {   // pelouses du square : bordure de pierre, gazon réel
+    flat(b.u0 - 0.035, b.v0 - 0.035, b.u1 + 0.035, b.v1 + 0.035, 2, '#cfc9bb'); flat(b.u0, b.v0, b.u1, b.v1, 2.4, '#6f8f4a');
+    const gz = TER_AAA && terOk('ta_gazon_' + n % 3) && gtTex('ta_gazon_' + n % 3, false); if (gz) { ctx.save(); mbPoly([Q(b.u0, b.v0, 2.4), Q(b.u1, b.v0, 2.4), Q(b.u1, b.v1, 2.4), Q(b.u0, b.v1, 2.4)]); ctx.clip(); const u = Math.floor(b.u0), v = Math.floor(b.v0); for (let dv = 0; dv < 3; dv++) for (let du = 0; du < 3; du++) { const c = Q(u + du, v + dv, 2.4); ctx.drawImage(gz, c[0] - 66, c[1] - 0.5, 132, 66.5); } ctx.restore(); }
+  });
   flat(M.ES.u0, 7, M.ES.u0 + 0.05, 9.9, 1.6, 'rgba(196,160,92,.5)'); flat(M.ES.u1 - 0.05, 7, M.ES.u1, 9.9, 1.6, 'rgba(196,160,92,.5)'); flat(7, M.EE.v0, 9.9, M.EE.v0 + 0.05, 1.6, 'rgba(196,160,92,.5)'); flat(7, M.EE.v1 - 0.05, 9.9, M.EE.v1, 1.6, 'rgba(196,160,92,.5)');
   const G = mbGeo(), pl = G.pool; if (pl.length > 2) {   // bassin : margelle de pierre blanche, eau sombre qui reflète le ciel
     const out = pl.map(p => Q(p[0] + p[4] * 0.36, p[1] + p[5] * 0.36, 1.5)), inn = pl.map(p => Q(p[0], p[1], 1.5));
     ctx.fillStyle = '#f1eee7'; mbPoly(inn.concat(out.slice().reverse())); ctx.fill();
     const out2 = pl.map(p => Q(p[0] + p[4] * 0.3, p[1] + p[5] * 0.3, 2)), in2 = pl.map(p => Q(p[0] + p[4] * 0.05, p[1] + p[5] * 0.05, 2)), wy0 = Math.min(...in2.map(q => q[1])), wy1 = Math.max(...out2.map(q => q[1]));
     const gw = ctx.createLinearGradient(0, wy0, 0, wy1); gw.addColorStop(0, '#2c4a5e'); gw.addColorStop(0.5, '#3f6f86'); gw.addColorStop(1, '#6f9db2'); ctx.fillStyle = gw; mbPoly(in2.concat(out2.slice().reverse())); ctx.fill();
-    for (let k = 1; k < pl.length - 1; k += 3) { const a = Q(pl[k][0] + pl[k][4] * 0.37, pl[k][1] + pl[k][5] * 0.37, 2); ctx.fillStyle = '#4d7f48'; ctx.beginPath(); ctx.ellipse(a[0], a[1] + 4, 6, 3.2, 0, 0, 7); ctx.fill(); }
   }
 }
 function mbParkBridge(Q) {   // passerelle vitrée courbe entre le socle et la tour de parking (niveau 3), devant la face gauche de la tour
@@ -23246,10 +23248,10 @@ let _mbL = null;
 function mbLayout() {   // agencement statique de l'esplanade (déterministe) : marché, terrasse, arbres d'alignement, bancs, lampadaires, itinéraires des passants
   if (_mbL) return _mbL;
   const it = [], M = MB, add = (o, w, h) => { o.u0 = o.u - (w || 0.2) / 2; o.v0 = o.v - (h || 0.2) / 2; o.u1 = o.u + (w || 0.2) / 2; o.v1 = o.v + (h || 0.2) / 2; o.key = o.u + o.v; it.push(o); return o; };
-  // marché (coin avant sud-est) : 3 rangées de 4 étals, front vers le sud (+v), allées devant chaque rangée
-  const stalls = [];
-  MB_MKT.rows.forEach((v, r) => MB_MKT.cols.forEach((u, c) => { const s = Math.floor(hash(c, r, 341) * 4), o = add({ k: 'etal', u, v, s, n: stalls.length }, 0.36, 0.2); o.vend = hash(c, r, 342) < 0.5 ? 'vendeur' : 'vendeuse'; stalls.push(o); }));
-  // terrasse de café entre la porte sud et le marché
+  // square planté (coin avant sud-est) : quatre pelouses bordées de haies basses, allées en croix, arbres, bancs et lampadaires (Rémy : pas d'étals façon souk)
+  MB_SQ.beds.forEach(b => b.trees.forEach((q, i) => add({ k: 'arbre', u: q[0], v: q[1], s: i % 3, libre: 1 }, 0.1, 0.1)));
+  MB_SQ.beds.forEach(b => mbHedges(b).forEach(h => it.push(Object.assign({ k: 'haie' }, h))));
+  // terrasse de café entre la porte sud et le square
   MB_MKT.cafe.forEach((q, i) => add({ k: 'cafe', u: q[0], v: q[1], s: i % 2 }, 0.3, 0.3));
   // arbres d'alignement en fosses le long des bordures de l'esplanade (sud et est), en jardinières le long des faces arrière (dans le cache)
   MB_MKT.treesS.forEach((u, i) => add({ k: 'arbre', u, v: 9.8, s: i % 3, fosse: 1 }, 0.2, 0.2));
@@ -23267,16 +23269,26 @@ function mbLayout() {   // agencement statique de l'esplanade (déterministe) : 
   for (let i = 0; i < 12; i++) { const a = lane(EE.v0 + 0.12, EE.v1 - 0.12, hash(i, 3, 351)), b = lane(EE.v0 + 0.12, EE.v1 - 0.12, hash(i, 4, 351)); W([[9.98, a], [7.1, a]], [[7.1, b], [9.98, b]]); }   // porte est
   for (let i = 0; i < 6; i++) { const a = lane(ES.u0 + 0.15, ES.u1 - 0.15, hash(i, 5, 351)), y = 8.28 + 0.1 * hash(i, 6, 351); W([[2.15, 8.5], [2.15, y], [a, y], [a, 7.1]], [[a + 0.1, 7.1], [a + 0.1, y + 0.05], [2.3, y + 0.05], [2.3, 8.5]], { fade0: 1 }); }   // sortie de la station (passerelle sud)
   for (let i = 0; i < 6; i++) { const y = 7.08 + 0.12 * hash(i, 7, 351), a = lane(ES.u0 + 0.2, ES.u1 - 0.2, hash(i, 8, 351)); W([[9.98, y], [a, y], [a, 7.04]], [[a, 7.04], [a, y + 0.1], [9.98, y + 0.1]]); }   // promenade le long du marché, depuis l'avenue est
-  for (let i = 0; i < 4; i++) { const u = 8.06 + 0.1 * hash(i, 9, 351), b = lane(EE.v0 + 0.15, EE.v1 - 0.15, hash(i, 10, 351)); W([[u, 9.98], [u, b], [7.1, b]], [[7.1, b + 0.1], [u + 0.08, b + 0.1], [u + 0.08, 9.98]]); }   // du marché à la porte est
-  for (let i = 0; i < 6; i++) { const r = MB_MKT.rows[i % 3] + 0.32 + 0.12 * hash(i, 11, 351); W([[6.98, 9.98], [6.98, r], [9.98, r]], null, { sacs: 1 }); }   // clients qui traversent le marché
+  for (let i = 0; i < 4; i++) { const u = 8.1 + 0.1 * hash(i, 9, 351), b = lane(EE.v0 + 0.15, EE.v1 - 0.15, hash(i, 10, 351)); W([[u, 9.98], [u, b], [7.1, b]], [[7.1, b + 0.1], [u + 0.08, b + 0.1], [u + 0.08, 9.98]]); }   // du marché à la porte est
+  for (let i = 0; i < 6; i++) { const r = i % 3 < 2 ? 8.34 + 0.12 * hash(i, 11, 351) : 9.63 + 0.05 * hash(i, 11, 351); W([[6.94, 9.98], [6.94, r], [9.98, r]], null, { sacs: 1 }); }   // promeneurs qui traversent le square par l'allée
   for (let i = 0; i < 3; i++) { const a = lane(ES.u0 + 0.25, ES.u1 - 0.35, hash(i, 12, 351)); W([[a, 9.98], [a, 7.1]], [[a + 0.12, 7.1], [a + 0.12, 9.98]], { fam: 1 }); }   // familles (poussette et enfant)
   walk.forEach((w, i) => { w.ph = hash(i, 7, 352); w.sp = 0.14 + 0.05 * hash(i, 8, 352); w.pr = hash(i, 13, 352); w.who = MB_WHO[Math.floor(hash(i, 9, 352) * MB_WHO.length)]; w.ins = w.pout ? 6 + 14 * hash(i, 10, 352) : 0;
     const len = P => { let L = 0; for (let k = 1; k < P.length; k++) L += Math.abs(P[k][0] - P[k - 1][0]) + Math.abs(P[k][1] - P[k - 1][1]); return L; }; w.L0 = len(w.pin); w.L1 = w.pout ? len(w.pout) : 0; w.T = (w.L0 + w.L1) / w.sp + w.ins; });
   walk.sort((a, b) => a.pr - b.pr);   // ordre d'apparition quand la fréquentation monte
-  return (_mbL = { it, walk, stalls });
+  return (_mbL = { it, walk });
 }
-const MB_MKT = { rows: [7.42, 8.27, 9.12], cols: [7.32, 7.87, 8.42, 8.97], cafe: [[5.86, 7.62], [6.56, 7.62], [5.86, 8.42], [6.56, 8.42], [5.86, 9.22], [6.56, 9.22]],
-  treesS: [0.45, 1.35, 3.5, 5.62, 6.52], treesE: [6.88, 8.15, 9.02], lamps: [[3.7, 9.72], [5.5, 9.72], [9.72, 3.36], [9.72, 4.94]], benches: [[0.85, 7.55, 'L'], [0.85, 8.45, 'L'], [3.55, 8.05, 'R']] };
+const MB_MKT = { cafe: [[5.86, 7.62], [6.56, 7.62], [5.86, 8.42], [6.56, 8.42], [5.86, 9.22], [6.56, 9.22]],
+  treesS: [0.45, 1.35, 3.5, 5.62, 6.52], treesE: [6.88, 9.02], lamps: [[3.7, 9.72], [5.5, 9.72], [9.72, 3.36], [9.72, 4.94], [7.99, 8.6], [8.345, 8.24]], benches: [[0.85, 7.55, 'L'], [0.85, 8.45, 'L'], [3.55, 8.05, 'R'], [7.4, 8.27, 'L'], [8.95, 8.27, 'L'], [7.99, 7.72, 'R'], [7.99, 9.1, 'R']] };
+const MB_SQ = { beds: [   // pelouses du square (cases de l'emprise) et leurs arbres, à l'écart des allées
+  { u0: 7.06, v0: 7.3, u1: 7.92, v1: 8.18, trees: [[7.34, 7.56], [7.66, 7.86]] }, { u0: 8.38, v0: 7.3, u1: 9.5, v1: 8.18, trees: [[8.68, 7.6], [9.2, 7.84]] },
+  { u0: 7.06, v0: 8.66, u1: 7.92, v1: 9.5, trees: [[7.36, 9.2], [7.66, 8.94]] }, { u0: 8.38, v0: 8.66, u1: 9.5, v1: 9.5, trees: [[8.72, 9.22], [9.2, 8.94]] }] };
+function mbHedges(b) {   // haies de buis tout autour de la pelouse, en tronçons courts : chacun garde sa place dans l'ordre de profondeur (arbres, passants)
+  const w = 0.055, d = 0.045, u0 = b.u0 + d, v0 = b.v0 + d, u1 = b.u1 - d, v1 = b.v1 - d, out = [], nu = Math.ceil((u1 - u0) / 0.2), nv = Math.ceil((v1 - v0 - 2 * w) / 0.2);
+  const put = (a, c, e, f, k) => out.push({ u0: a, v0: c, u1: e, v1: f, key: (a + c + e + f) / 2 - k });
+  for (let i = 0; i < nu; i++) { const a = u0 + (u1 - u0) * i / nu, e = u0 + (u1 - u0) * (i + 1) / nu; put(a, v0, e, v0 + w, 0.1); put(a, v1 - w, e, v1, 0); }
+  for (let i = 0; i < nv; i++) { const L = v1 - v0 - 2 * w, a = v0 + w + L * i / nv, e = v0 + w + L * (i + 1) / nv; put(u0, a, u0 + w, e, 0.1); put(u1 - w, a, u1, e, 0); }
+  return out;
+}
 const MB_WHO = ['homme_manteau', 'femme_manteau', 'homme_veste', 'femme_veste', 'retraite', 'retraitee', 'etudiant', 'etudiante'];
 function mbAct() {   // activité de l'esplanade (0,06 à 1) : fréquentation réelle aux quatre bords du mall × taille de la ville (même règle que le grand hall), recalculée au plus une fois par seconde
   const t = performance.now(); if (mbAct.t && t - mbAct.t < 1000) return mbAct.v;
@@ -23300,11 +23312,6 @@ function mbFoule(now, X0, Y0) {   // passants, familles et clients des étals à
     else out.push({ k: 'p', u: p[0], v: p[1], key: p[0] + p[1], n: 'p_' + w.who + (sacs ? '_sacs' : '') + '_' + vw + '_' + pose, fl, a: alpha, hd, w });
     if (ORI.on) oriRec('passant du mall', w, X0 + p[0], Y0 + p[1], hd, { mv: 1 });
   }
-  // clients arrêtés devant les étals (face à l'étal : vue de dos, miroir), renouvelés toutes les 9 s ; commerçants derrière leur comptoir
-  const slot = Math.floor(T / 9);
-  L.stalls.forEach(o => { out.push({ k: 'p', u: o.u + 0.02, v: o.v - 0.07, key: o.u + o.v - 0.05, n: 'p_' + o.vend + '_F_debout', fl: true, a: 1, hd: Math.PI / 2 });
-    for (let j = 0; j < 2; j++) if (hash(o.n * 3 + j, slot, 353) < (0.2 + 0.55 * act) * (j ? 0.5 : 1)) { const u = o.u - 0.1 + 0.2 * j + 0.04 * hash(o.n, slot + j, 354), v = o.v + 0.22 + 0.05 * hash(o.n, j, 355);
-      out.push({ k: 'p', u, v, key: u + v, n: 'p_' + MB_WHO[Math.floor(hash(o.n, slot * 2 + j, 356) * MB_WHO.length)] + (hash(o.n, slot, 357) < 0.4 ? '_sacs' : '') + '_B_debout', fl: true, a: 1, hd: -Math.PI / 2 }); } });
   return out;
 }
 function drawMallBig(a, x, y, now) {
@@ -23423,12 +23430,12 @@ function mbPSign(Q, o, H) {   // panneau « P » sur la tranche : plaque bleue f
 function mbItem(o, Q, prism, fL, fR, flat, quad, now, blink) {
   const M = MB, s = o.s || 0;
   if (o.k === 'p') mbPerson(Q(o.u, o.v, 0), o.n, o.fl, o.a);
-  else if (o.k === 'etal') {   // étal de bois à toile rayée (atlas) ; repli : comptoir et toile sobres
-    const q = Q(o.u, o.v, 0); ctx.fillStyle = 'rgba(30,28,34,.16)'; ctx.beginPath(); ctx.ellipse(q[0] + 8, q[1] - 2, 22, 8, 0, 0, 7); ctx.fill();
-    if (!mbSpr('etal_' + s + '_L', q, false)) { prism({ u0: o.u0, v0: o.v0, u1: o.u1, v1: o.v1 }, 0, 10, '#8a6a4a'); quad([Q(o.u0 - 0.03, o.v0, 26), Q(o.u1 + 0.03, o.v0, 26), Q(o.u1 + 0.03, o.v1 + 0.05, 22), Q(o.u0 - 0.03, o.v1 + 0.05, 22)], MB_AWN[s % MB_AWN.length]); }
+  else if (o.k === 'haie') {   // haie de buis taillée : trois faces et un grain de feuillage déterministe
+    prism(o, 2, 7, '#55773c'); const nx = Math.max(2, Math.round((o.u1 - o.u0) / 0.035)), ny = Math.max(2, Math.round((o.v1 - o.v0) / 0.035));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const h0 = hash(i, j, 361 + Math.round(o.u0 * 100)), q = Q(o.u0 + (i + 0.5 + (h0 - 0.5) * 0.7) * (o.u1 - o.u0) / nx, o.v0 + (j + 0.5) * (o.v1 - o.v0) / ny, 7.4); ctx.fillStyle = h0 < 0.5 ? 'rgba(118,150,78,.55)' : 'rgba(58,88,42,.5)'; ctx.beginPath(); ctx.ellipse(q[0], q[1], 1.9, 1.2, 0, 0, 7); ctx.fill(); }
   } else if (o.k === 'cafe') { const q = Q(o.u, o.v, 0); if (!mbSpr('cafe_' + s, q, false)) { flat(o.u - 0.06, o.v - 0.06, o.u + 0.06, o.v + 0.06, 9, '#ddd6c8'); const t = Q(o.u, o.v, 24); ctx.fillStyle = '#e8e1d0'; ctx.beginPath(); ctx.ellipse(t[0], t[1], 20, 10, 0, 0, 7); ctx.fill(); } }
   else if (o.k === 'arbre') {   // arbre d'alignement : fosse à grille (bordures) ou jardinière de pierre (faces arrière)
-    const q = Q(o.u, o.v, 0), te0 = P2_IMG.arbre_ville; if (o.fosse && vegPut('ville', q[0], q[1], 1.15)) { /* arbre v6, ombre comprise */ } else {
+    const q = Q(o.u, o.v, 0), te0 = P2_IMG.arbre_ville; if ((o.fosse && vegPut('ville', q[0], q[1], 1.15)) || (o.libre && vegPut(['tilleul', 'ville', 'chene'][s % 3], q[0], q[1], 0.95))) { /* arbre v6, ombre comprise */ } else {
     if (TER_AAA && te0 && te0.ok) { const hh = 58, ww = hh * te0.im.width / te0.im.height; terShadowImg(te0.im, q[0], q[1], q[0] - ww / 2, q[1] - hh + 4, ww, hh, 0.30); } else { ctx.fillStyle = 'rgba(30,40,30,.18)'; ctx.beginPath(); ctx.ellipse(q[0] + 12, q[1] - 3, 22, 9, 0, 0, 7); ctx.fill(); }
     if (!mbSpr((o.fosse ? 'arbre_fosse_' : 'arbre_bac_') + (s % 3), q, false, 0.8)) { const te = P2_IMG.arbre_ville; if (te && te.ok) { const hh = 58, ww = hh * te.im.width / te.im.height; ctx.drawImage(te.im, q[0] - ww / 2, q[1] - hh + 4, ww, hh); } }
     }
@@ -28138,7 +28145,7 @@ const BAT_AAA_CITY = {   // tours de la ville (CITY_MAP) : nom d'origine -> id A
    (habitat, commerces de coin, bureaux : BAT_AAA_SLOTS / BAT_AAA_EXTRA ; tours : tour_* et BAT_AAA_CITY) ; équipements et spéciaux (port, usines, centrales, hôtel...) gardent leur sprite d'avant. */
 /* Usines, entrepôts, commerces et terminal du joueur, génération v5 (tools/factory_ai/blender_usines_v5.py) : toujours actifs avec les bâtiments AAA. Un id absent du dossier est ignoré (ancien sprite). */
 const U5_P2 = { puits_petrole: ['petrole'], puits_gaz: ['gaz'], mine_fer: ['fer'], mine_charbon: ['charbon'], mine_cuivre: ['cuivre'], mine_cuivre_niveau3: ['cuivre'], mine_or: ['or'], mine_nickel_chrome: ['nickel'], mine_bauxite: ['bauxite'], mine_lithium: ['lithium'], mine_zinc: ['zinc'], mine_graphite: ['graphite'], carriere_silice: ['silice'], carriere_argile: ['argile'], mine_sel: ['sel'], mine_phosphate: ['phosphate'], mine_potasse: ['potasse'], carriere: ['gravier'], carriere_chaux_v6: ['calcaire'], camp_bucherons: ['scierie'], boutique_luxe: ['luxe'], boutique_mode_luxe: ['mode'], boutique_high_tech: ['tech'], sport_loisirs: ['sport'], maison_deco: ['maison'], brico_outillage: ['brico'], concession_auto: ['auto'], carriere_concassage2_v6: ['gravier_c2'], carriere_concassage3_v6: ['gravier_c3'], carriere_montage_v6: ['gravier_w'], mine_terrassement_v6: ['mine_w1'], mine_montage_v6: ['mine_w2'], mine_forage_v6: ['mine_wp'], mine_decouverte_v6: ['mine_wc'], mine_charpente_v6: ['mine_wb'], ferme_fer_v6: ['epu_fer'], ferme_charbon_v6: ['epu_charbon'], ferme_or_v6: ['epu_or'], ferme_zinc_v6: ['epu_zinc'], ferme_graphite_v6: ['epu_graphite'], ferme_potasse_v6: ['epu_potasse'], ferme_phosphate_v6: ['epu_phosphate'], ferme_argile_v6: ['epu_argile'], ferme_calcaire_v6: ['epu_calcaire'], ferme_sel_v6: ['epu_sel'], ferme_lithium_v6: ['epu_lithium'], ferme_cuivre_v6: ['epu_cuivre'], ferme_silice_v6: ['epu_silice'], ferme_nickel_v6: ['epu_nickel'], ferme_bauxite_v6: ['epu_bauxite'], ferme_gravier_v6: ['epu_gravier'], ferme_petrole_v6: ['epu_petrole'], ferme_gaz_v6: ['epu_petrole'], carriere_montage2_v6: ['gravier_x1'], carriere_montage3_v6: ['gravier_x2'], marina_v6: ['marina'], carriere_concassage_v6: ['gravier_c'], pylone_electrique: ['pylone7', 'pylone7_y', 'pylone7_a', 'pylone7_b', 'poste7'], pharmacie_quartier: ['pharmacie7'], cafe_quartier: ['cafe7'], restaurant_quartier: ['restaurant7'], boulangerie_quartier: ['boulangerie7'], boutique_quartier: ['mode7'], barre_hlm: ['hlm7'], ferme_algues: ['algues'], fsheep: ['bergerie'], ferme_corps_v6: ['corps'], ferme_chai_v6: ['chai'], ferme_sechoir_v6: ['sechoir'], ferme_hangar_v6: ['hangar'], usine_petite_f1: ['f1_a', 'f1_b'], usine_moyenne_f2: ['f2_a', 'f2_b'], usine_grande_f3: ['f3_a', 'f3_b'], usine_f4_mega: ['f4_a'], fonderie: ['fonderie'], entrepot: ['entrepot'], plateforme_logistique: ['logistique'], terminal_portuaire: ['port'],
-  petit_marche_n1: ['marche7', 's1_b'], petit_marche_n2: ['s1_a'], banque: ['banque'], banque_neoclassique: ['banque'], agence_immo: ['agence'], centre_rd: ['labo'], station_service: ['essence'], station_recharge_electrique: ['recharge'], station_tv: ['media'], caserne_pompiers: ['caserne'], commissariat_ville: ['police'], commissariat: ['police'], hopital_ville: ['hopital'], hopital: ['hopital'], ecole_maternelle: ['maternelle'], creche: ['creche'], college: ['college'], lycee: ['lycee'], hotel_de_ville: ['mairie'], mairie: ['mairie'],
+  petit_marche_n1: ['s1_a'], petit_marche_n2: ['s1_a'], banque: ['banque'], banque_neoclassique: ['banque'], agence_immo: ['agence'], centre_rd: ['labo'], station_service: ['essence'], station_recharge_electrique: ['recharge'], station_tv: ['media'], caserne_pompiers: ['caserne'], commissariat_ville: ['police'], commissariat: ['police'], hopital_ville: ['hopital'], hopital: ['hopital'], ecole_maternelle: ['maternelle'], creche: ['creche'], college: ['college'], lycee: ['lycee'], hotel_de_ville: ['mairie'], mairie: ['mairie'],
   centrale_charbon: ['charbonnage', 'centrale'], centrale_nucleaire: ['nucleaire'], centrale_solaire: ['solaire'], eolienne: ['eolienne'], chantier_moyen: ['btp'], stade_sport: ['stade'], data_center: ['datacenter'], data_center_campus: ['datacenter'], siege_hq_n1: ['siege_n1'], siege_hq_n2: ['siege_n2'], siege_hq_n3: ['siege_n3'], mega_centre_commercial: ['mega'], bat_mega_centre_commercial: ['mega'] };
 [['supermarche', 's2'], ['hypermarche', 's3']].forEach(([n, k]) => [1, 2, 3].forEach(l => ['', 'bat_'].forEach(p => { U5_P2[p + n + (l > 1 ? '_n' + l : '')] = [k + '_n' + l]; })));
 Object.keys(U5_P2).forEach(k => { const l = U5_P2[k].map(i => 'u5_' + i).filter(i => BAT_AAA_D[i]); if (l.length) BAT_AAA_P2[k] = l; });
