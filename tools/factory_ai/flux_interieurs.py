@@ -186,7 +186,10 @@ SC.update({k: (None, v + ELF) for k, v in {
 SC['moutons2'] = (None, 'Wide view inside a traditional stone and timber sheep barn in the French Alps. Exposed oak beams, stone walls, large open wooden door at the back showing a green mountain pasture. '
   'A long straight wooden hay rack filled with hay runs along the right wall, six white woolly ewes stand side by side in front of it eating hay, seen from the side, each with a clearly visible head, face and ears and four legs. '
   'Two small lambs stand on fresh straw in the centre looking at the camera. Hay bales neatly stacked along the left wall. One shepherd in a brown wool sweater stands upright next to the open door, holding a wooden stick.' + ELF)
-DEHORS = ('moutons2', 'bovins', 'poulets', 'porcs', 'moutons', 'fonderie4', 'bornes3', 'agence2', 'tele3', 'fonderie2', 'fonderie3', 'tele2', 'gymnase2', 'station2', 'bornes2', 'ocre', 'quai3', 'colza3', 'colza4', 'carriere3', 'mais3', 'fonderie', 'btp', 'agence', 'tele', 'gymnase', 'station', 'bornes', 'tour')   # scènes de plein air : surtout pas les ajouts communs « intérieur »
+SC['poulets2'] = (None, 'Wide view inside a clean free-range laying hen house in the Loire countryside, France. Bare wooden trusses and plain white insulated ceiling with nothing hanging from it, '
+  'three round galvanised steel hopper feeders standing on the floor, floor of golden wood shavings, about fifteen brown laying hens walking and pecking, well separated from one another, each hen a complete bird with one head, one red comb and one plain brown feathered tail. '
+  'A wooden row of nest boxes along the left wall. Large open hatches on the right side let sunlight in and show green grass outside. One farmer woman in a beige work jacket in the middle distance carries a basket of brown eggs.' + ELF.replace('four legs', 'natural limbs').replace(' each,', ','))
+DEHORS = ('poulets2', 'moutons2', 'bovins', 'poulets', 'porcs', 'moutons', 'fonderie4', 'bornes3', 'agence2', 'tele3', 'fonderie2', 'fonderie3', 'tele2', 'gymnase2', 'station2', 'bornes2', 'ocre', 'quai3', 'colza3', 'colza4', 'carriere3', 'mais3', 'fonderie', 'btp', 'agence', 'tele', 'gymnase', 'station', 'bornes', 'tour')   # scènes de plein air : surtout pas les ajouts communs « intérieur »
 BRUT += DEHORS
 
 
