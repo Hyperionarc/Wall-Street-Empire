@@ -182,10 +182,12 @@ for _n in _fac_drop:
 print('sprites usine non embarqués (inutilisés) :', len(_fac_drop))
 # Visuels HD des produits (révélation cinéma) : assets/products_hd/<clé produit>.jpg ; aucun poids tant que le dossier est vide, repli sur la vignette SVG
 prodhd = {}
-_phd = os.path.join(ROOT, 'assets', 'products_hd')
-if os.path.isdir(_phd):
+# assets/lancement_flux/<clé>.webp (FLUX.2 klein) passe avant : les anciens visuels restent sur le disque
+for _phd in (os.path.join(ROOT, 'assets', 'lancement_flux'), os.path.join(ROOT, 'assets', 'products_hd')):
+  if os.path.isdir(_phd):
     for _f in sorted(os.listdir(_phd)):
         _b, _e = os.path.splitext(_f)
+        if _b in prodhd: continue
         if _e.lower() in ('.jpg', '.jpeg', '.png', '.webp'):
             _m = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}[_e.lower()]
             _raw = open(os.path.join(_phd, _f), 'rb').read()
@@ -196,8 +198,10 @@ if os.path.isdir(_phd):
             prodhd[_b] = 'data:' + _m + ';base64,' + base64.b64encode(_raw).decode()
 print('visuels HD produits :', len(prodhd))
 # Photos du Guide du fabricant : assets/guide_hd/<clé de bien ou de produit>.jpg (carte carrée) ; aucun poids tant que le dossier est vide, repli sur la vignette vectorielle
+# assets/produits_flux/<clé>.webp (FLUX.2 klein, tools/produits_flux.py) passe avant : les anciennes photos restent sur le disque
+_pfx = os.path.join(ROOT, 'assets', 'produits_flux'); _pfk = {os.path.splitext(f)[0] for f in os.listdir(_pfx)} if os.path.isdir(_pfx) else set()
 guidehd = {}
-for _gd in (os.path.join(ROOT, 'assets', 'guide_hd'), os.path.join(ROOT, '..', 'assets', 'guide_hd')):
+for _gd in (_pfx, os.path.join(ROOT, 'assets', 'guide_hd'), os.path.join(ROOT, '..', 'assets', 'guide_hd')):
     if os.path.isdir(_gd):
         for _f in sorted(os.listdir(_gd)):
             _b, _e = os.path.splitext(_f)
@@ -215,7 +219,7 @@ for _gd in (os.path.join(ROOT, 'assets', 'guide_hd'), os.path.join(ROOT, '..', '
 GUIDE_SUBST = {'whisky': 'spirit'}   # whisky.jpg : grande étiquette en pseudo-lettres ; spirit.jpg : carafe de spiritueux ambré, sans texte
 GUIDE_FILL = {'sweater': 'jacket', 'beefmeat': 'meat', 'porkmeat': 'meat', 'drinkmilk': 'milk'}   # jacket.jpg montre un pull plié ; meat.jpg une pièce de viande rouge persillée sur planche (bœuf, et porc en attendant porkmeat.jpg, passe 18 d'audit) ; milk.jpg un pichet et un verre de lait
 for _k, _s in GUIDE_SUBST.items():
-    if _s in guidehd: guidehd[_k] = guidehd[_s]
+    if _s in guidehd and _k not in _pfk: guidehd[_k] = guidehd[_s]
 for _k, _s in GUIDE_FILL.items():
     if _k not in guidehd and _s in guidehd: guidehd[_k] = guidehd[_s]
 # GUIDE_COMPOSE : matières animales sans photo -> l'animal HD existant (assets/phase2_hd/animal_*.png) posé sur le fond studio gris clair des photos du Guide (repli provisoire, commande Cowork en cours)

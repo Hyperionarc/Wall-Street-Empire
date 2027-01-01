@@ -5,8 +5,9 @@
 const fs = require('fs'), path = require('path');
 exports.name = 'Audit produits et fermes (passe 59)';
 
-// replis vectoriels assumés (commande Cowork en cours, voir docs/AUDIT_PRODUITS.md) : toute autre clé sans photo HD est une régression
-const REPLI = ['eggs', 'chicken', 'porkmeat', 'lambmeat', 'sausage', 'tablewine', 'grandcru', 'tableoil', 'biofuel', 'grapes', 'corn', 'rapeseed', 'egg', 'wine', 'cookoil', 'biodiesel', 'cpu', 'dram', 'gpu', 'basic', 'std', 'lux'];   // passe 73 : puces (photos commandées, RETOURS.md n° 12)
+// lot 14 : toutes les clés ont une photo (assets/produits_flux), aucun repli n'est admis ; les dessins de secours (DESSIN) restent contrôlés
+const REPLI = [];
+const DESSIN = ['eggs', 'chicken', 'porkmeat', 'lambmeat', 'sausage', 'tablewine', 'grandcru', 'tableoil', 'biofuel', 'grapes', 'corn', 'rapeseed', 'egg', 'wine', 'cookoil', 'biodiesel', 'cpu', 'dram', 'gpu', 'basic', 'std', 'lux'];   // passe 73 : puces (photos commandées, RETOURS.md n° 12)
 const OWN_GLYPH = { eggs: 'eggbox', chicken: 'chicken', porkmeat: 'chop', lambmeat: 'rack', sausage: 'saucisson', tablewine: 'tablewine', grandcru: 'grandcru' };
 const FARMS = ['fwheat', 'frapeseed', 'fcorn', 'fsugar', 'fvine', 'fcattle', 'fsheep', 'fpig', 'fchicken'];
 
@@ -15,30 +16,30 @@ exports.run = async (t, L) => {
   const pg = await L.newPage({ wait: 900 }); await L.setup(pg, { cash: 5e10 }); await L.inject(pg);
 
   // A1. inventaire
-  const A = await pg.evaluate(async ({ REPLI, OWN_GLYPH }) => {
+  const A = await pg.evaluate(async ({ REPLI, DESSIN, OWN_GLYPH }) => {
     const W = window.WSE, I = W.imgAudit, o = { miss: [], extra: [], vecBad: [], glyph: [], icon: [], dims: [], prod: 0, good: 0 };
     const keys = Object.keys(W.PRODUCTS).map(k => ['p', k]).concat(Object.keys(W.GOODS).map(k => ['g', k])); o.prod = Object.keys(W.PRODUCTS).length; o.good = Object.keys(W.GOODS).length;
     const rock = I.compIconVec('__aucun__');   // dessin par défaut de drawItem (tas de rochers) : un repli ne doit jamais l'utiliser
     keys.forEach(([kind, k]) => {
       const hd = I.guide(k), rep = REPLI.includes(k);
       if (!hd && !rep) o.miss.push(k); if (hd && rep) o.extra.push(k);
-      if (rep) { if (kind === 'p') { if (!/^<svg/.test(I.productSVG0(k, 1)) || !/^<svg/.test(W.productSVG(k, 2))) o.vecBad.push(k); } else if (I.compIconVec(k) === rock) o.vecBad.push(k); }
+      if (DESSIN.includes(k)) { if (kind === 'p') { if (!/^<svg/.test(I.productSVG0(k, 1)) || !/^<svg/.test(W.productSVG(k, 2))) o.vecBad.push(k); } else if (I.compIconVec(k) === rock) o.vecBad.push(k); }
       if (kind === 'g' && hd && I.compIcon(k) !== I.photo(k)) o.icon.push(k);
     });
     Object.keys(OWN_GLYPH).forEach(k => { if (!W.GLY[k] || W.GLY[k][0] !== OWN_GLYPH[k]) o.glyph.push(k + ':' + (W.GLY[k] || [])[0]); });
     ['beefmeat', 'chicken', 'porkmeat', 'lambmeat'].forEach(k => { if (W.GLY[k] && W.GLY[k][0] === 'plate') o.glyph.push(k + ' plateau'); });
-    o.whisky = I.photo('whisky') === I.photo('spirit') && !!I.photo('spirit');
+    o.whisky = !!I.photo('whisky') && I.photo('whisky') !== I.photo('spirits');
     o.wineDiff = I.productSVG0('tablewine', 1) !== I.productSVG0('grandcru', 1) && W.GLY.tablewine[0] !== W.GLY.grandcru[0];
     // les photos se décodent et ne sont pas des vignettes minuscules
     const ph = keys.filter(([, k]) => I.guide(k)).map(([, k]) => k);
     await Promise.all(ph.map(k => new Promise(res => { const im = new Image(); im.onload = () => { if (im.naturalWidth < 256 || im.naturalHeight < 256) o.dims.push(k + ' ' + im.naturalWidth); res(); }; im.onerror = () => { o.dims.push(k + ' illisible'); res(); }; im.src = I.photo(k); })));
     o.nPhotos = ph.length; return o;
-  }, { REPLI, OWN_GLYPH });
+  }, { REPLI, DESSIN, OWN_GLYPH });
   t.check(`chaque produit (${A.prod}) et bien (${A.good}) a une photo HD ou figure dans la liste explicite des replis`, A.miss.length === 0, 'sans image : ' + A.miss.join(', '));
   t.check('liste des replis à jour (aucune clé listée n\'a déjà sa photo)', A.extra.length === 0, A.extra.join(', '));
   t.check('replis : dessins propres au produit (jamais le tas de rochers par défaut), toutes qualités', A.vecBad.length === 0, A.vecBad.join(', '));
   t.check('aliments et vins sans photo : silhouette fidèle (œufs, viandes, saucisson, vin de table ≠ grand cru), plus de plateau-repas générique', A.glyph.length === 0 && A.wineDiff, A.glyph.join(', '));
-  t.check('whisky : photo sans pseudo-texte (carafe spirit.jpg) au lieu de whisky.jpg', A.whisky, '');
+  t.check('whisky : photo propre (carafe de cristal), différente de celle des spiritueux', A.whisky, '');
   t.check(`photos HD décodables et >= 256 px (${A.nPhotos})`, A.dims.length === 0, A.dims.slice(0, 5).join(', '));
   t.check('biens : l\'icône des rayons, fournisseurs et emplacements est la photo HD quand elle existe', A.icon.length === 0, A.icon.slice(0, 5).join(', '));
 
@@ -57,7 +58,7 @@ exports.run = async (t, L) => {
     const nf = missing.filter(k => md.indexOf('| `' + k + '` ') < 0);
     t.check('docs/AUDIT_PRODUITS.md : une ligne par produit et par bien (image, fidélité, action)', nf.length === 0, nf.slice(0, 6).join(', '));
     const ret = fs.readFileSync(path.join(root, '..', 'tools', 'factory_ai', 'RETOURS.md'), 'utf8');
-    t.check('RETOURS.md : commande Cowork des photos produits et des fermes (n° 11)', /COMMANDE DE L'INTÉGRATEUR AU PRODUCTEUR n° 11/.test(ret) && REPLI.filter(k => !['basic', 'std', 'lux'].includes(k)).every(k => ret.indexOf('`' + k + '.jpg`') >= 0), ''); }
+    t.check('RETOURS.md : commande Cowork des photos produits et des fermes (n° 11)', /COMMANDE DE L'INTÉGRATEUR AU PRODUCTEUR n° 11/.test(ret) && DESSIN.filter(k => !['basic', 'std', 'lux'].includes(k)).every(k => ret.indexOf('`' + k + '.jpg`') >= 0), ''); }
 
   // B. fermes
   const B = await pg.evaluate(({ FARMS }) => {
