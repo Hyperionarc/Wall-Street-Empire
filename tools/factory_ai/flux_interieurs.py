@@ -141,9 +141,15 @@ SC.update({k: (None, a + PEU.format(n=n) + FIN2) for k, (a, n) in {
  'colza3': ('Wide outdoor view of an immense bright yellow rapeseed field in full bloom under a blue sky with white clouds, a brick farm with a grain silo and a line of trees on the horizon, a few white wooden beehives on the grass along the dirt track on the right, no vehicle, no machine. ', 'two farmers in blue shirts standing on the dirt track on the right, one pointing at the field, the other holding a notebook'),
 }.items()})
 SC['mineor4'] = (None, 'Wide symmetrical view of an underground gold mine gallery: rough grey quartz rock walls with one thin natural vein of gold on the left wall, steel arches and wire mesh on the ceiling, one single straight railway track with two parallel rails and wooden sleepers exactly in the centre of the gallery, one small steel wagon full of ore standing on this track in the distance, strong round wall lamps, gravel floor, no vehicle. ' + PEU.format(n='two miners in plain orange overalls without any badge or text and white helmets with headlamps, one on the left touching the gold vein with one hand and looking at it, one on the right side walking away along the gallery') + FIN2)
-if __name__ == '__main__':
-    out = sys.argv[1]; os.makedirs(out, exist_ok=True); jobs = []
-    for a in sys.argv[2:]:
+SC['colza4'] = (None, 'Wide outdoor view of an immense bright yellow rapeseed field in full bloom under a blue sky with white clouds, a brick farm with a grain silo and a line of trees on the horizon, three white wooden beehives on the grass along the dirt track on the right, no vehicle, no machine. ' + PEU.format(n='a single farmer in a blue shirt standing alone on the dirt track on the right, looking at the field and holding a notebook, nobody else') + FIN2)
+SC['ocre'] = (None, 'Outdoor landscape photo of a wide open pit of soft red orange earth under a blue sky with white clouds and a line of green trees on top of the rim, low smooth sloping walls of ochre red soil with fine horizontal layers, no grey rock anywhere, one single yellow crawler excavator standing at a distance on the left, a large loose pile of reddish orange earth in the middle, red dirt track in the foreground. ' + PEU.format(n='two workers in orange safety vests and white helmets standing well apart from each other on the right, seen from behind') + FIN2)
+DEHORS = ('ocre', 'quai3', 'colza3', 'colza4', 'carriere3', 'mais3')   # scènes de plein air : surtout pas les ajouts communs « intérieur »
+BRUT += DEHORS
+
+
+def principal(argv):
+    out = argv[1]; os.makedirs(out, exist_ok=True); jobs = []
+    for a in argv[2:]:
         q = a.split(':'); w, h = (int(v) for v in (q[2] if len(q) > 2 else '1680x752').split('x')); jobs.append((q[0], int(q[1]), w, h))
     txt = {k: SC[k][1] if k in BRUT else SC[k][1] + GENS + '. ' + STYLE + '.' for k, *_ in jobs}
     P = M.Producteur(json.load(open(os.path.join(ICI, 'config.json')))); P.embeddings(list(txt.values()))
@@ -152,3 +158,7 @@ if __name__ == '__main__':
         if os.path.exists(f): continue
         r = SC[k][0]; im = Image.open(r).convert('RGB').resize((w, h), Image.LANCZOS) if r else None
         P.generer(txt[k], g, w, h, image=im).save(f); print(f, round(time.time() - t0), 's', flush=True)
+
+
+if __name__ == '__main__':
+    principal(sys.argv)
