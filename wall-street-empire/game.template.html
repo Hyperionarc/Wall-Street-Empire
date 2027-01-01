@@ -17326,6 +17326,7 @@ function planDoorPts(sc, i, z0, z1, hw) { hw = hw || 1.5; if (i < 9) { const y =
 function planDoorMid(sc, i, z) { return i < 9 ? [0, sc.dy[i - 6], z] : [sc.dx[i - 9], 0, z]; }
 const inPoly = (pts, x, y) => { let ins = false; for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) { const A = pts[a], B = pts[b]; if ((A[1] > y) !== (B[1] > y) && x < (B[0] - A[0]) * (y - A[1]) / (B[1] - A[1]) + A[0]) ins = !ins; } return ins; };
 function planSlotAt(sc, px, py) {
+  { const q = sc.M ? camPoint(px, py) : [px, py], pr = sc.M || ((x, y, z) => isoP(sc, x, y, z)), ls = sc.ols || 1; let b = -1, bd = 1e9; (sc.marks || []).forEach(m => { if (m.i == null) return; const w = pr(m.x, m.y, m.z || 0), d = Math.hypot(w[0] - q[0], w[1] - q[1]); if (d <= (m.k === 'lock' ? 11 : 17) * ls && d < bd) { bd = d; b = m.i; } }); if (b >= 0) return b; }   // l'icône dessinée (cadenas, « + ») l'emporte sur la porte voisine
   if (sc.top) return planTopAt(sc, px, py);   // pixel du canevas -> emplacement (portes d'abord, puis cases du sol) ou -1
   if (sc.persp && sc.cam) { for (let i = 6; i < PLAN_N; i++) if (inPoly(planDoorPts(sc, i, 0, PL_DH + 10, 1.9), px, py)) return i; }
   else for (let i = 6; i < PLAN_N; i++) if (inPoly(planDoorPts(sc, i, 0, PL_DH + 10, 1.9), px, py)) return i;
@@ -17626,7 +17627,7 @@ function drawPlan(sc, c, g) {
   // portes : palettes posées devant, avec les matières (entrée) ou les cartons du produit (sortie)
   for (let i = PLAN_FLOOR; i < PLAN_N; i++) {
     const u = pl[i], ent = i < 9, q = planSlotXY(sc, i), mid = planDoorMid(sc, i, 36);
-    if (!u) { const lk = !slotOpen(c, i); sc.marks.push({ k: lk ? 'lock' : 'plus', x: mid[0], y: mid[1], z: mid[2], hov: sc.hov === i || planSel === i }); if (planTool && sc.hov === i) { const tc = planTool === 'erase' ? '#ff8a8e' : PLAN_U[planTool].col; sc.marks.push({ k: 'tool', x: mid[0], y: mid[1], z: 58, tt: slotOk(i, planTool) ? PLAN_U[planTool].sh : 'Non', tc }); } continue; }
+    if (!u) { const lk = !slotOpen(c, i); sc.marks.push({ i, k: lk ? 'lock' : 'plus', x: mid[0], y: mid[1], z: mid[2], hov: sc.hov === i || planSel === i }); if (planTool && sc.hov === i) { const tc = planTool === 'erase' ? '#ff8a8e' : PLAN_U[planTool].col; sc.marks.push({ k: 'tool', x: mid[0], y: mid[1], z: 58, tt: slotOk(i, planTool) ? PLAN_U[planTool].sh : 'Non', tc }); } continue; }
     if (planTool && sc.hov === i) sc.marks.push({ k: 'tool', x: mid[0], y: mid[1], z: 58, tt: planTool === 'erase' ? 'Retirer' : PLAN_U[planTool].sh, tc: planTool === 'erase' ? '#ff8a8e' : PLAN_U[planTool].col });
     objs.push({ ax: q[0], ay: q[1], f: () => {
       const x0 = ent ? 0.2 : q[0] - 1.4, y0 = ent ? q[1] - 1.4 : 0.2;
@@ -17644,7 +17645,7 @@ function drawPlan(sc, c, g) {
     const ring = (col, lw, dash) => { g.save(); g.lineWidth = lw; g.strokeStyle = col; if (dash) g.setLineDash(dash); const pts = [P(x + 0.05, y + 0.05), P(x + cs - 0.05, y + 0.05), P(x + cs - 0.05, y + cs - 0.05), P(x + 0.05, y + cs - 0.05)]; g.beginPath(); pts.forEach((p, j) => j ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.stroke(); g.restore(); };
     objs.push({ flat: true, f: () => {
       const pts = [P(x + 0.2, y + 0.2), P(x + cs - 0.2, y + 0.2), P(x + cs - 0.2, y + cs - 0.2), P(x + 0.2, y + cs - 0.2)];
-      if (!u) { quad(g, pts, lk ? 'rgba(20,24,50,.55)' : hov || sel ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.05)'); ring(lk ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,' + (0.28 + 0.12 * Math.sin(t * 2.2 + i)) + ')', 2, [9, 7]); sc.marks.push({ k: lk ? 'lock' : 'plus', x: cx, y: cy, z: 0, hov: hov || sel }); }
+      if (!u) { quad(g, pts, lk ? 'rgba(20,24,50,.55)' : hov || sel ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.05)'); ring(lk ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,' + (0.28 + 0.12 * Math.sin(t * 2.2 + i)) + ')', 2, [9, 7]); sc.marks.push({ i, k: lk ? 'lock' : 'plus', x: cx, y: cy, z: 0, hov: hov || sel }); }
       else { quad(g, pts, PLAN_U[u].col + (hov ? '40' : '26')); ring(PLAN_U[u].col + '99', 2); }
       if (hov && planTool) { const tc = planTool === 'erase' ? '#ff8a8e' : PLAN_U[planTool].col, okk = planTool === 'erase' || slotOk(i, planTool); quad(g, pts, (okk ? tc : '#ff5a5f') + '55'); ring(okk ? tc : '#ff5a5f', 3, [6, 4]); sc.marks.push({ k: 'tool', x: cx, y: cy, z: 14, tt: planTool === 'erase' ? 'Retirer' : okk ? (u && u !== planTool ? PLAN_U[u].sh + ' → ' : '') + PLAN_U[planTool].sh : 'Non', tc: okk ? tc : '#ff5a5f' }); }
       if (bad && u === bad && Math.sin(t * 6) > -0.2) ring('#ff5a5f', 3.5);
@@ -18238,7 +18239,7 @@ function drawPlanTop(sc, c, g) {
   // 1. sol : plots, convoyeurs des quais, objets plats
   for (let i = 0; i < PLAN_FLOOR; i++) {
     const u = pl[i], s = S0[i], r = s.r, sel = planSel === i, mv = planMv === i, hov = sc.hov === i, lk = !u && !slotOpen(c, i), cx = s.c[0], cy = s.c[1];
-    if (!u) { R(r[0] + 0.12, r[1] + 0.12, r[2] - 0.12, r[3] - 0.12, 0, lk ? 'rgba(60,70,100,.28)' : hov || sel ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.14)'); ringR(r, lk ? 'rgba(80,90,120,.35)' : 'rgba(255,255,255,' + (0.75 + 0.2 * Math.sin(t * 2.2 + i)) + ')', 2, [9, 7]); sc.marks.push({ k: lk ? 'lock' : 'plus', x: cx, y: cy, z: 0, hov: hov || sel }); }
+    if (!u) { R(r[0] + 0.12, r[1] + 0.12, r[2] - 0.12, r[3] - 0.12, 0, lk ? 'rgba(60,70,100,.28)' : hov || sel ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.14)'); ringR(r, lk ? 'rgba(80,90,120,.35)' : 'rgba(255,255,255,' + (0.75 + 0.2 * Math.sin(t * 2.2 + i)) + ')', 2, [9, 7]); sc.marks.push({ i, k: lk ? 'lock' : 'plus', x: cx, y: cy, z: 0, hov: hov || sel }); }
     else { R(r[0] + 0.12, r[1] + 0.12, r[2] - 0.12, r[3] - 0.12, 0, PLAN_U[u].col + (hov ? '55' : '33')); ringR(r, PLAN_U[u].col + 'cc', 2); }
     if (hov && planTool) { const tc = planTool === 'erase' ? '#ff8a8e' : PLAN_U[planTool].col, okk = planTool === 'erase' || slotOk(i, planTool); R(r[0], r[1], r[2], r[3], 0, (okk ? tc : '#ff5a5f') + '55'); ringR(r, okk ? tc : '#ff5a5f', 3, [6, 4]); sc.marks.push({ k: 'tool', x: cx, y: cy, z: 14, tt: planTool === 'erase' ? 'Retirer' : okk ? (u && u !== planTool ? PLAN_U[u].sh + ' → ' : '') + PLAN_U[planTool].sh : 'Non', tc: okk ? tc : '#ff5a5f' }); }
     if (sel) ringR(r, '#ffd76a', 4); if (mv) ringR(r, '#7fb6ff', 3, [8, 5]); if (bad && u === bad && Math.sin(t * 6) > -0.2) ringR(r, '#ff5a5f', 3.5);
@@ -18250,7 +18251,7 @@ function drawPlanTop(sc, c, g) {
     for (let q = 0; q < 6; q++) { const f = ent ? [[b[0] + q * 0.45, 20.35], [b[0] + q * 0.45 + 0.22, 20.35], [b[0] + q * 0.45 + 0.22, 21], [b[0] + q * 0.45, 21]] : [[26.35, b[1] + q * 0.45], [27, b[1] + q * 0.45], [27, b[1] + q * 0.45 + 0.22], [26.35, b[1] + q * 0.45 + 0.22]]; quad(g, f.map(p => P(p[0], p[1], 0)), q % 2 ? '#262a35' : '#f6c744'); }
     if (hov || sel) ringR(s.r.length ? [b[0], b[1], b[2], b[3]] : b, sel ? '#ffd76a' : 'rgba(255,255,255,.9)', 3);
     if (planMv === i) ringR(b, '#7fb6ff', 3, [8, 5]);
-    if (!u) { const q = ent ? [s.door[0], 19.2, 0] : [26.2, s.c[1], 0]; sc.marks.push({ k: lk ? 'lock' : 'plus', x: q[0], y: q[1], z: 14, hov: hov || sel }); if (planTool && hov) sc.marks.push({ k: 'tool', x: q[0], y: q[1], z: 46, tt: slotOk(i, planTool) ? PLAN_U[planTool].sh : 'Non', tc: planTool === 'erase' ? '#ff8a8e' : PLAN_U[planTool].col }); }
+    if (!u) { const q = ent ? [s.door[0], 19.2, 0] : [26.2, s.c[1], 0]; sc.marks.push({ i, k: lk ? 'lock' : 'plus', x: q[0], y: q[1], z: 14, hov: hov || sel }); if (planTool && hov) sc.marks.push({ k: 'tool', x: q[0], y: q[1], z: 46, tt: slotOk(i, planTool) ? PLAN_U[planTool].sh : 'Non', tc: planTool === 'erase' ? '#ff8a8e' : PLAN_U[planTool].col }); }
     else if (planTool && hov) sc.marks.push({ k: 'tool', x: s.c[0], y: s.c[1], z: 46, tt: planTool === 'erase' ? 'Retirer' : PLAN_U[planTool].sh, tc: planTool === 'erase' ? '#ff8a8e' : PLAN_U[planTool].col });
     void dc;
   }
