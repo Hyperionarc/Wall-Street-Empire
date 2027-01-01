@@ -168,7 +168,25 @@ SC.update({k: (None, a + PEU.format(n=n) + FIN2) for k, (a, n) in {
  'agence2': ('Wide view of a bright French real estate agency: a wall with a neat grid of framed photos of French stone houses, half-timbered houses and Paris apartment buildings, without any text, a light oak desk with a slim computer, two simple grey fabric armchairs with thick seats standing in front of the desk, a small white scale model of a house on a round low table, a large plant, oak herringbone parquet, large shop window onto a street with cream stone buildings and grey zinc roofs. ', 'three people, an estate agent in a navy jacket sitting behind the desk, a man and a woman standing side by side on the right looking at the wall of photos'),
  'tele3': ('Wide view of a European television news studio: in the centre a curved white presenter desk on a shiny dark stage, a huge curved screen behind it showing a European city at dusk with a river, bridges, stone buildings and a cathedral, one large studio camera on a pedestal on the left, rows of spotlights on the ceiling grid, on the right a mixing console in front of a wall of small monitors showing landscapes. ', 'two people, one woman news presenter with short dark hair and a grey suit sitting behind the white desk close to the camera, her calm face sharp and well lit, one technician sitting alone at the mixing console on the right, seen from behind'),
 }.items()})
-DEHORS = ('fonderie4', 'bornes3', 'agence2', 'tele3', 'fonderie2', 'fonderie3', 'tele2', 'gymnase2', 'station2', 'bornes2', 'ocre', 'quai3', 'colza3', 'colza4', 'carriere3', 'mais3', 'fonderie', 'btp', 'agence', 'tele', 'gymnase', 'station', 'bornes', 'tour')   # scènes de plein air : surtout pas les ajouts communs « intérieur »
+# élevages : mêmes textes et mêmes graines que les essais du Mac (bovins 42, poulets 143, porcs 143, moutons 143)
+ELF = (' Real candid documentary photograph, full-frame camera, 24 mm lens, eye level, soft natural daylight, true-to-life materials with visible grain and texture, '
+       'realistic animal anatomy with four legs each, clean well-kept farm, crisp focus, balanced exposure, no text, no letters, no logo, no watermark.')
+SC.update({k: (None, v + ELF) for k, v in {
+ 'bovins': 'Wide view inside a modern bright free-stall dairy barn in Normandy, France. High timber and galvanised steel roof with translucent ridge light, wide clean concrete feeding alley in the centre. '
+   'On the left a row of black and white Holstein cows standing side by side behind galvanised headlocks, heads lowered eating fresh hay and maize silage. On the right a few cows lying on deep clean straw in cubicles. '
+   'One farmer in green overalls and rubber boots, far from the camera, pushes feed with a broom. Green meadow and hedgerow visible through the open end of the barn.',
+ 'poulets': 'Wide view inside a clean free-range laying hen house in the Loire countryside, France. Wooden trusses and white insulated ceiling, rows of hanging red and white feeders and drinker lines, '
+   'floor of golden wood shavings, many brown hens walking and pecking, a wooden row of nest boxes along the left wall. Large open hatches on the right side let sunlight in and show green grass outside with more hens. '
+   'One farmer woman in a beige work jacket in the middle distance carries a basket of brown eggs.',
+ 'porcs': 'Wide view inside a bright modern pig barn on deep straw in Flanders, Belgium. Timber roof structure, large side openings with daylight, clean pens with low galvanised rails on both sides of a central concrete walkway, '
+   'pink pigs resting and rooting in thick golden straw, steel feeders and drinkers. One farmer in blue overalls and boots stands in the walkway holding a clipboard.',
+ 'moutons': 'Wide view inside a traditional stone and timber sheep barn in the French Alps. Exposed oak beams, stone walls, large open wooden door at the back showing a green mountain pasture, '
+   'white woolly ewes eating hay from a long wooden hay rack, several lambs lying on fresh straw, hay bales stacked on the left. One shepherd in a brown wool sweater leans on the rail in the middle distance.',
+}.items()})
+SC['moutons2'] = (None, 'Wide view inside a traditional stone and timber sheep barn in the French Alps. Exposed oak beams, stone walls, large open wooden door at the back showing a green mountain pasture. '
+  'A long straight wooden hay rack filled with hay runs along the right wall, six white woolly ewes stand side by side in front of it eating hay, seen from the side, each with a clearly visible head, face and ears and four legs. '
+  'Two small lambs stand on fresh straw in the centre looking at the camera. Hay bales neatly stacked along the left wall. One shepherd in a brown wool sweater stands upright next to the open door, holding a wooden stick.' + ELF)
+DEHORS = ('moutons2', 'bovins', 'poulets', 'porcs', 'moutons', 'fonderie4', 'bornes3', 'agence2', 'tele3', 'fonderie2', 'fonderie3', 'tele2', 'gymnase2', 'station2', 'bornes2', 'ocre', 'quai3', 'colza3', 'colza4', 'carriere3', 'mais3', 'fonderie', 'btp', 'agence', 'tele', 'gymnase', 'station', 'bornes', 'tour')   # scènes de plein air : surtout pas les ajouts communs « intérieur »
 BRUT += DEHORS
 
 

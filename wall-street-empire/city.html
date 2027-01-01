@@ -21683,6 +21683,16 @@ function terLight(bx, by, ph, wx, wy) {   // feu tricolore sur mât : boîtier �
 function vieFront(wx, wy, m) {   // le pied (wx, wy) d'un mât est-il plus près de la caméra que le point du véhicule m (centre m.u, m.v, axe m.cx, m.cy, demi-longueur m.hl) le plus proche de lui ?
   const t = Math.max(-m.hl, Math.min(m.hl, (wx - m.u) * m.cx + (wy - m.v) * m.cy)); return wx + wy > m.u + m.v + t * (m.cx + m.cy) + 0.02;
 }
+const RUE_ARB = [];   // arbres d'avenue déjà dessinés dans l'image en cours : x, y à l'écran, puis x, y de la carte
+function rueArbFront(car, g) {   // après une voiture : les arbres plus proches de la caméra repassent devant elle
+  let m = null;
+  for (let i = 0; i < RUE_ARB.length; i += 4) { const x = RUE_ARB[i], y = RUE_ARB[i + 1]; if (Math.abs(x - g.px) > 46 || y < g.py - 12 || y > g.py + 78) continue;
+    if (!m) { const c = scrToMap(g.px, g.py); m = { u: c[0], v: c[1], cx: Math.cos(g.hd), cy: Math.sin(g.hd), hl: (car.len || 0.45) / 2 }; }
+    if (vieFront(RUE_ARB[i + 2], RUE_ARB[i + 3], m)) { vieTreeFront(x, y); RUE_ARB.n = (RUE_ARB.n || 0) + 1; } }
+}
+function vieTreeFront(x, y) {   // houppier et tronc d'un arbre d'avenue, sans son ombre au sol (déjà posée)
+  ctx.save(); ctx.beginPath(); ctx.rect(x - 34, y - 90, 68, 76); ctx.rect(x - 4, y - 15, 8, 17); ctx.clip(); vegPut('ville', x, y, 0.95); ctx.restore();
+}
 function vieRedrawFront(x0, y0, x1, y1, m) {   // mâts de feu déjà dessinés, plus proches de la caméra que ce véhicule ou ce piéton (pied par pied, pas par case) et dont le sprite le chevauche : redessinés par-dessus
   for (const l of VIE.lp) if (l.bx + 6 > x0 && l.bx - 6 < x1 && l.by > y0 && l.by - 40 < y1 && vieFront(l.wx, l.wy, m)) terLightV(l.bx, l.by, l.ph, l.wx, l.wy, true);
 }
@@ -21729,10 +21739,11 @@ function terFurn(x, y, onlyLights) {   // v3/v4 : mobilier de rue le long des ro
   terFurnPlan(x, y).forEach(f => {
     const q = iso(f.wx, f.wy);
     if (onlyLights && f.k !== 'light') return;   // ?vie=1 sans terrain AAA : seuls les feux (ils régulent la circulation) sont ajoutés
+    if (f.k === 'tree' && mbRue(x, y)) return;   // arbre au bord du parvis du Mall : dessiné avec ses passants, dans l'ordre de profondeur
     if (f.k === 'lamp') terLamp(q.x, q.y, 36, f.right);
     else if (f.k === 'light') terLight(q.x, q.y + 2, VIE_ON ? vieLightPh(x, y, f) : f.ph, f.wx, f.wy);   // ?vie=1 : phase réelle du cycle des feux (voitures et piétons s'y conforment)
     else if (f.k === 'shelter') terShelter(q.x, q.y, f.flip);
-    else if (f.k === 'tree' && vegPut('ville', q.x, q.y, 0.95)) { /* arbre v6 */ } else if (f.k === 'tree') { const te = P2_IMG.arbre_ville; if (te && te.ok) { const hh = 40, ww = hh * te.im.width / te.im.height; terShadowImg(te.im, q.x, q.y, q.x - ww / 2, q.y - hh + 3, ww, hh, 0.34); ctx.drawImage(te.im, q.x - ww / 2, q.y - hh + 3, ww, hh); } }
+    else if (f.k === 'tree' && vegPut('ville', q.x, q.y, 0.95)) RUE_ARB.push(q.x, q.y, f.wx, f.wy); else if (f.k === 'tree') { const te = P2_IMG.arbre_ville; if (te && te.ok) { const hh = 40, ww = hh * te.im.width / te.im.height; terShadowImg(te.im, q.x, q.y, q.x - ww / 2, q.y - hh + 3, ww, hh, 0.34); ctx.drawImage(te.im, q.x - ww / 2, q.y - hh + 3, ww, hh); } }
   });
 }
 const TER_SILC = new WeakMap();
@@ -23314,6 +23325,9 @@ function mbFoule(now, X0, Y0) {   // passants, familles et clients des étals à
   }
   return out;
 }
+function mbRue(x, y) {   // case de l'avenue qui longe le parvis du grand Mall (sud ou est)
+  const P = mallPos(); return !!(P && P.w >= 10 && ((y === P.y + P.w && x >= P.x && x < P.x + P.w) || (x === P.x + P.w && y >= P.y && y < P.y + P.w)) && VEG && vegIm('ville'));
+}
 function drawMallBig(a, x, y, now) {
   const P = mallPos(); if (!P) return; a._top = iso(x, y).y - 40; if (x !== P.x + P.w - 1 || y !== P.y + P.w - 1) return;
   const X0 = P.x, Y0 = P.y, M = MB, X = MBX, L = mbLayout(), Q = (u, v, zz) => PP(X0 + u, Y0 + v, zz);
@@ -23332,6 +23346,7 @@ function drawMallBig(a, x, y, now) {
   // --- éléments de l'avant (marché, tour de parking, stations, passerelles, passants), dans l'ordre de profondeur
   const front = []; L.it.forEach(o => { if (!o.back) front.push(o); });
   mbFoule(now, X0, Y0).forEach(o => front.push(o));
+  if (TER_AAA) for (let i = 0; i < P.w; i++) [[X0 + i, Y0 + P.w], [X0 + P.w, Y0 + i]].forEach(c => { if (isRoad(c[0], c[1]) && mbRue(c[0], c[1])) terFurnPlan(c[0], c[1]).forEach(f => { if (f.k === 'tree') front.push({ k: 'arbre', u: f.wx - X0, v: f.wy - Y0, s: 1, libre: 1, key: f.wx - X0 + f.wy - Y0 }); }); });
   front.sort((p, q) => p.key - q.key);
   front.forEach(o => mbItem(o, Q, prism, fL, fR, flat, quad, now, blink));
   a._top = Q(mbDc(X.ZC)[0], mbDc(X.ZC)[1], X.ZK + X.DH + 14)[1];
@@ -24851,9 +24866,10 @@ function frame(now) {
     const PB = [], PBs = new Set(), bKey = a => a.x + a.y + (a.w + a.h) / 2 - 1;
     carDepthItems(PB, bKey);   // Responsable Véhicules : chaque voiture visible, une fois, à sa place dans l'ordre de profondeur
     if (VIE_ON && !VIE.mute) vieDepthItems(PB, bKey);   // ville vivante : chaque piéton visible
+    RUE_ARB.length = 0;
     const bFlush = dmax => {   // dessine les grands bâtiments en attente dont le centre est atteint (dans l'ordre de leur centre)
       if (!PB.length) return; PB.sort((p, q) => p.k - q.k || (p.a ? p.a.x : 1e9) - (q.a ? q.a.x : 1e9));
-      while (PB.length && PB[0].k - 0.5 <= dmax) { if (PB[0].car) { const it = PB.shift(); if (VIE_ON && !VIE.mute && !it.car.off) { const m = scrToMap(it.g.px, it.g.py); vieCarShadow(m[0], m[1], it.g.hd, it.car.len || 0.45); } drawCar(it.car, it.g); if (VIE_ON && !VIE.mute && VIE.lp.length) { const lm = VIE.lm.find(o => o.car === it.car); if (lm) vieRedrawFront(lm.x0, lm.y0, lm.x1, lm.y1, lm); } continue; } if (PB[0].ped) { const pp = PB.shift().ped; vieDrawPed(pp); if (VIE.lp.length) { const q = iso(pp.x, pp.y); vieRedrawFront(q.x - 14, q.y - 45, q.x + 14, q.y + 4, { u: pp.x, v: pp.y, cx: 1, cy: 0, hl: 0 }); } continue; } const a = PB.shift().a, vis = [];
+      while (PB.length && PB[0].k - 0.5 <= dmax) { if (PB[0].car) { const it = PB.shift(); if (VIE_ON && !VIE.mute && !it.car.off) { const m = scrToMap(it.g.px, it.g.py); vieCarShadow(m[0], m[1], it.g.hd, it.car.len || 0.45); } drawCar(it.car, it.g); if (RUE_ARB.length) rueArbFront(it.car, it.g); if (VIE_ON && !VIE.mute && VIE.lp.length) { const lm = VIE.lm.find(o => o.car === it.car); if (lm) vieRedrawFront(lm.x0, lm.y0, lm.x1, lm.y1, lm); } continue; } if (PB[0].ped) { const pp = PB.shift().ped; vieDrawPed(pp); if (VIE.lp.length) { const q = iso(pp.x, pp.y); vieRedrawFront(q.x - 14, q.y - 45, q.x + 14, q.y + 4, { u: pp.x, v: pp.y, cx: 1, cy: 0, hl: 0 }); } continue; } const a = PB.shift().a, vis = [];
         for (let d = a.x + a.y; d <= a.x + a.y + a.w + a.h - 2; d++) for (let x = Math.max(a.x, d - (a.y + a.h - 1)); x <= Math.min(a.x + a.w - 1, d - a.y); x++) { const y = d - x; if (x >= vr.x0 && x <= vr.x1 && y >= vr.y0 && y <= vr.y1) vis.push(x, y); }
         const L = vis.length, fv = L && vis[L - 2] === a.x + a.w - 1 && vis[L - 1] === a.y + a.h - 1; a._frv = !fv && L && a.w * a.h > 9 && farmOn(a) ? [vis[L - 2], vis[L - 1]] : null;
         occDraw(a, () => { for (let i = 0; i < L; i += 2) bTile(a, vis[i], vis[i + 1]); }); a._frv = null; }   // passe 100 : masquant d'une cible → semi-transparent
@@ -29706,6 +29722,7 @@ Object.assign(window.WSE, { ground: { GT, ROAD_SPR, GT_NAMES, kind: gtKind, acti
 Object.assign(window.WSE.fac, { book: facBook, carnet: carnetHTML, advice: facAdvice, cash: facCash, gapTxt: facGapTxt, wholesale: facWholesale, chain: facChain, chainTxt: facChainTxt, officeHit: planOfficeHit, openBook: () => { immPanel = 'carnet'; alMenu = null; planSel = -1; bvHtml = ''; renderBuilding(true); } });   // bureau de l'usine (carnet de commandes)
 window.WSE.spec = { T: SPEC_T, KEYS: SPEC_KEYS, FAM: SPEC_FAM, PF: PRODUCT_FAMILY, famOf: pFamOf, byFam: SPEC_BY_FAM, of: specOf, tab: specTab, share: specShare, famShare: specFamShare, mk: specMk, known: specKnown, locked: specLocked, need: specNeedTxt, shelfOk: specShelfOk, bcT: specBcT, stats: specStats, card: specCard, mall: specMallLine, edu: eduSpecHTML, PASS: SPEC_PASS, PRI: SPEC_PRI, day: () => S._spec || {} };   // passe 46 : magasins spécialisés
 window.WSE.air = { timeline: airTimeline, state: airState, anim: t => { AIRANIM.t = t == null ? null : +t; return AIRANIM.t; }, drawn: () => AIRANIM.drawn || null, cycle: airCycle, lvl: airLvl, slots: airVendorsLite, L: AIR_L, pos: airPos, ensure: airEnsure, pax: airPax, data: airData, html: airHTML, open: airOpen, close: airClose, isOpen: () => airOn, show: airShow, act: airAct, openShop: airOpenShop, closeShop: airCloseShop, shelf: airShelf, price: airPrice, step: airStep, san: airSan, K: { AIR_W, AIR_H, AIR_PAX0, AIR_BUY, AIR_MK, AIR_TAX, AIR_ENTRY, AIR_RENT, AIR_L } };   // passe 49 : aéroport et duty free
+window.WSE.rueArb = RUE_ARB;
 window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { layout: () => mbLayout(), foule: now => mbFoule(now == null ? performance.now() : now, 0, 0), act: () => mbAct(), park: () => MB_PARK, MB, MKT: MB_MKT, atlas: () => mbAtlasOk(), cells: () => FOULE && Object.keys(FOULE.pos), cell: n => FOULE && FOULE.pos[n] }, hall: { cells: () => MH.cells, pts: () => { const cv = el('mhcv'); if (!cv) return []; const r = cv.getBoundingClientRect(); return MH.cells.map(c => { const [z0, z1] = MH_ZW(c.s.lvl), m = mhW(c.s, (c.s.a0 + c.s.a1) / 2, (z0 + z1) / 2); return { i: c.i, st: c.st, lvl: c.s.lvl, x: r.left + MH.tx + m[0] * MH.s, y: r.top + MH.ty + m[1] * MH.s, tile: c.tile || null, b: c.b ? { x: c.b.x, y: c.b.y, t: c.b.t } : null, riv: c.r ? c.r.id : null }; }); },
   sel: () => MH.sel, select: i => mhSelect(i), install: k => mhInstall(k), act: () => MH.act, people: () => MH.ppl.length, traffic: mhTraffic, view: () => ({ s: MH.s, tx: MH.tx, ty: MH.ty, z: MH.z }), frame: dt => mhFrame(dt || 0.03), tip: i => mhTip(MH.cells[i]) },
   tool: () => tool, pos: mallPos, open: mallOpen, close: mallClose, isOpen: () => mallOn, data: mallData, html: mallHTML, act: mallAct, spot: mallSpot, bonus: mallBonus, pole: poleAt, dist: mallDist, traffic: trafficAt, trafficBase, upkOf, poleUm, ensure: mallEnsure, rect: mallRect, popE, render: { cache: () => _mbC[0], builds: () => _mbC.n | 0, geo: mbGeo, MBX, draw: drawMallBig }, K: { MALL_R, MALL_TRF, POLE_N, POLE_TRF, POLE_UPK, CITY_D0, POPE_REF, MALL_SH, MB_H: MB.H, BIG: MALL_BIG } };   // passe 44 : Mall central et pôle commercial
