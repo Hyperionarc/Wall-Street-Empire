@@ -232,7 +232,7 @@ canvas.mm{display:block;margin:0 auto;width:142px;height:142px;border-radius:6px
 .tool.fam small{color:var(--mut)}
 #flyout{position:absolute;left:0;right:0;bottom:100%;padding:0 max(12px,env(safe-area-inset-left,0px)) 4px;pointer-events:none;display:flex;flex-direction:column;align-items:center}
 #flyout[hidden]{display:none}
-body:not(.cmp) #flyout{padding-left:calc(var(--rail-cur) + 12px)}
+body:not(.cmp) #flyout{padding-left:calc(var(--rail-cur) + 12px)}body:not(.cmp) #feed{left:calc(var(--rail-cur) + 12px)}body:has(#flyout:not([hidden])) #znban{display:none}
 #flyout .tof{align-items:center;text-align:left;gap:10px 16px}#flyout .tot{display:flex;flex-direction:column;gap:2px;flex:1 1 220px;max-width:420px}#flyout .tot small{color:var(--dim,#aab2d5);font-size:12px;line-height:1.35}#flyout .tor{font-size:13px;color:var(--gold)}#flyout .tor.neg{color:#ff8a8e}
 #flyout .fh{pointer-events:auto;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);background:rgba(10,14,40,.92);border:1px solid rgba(242,184,75,.5);border-bottom:0;border-radius:10px 10px 0 0;padding:4px 12px}
 #flyout .frow{pointer-events:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px;border-radius:12px;background:rgba(10,14,40,.94);border:1px solid rgba(242,184,75,.5);box-shadow:0 -8px 30px rgba(0,0,0,.45);max-width:min(920px,100%)}
@@ -1560,6 +1560,7 @@ body.cmp #vnav #vnTgl .vnt{opacity:1}
 body.cmp #hud{padding-left:max(8px,env(safe-area-inset-left,0px))}
 body.cmp #vnMob{display:flex;position:absolute;z-index:6;left:max(8px,env(safe-area-inset-left,0px));bottom:calc(var(--bar-h) + 8px);width:48px;height:48px;align-items:center;justify-content:center;border-radius:14px;
   background:rgba(12,17,38,.92);border:1px solid rgba(242,184,75,.6);color:var(--gold);padding:0}
+body.cmp:has(#flyout:not([hidden])) #vnMob{display:none}
 body.cmp #vnMob svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
 body.cmp #vnMob .ndot{position:absolute;top:6px;right:6px;width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px rgba(12,17,38,.95)}
 body.cmp.vnm #vnMob,body.cmp.vopen #vnMob,body.cmp:has(#panel:not([hidden])) #vnMob{display:none}
@@ -2855,7 +2856,7 @@ function stepLocalMarket(made, want) {
     const res = Math.max(ROBOTS[g] ? 2 : 50, B2B_BUF * (used[g] || 0)), myCap = Math.max(1, made[g] + Math.max(0, S.stock[g] - res) * 0.1), share = n.cap > 0 ? myCap / (myCap + n.cap) : 1;   // réserve = 7 jours de ta propre consommation (avant : 750 u. fixes)
     const Dr = (S.rv && S.rv.inD && S.rv.inD[g]) || 0;   // achats d'intrants des usines rivales : clients du marché local, donc aussi du joueur ; les importateurs suivent au rapport offre / demande du jour (cours inchangé)
     want[g] += Dl * ROOM; made[g] += n.cap + NPC_IMP * Dl * ROOM; if (Dr > 0) { const k = made[g] / Math.max(1e-6, want[g]); want[g] += Dr; made[g] += Dr * k; }
-    const avail = Math.max(0, S.stock[g] - Math.max(res, FGD ? ledRes(g) : 0) - (g === 'coal' ? PLANT_COAL * (((S.stats && S.stats.cn) || {}).plant || 0) : g === 'gpu' ? (S._gpuRes || 0) : 0)), q =   // passe 67 : le charbon du lendemain de tes centrales n'est pas vendu au marché local
+    const avail = Math.max(0, S.stock[g] - Math.max(res, FGD ? ledRes(g) : 0) - (g === 'coal' ? coalRes() : g === 'gpu' ? (S._gpuRes || 0) : 0)), q =   // passe 67 : le charbon du lendemain de tes centrales n'est pas vendu au marché local
       Math.min(avail, (Dl * ROOM + Dr) * share);   // passe 32 : le stock réservé à la vente interne n'est jamais vendu au marché
     S.locSold[g] = q; (S._lm || (S._lm = {}))[g] = { D: Dl * ROOM + Dr, npc: n.cap + NPC_IMP * Dl * ROOM, sh: share, riv: Dr, rivMe: Dr > 0 ? q * Dr / (Dl * ROOM + Dr) : 0, ind: U, buf: rep, fin: fin * ROOM, ls, res };   // relevé pour le bureau de l'usine et « Pourquoi la demande » (aucun effet)
     if (q > 0.01) { fSellExt(g, q, q * S.price[g] * 0.97); S.stock[g] -= q; v += q * S.price[g] * 0.97; }
@@ -7783,19 +7784,20 @@ const gridPrice = c => Math.round(TYPES.cable.cost * Math.max(3, gridDist(c)) * 
 function gridPay(c) {
   if (!isPlant(c.t) || c.gridOk) return false; const P = gridPrice(c);
   if (S.cash < P) { say(`Il faut ${money(P)} pour relier cette centrale au réseau.`, 'bad'); return false; }
-  S.cash -= P; c.eg = gridDist(c); c.invest = investOf(c) + P; refreshStats(); updateHUD(); say(`${TYPES[c.t].name} reliée au réseau électrique pour ${money(P)} : elle vend son courant dès maintenant.`, 'good'); return true;
+  S.cash -= P; c.eg = gridDist(c); c.invest = investOf(c) + P; refreshStats(); if (c.t === 'plant' && (c.ck || 0) < 1) c.limit = 'coal'; updateHUD(); say(`${TYPES[c.t].name} reliée au réseau électrique pour ${money(P)} : ${c.limit === 'coal' ? 'il lui faut maintenant du charbon' : 'elle vend son courant dès maintenant'}.`, 'good'); return true;
 }
 /* Charbon des centrales : chaque centrale a son parc (COAL_CAP jours). Tes mines le remplissent seules ; sinon le joueur commande au port. Parc vide = centrale à l'arrêt. c.ck = tonnes, c.cb = valeur payée au port, c.cko = valeur du charbon de tes mines. */
 const COAL_CAP = 60, COAL_WARN = 10, coalNeed = c => PLANT_COAL * unitsOf(c), coalCap = c => COAL_CAP * coalNeed(c), coalDays = c => (c.ck || 0) / Math.max(1, coalNeed(c)), coalPx = c => supOffer('coal', 'import', c.haul).total;
 const coalQ = (c, d) => Math.max(0, Math.min(d * coalNeed(c), coalCap(c) - (c.ck || 0)));
+function coalRes() { let q = 0; eachBuilding(c => { if (c.t === 'plant' && c.gridOk) q += Math.min(coalNeed(c) * 1.25, coalCap(c) - (c.ck || 0) + coalNeed(c)); }); return q; }   // charbon de tes mines gardé pour tes centrales (selon leur taille), jamais vendu au marché
 function coalBuy(c, d) {
   if (c.t !== 'plant') return false; const q = coalQ(c, d), P = Math.round(q * coalPx(c)); if (q < 1) { say('Le parc à charbon est plein.', 'warn'); return false; }
   if (S.cash < P) { say(`Il faut ${money(P)} pour cette commande de charbon.`, 'bad'); return false; }
   S.cash -= P; c.ck = (c.ck || 0) + q; c.cb = (c.cb || 0) + P; c._cAl = 0; if (c.limit === 'coal') c.limit = null; refreshStats(); updateHUD(); say(`${fmt(q)} t de charbon livrées à la centrale pour ${money(P)}.`, 'good'); return true;
 }
 function coalCard(c) {
-  const d = coalDays(c), n = coalNeed(c), own = c._cOwn || 0, full = coalQ(c, 999), low = d < COAL_WARN, sev = d < 1 ? 'bad' : low && own < n * 0.99 ? 'warn' : 'ok', b = (k, t) => { const q = coalQ(c, k); return q < 1 ? '' : `<button class="btn${k > 100 ? '' : ' sec'}" data-act="coal:${k}">${t} · ${money(q * coalPx(c))}</button>`; };
-  return `<div class="bnbanner ${sev}"><b>Charbon : ${d < 1 ? 'parc vide, la centrale est à l\'arrêt' : `${Math.floor(d)} jours d'avance`}</b><div class="bar" style="margin:4px 0"><i style="width:${Math.round(clamp(d / COAL_CAP, 0, 1) * 100)}%"></i></div><span>${fmt(c.ck || 0)} t dans le parc sur ${fmt(coalCap(c))} · elle brûle ${fmt(n)} t par jour · ${own > 1 ? `tes mines livrent ${fmt(own)} t par jour` : 'aucune mine ne la livre'}. Charbon au port : ${f1(coalPx(c))} $ la tonne.</span><div class="acts">${full < 1 ? '' : b(15, '15 jours') + b(30, '30 jours') + b(999, 'Remplir le parc')}${own < n * 0.99 && !toolLocked('mcoal') ? '<button class="btn sec" data-act="info:Mine de charbon|0|mcoal">Ouvrir une mine</button>' : ''}</div></div>`;
+  const d = coalDays(c), n = coalNeed(c), own = c._cOwn || 0, full = coalQ(c, 999), fed = own >= n * 0.99, low = d < COAL_WARN, sev = fed ? 'ok' : d < 1 ? 'bad' : low ? 'warn' : 'ok', b = (k, t) => { const q = coalQ(c, k); return q < 1 ? '' : `<button class="btn${k > 100 ? '' : ' sec'}" data-act="coal:${k}">${t} · ${money(q * coalPx(c))}</button>`; };
+  return `<div class="bnbanner ${sev}"><b>Charbon : ${fed && d < COAL_WARN ? 'tes mines livrent tout ce qu\'elle brûle' : d < 1 ? 'parc vide, la centrale est à l\'arrêt' : `${Math.floor(d)} jours d'avance`}</b><div class="bar" style="margin:4px 0"><i style="width:${Math.round(clamp(d / COAL_CAP, 0, 1) * 100)}%"></i></div><span>${fmt(c.ck || 0)} t dans le parc sur ${fmt(coalCap(c))} · elle brûle ${fmt(n)} t par jour · ${own > 1 ? `tes mines livrent ${fmt(own)} t par jour` : 'aucune mine ne la livre'}. Charbon au port : ${f1(coalPx(c))} $ la tonne.</span><div class="acts">${full < 1 ? '' : b(15, '15 jours') + b(30, '30 jours') + b(999, 'Remplir le parc')}${own < n * 0.99 && !toolLocked('mcoal') ? '<button class="btn sec" data-act="info:Mine de charbon|0|mcoal">Ouvrir une mine</button>' : ''}</div></div>`;
 }
 const techMiss = k => { const T = TYPES[k]; return !!(T && T.tech && S && !S.unlockAll && !(S.tech && S.tech[T.tech])); };
 const gridActs = c => [['gridpay', `Payer ${money(gridPrice(c))} pour relier au réseau électrique`]];
@@ -9650,7 +9652,7 @@ function grpClose() { el('grpview').hidden = true; gv.v = ''; }
 function firmCard(c) {
   if (!c || !TYPES[c.t] || c.t === 'res') return '';
   const fid = firmIdOf(c), L = firmsL(), is = isaleOf(c), prod = !!(TYPES[c.t].ext || recOf(c)), xy = c.x + ',' + c.y;
-  return `<div class="lever wide firmcard"><h4>Société <span class="pip" style="color:${fid ? firmOf(fid).col : '#ffd23f'}">${firmName(fid)}</span></h4><small>Chaque bâtiment appartient à une société du groupe, qui tient sa propre comptabilité. Vente interne active : la production n'est vendue qu'aux sociétés du groupe (ni marché, ni concurrents, ni export).</small>
+  return `<div class="lever wide firmcard"><h4>Société <span class="pip" style="color:${fid ? firmOf(fid).col : '#ffd23f'}">${firmName(fid)}</span></h4><small>Chaque bâtiment appartient à une société du groupe, qui tient sa propre comptabilité. ${prod ? 'Vente interne active : la production n\'est vendue qu\'aux sociétés du groupe (ni marché, ni concurrents, ni export).' : ''}</small>
     <div class="seg2" style="flex-wrap:wrap;margin-top:6px"><button class="btn sec" data-grp="assign:${xy}:0" aria-pressed="${!fid}">Maison mère</button>${L.map(f => `<button class="btn sec" data-grp="assign:${xy}:${f.id}" aria-pressed="${fid === f.id}">Affecter à ${f.name}</button>`).join('')}<button class="btn" data-grp="new:${xy}">Créer une filiale</button></div>
     <div class="seg2" style="flex-wrap:wrap;margin-top:6px">${prod ? `<button class="btn sec" data-grp="isale:${xy}" aria-pressed="${is}">Vente interne : ${is ? 'active' : 'inactive'}${c.isale == null ? ' (réglage de la société)' : ''}</button><button class="btn sec" data-grp="cli:${xy}">Voir les clients</button>` : ''}<button class="btn sec" data-grp="open">Groupe et filiales</button></div></div>`;
 }
@@ -14419,7 +14421,7 @@ function dcCard(c) {
   return `<div class="lever wide dccard"><h4>Alimentation du campus</h4>
     <small>Puissance requise <b>${fmt(r.need)} MWh/j</b> (≈ ${fmt(r.need / 24)} MW) · reçue <b>${fmt(r.need - r.miss)} MWh/j</b> (${pct((r.need - r.miss) / n)}) · ${r.out} h de panne hier</small>
     ${bar}<small>${dcMixTxt(r)} · production de tes centrales : pilotable ${fmt(r.srcB)} · solaire ${fmt(r.srcS)} · éolien ${fmt(r.srcW)} MWh/j</small>
-    <small>Coût de l'électricité : réseau ${mj(c.inCost || 0)}/mois (${fmt(r.grid)} MWh/j à ${f1(tar)} $/MWh, ${String(DC_TARIFF).replace('.', ',')} × le prix du réseau ${f1(P.price || ELEC_BASE)} $) · autoconsommation ${fmt(ownV)} MWh/j, soit ${mj(ownV * (P.price || ELEC_BASE))}/mois de ventes en moins pour tes centrales</small>
+    <small>Coût de l'électricité : réseau ${mj(c.inCost || 0)}/mois (${fmt(r.grid)} MWh/j à ${f1(tar)} $/MWh, tarif data center ; ton courant, lui, se vend ${f1(P.price || ELEC_BASE)} $) · autoconsommation ${fmt(ownV)} MWh/j, soit ${mj(ownV * (P.price || ELEC_BASE))}/mois de ventes en moins pour tes centrales</small>
     <h4>Uptime 30 jours : ${pct(dcUp30(c))}</h4>${hist}
     <small>Batteries : ${cap > 0 ? fmt(cap) + ' MWh, chargées à ' + pct((c.soc || 0) / cap) : 'aucune'} · rendement ${Math.round(DC_EFF * 100)} % · rechargées par le surplus de tes centrales</small>
     <div class="seg2"><button class="btn" data-act="dcbat" ${nx && S.cash >= nx ? '' : 'disabled'}>${nx ? 'Batteries +' + fmt(DC_BAT[bl + 1] * (c.lg || 1) - cap) + ' MWh · ' + money(nx) : 'Batteries au maximum'}</button><button class="btn sec" data-act="dcgrid" aria-pressed="${c.gb !== 0}">Appoint réseau : ${c.gb === 0 ? 'coupé' : 'activé'}</button>${trR() ? `<button class="btn sec" data-act="dctr" aria-pressed="${!!c.tb}" title="Le négociant IA couvre les heures sans courant quand l'appoint réseau est coupé (jusqu'à sa capacité d'importation)">Appoint négociant (${trR().name}, ${f1(tar * TR_DCK)} $/MWh) : ${c.tb ? 'activé' : 'non'}</button>` : ''}</div>${r.trd > 0 ? `<small>Appoint négociant hier : ${fmt(r.trd)} MWh à ${f1(tar * TR_DCK)} $/MWh</small>` : ''}
@@ -14638,7 +14640,7 @@ function bAct(a) {
   else if (a === 'chipup' && FLEVEL[c.t] && isChip(c.prod)) { chipUpgrade(c.prod); }
   else if (a.indexOf('chip') === 0 && chipAct(a)) { /* passe 73 bis : R&D de gravure, licences de nœud */ }
   else if (a === 'dcgrid' && c.t === 'dc') { c.gb = c.gb === 0 ? 1 : 0; say(c.gb ? 'Appoint réseau activé : le réseau comble les heures sans production (tarif data center).' : 'Appoint réseau coupé : le campus ne vit plus que de tes centrales et de ses batteries.', c.gb ? 'info' : 'warn'); }
-  else if (a === 'bull') { if (bullQ !== c || performance.now() > bullT) { bullQ = c; bullT = performance.now() + 6000; renderBuilding(true); return; } bullQ = null; place(c.x, c.y, 'bull'); closeBuilding(); return; }
+  else if (a === 'bull') { if (bullQ !== c || performance.now() > bullT) { bullQ = c; bullT = performance.now() + 6000; renderBuilding(true); setTimeout(() => { if (bullQ === c && performance.now() >= bullT) { bullQ = null; bvHtml = ''; renderBuilding(true); } }, 6100); return; } bullQ = null; place(c.x, c.y, 'bull'); closeBuilding(); return; }
   else if (a === 'recycle' || a === 'crinv') { crInvest(c); bvHtml = ''; renderBuilding(true); return; }
   else if (a === 'bullref') { bullRefund(c); closeBuilding(); return; }
   else if (a === 'crew+') c.crew = Math.min(2, crewOf(c) + 0.25);
@@ -23737,7 +23739,7 @@ function drawOverlay(a, o) {   // dessiné sur la case avant de l'emprise
     ctx.fillText('★'.repeat(a.lvl), p.x, topY - (o.alert ? 52 : 14)); ctx.shadowBlur = 0;
   }
   if (a.pal && !o.ghost) palBadge(a, p, topY - (a.lvl > 0 ? 30 : 0) - (o.alert ? 40 : 0));   // passe 74 : jauge du chantier de palier
-  const clA = a.t === 'plant' && a.sd == null && a.gridOk && coalDays(a) < COAL_WARN && !((a._cOwn || 0) >= coalNeed(a) * 0.99 && a.ck > 0);
+  const clA = a.t === 'plant' && a.sd == null && a.gridOk && coalDays(a) < COAL_WARN && (a._cOwn || 0) < coalNeed(a) * 0.99;
   if ((a._epV || clA || (a.gridOk === false && a.sd == null && isPlant(a.t))) && !o.ghost) { const c = SG.cur, d = c && P2DIM[c.n]; (SG.epu = SG.epu || []).push([p.x, (a.lvl > 0 || o.alert ? topY - (a.lvl > 0 ? 30 : 0) - (o.alert ? 40 : 0) : d && d[3] > 0 && d[3] < d[1] * 0.6 ? c.y + d[3] * c.ky : topY), a._epV ? 'ÉPUISÉ' : clA ? (coalDays(a) < 1 ? 'PLUS DE CHARBON' : `CHARBON : ${Math.floor(coalDays(a))} J`) : 'À RACCORDER']); }   // site épuisé, centrale sans ligne : pastille dessinée après les enseignes
   if (o.alert) {
     const bob = Math.sin(now / 220) * 3, ay = topY - 22 + bob;
