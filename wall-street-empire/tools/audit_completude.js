@@ -48,6 +48,8 @@ const STATIC = () => {
     o.goods.push({ k, name: G.name, base: G.base, grp: G.grp, color: G.color, abs: absT.has(k), photo: !!IA.guide(k), prod, why: absT.has(k) ? null : obtain(k, 0), used: used[k] || [], robot: !!W.ROBOTS[k], unit: A.DEP_U[k] || null, g: guide(k) });
   });
   const inCat = {}, inFam = {}; W.CATS.forEach(c => c.tools.forEach(t => { (inCat[t] = inCat[t] || []).push(c.id); })); Object.keys(W.FAMS).forEach(c => W.FAMS[c].forEach(f => f[1].forEach(t => { (inFam[t] = inFam[t] || []).push(c + '/' + f[0]); })));
+  // mines et puits : posés par « Petite mine » / « Grande mine », qui reconnaissent le gisement ; pylône et câble : remplacés par le bouton « payer le raccordement »
+  Object.keys(W.TYPES).forEach(k => { const par = W.TYPES[k].ext && !inCat[k] || (W.TYPES[k].ext && !inFam[k]) ? 'xp' : k === 'pylon' || k === 'cable' ? 'link' : ''; if (par && inFam[par]) { inCat[k] = inCat[k] || inCat[par]; inFam[k] = inFam[k] || inFam[par]; } });
   const fpr = W.fp.rules ? W.fp.rules() : [];
   Object.keys(W.TYPES).forEach(k => { const T = W.TYPES[k], ic = W.ICONS[W.ICON_OF[k] || k], tt = (A.TOOL_META[k] || T);
     o.types.push({ k, name: T.name, sub: T.sub || '', cost: T.cost, jobs: T.jobs, upkeep: T.upkeep, tier: T.tier, w: T.w || 1, h: T.h || 1, color: T.color, ext: T.ext || null, co: T.co ? Object.keys(T.co) : [], live: !!T.live, rec: !!T.rec, ret: !!T.ret, rate: T.rate,
@@ -264,7 +266,7 @@ function evaluate(S, P, o) {
     if (r.g === 'équipement public') r.c.partage = c; else r.c.propre = c; });
   rows.forEach(r => Object.assign(r, verdict(r.c, r.lab)));
   // --- cohérence des menus
-  const toolOf = new Set(S.cats.flatMap(c => c.tools)), famOf = {}; S.famTools.forEach(f => f.tools.forEach(t => { famOf[t] = 1; }));
+  const toolOf = new Set(S.cats.flatMap(c => c.tools)), famOf = {}; S.famTools.forEach(f => f.tools.forEach(t => { famOf[t] = 1; })); S.types.forEach(t => { if (t.cat.length) toolOf.add(t.k); if (t.fam.length) famOf[t.k] = 1; });
   S.types.filter(t => t.k !== 'npc').forEach(t => { if (!toolOf.has(t.k)) issue('Bâtiment sans outil de pose', `${t.k} (${t.name}) : absent de CATS`, 'bloquant'); if (!famOf[t.k]) issue('Bâtiment sans outil de pose', `${t.k} : absent de FAMS`, 'bloquant'); });
   S.cats.forEach(c => c.tools.forEach(t => { if (!S.types.some(y => y.k === t) && !S.tools.some(y => y.k === t)) issue('Outil sans définition', `${t} (catégorie ${c.id})`, 'bloquant'); }));
   S.famTools.forEach(f => f.tools.forEach(t => { const cat = S.cats.find(c => c.id === f.id); if (cat && cat.tools.indexOf(t) < 0) issue('Outil dans FAMS mais pas dans CATS', `${t} (${f.id})`, 'bloquant'); }));

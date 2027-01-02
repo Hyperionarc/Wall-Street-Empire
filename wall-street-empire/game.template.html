@@ -200,6 +200,7 @@ canvas.mm{display:block;margin:0 auto;width:142px;height:142px;border-radius:6px
 }
 #hint{top:calc(var(--hud-h) + 12px);pointer-events:none}
 .dkrow{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px}.dkrow span{display:flex;flex-direction:column;gap:2px;min-width:0}.dkrow .btn{white-space:nowrap}.dkrow small{line-height:1.3}.dkbar{display:grid;grid-template-columns:minmax(96px,1fr) 1fr auto;gap:8px;align-items:center}.dkbar small{display:block}.dkbar i{height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}.dkbar u{display:block;height:100%;background:var(--gold)}
+#bview.mine #bint:not(.dash){aspect-ratio:auto;height:118px}
 #bback{display:none}#bview.mng:not(.imm) #bstage{display:none!important}#hint p b{font:inherit;font-weight:700;letter-spacing:0;color:var(--gold)}@media(max-width:700px){#hint{top:auto;bottom:190px}}#bview.mng:not(.imm) #bback{display:block;width:100%;margin:6px 0}
 #win{top:30%;text-align:center;padding:18px}
 #win b,#hint b{font-family:var(--font-d);font-size:18px;letter-spacing:.06em;color:var(--gold)}
@@ -5012,7 +5013,7 @@ const CATS = [
   { id: 'ville', name: 'Ville',      tools: ['res', 'tech', 'off', 'bank', 'sport', 'tv', 'hq', 'rd'] },
   { id: 'agri',  name: 'Agriculture', tools: ['fwheat', 'fsugar', 'fcotton', 'frubber', 'fvine', 'fcorn', 'frapeseed', 'fcattle', 'fchicken', 'fpig', 'fsheep', 'falgae', 'road', 'link'] },
   { id: 'extr',  name: 'Extraction', tools: ['xp', 'xm', 'xg', 'well', 'gwell', 'mcoal', 'miron', 'mcopper', 'mgold', 'mnicr', 'mbauxite', 'mzinc', 'mlithium', 'mgraphite', 'qsilica', 'qclay', 'qsalt', 'mphos', 'mpotash', 'logging', 'road', 'pipeline', 'link'] },
-  { id: 'btp',   name: 'BTP',        tools: ['qgravel', 'qlime', 'btp', 'buyout', 'keep', 'terra', 'zone', 'road'] },
+  { id: 'btp',   name: 'BTP',        tools: ['xp', 'xg', 'qgravel', 'qlime', 'btp', 'buyout', 'keep', 'terra', 'zone', 'road'] },
   { id: 'indus', name: 'Industrie',  tools: ['foundry', 'f1', 'f2', 'f3', 'f4', 'plant', 'solar', 'wind', 'nuclear', 'dc', 'wh', 'port', 'shipyd', 'pipeline'] },
   { id: 'com',   name: 'Commerce',   tools: ['s1', 's2', 's3', 's4', 'sauto', 'stech', 'slux', 'smode', 'spharma', 'shome', 'ssport', 'sbrico', 'sfuel', 'scharge', 'marina', 'immo', 'ewh', 'ecom'] }
 ];
@@ -10331,7 +10332,7 @@ function step() {
     const p0 = P[g]; let nx = p0 + (tgt - p0) * 0.15;
     nx = bnd('B44', nx, p0 * (1 - TR_DCAP), p0 * (1 + TR_DCAP));   // amortisseur : ±10 %/j au plus (garde-fou)
     P[g] = bnd('B38', nx, mb.fl, mb.cap);
-    (S._pxr || (S._pxr = {}))[g] = { Pc, imp: mb.imp, xpar, tgt, ratio, sh: impShare(P[g], mb.imp) };   // relevé (panneaux « Pourquoi », bureau de l'usine), non sauvegardé
+    (S._pxr || (S._pxr = {}))[g] = { Pc, imp: mb.imp, xpar, tgt, ratio, w: want[g], m: made[g], sh: impShare(P[g], mb.imp) };   // relevé (panneaux « Pourquoi », bureau de l'usine), non sauvegardé
     const h = S.ph[g]; h.push(P[g]); if (h.length > 60) h.shift();
   });
   mktAlerts(); cineWatch();
@@ -13453,10 +13454,17 @@ function facBuyPx(c, g) {   // prix livré d'une matière pour cette usine : ta 
   const im = supOffer(g, 'import', c.haul); if (!best || im.total < best.o.total) return { px: im.total * kB, from: 'le port' };
   return { px: best.o.total * kB, from: best.id === 'import' ? 'le port' : best.name };
 }
+// Cours attendu si TU ajoutes dm unités d'offre ou dw unités de demande par jour (même formule que le cours quotidien) : rapporté au cours du jour
+function pxAfter(g, dw, dm) {
+  const r = S._pxr && S._pxr[g], p = S.price[g]; if (!r || r.w == null || !(p > 0)) return 1;
+  const mb = marketBounds(g), q = (r.w + dw + 1) / (r.m + dm + 1), xs = ((S._xs && S._xs[g]) || 0) + dm, xpar = mb.wld * EXP_BASE / (1 + EXP_CONG * xs / fgnDem(g)), ceil = Math.max(r.Pc, r.imp);
+  const tgt = sMax(sMin(q >= 1 ? r.Pc + (ceil - r.Pc) * Math.tanh(0.9 * (q - 1)) : r.Pc * Math.pow(Math.max(1e-3, q), 1 / LIBX.eps), r.imp, 10), xpar * LIBX.xpar, 10);
+  return clamp(tgt / p, 0.1, 5);
+}
 function facReco(c) {
   const lv = FLEVEL[c.t]; if (!lv) return [];
   const ck = [c.x, c.y, c.t, c.prod, S.day, c.lvl, c.crew].join('|'); if (frC && frC.ck === ck && frC.cash >= S.cash * 0.8 && frC.cash <= S.cash * 1.25) return frC.a;
-  const T = TYPES[c.t], fix = c.days > 0 && c.wages != null ? (c.wages || 0) + (c.upk || 0) : (T.jobs * WAGE_K * 1.2 + T.upkeep) * cpi(), xr = (S._dw && S._dw.xr) || 0.8, out = [];
+  const T = TYPES[c.t], fix = c.days > 0 && c.wages != null && recOf(c) ? (c.wages || 0) + (c.upk || 0) : (jobsOf(c) * WAGE_K * 1.2 * ((S.macro && S.macro.wm) || 1) + T.upkeep * planUpk(c) * levelMult(c)) * cpi(), xr = (S._dw && S._dw.xr) || 0.8, out = [];
   recipeItems(c).forEach(it => {
     if (it.lvl > lv || it.key === c.prod) return;
     const isP = it.kind === 'prod', pr = isP ? PRODUCTS[it.key] : null, ps = isP ? S.prod[it.key] : null; let lic = 0;
@@ -13467,11 +13475,11 @@ function facReco(c) {
     const gs = Object.keys(it.inp); if (!gs.length || gs.some(g => !GOODS[g])) return;
     const F = Object.create(c); F.prod = it.key; F.src = {}; F._u = 1;
     let k = 1; try { if (PLAN_DIM[c.t]) k = planEvalC(F).F; } catch (e) { k = c._pe ? c._pe.F : 1; }
-    const cyc = unitsOf(c) * fillOf(c) * k * (isP ? slowOf(it.key) * chipSlow(it.key) : 1), q = cyc * it.out; if (!(q > 0)) return;
-    let mat = 0; const src = gs.map(g => { const b = facBuyPx(F, g); mat += it.inp[g] * b.px; return { g, own: !!b.own, px: b.px, from: b.from }; });
+    const cyc = unitsOf(c) * fillOf(c) * k * (isP ? slowOf(it.key) * chipSlow(it.key) : 1), q = cyc * it.out * (1 - wasteOf(c)); if (!(q > 0)) return;
+    let mat = 0; const src = gs.map(g => { const b = facBuyPx(F, g); mat += it.inp[g] * b.px * Math.max(1, pxAfter(g, cyc * it.inp[g], 0)); return { g, own: !!b.own, px: b.px, from: b.from }; });
     let rev, shop = 0, noShop = false;
     if (isP) { const m = mkSim(it.key, 'make'); noShop = m.noShop; shop = noShop ? 0 : Math.min(q, m.Vd); rev = shop * m.wh + (q - shop) * m.wh * Math.max(0, xr - 0.1); if (lic || ps.lic) rev *= 1 - ROY; }
-    else { const xs = (S._xs && S._xs[it.key]) || 0; rev = q * S.price[it.key] * xmF(it.key) / mpM(it.key) * Math.min(0.95, xr * ((S.rivals || []).length ? 1.12 : 1)) / (1 + EXP_CONG * (q + xs) / fgnDem(it.key)); }   // même formule que l'export réel, congestion comprise
+    else { const xs = (S._xs && S._xs[it.key]) || 0; rev = q * S.price[it.key] * Math.min(1, pxAfter(it.key, 0, q)) * xmF(it.key) / mpM(it.key) * Math.min(0.95, xr * ((S.rivals || []).length ? 1.12 : 1)) / (1 + EXP_CONG * (q + xs) / fgnDem(it.key)); }   // même formule que l'export réel, congestion comprise
     const tra = q / (isP ? artK(it.key) : 1) * TRANS * (c.haul || 0) * (c.linked === false ? 1.5 : 1) * (c.piped ? 0.2 : 1) / deptMult(c).stock * TM.transport * cpi();   // même transport que le calcul quotidien
     out.push({ key: it.key, it, day: rev - cyc * mat - fix - tra, mat, src, q, shop, noShop, lic, cyc });
   });
@@ -14751,7 +14759,7 @@ function renderBuilding(force) {
   </div>`}
   ${firmCard(c)}
   <div class="actions"><button class="btn sec" data-act="bull">${bullQ === c && performance.now() < bullT ? 'Confirmer : définitif, rien n\'est remboursé' : 'Démolir'}</button></div>`;
-  const shop = isShopV(c), foto = !shop && bTab === 'int' && !!BINT[c.t]; el('bview').classList.toggle('shop', shop); el('bview').classList.toggle('photo', foto); bintSet(shop || foto ? c.t : '', T.name); solDash(foto && c.t === 'solar' ? c : null);
+  const shop = isShopV(c), foto = !shop && bTab === 'int' && !!BINT[c.t]; el('bview').classList.toggle('shop', shop); el('bview').classList.toggle('photo', foto); el('bview').classList.toggle('mine', !!mqOn(c)); bintSet(shop || foto ? c.t : '', T.name); solDash(foto && c.t === 'solar' ? c : null);
   const tabHtml = bTab === 'int' ? htmlInt : bTab === 'pu' ? purTab(c) : bTab === 'wh' ? whTab(c) : bTab === 'lg' ? lgTab(c) : bTab === 'st' ? stTab(c) : bTab === 'ad' ? adTab(c) : bTab === 'ex' ? exTab(c) : finTab(c, bTab);
   // magasin : grille des emplacements et panneau d'action TOUT EN HAUT, indicateurs, puis les onglets repliés dans « Détails du magasin »
   const html = shop ? shopTop(c) + kpiHtml + shopDetails(c, shopDet ? tabHtml : '') : tabHtml;
