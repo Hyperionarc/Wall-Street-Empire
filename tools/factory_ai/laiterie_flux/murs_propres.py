@@ -50,6 +50,6 @@ def principal():
         deh, car = zones(k); g1 = D.mean(2, keepdims=True); beton = (g1 + (D - g1) * .35) * np.array([1.05, 1.04, 1.02]) + G * .5; a = grand(deh & ~mur, P.size, 1.5); R = R * (1 - a) + beton * a; a = grand(car, P.size, 6); R = R * (1 - a) + D * 1.05 * a
     a = grand(mur, P.size, 1.2); R = R * (1 - a) + (D * 1.04 + G * .3) * a
     f = ND.zoom(fl, (P.height / h, P.width / w), order=0); f = ND.binary_dilation(f, iterations=3); v = (~f).astype(np.float32); pois = ND.gaussian_filter(v, 14); base = np.dstack([ND.gaussian_filter(R[..., c] * v, 14) / np.maximum(pois, 1e-3) for c in range(3)])
-    fin = R - np.dstack([ND.gaussian_filter(R[..., c], 6) for c in range(3)]); fin = np.where(f[..., None], np.roll(fin, 90, 1), 0).clip(-14, 14); a = ND.gaussian_filter(f.astype(np.float32), 1.5)[..., None]; R = R * (1 - a) + (base + fin) * a
+    fin = R - np.dstack([ND.gaussian_filter(R[..., c], 6) for c in range(3)]); fin = np.where(f[..., None], np.roll(fin, 90, 1), 0).clip(-14, 14) * (1 - (grand(ND.binary_dilation(zones(k)[1], iterations=60), P.size, 3) if k == 'int' else 0)); a = ND.gaussian_filter(f.astype(np.float32), 1.5)[..., None]; R = R * (1 - a) + (base + fin) * a
     R = Image.fromarray(R.clip(0, 255).astype(np.uint8)); R.putalpha(al); R.save(s)
 if __name__ == '__main__': principal()
