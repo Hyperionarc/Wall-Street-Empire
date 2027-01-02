@@ -531,6 +531,7 @@ body:not(.cmp) #flyout{padding-left:calc(var(--rail-cur) + 12px)}body:not(.cmp) 
 .rkbar{display:block;height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:3px}.rkbar i{display:block;height:100%}
 .rkup{color:var(--green)}.rkdn{color:var(--red)}.rkspark{vertical-align:middle}
 .objbar .orank .orkb{min-height:22px;padding:1px 8px;font-size:10.5px;margin-left:auto}
+@media (pointer:coarse){#bview .btn,#bview select,#panel .btn,#cview .btn,#pview .btn,#bcard .btn,#tinfo .btn{min-height:40px!important}#bview input[type=range],#panel input[type=range],#pview input[type=range]{min-height:32px}}
 @media (pointer:coarse){.objbar .orank .orkb{display:none}}   /* écran tactile : Menu > Classements (cible de 44 px) plutôt qu'un petit bouton dans le bandeau */
 @media (max-width:560px){.rkt td+td,.rkt th+th{padding-left:9px}.rkctl{grid-template-columns:repeat(2,minmax(0,1fr))}.rkt td:first-child,.rkt th:first-child{min-width:104px;max-width:128px}#rkTabs .btn{min-height:40px}.rkcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .fgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.fgrid>*{min-width:0}
@@ -2885,7 +2886,7 @@ const OPT_NRIV = [0, 2, 3, 5, 7],   /* passe 80 : « Très élevé » = 7 concur
 const RIV_EXTRA = [['Titan Works', '#9be05a', 'industriel'], ['Skyline Estates', '#ffd23f', 'promoteur'], ['Harvest Union', '#4fd1c5', 'agriculteur'], ['Helix Systems', '#e0a0ff', 'innovateur'], ['Pacific Stores', '#c8d46a', null]];
 const rivK = r => r ? (r.caste || (r.sty && RIV_CASTE[r.sty] ? r.sty : null)) : null;   // métier d'un rival : sa caste, sinon le style d'un siège supplémentaire
 function optHTML() {
-  return '<h3>PARAMÈTRES DE LA PARTIE</h3><div class="tcard"><small>Réglables à tout moment. Plus les IA sont fortes, plus le marché est disputé.</small>' + difRowHTML() + Object.keys(OPT_LBL).map(k => `<div style="margin-top:8px"><small>${OPT_LBL[k]}</small><div class="seg2" style="flex-wrap:wrap">${OPT_LV.map((l, i) => `<button class="btn ${((S.opt && S.opt[k] !== undefined) ? S.opt[k] : OPT_DEF[k]) === i ? '' : 'sec'}" data-opt="${k}:${i}" style="min-height:28px;padding:3px 8px;font-size:11px">${l}${k === 'n' ? ' · ' + OPT_NRIV[i] : ''}</button>`).join('')}</div></div>`).join('') + `<div style="margin-top:8px"><small>Présentation cinéma des nouveaux produits</small><div class="seg2" style="flex-wrap:wrap">${[[1, 'Afficher'], [0, 'Ne plus afficher']].map(o => `<button class="btn ${(cineOpt() ? 1 : 0) === o[0] ? '' : 'sec'}" data-cine="${o[0]}" style="min-height:28px;padding:3px 8px;font-size:11px">${o[1]}</button>`).join('')}</div></div></div>`;
+  return '<h3>PARAMÈTRES DE LA PARTIE</h3><div class="tcard"><small>' + (isTimed() ? 'Partie chronométrée : les concurrents, leur niveau et les ressources sont fixés au départ, pour que le classement reste juste.' : 'Réglables à tout moment. Plus les IA sont fortes, plus le marché est disputé.') + '</small>' + (isTimed() ? '' : difRowHTML()) + (isTimed() ? [] : Object.keys(OPT_LBL)).map(k => `<div style="margin-top:8px"><small>${OPT_LBL[k]}</small><div class="seg2" style="flex-wrap:wrap">${OPT_LV.map((l, i) => `<button class="btn ${((S.opt && S.opt[k] !== undefined) ? S.opt[k] : OPT_DEF[k]) === i ? '' : 'sec'}" data-opt="${k}:${i}" style="min-height:28px;padding:3px 8px;font-size:11px">${l}${k === 'n' ? ' · ' + OPT_NRIV[i] : ''}</button>`).join('')}</div></div>`).join('') + `<div style="margin-top:8px"><small>Présentation cinéma des nouveaux produits</small><div class="seg2" style="flex-wrap:wrap">${[[1, 'Afficher'], [0, 'Ne plus afficher']].map(o => `<button class="btn ${(cineOpt() ? 1 : 0) === o[0] ? '' : 'sec'}" data-cine="${o[0]}" style="min-height:28px;padding:3px 8px;font-size:11px">${o[1]}</button>`).join('')}</div></div></div>`;
 }
 // passe 87 : un rival agriculteur qui a déjà ses fermes les agrandit (cases voisines libres de même culture, 8 au plus par décision ; parcours déterministe, sans tirage)
 function growNpcFarm(owner) {
@@ -6484,7 +6485,7 @@ function entSan(d) {
 }
 const premOn = () => !!(S && S.ent && S.ent.prem);
 const DIA = '◆';
-function entPrem(on) { const E = entS(); E.prem = on ? 1 : 0; if (on && !E.giftD) { E.giftD = 1; E.dia += 300; } say(on ? `Premium SIMULÉ activé (aucun paiement réel) : le COO peut être recruté et tu reçois 300 Diamants de démonstration.` : 'Premium simulé désactivé : le COO est mis en pause, le pilotage manuel reste complet et gratuit.', 'info'); updateHUD(); saveSoon(); }
+function entPrem(on) { const E = entS(); E.prem = on ? 1 : 0; if (on && !E.giftD && !isTimed()) { E.giftD = 1; E.dia += 300; } say(on ? `Premium SIMULÉ activé (aucun paiement réel) : le COO peut être recruté et tu reçois 300 Diamants de démonstration.` : 'Premium simulé désactivé : le COO est mis en pause, le pilotage manuel reste complet et gratuit.', 'info'); updateHUD(); saveSoon(); }
 function entDia(n) { const E = entS(); E.dia += n; say(`+${n} Diamants (monnaie SIMULÉE, démonstration) : tu en as ${fmt(E.dia)}.`, 'info'); updateHUD(); saveSoon(); }
 
 // ---- paliers (chantiers)
@@ -6752,7 +6753,7 @@ function entCardHTML() {
   const E = entS();
   return `<h3>PREMIUM ET DIAMANTS (SIMULÉS)</h3><p class="note">Démonstration : aucun paiement réel n'est branché. Le premium simulé permet de recruter un COO qui délègue la supply chain ; les Diamants simulés accélèrent un chantier de palier (jamais obligatoire, plafonné à la moitié du chantier en Round). Les badges de maîtrise rapportent des Diamants gratuitement.</p>
   <div class="kpis" style="grid-template-columns:repeat(2,1fr)"><div><small>Premium</small><b>${E.prem ? 'activé (simulé)' : 'non'}</b></div><div><small>Diamants</small><b>${DIA} ${fmt(E.dia)}</b></div></div>
-  <div class="actions"><button class="btn ${E.prem ? 'sec' : ''}" data-p74="prem">${E.prem ? 'Désactiver Premium (simulé)' : 'Activer Premium (simulé)'}</button><button class="btn sec" data-p74="dia">+100 Diamants (simulé)</button></div>`;
+  <div class="actions"><button class="btn ${E.prem ? 'sec' : ''}" data-p74="prem">${E.prem ? 'Désactiver Premium (simulé)' : 'Activer Premium (simulé)'}</button>${isTimed() ? '' : '<button class="btn sec" data-p74="dia">+100 Diamants (simulé)</button>'}</div>`;
 }
 function p74Render() {
   const put = (id, fn) => { const b = el(id); if (!b) return; const sec = b.closest('section'); if (sec && sec.hidden) return; const h = fn(); if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; } };   // calcul seulement pour une section visible
@@ -6760,7 +6761,7 @@ function p74Render() {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-p74]'); if (!b || !S) return; const a = b.dataset.p74;
-  if (a === 'prem') entPrem(!premOn()); else if (a === 'dia') entDia(100); else if (a.indexOf('coo:') === 0) cooSet(+a.slice(4));
+  if (a === 'prem') entPrem(!premOn()); else if (a === 'dia') { if (!isTimed()) entDia(100); } else if (a.indexOf('coo:') === 0) cooSet(+a.slice(4));
   else if (a === 'coopx') { const C = entS().coo; C.px = C.px ? 0 : 1; if (!C.px && C.pxSet && S.pol) { S.pol.px = 'man'; C.pxSet = 0; } updateHUD(); saveSoon(); }
   else if (a === 'cooapply') cooApply(); else if (a === 'rkscm') openRank('scm');
   else if (a.indexOf('open:') === 0) { const [x, y] = a.slice(5).split(',').map(Number); setPanel(false); openBuilding(x, y); }
@@ -8956,7 +8957,8 @@ function planBase(c) { const rec = recOf(c); return unitsBase(c) * (rec ? rec.qt
 function robotRoi(c, rk, i) {   // gain quotidien (marge brute + salaires économisés) et retour sur investissement d'un robot posé en case i
   const e1 = planEvalC(c), e2 = planPreview(c, 'robot', i, rk), rec = recOf(c); if (!rec || !(e2.flow > e1.flow - 1e-9)) return { gain: 0, roi: null, dq: 0 };
   const b = planBase(c), unitIn = Object.keys(rec.in).reduce((a, g) => a + rec.in[g] * gPrice(g), 0) / Math.max(1e-9, rec.qty), mg = Math.max(0, gPrice(rec.out) - unitIn);
-  const gain = b * (e2.flow - e1.flow) * mg + (c.wages || 0) * (e1.jw > 0 ? 1 - e2.jw / e1.jw : 0) * 1;
+  let over = false; try { const v = facBook(c); over = !!(v && v.isP && v.ready && v.st === 'over'); } catch (e) { /* carnet indisponible */ }   // usine qui produit déjà plus que la demande : la cadence en plus ne rapporte rien, seuls les salaires comptent
+  const gain = (over ? 0 : b * (e2.flow - e1.flow) * mg) + (c.wages || 0) * (e1.jw > 0 ? 1 - e2.jw / e1.jw : 0) * 1;
   return { gain, roi: gain > 0 ? robotPrice(rk) / gain : null, dq: e2.flow - e1.flow };
 }
 function planAdd(c, i, k, rk) {
@@ -11789,7 +11791,7 @@ function renderGoals() {
   const sk = Object.keys(SKILLS).map(k => { const l = skillOf(k), cost = skillCost(l); return `<div class="tcard"><b>${SKILLS[k].n} <span class="pip" style="color:var(--gold)">${'●'.repeat(l)}${'○'.repeat(SKILL_MAX - l)}</span></b><small>${SKILLS[k].d}</small>${l < SKILL_MAX ? `<button class="btn" data-skill="${k}" ${(S.kp || 0) >= cost ? '' : 'disabled'}>Améliorer · ${cost} point${cost > 1 ? 's' : ''}</button>` : '<small>Maîtrise maximale</small>'}</div>`; }).join('');
   const h = scnListHTML() + `<h3>OBJECTIF</h3><div class="tcard ${S.goalDone === 'win' ? 'done' : ''}"><b>${isTimed() ? modeName() : G.n}${S.goalDone === 'win' ? ' · victoire ✓' : S.goalDone === 'lose' ? ' · échec' : ''}</b><small>${isTimed() ? 'Atteins ' + fmtV(modeTarget()) + ' de valorisation avant la fin du temps. Il reste ' + Math.max(0, Math.ceil(daysToMin(modeDays() - S.day))) + ' min à vitesse normale.' : G.d}</small>${isTimed() ? '' : prog}</div>${isTimed() ? '' : `<div class="seg2" style="margin:6px 0;flex-wrap:wrap">${sel}</div>`}
     ${optHTML()}
-    ${resHTML()}
+    ${isTimed() ? '' : resHTML()}
     <h3>SOUS-OBJECTIF</h3>${subHTML()}
     <h3>DOMINATION DES MARCHÉS</h3>${domHTML()}
     ${antiHTML()}
@@ -11801,8 +11803,8 @@ function renderGoals() {
 }
 el('goals').addEventListener('click', e => {
   const cb = e.target.closest('[data-cine]'); if (cb) { cineSetOpt(cb.dataset.cine === '1'); renderGoals(); return; }
-  const ob = e.target.closest('[data-opt]'); if (ob) { const [k, v] = ob.dataset.opt.split(':'); S.opt = S.opt || {}; S.opt[k] = +v; if (k === 'n') syncRivals(); renderGoals(); save(); return; }
-  const ub = e.target.closest('[data-unl]'); if (ub) { X11().unl = ub.dataset.unl === '1'; renderGoals(); save(); return; }
+  const ob = e.target.closest('[data-opt]'); if (ob) { if (isTimed()) return; const [k, v] = ob.dataset.opt.split(':'); S.opt = S.opt || {}; S.opt[k] = +v; if (k === 'n') syncRivals(); renderGoals(); save(); return; }
+  const ub = e.target.closest('[data-unl]'); if (ub) { if (isTimed()) return; X11().unl = ub.dataset.unl === '1'; renderGoals(); save(); return; }
   const db = e.target.closest('[data-dom]'); if (db) { X11().obj = X11().obj || {}; X11().obj.arg = db.dataset.dom; S.streak = 0; renderGoals(); save(); return; }
   const mb = e.target.closest('[data-omult]'); if (mb) { setObjective(S.goal, +mb.dataset.omult); S.goalDone = null; renderGoals(); save(); return; }
   const tb = e.target.closest('[data-train]'); if (tb && !tb.disabled) { const r = tb.dataset.train, p = (S.cx || {})[r]; if (p && (S.kp || 0) >= 1) { S.kp--; p.exp[XROLE[r].dom] = Math.min(100, p.exp[XROLE[r].dom] + 6); TM = techMults(); say(`${p.name} se forme : expertise ${Math.round(p.exp[XROLE[r].dom])}.`, 'good'); renderGoals(); updateHUD(); save(); } return; }
@@ -13488,6 +13490,10 @@ function b2bRoom(c, pk, q) {   // ce que les commerces de la ville prendraient e
   let f = 1; try { f = sellForceOf(c, 0); } catch (e) { f = 1; }
   return clamp(pkDem(pk) * npc * Math.min(0.9, B2B_MAX * f * clamp(Math.pow(Math.max(1e-6, stdPrice(pk)) / Math.max(1e-6, prodPrice(pk)), 6), 0, 2.25) * clamp(Math.sqrt(sh ? sh.rA : 1), 0.6, 1.25)) * (1 - bshCut(pk)) - (ps.b2b || 0), 0, q);
 }
+function localRoom(g, q) {   // ce que les industries de la ville achèteraient en plus à cette usine, au cours du jour (même partage que stepLocalMarket)
+  const m = S._lm && S._lm[g]; if (!m || !LOCAL_D[g] || !(q > 0)) return 0; const cap = (S.npcSup && S.npcSup[g] && S.npcSup[g].cap) || 0, sold = (S.locSold && S.locSold[g]) || 0, mine = sold + q;
+  return clamp(m.D * (cap > 0 ? mine / (mine + cap) : 1) - sold, 0, q);
+}
 function facReco(c) {
   const lv = FLEVEL[c.t]; if (!lv) return [];
   const ck = [c.x, c.y, c.t, c.prod, S.day, c.lvl, c.crew].join('|'); if (frC && frC.ck === ck && frC.cash >= S.cash * 0.8 && frC.cash <= S.cash * 1.25) return frC.a;
@@ -13506,7 +13512,7 @@ function facReco(c) {
     let mat = 0; const src = gs.map(g => { const b = facBuyPx(F, g, cyc * it.inp[g]); mat += it.inp[g] * b.px * Math.max(1, pxAfter(g, cyc * it.inp[g], 0)); return { g, own: !!b.own, px: b.px, from: b.from }; });
     let rev, shop = 0, b2 = 0, noShop = false;
     if (isP) { const m = mkSim(it.key, 'make'); noShop = m.noShop; shop = noShop ? 0 : Math.min(q, m.Vd); b2 = b2bRoom(c, it.key, q - shop); rev = shop * m.wh + b2 * prodPrice(it.key) + (q - shop - b2) * m.wh * Math.max(0, xr - 0.1); if (lic || ps.lic) rev *= 1 - ROY; }
-    else { const xs = (S._xs && S._xs[it.key]) || 0; rev = q * S.price[it.key] * Math.min(1, pxAfter(it.key, 0, q)) * xmF(it.key) / mpM(it.key) * Math.min(0.95, xr * ((S.rivals || []).length ? 1.12 : 1)) / (1 + EXP_CONG * (q + xs) / fgnDem(it.key)); }   // même formule que l'export réel, congestion comprise
+    else { const xs = (S._xs && S._xs[it.key]) || 0, lq = localRoom(it.key, q), pa = S.price[it.key] * Math.min(1, pxAfter(it.key, 0, q)); rev = lq * pa * 0.97 + (q - lq) * pa * xmF(it.key) / mpM(it.key) * Math.min(0.95, xr * ((S.rivals || []).length ? 1.12 : 1)) / (1 + EXP_CONG * (q - lq + xs) / fgnDem(it.key)); }   // les industries de la ville d'abord (au cours), le reste à l'export : mêmes formules que le calcul quotidien
     const tra = q / (isP ? artK(it.key) : 1) * TRANS * (c.haul || 0) * (c.linked === false ? 1.5 : 1) * (c.piped ? 0.2 : 1) / deptMult(c).stock * TM.transport * cpi();   // même transport que le calcul quotidien
     out.push({ key: it.key, it, day: rev - cyc * mat - fix - tra, mat, src, q, shop, b2, noShop, lic, cyc });
   });
@@ -17472,7 +17478,7 @@ function planCard(c) {
     <div class="plgrid" style="grid-template-columns:repeat(3,1fr)">${grp(9, 12)}</div>
     <div class="plflow">${fl('Achat /j', cap.buy, 'buy')}${fl('Stock /j', cap.stock, 'stock')}${fl('Machines /j', cap.make, 'make')}${fl('Vente /j', cap.sell, 'sell')}</div>
     ${summ}
-    <div class="seg2" style="margin-top:6px"><button class="btn" data-act="planauto">${(() => { const k = planNext(c); return k ? 'Ajouter ce qui manque : ' + PLAN_U[k].n.toLowerCase() + unitLbl(c, k) : 'Rien à ajouter : il manque du personnel'; })()}</button></div>
+    <div class="seg2" style="margin-top:6px"><button class="btn" data-act="planauto" ${(() => { const v = facBook(c); return v && v.isP && v.ready && v.st === 'over' ? 'disabled' : ''; })()}>${(() => { const k = planNext(c), v = facBook(c); return v && v.isP && v.ready && v.st === 'over' ? 'Rien à ajouter : tu produis déjà plus que la demande' : k ? 'Ajouter ce qui manque : ' + PLAN_U[k].n.toLowerCase() + unitLbl(c, k) : 'Rien à ajouter : il manque du personnel'; })()}</button></div>
     <small class="note">Chaque unité emploie du personnel (${Math.round(planEvalC(c).jw * 100)} % de l'effectif de base) et s'ajoute à l'entretien.</small></div>`;
 }
 function planAct(a, c) {   // actions de l'éditeur ; renvoie true si traité
@@ -18403,7 +18409,7 @@ function carnetHTML(c) {   // panneau du BUREAU : marché, offre, écart, stock,
     <div class="cbc"><b>Conseil</b><span>${v.tip.t}</span>${v.tip.a ? `<button class="btn sec" data-act="${v.tip.a}">${v.tip.l}</button>` : ''}</div>
     ${v.exp > 0.01 ? row('Surplus exporté', pj(v.exp), 'neg') + row('Marge perdue à l\'export', '−' + money(v.xLoss) + ' /j', 'neg') + (v.xPct != null ? '<small>Vendu à l\'étranger, le surplus rapporte ' + Math.round(v.xPct * 100) + ' % du prix local.</small>' : '') : ''}
     <h5>STOCK ET VENTES</h5>${row('Ventes réelles', pj(v.sold + v.wh))}${row('Stock', fmt(Math.round(v.stock)) + ' u · ' + Math.round(v.fill * 100) + ' % ' + v.capL)}${row('Autonomie', days)}
-    <h5>PRIX ET MARGE</h5>${row('Ton prix', money(v.price))}${row(v.refL, money(v.ref))}${v.mp ? row('Pouvoir de marché', '×' + v.mp.m.toFixed(2).replace('.', ',') + ' · ' + (v.mp.k < 0.5 ? 'seul' : (Math.round(v.mp.k * 10) / 10 + ' conc.').replace('.', ','))) + '<small class="cmp">' + mpTxt(v.mp) + '</small>' + (v.isP && PRODUCTS[c.prod] && monoInfo(c.prod) && !monoInfo(c.prod).open ? '<small class="cmp mono">' + monoTxt(c.prod) + '</small>' : '') : ''}${v.rivPx ? row('Prix moyen des rivaux', '≈ ' + money(v.rivPx)) : ''}${row('Marge matière', (v.mg >= 0 ? '' : '−') + money(Math.abs(v.mg)) + ' /u', v.mg >= 0 ? 'pos' : 'neg')}
+    <h5>PRIX ET MARGE</h5>${row('Ton prix', moneyU(v.price))}${row(v.refL, moneyU(v.ref))}${v.mp ? row('Pouvoir de marché', '×' + v.mp.m.toFixed(2).replace('.', ',') + ' · ' + (v.mp.k < 0.5 ? 'seul' : (Math.round(v.mp.k * 10) / 10 + ' conc.').replace('.', ','))) + '<small class="cmp">' + mpTxt(v.mp) + '</small>' + (v.isP && PRODUCTS[c.prod] && monoInfo(c.prod) && !monoInfo(c.prod).open ? '<small class="cmp mono">' + monoTxt(c.prod) + '</small>' : '') : ''}${v.rivPx ? row('Prix moyen des rivaux', '≈ ' + moneyU(v.rivPx)) : ''}${row('Marge matière', (v.mg >= 0 ? '' : '−') + moneyU(Math.abs(v.mg)) + ' /u', v.mg >= 0 ? 'pos' : 'neg')}
     <h5>CE QUI BLOQUE</h5><small class="cbl" style="color:${v.limSev === 'ok' ? '#7fe3a0' : v.limSev === 'bad' ? '#ff8a8e' : '#ffcf8a'}">${v.limT}</small></div>`;
 }
 const planOfficeHit = (sc, px, py) => { if (!sc || !sc.top || !sc.unp) return false; const q = sc.unp(px, py); return !!q && q[0] >= 12.8 && q[0] <= 22.2 && q[1] >= 15 && q[1] <= 21.2; };   // local bureau vitré (FG.off) au sol
@@ -18663,7 +18669,7 @@ function planTopCards(og, sc, c, I, M, ls, VW, VH) {
   banner('ACHATS', M(7.0, 14.4, 0), '#3fd8ff', pl.slice(6, 9).filter(Boolean).length + ' ligne' + (pl.slice(6, 9).filter(Boolean).length > 1 ? 's' : ''));
   { const am = avg(mkI) || [17.9, 9.5]; banner('FABRICATION', M(am[0], am[1] + 0.4, 92), '#46d39a', fqp(I.st.real) + ' /j · ' + mkI.length + ' unité' + (mkI.length > 1 ? 's' : '')); }
   { const sa = avg(stkI) || [FG_SLOTS[0].c[0], FG_SLOTS[0].c[1]]; banner('STOCKAGE', M(sa[0], sa[1] - 0.2, 92), '#b78cff', !stkI.length ? 'aucun rack' : B && isFinite(B.days) ? fmtJ(B.days) + ' de ventes en stock' : B ? fmt(Math.round(B.stock)) + ' u en stock' : 'vide'); }
-  banner('VENTE', M(25.7, 21.2, 0), '#ffb347', pl.slice(9, 12).filter(Boolean).length + ' quai' + (pl.slice(9, 12).filter(Boolean).length > 1 ? 'x' : ''));
+  banner('VENTE', M(25.7, 21.2, 0), '#ffb347', pl.slice(9, 12).filter(Boolean).length + ' quai' + (pl.slice(9, 12).filter(Boolean).length > 1 ? 's' : ''));
   banner('BUREAU', M(14.6, 20.8, 6), '#8fa3ff', rec.out ? 'clic : carnet de commandes' : bEmp(c));
   // cartes de KPI
   const g0 = I.ins[0];
@@ -18809,6 +18815,11 @@ el('bsw').addEventListener('wheel', e => { if (!planIs()) return; e.preventDefau
 ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(t => el('bview').addEventListener(t, () => { imm.idle = 0; }, { passive: true }));
 window.addEventListener('resize', () => { if (planIs() && !el('bview').hidden) { const c = bsel && cell(bsel.x, bsel.y); if (c) sceneReset(c); } });
 ['click', 'dblclick'].forEach(t => el('bview').addEventListener(t, e => { if (e.isTrusted && performance.now() - (imm.t0 || -1e9) < 600) { e.stopPropagation(); e.preventDefault(); } }, true));   // double-clic sur l'usine dans la ville : le second clic ne doit rien acheter dans la salle qui vient de s'ouvrir
+// Double appui : si un panneau vient de s'ouvrir sous le doigt, le second appui au même endroit ne déclenche pas son bouton (aucun achat sans avoir pu lire le prix)
+{ let lc = null; const ky = e => { const b = e.target.closest ? e.target.closest('button,a,input,select,[data-act]') : null; return b ? b.tagName + '#' + b.id + JSON.stringify(b.dataset) : 'fond'; };
+  document.addEventListener('click', e => { if (!e.isTrusted || !e.detail && !e.pointerType) return; const n = { t: performance.now(), x: e.clientX, y: e.clientY, k: ky(e) };
+    if (lc && n.t - lc.t < 600 && Math.hypot(n.x - lc.x, n.y - lc.y) < 30 && n.k !== lc.k && n.k !== 'fond') { e.stopImmediatePropagation(); e.preventDefault(); return; }
+    lc = n; }, true); }
 el('bscene').addEventListener('click', e => {
   if (!scene || scene.kind !== 'plan' || !bsel) return; const c = cell(bsel.x, bsel.y); if (!c) return; imm.idle = 0;
   { const tp = el('btip'); if (tp) tp.hidden = true; }
@@ -19065,7 +19076,7 @@ function doorNext(c, k) { const pl = planOf(c), r = k === 'buy' ? [6, 7, 8] : [9
 function doorAdd(c, k) { const d = doorNext(c, k); if (!d) return false; if (!slotOpen(c, d.i)) return planUnlock(c, d.i); return planAdd(c, d.i, k); }
 function doorHTML(c, k) {
   const e = planEvalC(c), n = e.n[k], d = doorNext(c, k), sell = k === 'sell', p2 = planEvalAdd(c, k, d), up = p2 && p2.flow > e.flow * 1.005;
-  const g0 = lineK2(n, e.mk), g1 = lineK2(n + 1, e.mk), eff = !d ? '' : up ? `l'usine sort ${Math.round(100 * (p2.flow / e.flow - 1))} % de plus` : sell ? (g1 <= g0 + 0.005 ? 'ne change rien : ajoute d\'abord une machine' : sellTxt(c, g0, g1)) : (g1 > g0 + 0.005 ? buyTxt(c, g0, g1, d) : 'ne change rien : ajoute d\'abord une machine');
+  const g0 = lineK2(n, e.mk), g1 = lineK2(n + 1, e.mk), eff = !d ? '' : up ? `l'usine sort ${Math.round(100 * (p2.flow / e.flow - 1))} % de plus` : sell ? (g1 <= g0 + 0.005 ? 'ne change rien : ajoute d\'abord une machine' : sellTxt(c, g0, g1)) : (g1 > g0 + 0.005 ? buyTxt(c, g0, g1, d) : (e.lim === 'pl_buy' && p2 ? 'seule, elle ne suffit pas : ensuite, ' + (PL_LIM_TXT[p2.lim] || 'une autre étape limite') : 'ne change rien : ajoute d\'abord une machine'));
   return `<div class="dkrow"><span><b>${sell ? 'Quais de vente' : 'Lignes d\'achat'} : ${n} sur 3</b><small>${sell ? 'Un quai, ce sont des camions et un commercial de plus.' : 'Plus d\'acheteurs : ils achètent au bon moment, moins cher.'}</small></span>${d ? `<span><button class="btn" data-act="plantile:+${k}" ${S.cash >= d.cost ? '' : 'disabled'}>Ajouter · ${kS(d.cost)}</button><small>${S.cash >= d.cost ? eff : 'il te manque ' + kS(d.cost - S.cash)}</small></span>` : '<small>au maximum</small>'}</div>`;
 }
 function buyTxt(c, g0, g1, d) {   // économie de matières moins les salaires et l'entretien de la ligne, par mois
@@ -19702,7 +19713,7 @@ function shopPanel(c) {
   const card = x => { const cls = x.mk ? PRODUCTS[x.key].cls : x.gen ? x.key.slice(2) : PRODUCTS[x.key].cls, act = x.mk ? `mkput:${i}:${x.key}` : `put:${i}:${x.key}`;
     const sup = x.mk ? `<select data-spo="${x.key}" aria-label="Fournisseur de ${x.name}">${x.offs.map(o => `<option value="${o.id}" ${shopSpo[x.key] === o.id ? 'selected' : ''}>${o.name} · ${f2s(o.total)} $ livré · délai ${o.delay} j</option>`).join('')}</select>`
       : x.gen ? `<select data-src="${cls}" aria-label="Fournisseur de ${x.name}"><option value="auto">Fournisseur : automatique</option>${supCards(c, cls).map(s => `<option value="${s.id}" ${((c.src && c.src[cls]) || 'auto') === s.id ? 'selected' : ''}>${s.name} · ${f2s(s.o.total)} $ livré</option>`).join('')}</select>` : `<small class="shsup">Fournisseur : ta propre production</small>`;
-    return `<div class="shc${x.key === placedHere ? ' on' : ''}"><button class="shcb" data-act="${act}"${x.key === placedHere ? ' disabled' : ''}><span class="sth">${slotThumb(x.key)}</span><span class="shi"><b>${x.name}</b><small>${x.mk ? (x.offs[0] && x.offs[0].kind === 'port' ? 'Import par le port' : 'Réseau : ' + (x.offs[0] ? x.offs[0].name : 'grossistes')) : x.gen ? 'Marché local' : (mkSrc(x.key) === 'buy' ? 'Acheté au réseau' : 'Ta marque')}${x.at >= 0 ? ' · ' + (x.key === placedHere ? 'déjà ici' : 'en emplacement ' + (x.at + 1) + ' (échanger)') : ''}</small><span class="shk"><span>Achat livré<b>${f2s(x.buy)} $</b></span><span>Prix conseillé<b>${f2s(x.sug)} $</b></span></span></span></button>${sup}</div>`; };
+    return `<div class="shc${x.key === placedHere ? ' on' : ''}"><button class="shcb" data-act="${act}"${x.key === placedHere ? ' disabled' : ''}><span class="sth">${slotThumb(x.key)}</span><span class="shi"><b>${x.name}</b><small>${x.mk ? (x.offs[0] && x.offs[0].kind === 'port' ? 'Import par le port' : 'Réseau : ' + (x.offs[0] ? x.offs[0].name : 'grossistes')) : x.gen ? 'Marché local' : (mkSrc(x.key) === 'buy' ? 'Acheté au réseau' : 'Ta marque')}${x.at >= 0 ? ' · ' + (x.key === placedHere ? 'déjà ici' : 'en emplacement ' + (x.at + 1) + ' (échanger)') : ''}</small><span class="shk"><span>Achat livré<b>${f2s(x.buy)} $</b></span>${x.sug < x.buy ? `<span title="Les concurrents le vendent moins cher que ton prix d'achat">Vendu en ville<b class="neg">${f2s(x.sug)} $ · à perte</b></span>` : `<span>Prix conseillé<b>${f2s(x.sug)} $</b></span>`}</span></span></button>${sup}</div>`; };
   const why = `Rien d'autre à vendre ici : ${TYPES[c.t].name.toLowerCase()} ne vend que ${R0.fam ? 'sa famille (' + SPEC_FAM[R0.fam].n.toLowerCase() + ')' : R0.sells.map(s => GOODS[s].name.toLowerCase()).join(', ')}, déjà en rayon. Lance un produit de marque dans Produits${mkOn() ? '' : ' ou attends qu\'une société en propose'}.`;
   h += `<div class="shlist${it ? ' col' : ''}"><div class="shlh">${k ? 'Remplacer par' : 'Mettre en rayon'} : clique un produit, il est placé tout de suite</div>${free.length ? free.map(card).join('') : `<p class="note shwhy">${why}</p>`}${more > 0 || shAll ? `<button class="btn sec shmore" data-act="shall">${shAll ? '▾ Moins de produits' : '▸ Tous les produits de la ville (' + (free0.length) + ')'}</button>` : ''}${oth.length ? `<div class="shlh">Déjà en rayon (échanger les emplacements)</div>` + oth.map(card).join('') : ''}</div>`;
   if (it) h += `<button class="btn sec shpv" data-act="pvdet" aria-expanded="${pvOpen}">${pvOpen ? '▾' : '▸'} Fiche détaillée du produit (parts de marché, qualité, marque)</button>${pvOpen ? prodView(c, k, it) : ''}`;
@@ -19728,8 +19739,8 @@ function covOf(pk) { const ps = S.prod[pk], v = Math.max(ps._se || 0, ps.sold ||
 function deptBandHTML(c, pk) {
   const ps = S.prod[pk], n = Math.max(1, shelfKeys(c).length), A = artK(pk), bc = shopBuyCap(c) / n * A, sc = shopStkCap(c) / n * A, sold = (c.sales && c.sales[pk]) || 0, pot = Math.max(ps._se || 0, sold);
   const rc = c._lcI ? (c._lcI[PRODUCTS[pk].cls] || 0) / n * A : 0, q = ps._oq || 0, bar = (v, m) => `<span class="dbar"><i style="width:${Math.round(clamp(m > 0 ? v / m : 0, 0, 1) * 100)}%"></i></span>`;
-  const gl = !ps.buy ? '' : ps.stock < 1 && pot > 0.5 && q >= bc * 0.98 ? 'buy' : ps.stock >= sc * 0.95 && (ps._rup | 0) > 0 ? 'stock' : sold >= rc * 0.97 && ps.stock > pot ? 'sell' : '';
-  const blk = (k, nm, a, b, unit, act) => { const l = trLv(c, k), cst = trainCost(c, k); return `<div class="dblk${gl === k ? ' gl' : ''}"><span class="dbt"><b>${nm} ${'●'.repeat(l)}${'○'.repeat(3 - l)}</b><small>${fmt(Math.round(a))} sur ${fmt(Math.round(b))} ${unit}</small></span>${bar(a, b)}${cst ? `<button class="btn sec" data-act="train:${k}" ${S.cash >= cst ? '' : 'disabled'} title="${act} · ${money(cst)}">Former l'équipe · ${kS(cst)}</button>` : ''}</div>`; };
+  const gl = !ps.buy ? '' : ps.stock < 1 && pot > 0.5 && pot > q * 1.05 && q >= bc * 0.98 ? 'buy' : ps.stock >= sc * 0.95 && (ps._rup | 0) > 0 ? 'stock' : sold >= rc * 0.97 && ps.stock > pot ? 'sell' : '';
+  const blk = (k, nm, a, b, unit, act) => { const l = trLv(c, k), cst = trainCost(c, k); return `<div class="dblk${gl === k ? ' gl' : ''}"><span class="dbt"><b>${nm} ${'●'.repeat(l)}${'○'.repeat(3 - l)}</b><small>${fmt(Math.round(Math.min(a, b)))} sur ${fmt(Math.round(b))} ${unit}</small></span>${bar(a, b)}${cst ? `<button class="btn sec" data-act="train:${k}" ${S.cash >= cst ? '' : 'disabled'} title="${act} · ${money(cst)}">Former l'équipe · ${kS(cst)}</button>` : ''}</div>`; };
   const diag = gl === 'buy' ? 'Ce qui bloque : les achats ne suivent pas les ventes (forme l\'équipe Achats, ou prends un fournisseur plus proche).' : gl === 'stock' ? 'Ce qui bloque : la réserve est trop petite, elle se vide avant la livraison suivante (forme l\'équipe Réserve).' : gl === 'sell' ? 'Ce qui bloque : le rayon est trop petit alors que la réserve est pleine (forme l\'équipe Ventes).' : ps.stock < 1 && (pot > 0.5 || (ps.inb && ps.inb.length)) ? (ps.buy ? 'Rayon vide : ta première livraison arrive dans ' + Math.max(1, ((ps.inb && ps.inb[0] && ps.inb[0].at) || S.day + 1) - S.day) + ' j.' : 'Rupture : plus aucun fournisseur. Choisis-en un ci-dessous.') : 'Tout suit.';
   return `<div class="dband" title="Fournisseur → Achats → Stock → Vente (rayon) → client : chaque service a sa capacité, le plus faible fait la rupture">${blk('buy', 'Achats', q, bc, 'par jour', 'Capacité de commande +50 % par niveau')}${blk('stock', 'Réserve', ps.stock, sc, 'en stock', 'Capacité de réserve +50 % par niveau')}${blk('sell', 'Ventes', sold, Math.max(rc, sold), 'par jour', 'Capacité du rayon +25 % par niveau')}<small class="ddiag${gl ? ' neg' : ''}">${diag}</small></div>`;
 }
@@ -19988,6 +19999,7 @@ function finTab(c, tab) {
       ${row('Résultat d\'exploitation', ebit, cebit, 'tot')}
       ${row('Impôt sur les sociétés (' + Math.round(tx * 100) + ' %)', taxj, m[7], 'sub', 1)}
       ${row('Résultat net', net, cnet, 'tot')}</table>
+      ${(() => { const v = PLAN_DIM[c.t] && recOf(c) ? facBook(c) : null, q = v && v.cs; return q ? `<p class="fnote"><b class="${q.neg ? 'neg' : 'pos'}">Argent vraiment ${q.neg ? 'perdu' : 'gagné'} : ${q.neg ? '−' : '+'}${mj(Math.abs(q.cash))} par mois.</b> Le tableau ci-dessus compte toute la production au prix du marché, même ce qui n'est pas encore vendu ou part moins cher à l'étranger.</p>` : ''; })()}
       <div class="fcard"><h4>EBE mensualisé (×30), ${Math.min(40, (c.hist || []).length)} derniers jours</h4>${bars((c.hist || []).map(v => v * DM))}</div>
       <p class="fnote">Mêmes définitions que le tableau des secteurs et l'onglet Finances. ${prod ? 'La production est valorisée au prix du marché : elle n\'est encaissée que lorsqu\'elle est vendue (magasins, export). ' : ''}Les marchandises prises sur le stock local sont comptées au prix de gros (transfert interne, sans décaissement). L'amortissement répartit l'investissement sur ${DEP_DAYS} jours.</p>`;
   }
@@ -20007,7 +20019,13 @@ function finTab(c, tab) {
       <div class="fcard"><h4>Rentabilité</h4><div class="kv"><div><small>Rendement annuel</small><b class="${roi >= 0 ? 'pos' : 'neg'}">${roi > 9.99 ? '> 1 000' : roi < -9.99 ? '< −1 000' : Math.round(roi * 100)} %</b></div><div><small>Retour sur investissement</small><b>${pay == null ? 'jamais à ce rythme' : pay < 1 ? 'amorti' : Math.round(pay) + ' jours'}</b></div></div></div></div></div>
       <p class="fnote">Même résultat que le compte de résultat (EBE − impôt − amortissement). ${prod ? 'Ce résultat inclut les transferts internes au prix du marché : voir l\'onglet Flux de trésorerie pour la part réellement encaissée. ' : ''}L'actif égale le passif par construction.</p>`;
   }
-  const j = (c.profit || 0) - (c.taxB || 0), cumExp = cebitda - ctax, jInt = int - (c.inLoc || 0), cumInt = mInt - mLoc;
+  const cv = PLAN_DIM[c.t] && recOf(c) ? facBook(c) : null, cs = cv && cv.cs;
+  if (cs) return `<table class="fint"><tr><th>Flux de trésorerie</th><th>Par mois</th></tr>
+    <tr><td>Ventes dans tes magasins</td><td>${mj(cs.shop)}</td></tr><tr><td>Ventes en gros aux commerces de la ville</td><td>${mj(cs.wh)}</td></tr><tr><td>Ventes à l'étranger</td><td>${mj(cs.exp)}</td></tr>
+    <tr class="sub"><td>Matières achetées</td><td>−${mj(cs.imp)}</td></tr>${cs.loc > 0 ? `<tr class="sub"><td>Matières venant de tes propres sites</td><td>−${mj(cs.loc)}</td></tr>` : ''}<tr class="sub"><td>Salaires, entretien et transport</td><td>−${mj(cs.fix)}</td></tr>
+    <tr class="tot"><td>Ce que l'usine ${cs.neg ? 'perd' : 'gagne'} vraiment</td><td class="${cs.neg ? 'neg' : 'pos'}">${cs.neg ? '−' : '+'}${mj(Math.abs(cs.cash))}</td></tr></table>
+    <p class="fnote">Même chiffre que l'onglet Gérer et que le Bureau de l'usine. Avant impôt et hors prix de construction (${money(K)}).</p>`;
+  const j = (c.profit || 0) - (c.taxB || 0), cumExp = cebitda - ctax, jInt = T.ext ? 0 : int - (c.inLoc || 0), cumInt = T.ext ? 0 : mInt - mLoc;
   return `<table class="fint"><tr><th>Flux de trésorerie</th><th>Par mois</th><th>Cumul (${d} j)</th></tr>
     ${row('Flux d\'exploitation valorisé (EBE − impôt)', j, cumExp)}
     ${jInt || cumInt ? row(prod ? 'Production non encaissée − stock local consommé (interne)' : 'Stock local consommé (transfert interne, non décaissé)', jInt, cumInt, 'sub') : ''}
@@ -20016,7 +20034,7 @@ function finTab(c, tab) {
     ${row('Flux de financement (apport de capital)', 0, K, 'sub')}
     ${row('Variation de trésorerie du site', j - jInt, cumExp - cumInt, 'tot')}</table>
     <div class="fcard"><h4>EBE mensualisé (×30)</h4>${bars((c.hist || []).map(v => v * DM))}</div>
-    <p class="fnote">Les amortissements ne sont pas des flux. L'investissement initial et les améliorations sont financés par la trésorerie du groupe. Les usines et mines n'encaissent rien directement : leur production est vendue par les magasins et le port, dont les recettes figurent dans leurs propres flux.</p>`;
+    <p class="fnote">Les amortissements ne sont pas des flux. L'investissement initial et les améliorations sont financés par la trésorerie du groupe. ${T.ext ? 'La production du site est comptée au prix du marché : vendue au port ou livrée à tes usines.' : ''}</p>`;
 }
 /* ---------- Barre d'outils ---------- */
 const catsEl = $('#cats'), toolsEl = $('#tools');
@@ -26026,7 +26044,7 @@ function showModes() {
   const sc = [1, 2, 3, 4, 5].map(i => { const k = 's' + i, S0 = SCN[k], lock = i > 1 && !pr['s' + (i - 1)] && !location.search.includes('open'); return card(k, `${i}. ${S0.n}`, S0.d, lock ? `Verrouillé · termine d'abord le scénario ${i - 1} · ${S0.min} min` : `${S0.min} min · objectif ${fmtV(S0.tgt)}${pr[k] ? ' · terminé (' + fmt(pr[k]) + ' pts)' : ''}`, lock); }).join('');
   el('modesel').innerHTML = `<div class="mbox"><h2>NOUVELLE PARTIE</h2><p class="note">Choisis ton mode, puis ta caste. Les scénarios se débloquent l'un après l'autre ; le Round est la partie compétitive de 90 minutes, de 3 à 8 joueurs (toi et les IA).</p>
     <h4>Départ <small>(Round et Libre ; les scénarios gardent leur ville)</small></h4><div class="mdif" role="radiogroup" aria-label="Ville de départ">${[['moyenne', 'Ville de 100 000 habitants (recommandé)', 'une vraie économie dès le départ : immeubles de 3 à 7 étages au centre, quartiers de maisons, écoles, hôpital, grand centre commercial ; elle grandit avec toi'], ['zero', 'Bourg (défi, 600 habitants)', 'tout est à construire : la ville grandit avec tes entreprises'], ['petite', 'Petite ville', '≈ 12 000 habitants'], ['ville', 'Ville établie', 'la ville classique : ≈ 60 000 habitants, centre d\'affaires et grande région autour']].map(a => `<label><input type="radio" name="start" value="${a[0]}" ${startChoice === a[0] ? 'checked' : ''}> <b>${a[1]}</b> · ${a[2]}</label>`).join('')}</div>
-    <h4>Round compétitif</h4><div class="mdif" role="radiogroup" aria-label="Difficulté du Round"><label><input type="radio" name="dif" value="normal" ${roundEasy ? '' : 'checked'}> <b>Normal</b> · ${fmtV(ROUND_CASH.normal)} de départ pour chaque joueur</label><label><input type="radio" name="dif" value="easy" ${roundEasy ? 'checked' : ''}> <b>Facile</b> · ${fmtV(ROUND_CASH.easy)} de départ pour chaque joueur</label></div><label class="matopt">Niveau des IA <select id="lvsel" aria-label="Niveau de difficulté des IA">${DIF_LV.slice(1).map((L, i) => `<option value="${i + 1}" ${roundLv === i + 1 ? 'selected' : ''}>${i + 1} · ${L.n} (note ${difNote(i + 1)} %)</option>`).join('')}</select> <small>1-3 : IA prudentes ; 4 : Normal ; 5-8 : IA compétentes qui peuvent te dépasser et gagner le Round. Concurrence faible pendant la première demi-année à tous les niveaux.</small></label><label class="matopt">Joueurs <select id="nrsel" aria-label="Nombre de joueurs">${[[1, 3], [2, 4], [3, 6], [4, 8]].map(([ix, np]) => `<option value="${ix}" ${roundN === ix ? 'selected' : ''}>${np} joueurs${np === 6 ? ' (les 6 castes)' : np === 8 ? ' (les 6 castes + 2 sièges)' : ''}</option>`).join('')}</select></label><div class="mgrid">${card('round', 'Round · 1 Md$ en 90 min', MODE_INFO.round.d, 'classement, rachats majoritaires, écran de résultats', false)}<button class="mcard" data-mpopen="1"><b>Jouer à plusieurs</b><small>2 à 6 humains dans une salle, les IA tiennent les autres castes : même ville, même graine, classement commun en direct.</small><em>créer une salle ou rejoindre avec un code</em></button></div>
+    <h4>Round compétitif</h4><div class="mdif" role="radiogroup" aria-label="Difficulté du Round"><label><input type="radio" name="dif" value="normal" ${roundEasy ? '' : 'checked'}> <b>Normal</b> · ${fmtV(ROUND_CASH.normal)} de départ pour chaque joueur</label><label><input type="radio" name="dif" value="easy" ${roundEasy ? 'checked' : ''}> <b>Facile</b> · ${fmtV(ROUND_CASH.easy)} de départ pour chaque joueur</label></div><label class="matopt">Niveau des IA <select id="lvsel" aria-label="Niveau de difficulté des IA">${DIF_LV.slice(1).map((L, i) => `<option value="${i + 1}" ${roundLv === i + 1 ? 'selected' : ''}>${i + 1} · ${L.n} (note ${difNote(i + 1)} %)</option>`).join('')}</select> <small>1-3 : IA prudentes ; 4 : Normal ; 5-8 : IA compétentes qui peuvent te dépasser et gagner le Round. Concurrence faible pendant la première demi-année à tous les niveaux.</small></label><label class="matopt">Joueurs <select id="nrsel" aria-label="Nombre de joueurs">${[[1, 3], [2, 4], [3, 6], [4, 8]].map(([ix, np]) => `<option value="${ix}" ${roundN === ix ? 'selected' : ''}>${np} joueurs${np === 6 ? ' (les 6 castes)' : np === 8 ? ' (les 6 castes + 2 sièges)' : ''}</option>`).join('')}</select></label><div class="mgrid">${card('round', 'Round · 1 Md$ en 90 min', MODE_INFO.round.d, 'classement, rachats majoritaires, écran de résultats', false)}<button class="mcard" data-mpopen="1"><b>Jouer à plusieurs</b><small>2 à 8 joueurs dans une salle, les IA tiennent les autres castes : même ville, même graine, classement commun en direct.</small><em>créer une salle ou rejoindre avec un code</em></button></div>
     <h4>Scénarios</h4><div class="mgrid">${sc}</div><label class="matopt"><input type="checkbox" id="matchk" ${matChoice ? 'checked' : ''}> <b>Marché mûr</b> pour les scénarios 3 à 5 et le Round : les produits sont déjà développés par les rivaux (licence ou achat au lieu de la R&amp;D). Le Libre est toujours en marché mûr ; les scénarios 1 et 2 gardent la R&amp;D complète.</label>
     <h4>Bac à sable</h4><div class="mgrid">${card('free', 'Libre', MODE_INFO.free.d, 'sans limite de temps', false)}</div>${S.mode && S.mode.pending ? '' : '<button class="btn sec" data-mode="">Annuler</button>'}</div>`;
   el('modesel').hidden = false;
@@ -26105,7 +26123,7 @@ function nextStep() {
   let shops = 0, fac = 0, empty = 0, noShelf = 0, noStock = 0, unsold = null;
   eachBiz(c => {
     const T = TYPES[c.t];
-    if (T.ret && c.t !== 'immo') { shops++; if (c.limit === 'noshelf') noShelf++; else if (c.limit === 'stock') noStock++; }
+    if (T.ret && c.t !== 'immo') { shops++; if (c.limit === 'noshelf' && !shelfKeys(c).length) noShelf++; else if (c.limit === 'stock') noStock++; }
     if (FLEVEL[c.t]) { fac++; if (!recOf(c)) { if (!(c.prod && PRODUCTS[c.prod] && S.prod[c.prod].st === 'rnd')) empty++; } else if (!unsold && (c.days || 0) > 3) { const v = facBook(c); if (v && v.isP && v.ready && v.dem > 0.5 && v.sold < 0.05 * v.dem && !(v.cs && !v.cs.neg)) unsold = v; }   /* une usine qui gagne de l'argent (vente en gros comprise) n'est pas « sans débouché » */ }
   });
   if (!shops && !fac) return { id: 'first', t: 'Construis ta première boutique : menu Commerce, famille « Magasins », « Petit marché », sur une case libre près du Mall central.', d: 'C\'est ta source de revenus : tout le reste en dépend.' };
@@ -26165,7 +26183,7 @@ function nsTool(k) {   // prend l'outil et ouvre le menu qui le contient, avec s
 function nsGo() {   // ouvre le bon menu ou le bon bâtiment
   const id = el('nextstep').dataset.id, W = (f) => { let r = null; eachBiz(c => { if (!r && f(c)) r = c; }); return r; }; let c = null;
   if (id === 'first') { cat = 'com'; setTool('s1'); cat = 'com'; famOpen = 0; buildTools(); if (S.cityV || S.mall) { const f = cityFocus(); fitted = true; centerOn(f.x, f.y); } say('Touche une case libre près du centre pour poser ton petit marché.', 'info'); return; }
-  if (id === 'empty') c = W(b => FLEVEL[b.t] && !recOf(b)); else if (id === 'shelf') c = W(b => b.limit === 'noshelf'); else if (id === 'stock') c = W(b => TYPES[b.t].ret && b.limit === 'stock'); else if (id === 'unsold') c = W(b => FLEVEL[b.t] && recOf(b));
+  if (id === 'empty') c = W(b => FLEVEL[b.t] && !recOf(b)); else if (id === 'shelf') c = W(b => b.limit === 'noshelf' && !shelfKeys(b).length); else if (id === 'stock') c = W(b => TYPES[b.t].ret && b.limit === 'stock'); else if (id === 'unsold') c = W(b => FLEVEL[b.t] && recOf(b));
   if (c) { fitted = true; centerOn(c.x, c.y); openBuilding(c.x, c.y); return; }
   const cv = coachView(), x = cv && (cv.cur || cv.nxt);
   const xk = x && (x.key || { fac: 'f1', hq: 'hq' }[x.id]);
@@ -26333,7 +26351,7 @@ const COACH = [
   { id: 'adfix', ph: 2, done: o => o.adWaste30 < Math.max(300 * K_SIZE, 0.02 * o.ca30), make(o) { return mkCand(o, this, 'Coupe la publicité qui perd de l\'argent', `${o.adNames.slice(0, 2).join(' et ')} coûtent plus qu'elles ne rapportent. Ouvre un magasin > onglet Publicité : le dosage optimal est indiqué.`, 0, o.adWaste30); } },
   { id: 'prod2', ph: 2, done: o => o.prodOn + o.prodRnd >= 3, make(o) { const s = o.sug; if (!s || s.cost / (s.profit * 12) > ROI_MAX) return null; return mkCand(o, this, `Élargis ta gamme : tu as ${o.prodOn + o.prodRnd} produit${o.prodOn + o.prodRnd > 1 ? 's' : ''}, il en faut 3 pour avancer. Ajoute ${s.name}`, 'Plus de produits en rayon = plus de parts de marché (aujourd\'hui ' + Math.round(o.share * 100) + ' %). Bouton Produits > « Recommandé pour toi ».', s.cost, s.profit); } },
   { id: 'debt', ph: 3, done: o => o.loan <= 0, strategic: true, make(o) { if (!(o.loan > 0) || !(o.cash > 1.4 * o.loan || o.loan > 0.6 * Math.max(1, o.val))) return null; return mkCand(o, this, `Rembourse ta dette (${money(o.loan)} à ${f1c(o.rate * 100)} %)`, 'Menu > Finances > Rembourser : chaque dollar remboursé économise les intérêts et libère ton plafond de crédit.', o.loan, o.loan * o.rate / 12); } },
-  { id: 'hq', ph: 3, done: o => o.hq, strategic: true, make(o) { if (toolLocked('hq')) return null; const h = hqSite(false), g = 0.3 * o.val * 0.01; return mkCand(o, this, 'Construis ton siège social', hqSiteMsg(h) + ' Le siège ouvre la bourse (lever des capitaux), les dirigeants et la finance d\'entreprise.', buildCost('hq') + (h.kind === 'acq' ? Math.round(h.plan.acqNpc) : 0), g, { site: h.kind }); } },
+  { id: 'hq', ph: 3, done: o => o.hq, strategic: true, make(o) { if (toolLocked('hq')) return null; const h = hqSite(false), g = 0; return mkCand(o, this, 'Construis ton siège social', hqSiteMsg(h) + ' C\'est une dépense, pas un revenu : salaires et entretien ≈ ' + money((TYPES.hq.jobs * WAGE_K * 1.2 + TYPES.hq.upkeep) * cpi() * DM) + ' par mois. Le siège ouvre la bourse (lever des capitaux), les dirigeants et la finance d\'entreprise.', buildCost('hq') + (h.kind === 'acq' ? Math.round(h.plan.acqNpc) : 0), g, { site: h.kind }); } },
   { id: 'ipo', ph: 3, done: o => o.listed, strategic: true, make(o) { if (!o.hq || o.val < IPO_MIN) return null; const raise = o.val * 0.3 * 1.1; return mkCand(o, this, 'Introduis ta société en bourse', `Menu > Bourse > Introduction : tu cèdes 30 % du capital et encaisses ≈ ${mM(raise)} pour financer ta croissance.`, 0, raise * 0.01); } },
   { id: 'rival', ph: 3, done: o => o.subs >= 1, make(o) { const r = o.rival; if (!r || !o.hq || r.gain <= 0 || r.cost / (r.gain * 12) > ROI_MAX) return null; return mkCand(o, this, `Prends le contrôle de ${r.name}`, 'Menu > Bourse > terminal : achète plus de 50 % du capital ; la filiale te verse des dividendes.', r.cost, r.gain); } }
 ];
@@ -26363,7 +26381,7 @@ function tierPlan(o) {
   else ways.push(`Capital : emprunte jusqu'à ${money(room)} (taux ${f1c(o.rate * 100)} %) uniquement pour un investissement au retour sous ${ROI_MAX} ans.`);
   return { next: nx, gap, ways: ways.slice(0, 4), text: `Il te faut ${fmtV(gap)} de plus pour le palier ${nx.n} : voici ${Math.min(3, ways.length)} façons.` };
 }
-function coachMsg(c) { return `Phase ${c.ph + 1}/4 · ${COACH_PH[c.ph]} : ${c.t} (coût ${money(c.cost)}, gain ≈ +${money(c.gain)}/mois, ≈ ${c.min} min).`; }
+function coachMsg(c) { return `Phase ${c.ph + 1}/4 · ${COACH_PH[c.ph]} : ${c.t} (coût ${money(c.cost)}, ${c.gain > 0 ? 'gain ≈ +' + money(c.gain) + '/mois, ' : ''}≈ ${c.min} min).`; }
 // Une proposition toutes les ≈ 5 minutes de jeu ; retrait immédiat d'un jalon devenu non rentable
 function stepCoach(force) {
   if (!S || !S.mode || S.mode.pending) return;
@@ -26436,7 +26454,7 @@ function coachRowHTML() {
   const v = coachView(); if (!v) return '';
   const sub = ((X11().obj || {}).sub), cur = v.cur, x = cur || v.nxt;
   let h = '';
-  if (x) h += `<div class="ocoach2"><span class="oph">Phase ${x.ph + 1}/4 · ${COACH_PH[x.ph]}</span><span class="otx"><b>${cur ? 'Objectif' : 'Prochain jalon (dans ≈ ' + v.inMin + ' min)'} :</b> ${x.t}</span><span class="onum">coût ${money(x.cost)} · gain ≈ +${money(x.gain)}/mois · ≈ ${x.min} min${x.years > 0 && isFinite(x.years) ? ' · ' + roiTxt(x.years) : ''}</span>${cur && cur.id === 'hq' ? '<button class="obtn" data-ob="hqsite">Voir le terrain</button>' : ''}</div>`;
+  if (x) h += `<div class="ocoach2"><span class="oph">Phase ${x.ph + 1}/4 · ${COACH_PH[x.ph]}</span><span class="otx"><b>${cur ? 'Objectif' : 'Prochain jalon (dans ≈ ' + v.inMin + ' min)'} :</b> ${x.t}</span><span class="onum">coût ${money(x.cost)} ${x.gain > 0 ? '· gain ≈ +' + money(x.gain) + '/mois ' : ''}· ≈ ${x.min} min${x.years > 0 && isFinite(x.years) ? ' · ' + roiTxt(x.years) : ''}</span>${cur && cur.id === 'hq' ? '<button class="obtn" data-ob="hqsite">Voir le terrain</button>' : ''}</div>`;
   else h += `<div class="ocoach2"><span class="otx"><b>Plus de jalon rentable</b> : tout nouvel investissement dépasserait ${ROI_MAX} ans de retour. ${v.o.shop && v.o.shop.years > ROI_MAX ? `Le prochain commerce rapporterait ~${fmt(v.o.shop.gainD)} $/j (${roiTxt(v.o.shop.years)}). ` : ''}Optimise tes prix, ta publicité ou lance un produit.</span></div>`;
   if (sub) { const left = Math.max(0, sub.until - S.day), pen = sub.pen != null ? sub.pen : subPen(); h += `<div class="osub ${left <= 10 ? 'neg' : ''}">Sous-objectif : ${sub.t} · ${left} j restants (≈ ${Math.max(1, Math.round(dMin(left)))} min) · pénalité si manqué : −${money(pen)}</div>`; }
   return h;

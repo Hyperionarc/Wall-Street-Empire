@@ -19,7 +19,7 @@ exports.run = async (t, L) => {
   const ink = pc.filter(r => r.ink != null && r.ink >= 0 && r.kind !== 'msg' && r.ink < 0.2).map(r => r.key);
   t.check('scène intérieure dessinée pour chaque type (couverture ≥ 20 %)', ink.length === 0, ink.join(', '));
   const fac = pc.filter(r => ['f1', 'f2', 'f3', 'f4'].includes(r.key));
-  t.check('usines f1–f4 : plein écran ouvert et carnet de commandes lisible', fac.length === 4 && fac.every(r => r.imm && r.imm.on && /Carnet de commandes/.test(r.book || '')), fac.map(r => r.key + ':' + (r.imm && r.imm.on)).join(' '));
+  t.check('usines f1–f4 : plein écran ouvert et carnet de commandes lisible', fac.length === 4 && fac.every(r => r.imm && r.imm.on && /Carnet de commandes|Bureau : tous les chiffres/.test(r.book || '')), fac.map(r => r.key + ':' + (r.imm && r.imm.on)).join(' '));
   const kinds = Object.fromEntries(pc.map(r => [r.key, r.kind]));
   t.check('scène cohérente avec le bâtiment : entrepôt en ligne = halle logistique, magasins = rayons, usines = plan, mines/fermes = site, réseau = pas d\'intérieur',
     kinds.ewh === 'site' && kinds.wh === 'site' && kinds.s1 === 'retail' && kinds.sauto === 'retail' && kinds.f2 === 'plan' && kinds.miron === 'site' && kinds.fcattle === 'site' && kinds.dc === 'bld' && kinds.pylon === 'msg' && kinds.cable === 'msg' && kinds.pipeline === 'msg', JSON.stringify({ ewh: kinds.ewh, pylon: kinds.pylon, sauto: kinds.sauto }));

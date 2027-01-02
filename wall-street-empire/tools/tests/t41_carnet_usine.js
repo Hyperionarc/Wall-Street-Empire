@@ -35,7 +35,7 @@ exports.run = async (t, L) => {
   let pg = await open(L, 1280, 720);
   // 1. le bureau est cliquable et ouvre le carnet
   const o = await clickOffice(pg);
-  t.check('clic sur le BUREAU de la vue Dessus : le panneau « Carnet de commandes » s\'ouvre', o.panel === 'carnet' && o.vis && /Carnet de commandes/.test(o.txt) && /Demande/.test(o.txt) && /Écart/.test(o.txt) && /Conseil/.test(o.txt), `${o.panel} · ${o.txt.slice(0, 160)}`);
+  t.check('clic sur le BUREAU de la vue Dessus : le panneau « Carnet de commandes » s\'ouvre', o.panel === 'carnet' && o.vis && /Carnet de commandes|Bureau : tous les chiffres/.test(o.txt) && /Demande/.test(o.txt) && /Écart/.test(o.txt) && /Conseil/.test(o.txt), `${o.panel} · ${o.txt.slice(0, 160)}`);
   // 2. cohérence avec la simulation
   const k = await pg.evaluate(pk => { const { W, S, f } = window.B, B = W.fac.book(f), ps = S.prod[pk], dc = S._dw.cls[W.PRODUCTS[pk].cls]; let tot = 0; W.S.grid.forEach((c, i) => { if (c && c.prod === pk && W.FLEVEL[c.t] && c.x + c.y * W.N === i) tot += c.out || 0; });
     const txt = document.getElementById('bpop').textContent.replace(/\s+/g, ' ');
