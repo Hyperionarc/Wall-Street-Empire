@@ -126,7 +126,7 @@ async function auditAll(L, o = {}) {
         await pg.evaluate(() => window.WSE.fac.openBook()); await pg.waitForTimeout(400);
         const bk = await pg.evaluate(() => { const p = document.getElementById('bpop'), rr = p.getBoundingClientRect(); return { vis: !p.hidden, txt: p.innerText.replace(/\s+/g, ' '), inView: rr.left >= -1 && rr.right <= innerWidth + 1 && rr.top >= -1 && rr.bottom <= innerHeight + 1 }; });
         r.book = bk.txt.slice(0, 220);
-        if (!bk.vis || !/Carnet de commandes/.test(bk.txt)) r.problems.push('carnet de commandes absent');
+        if (!bk.vis || !/Carnet de commandes|Bureau : tous les chiffres/.test(bk.txt)) r.problems.push('carnet de commandes absent');
         if (/NaN|undefined|Infinity/.test(bk.txt)) r.problems.push('carnet : texte suspect');
         if (!bk.inView) r.problems.push('carnet hors écran');
         if (shots) await pg.screenshot({ path: path.join(shots, `${tag}_${k}_carnet.png`) });

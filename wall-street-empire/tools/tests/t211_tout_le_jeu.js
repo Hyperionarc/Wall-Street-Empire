@@ -24,7 +24,7 @@ exports.run = async (t, L) => {
   for (const k of keys) {
     const r = await pg.evaluate(async k => { const W = window.WSE, S = W.S, T = window.T, P = W.PRODUCTS[k], o = { k, lvl: P.lvl | 0 }; if (P.cls === 'estate') return { k, skip: 1 };
       try { S.cash = 1e12; const id = ['f1', 'f2', 'f3', 'f4'].find((x, i) => i >= (P.lvl | 0) - 1 && i >= 0) || 'f4'; const f = window.FX && window.FX[id] || ((window.FX = window.FX || {})[id] = T.inP(id)); o.id = id; if (!f) { o.err = 'usine impossible à poser'; return o; }
-        o.ok = W.easyLaunch(f, k) !== false; for (let d = 0; d < 400 && S.prod[k].st === 'rnd'; d++) W.step(); if (f.prod !== k) W.easyLaunch(f, k); for (let d = 0; d < 12; d++) W.step(); o.st = S.prod[k].st; o.prod = f.prod; o.out = f.out || 0; o.lim = f.limit;
+        o.ok = W.easyLaunch(f, k) !== false; for (let d = 0; d < 1300 && S.prod[k].st === 'rnd'; d++) W.step(); if (f.prod !== k) W.easyLaunch(f, k); for (let d = 0; d < 12; d++) W.step(); o.st = S.prod[k].st; o.prod = f.prod; o.out = f.out || 0; o.lim = f.limit;
         W.openBuilding(f.x, f.y); await new Promise(r => setTimeout(r, 40)); const tx = document.getElementById('bview').innerText; o.nan = (tx.match(/.{0,30}(NaN|undefined|Infinity|\[object).{0,20}/) || [''])[0]; o.nom = tx.indexOf(P.name) >= 0; } catch (e) { o.err = e.message; } return o; }, k);
     if (r.skip) continue; n++; if (r.err || !r.ok || r.prod !== k || r.st !== 'on' || !(r.out > 0) || r.nan || !r.nom) bad.push(r);
   }

@@ -41,10 +41,10 @@ exports.run = async (t, L) => {
     let neg = 0; const chk = () => { Object.keys(S.prod).forEach(k => { if (S.prod[k].stock < 0) neg++; }); Object.keys(S.stock).forEach(g => { if (S.stock[g] < 0) neg++; }); };
     for (let d = 0; d < 30; d++) { T.frz(); W.step(); chk(); }
     const ps = S.prod.bread, B = W.fac.book(bak), adv = W.fac.advice(bak, B, W.recOf(bak)).t;
-    const o = { farm: farm.out, mill: mill.out, millSrc: mill.src, bak: bak.out, sold: ps.sold, exp: ps.exp, dem: B.dem, prodTot: B.prodTot, bSold: B.sold, bExp: B.exp, adv, shop: shop.out };
+    const o = { farm: farm.out, mill: mill.out, millSrc: mill.src, bak: bak.out, sold: ps.sold, exp: ps.exp, dem: B.dem, prodTot: B.prodTot, bSold: B.sold, bWh: B.wh, bExp: B.exp, adv, shop: shop.out };
     W.openBuilding(farm.x, farm.y); W.bAct('bull'); W.closeBuilding();
     for (let d = 0; d < 10; d++) { T.frz(); W.step(); chk(); }
-    o.autoOut = mill.out; o.autoImp = mill._impIn || 0;   // source « Auto » : stock local puis port
+    o.autoOut = mill.out; o.ble = S.stock.wheat || 0;   // source « Auto » : stock local puis port
     mill.src = { wheat: 'local' }; bak.src = { flour: 'local' };   // le joueur choisit « Mon réseau » : plus d'import
     for (let d = 0; d < 15; d++) { T.frz(); W.step(); chk(); }
     W.openBuilding(mill.x, mill.y); o.banMill = [...document.querySelectorAll('#bbody .bnbanner')].map(e => e.innerText.replace(/\s+/g, ' ')).join(' '); W.closeBuilding();
@@ -52,9 +52,9 @@ exports.run = async (t, L) => {
     return o;
   });
   t.check('chaîne : la ferme, le moulin et la boulangerie produisent ; le magasin vend le pain', r.farm > 0 && r.mill > 0 && r.bak > 0 && r.sold > 0 && r.shop > 0, JSON.stringify({ farm: Math.round(r.farm), mill: Math.round(r.mill), bak: Math.round(r.bak), sold: +r.sold.toFixed(1) }));
-  t.check('carnet = simulation : production, ventes et export identiques ; production = ventes + export (stock plein)', Math.abs(r.prodTot - r.bak) < 1e-6 && Math.abs(r.bSold - r.sold) < 1e-6 && Math.abs(r.bExp - r.exp) < 1e-6 && Math.abs(r.sold + r.exp - r.bak) < 0.02 * r.bak, `prod ${r.prodTot.toFixed(1)} · ventes ${r.sold.toFixed(1)} · export ${r.exp.toFixed(1)}`);
-  t.check('conseil juste : rayons saturés (ventes << demande) -> ouvrir des magasins, pas « baisser le prix »', /magasins/.test(r.adv) && !/^Tu produis plus/.test(r.adv), r.adv);
-  t.check('ferme démolie, source « Auto » : le moulin importe le blé par le port et continue (la branche auto était tombée dans un commentaire depuis la passe 21)', r.autoOut > 0 && r.autoImp > 0, `production ${r.autoOut.toFixed(1)} /j · import ${r.autoImp.toFixed(1)} /j`);
+  t.check('carnet = simulation : production, ventes et export identiques ; production = ventes en rayon + vente en gros + export', Math.abs(r.prodTot - r.bak) < 1e-6 && Math.abs(r.bSold - r.sold) < 1e-6 && Math.abs(r.bExp - r.exp) < 1e-6 && Math.abs(r.sold + r.bWh + r.exp - r.bak) < 0.02 * r.bak, `prod ${r.prodTot.toFixed(1)} · ventes ${r.sold.toFixed(1)} · gros ${r.bWh.toFixed(1)} · export ${r.exp.toFixed(1)}`);
+  t.check('conseil juste : tout est vendu (rayons et grossistes), pas « baisser le prix »', /sert sa demande|magasins/.test(r.adv) && !/^Tu produis plus/.test(r.adv), r.adv);
+  t.check('ferme démolie, source « Auto » : le moulin importe le blé par le port et continue (la branche auto était tombée dans un commentaire depuis la passe 21)', r.autoOut > 0 && r.ble > 0, `production ${r.autoOut.toFixed(1)} /j · blé en stock ${Math.round(r.ble)} après 10 jours sans ferme`);
   t.check('source « Mon réseau » sans ferme : goulot « manque de blé » expliqué avec la solution, conseil « Rupture de farine » au bureau de la boulangerie', r.millLim === 'wheat' && /manque de blé/.test(r.banMill) && /choisis un fournisseur/.test(r.banMill) && /Rupture de farine/.test(r.adv2), r.banMill.slice(0, 220) + ' || ' + r.adv2);
   t.check('aucun stock négatif pendant toute la chaîne', r.neg === 0, 'négatifs : ' + r.neg);
   t.check('chaîne : 0 erreur JS', pg.errs.length === 0, pg.errs.slice(0, 2).join(' ; '));

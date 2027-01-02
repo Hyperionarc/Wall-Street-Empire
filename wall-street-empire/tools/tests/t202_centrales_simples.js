@@ -27,6 +27,12 @@ exports.run = async (t, L) => {
     t.check(`${P} : une mine assez grosse la fait tourner sans commande`, m.n === 20 && m.j > 1, JSON.stringify(m));
     const v2 = await pg.evaluate(() => { const W = window.WSE, S = W.S, c = window.C; c.lvl = 1; c.ck = 0; c.cb = 0; c.cko = 0; S.stock.coal = 0; let n = 0, need = 0; for (let d = 0; d < 25; d++) { S.stock.coal += 1600; W.step(); need = c.ck / W.coalDays(c); if (c.limit !== 'coal' && c.out > need - 1) n++; } return { n, need, own: c._cOwn, j: W.coalDays(c) }; });
     t.check(`${P} : centrale agrandie, servie en entier par sa mine`, v2.n >= 24 && v2.need > 500 && v2.j > 1, JSON.stringify(v2));
+    if (!mob) { const g = await pg.evaluate(() => { const W = window.WSE, S = W.S, N = W.N, c = window.C, o = { pose: W.place(c.x + 6, c.y, 'pylon') || W.place(c.x + 6, c.y, 'cable'), rd: !!(W.TECH || []).find(q => q.id === 'cables') };
+        // ancienne partie : une ligne de pylônes de la ville jusqu'à la centrale
+        o.c0 = S.cash; c.eg = 0; c.gridOk = false; let n = 0; for (let y = 0; y < N; y++) for (let x = c.x - 12; x < c.x + 14; x++) { const i = y * N + x; if (x >= 0 && Math.abs(y - c.y) <= 12 && S.grid[i] === null) { S.grid[i] = { t: 'pylon', x, y, lvl: 0, owner: 'me' }; n++; } }
+        o.n = n; o.r = W.gridClean(); W.step(); o.reste = S.grid.filter(q => q && (q.t === 'pylon' || q.t === 'cable')).length; o.ok = c.gridOk; return o; });
+      t.check('pylônes et câbles : impossibles à poser, recherche retirée', !g.pose && !g.rd, JSON.stringify(g));
+      t.check('ancienne partie : pylônes retirés et remboursés, centrale toujours branchée', g.n > 0 && g.r === g.n * 400 && g.reste === 0 && g.ok === true, JSON.stringify(g)); }
     t.check(`${P} : aucune erreur`, pg.errs.length === 0, pg.errs.slice(0, 2).join(' | ')); await pg.context().close();
   }
 };
