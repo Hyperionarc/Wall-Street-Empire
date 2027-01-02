@@ -50,7 +50,7 @@ def principal():
             k = np.s_[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]; al = al[k]; q = np.s_[Y0:Y1, X0:X1]; d_ = D[q]; yy = (py - (np.arange(Y0, Y1)[:, None] + .5)) / ppm; dd = np.where(fin[q], d_, da) - da
             DD = yy * SP + dd * CP; hh = yy * CP - dd * SP; occ = fin[q] & (DD < -.35) & (hh > .25)
             if ombre: a[q][..., :3] *= 1 - (al * (fin[q] & (hh < .45) & ~occ))[..., None]; continue
-            al = (al * (1 - ND.gaussian_filter(occ.astype(np.float32), .9)))[..., None]; rgb = A[k][..., :3]; g = rgb.mean(2, keepdims=True); rgb = (g + (rgb - g) * .86) * np.array([.90, .88, .85], np.float32); a[q][..., :3] = rgb * al + a[q][..., :3] * (1 - al); a[q][..., 3:] = np.maximum(a[q][..., 3:], al)
+            oc = np.clip((ND.gaussian_filter(ND.binary_closing(occ, structure=np.ones((3, 3)), iterations=2).astype(np.float32), 1.6) - .22) / .36, 0, 1); al = (al * (1 - oc))[..., None]; rgb = A[k][..., :3]; g = rgb.mean(2, keepdims=True); rgb = (g + (rgb - g) * .86) * np.array([.90, .88, .85], np.float32); a[q][..., :3] = rgb * al + a[q][..., :3] * (1 - al); a[q][..., 3:] = np.maximum(a[q][..., 3:], al)
     R = Image.fromarray((a.clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); R.save(out)
     v = Image.new('RGBA', R.size, (40, 48, 70, 255)); v.alpha_composite(R); v.convert('RGB').save(out.replace('.png', '.jpg'), quality=90)
 if __name__ == '__main__': principal()
