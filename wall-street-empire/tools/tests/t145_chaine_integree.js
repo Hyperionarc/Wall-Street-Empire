@@ -74,10 +74,10 @@ exports.run = async (t, L) => {
       ds.push({ ch: b.chain ? b.chain.total : null, fin: pre + oth, imp: f.inImp, loc: f.inLoc, n: b.chain ? b.chain.n : 0 }); } }
     return { ok, ds };
   }`;
-  const imp = [];
+  const imp = [];   // « all » (yaourts) : la laiterie est nourrie par ta ferme de blé depuis le 2 janvier, plus rien n'est importé
   for (const [pk, sc] of [['console', 'main'], ['yogurt', 'all'], ['washer', 'main'], ['readymeal', 'main']]) { const pgi = await L.newPage({ w: 1280, h: 720, wait: 600 }); await L.setup(pgi, { cash: 1e10 }); await L.inject(pgi); pgs.push(pgi);
     const ri = await pgi.evaluate(`(${MESURE3})(${JSON.stringify([pk, sc])})`); const a = ri.ds.reduce((x, d) => x + (d.ch == null ? NaN : d.ch), 0) / ri.ds.length, c = ri.ds.reduce((x, d) => x + d.fin, 0) / ri.ds.length;
-    const ok = ri.ok === true && isFinite(a) && ri.ds[0].imp > 0.05 * (ri.ds[0].imp + ri.ds[0].loc) && ri.ds[0].loc > 0 && near(a, c, 0.05) && ri.ds.every(d => near(d.ch, d.fin, 0.1));
+    const ok = ri.ok === true && isFinite(a) && (sc === 'all' || ri.ds[0].imp > 0.05 * (ri.ds[0].imp + ri.ds[0].loc)) && ri.ds[0].loc > 0 && near(a, c, 0.05) && ri.ds.every(d => near(d.ch, d.fin, 0.1));
     if (!ok) imp.push(pk + ' (' + sc + ') : chaîne ' + Math.round(a) + ' contre S.fin ' + Math.round(c) + ', importé ' + Math.round(ri.ds[0].imp) + ', stock à toi ' + Math.round(ri.ds[0].loc)); }
   t.check('usines qui IMPORTENT une partie de leurs intrants (console de jeux, yaourts, lave-linge, plats cuisinés) : chaîne = résultat avant impôt du jeu (± 5 % en moyenne sur 8 jours, ± 10 % chaque jour)', imp.length === 0, imp.join(' ; ') || '4 chaînes avec importations conformes');
 
@@ -97,7 +97,7 @@ exports.run = async (t, L) => {
   for (const sc of ['bread+pasta', 'bread+bread2', 'toys+dolls']) { const pgs2 = await L.newPage({ w: 1280, h: 720, wait: 600 }); await L.setup(pgs2, { cash: 1e10 }); await L.inject(pgs2); pgs.push(pgs2);
     await pgs2.addStyleTag({ content: '#modesel,#win,#endscr{display:none!important}' }); sh[sc] = await pgs2.evaluate(`(${MESURE2})('${sc}')`); await pgs2.waitForTimeout(600);
     sh[sc].rowsTxt = await pgs2.evaluate(() => [...document.querySelectorAll('#vnMyb .myr')].map(r => r.textContent.replace(/\s+/g, ' ')).join(' || '));
-    sh[sc].blk = await pgs2.evaluate(() => { const h = [...document.querySelectorAll('#vnMyb .mybg h4')].find(x => /Chaînes intégrées/.test(x.textContent)); return h ? h.textContent.replace(/\s+/g, ' ') : ''; }); }
+    sh[sc].blk = await pgs2.evaluate(() => { const h = [...document.querySelectorAll('#vnMyb .mybg h4')].find(x => /Chaînes intégrées/.test(x.textContent)); return h ? h.lastElementChild.textContent.replace(/\s+/g, ' ') : ''; }); }
   t.check('pain + pâtes sur le même moulin : la somme des deux chaînes = résultat avant impôt du jeu (± 5 %), pas le double ; chaque chaîne ne compte qu\'une part de la ferme et du moulin', sh['bread+pasta'].ch.every(x => x.ch != null) && near(sh['bread+pasta'].sum, sh['bread+pasta'].fin, 0.05) && sh['bread+pasta'].share >= 2, JSON.stringify(sh['bread+pasta'].ch.map(x => [x.p, Math.round(x.ch)])) + ' somme ' + Math.round(sh['bread+pasta'].sum) + ' contre ' + Math.round(sh['bread+pasta'].fin));
   t.check('deux boulangeries sur un seul moulin : somme des deux chaînes = résultat du jeu (± 5 %), chaque boulangerie a sa part du moulin et de la ferme', near(sh['bread+bread2'].sum, sh['bread+bread2'].fin, 0.05) && sh['bread+bread2'].share >= 2, JSON.stringify(sh['bread+bread2'].ch.map(x => [x.p, x.ch && Math.round(x.ch)])) + ' somme ' + Math.round(sh['bread+bread2'].sum) + ' contre ' + Math.round(sh['bread+bread2'].fin));
   t.check('jouets + poupées (même plastique, même puits) : somme des chaînes = résultat du jeu (± 5 %)', near(sh['toys+dolls'].sum, sh['toys+dolls'].fin, 0.05) && sh['toys+dolls'].share >= 2, 'somme ' + Math.round(sh['toys+dolls'].sum) + ' contre ' + Math.round(sh['toys+dolls'].fin));

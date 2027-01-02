@@ -1230,7 +1230,7 @@ body.imm-on #feed{z-index:46;pointer-events:none}body.imm-on #feed>*{pointer-eve
 #bstage.plan #bvit{right:10px;top:10px}#bstage.plan .vit{min-width:150px;padding:4px 8px 4px 4px}#bstage.plan .vit .vt{width:46px;height:46px}#bstage.plan .vit .vi b{font-size:15px}#bstage.plan .vit .vi em{font-size:13px}
 #bstage.plan #bpal{right:10px;bottom:64px;gap:3px;padding:3px}#bstage.plan .tool{min-height:40px;min-width:44px;font-size:12px}
 #bstage.plan #btiles{left:10px;right:10px;bottom:8px;gap:5px;position:absolute!important;background:transparent!important;padding:0!important}
-#bstage.plan .tile{flex-direction:row;justify-content:center;gap:8px;min-height:44px;padding:4px 8px}#bstage.plan .tile small{display:none}#bstage.plan .tile svg{width:22px;height:22px}#bstage.plan .tile b{font-size:12.5px}
+#bstage.plan .tile{flex-direction:row;justify-content:center;gap:8px;min-height:44px;padding:4px 8px}#bstage.plan .tile small{display:none}#bstage.plan .tile[data-act="plantile:cap"] small{display:inline;font-size:11.5px}#bstage.plan .tile svg{width:22px;height:22px}#bstage.plan .tile b{font-size:12.5px}
 #bstage.plan #bstats,#bstage.plan #bpal{position:absolute!important}
 #bstage.plan #bpop{z-index:8}
 @media (min-width:900px){
@@ -1295,7 +1295,7 @@ body.cmp #hudx[aria-pressed="true"]{color:var(--gold);border-color:var(--gold)}
 body.cmp:not(.hx) .stats{display:flex;gap:4px}
 body.cmp:not(.hx) .stats .chip{display:none}
 body.cmp:not(.hx) .stats .chip.k{display:flex;flex:1 1 0;min-width:0;min-height:44px;flex-direction:column;justify-content:center;padding:2px 7px}
-body.cmp:not(.hx) .stats .chip em{display:none}
+body.cmp:not(.hx) .stats .chip em{display:none}body.cmp:not(.hx) .stats .chip.k em#vNet{display:block;font-size:10px;line-height:1.1;white-space:nowrap}
 body.cmp .chip small{font-size:9px;letter-spacing:.04em}
 body.cmp .chip strong{font-size:13px}
 body.cmp.hx .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -1335,7 +1335,7 @@ body.cmp .tool{width:76px;min-height:54px;padding:4px 3px}
 body.cmp .tool svg{width:22px;height:22px;margin-bottom:1px}
 body.cmp .tool small{font-size:10px}
 /* notifications : une seule, courte, en bas au-dessus de la barre d'outils, jamais au centre ni cliquable */
-body.cmp:not(.vopen) #feed{top:auto;bottom:calc(var(--bar-h) + 6px);left:8px;right:8px;z-index:6;align-items:center;pointer-events:none}
+body.cmp:not(.vopen) #feed{top:auto;bottom:calc(var(--bar-h) + 6px);left:calc(var(--rail-cur,0px) + 8px);right:8px;z-index:6;align-items:center;pointer-events:none}
 body.cmp #feed .msg{pointer-events:none;max-width:100%;font-size:12px;line-height:1.3;padding:4px 10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.95}
 body.cmp.vopen #feed{top:max(3px,env(safe-area-inset-top,0px));bottom:auto;left:8px;right:8px;z-index:30;align-items:center}
 body.cmp.vopen #feed .msg{width:fit-content;padding:3px 10px;font-size:11px;white-space:nowrap;text-overflow:ellipsis;display:block;border-radius:999px;border-left-width:1px}
@@ -1750,7 +1750,7 @@ body.cmp .hud-in .stats{flex:1 1 auto}
     </section>
     <section data-sec="tech" hidden>
     <h3>RECHERCHE ET TECHNOLOGIES</h3>
-    <p class="note">Une recherche à la fois. Chaque technologie améliore durablement ton empire ; les ères suivantes demandent d'avoir acquis les précédentes.</p>
+    <p class="note">Une recherche à la fois. Chaque technologie améliore durablement ton empire ; certaines demandent d'en avoir acquis une autre d'abord.</p>
     <div id="techs"></div>
     </section>
     <section data-sec="rdp" id="rdpSec" hidden>
@@ -2311,11 +2311,13 @@ const cropAreaK = c => { const T = TYPES[c.t]; return T && CROPS[T.ext] && c.w &
 //   main-d'œuvre (unités j = T.jobs / B)          = équipe de la cour (fixe) + conducteurs par machine + ouvriers par case (moins par case avec le gros matériel)
 // Deux parcs possibles : petit matériel (une machine pour M cases) ou gros matériel (plus cher, couvre plus de cases, moins d'ouvriers par case) ; la ferme prend le moins coûteux
 // à sa surface (mécanisation choisie, pas imposée). Calibrage : à 20 cases de culture (11 d'élevage) le coût par case retombe sur celui de la passe 85.
+// Troisième choix, sans machine à soi : les travaux confiés à une entreprise agricole, payés à la case (x). C'est le moins cher sous une vingtaine de cases : une ferme de départ n'a plus à
+// amortir un tracteur pour 9 cases (mesuré : blé 3×3 relié, −134 000 $/mois avant). Au-delà, son propre matériel reprend l'avantage et rien ne change.
 // Une ancienne ferme plus petite que sa base (fpOld) garde l'ancien calcul (au prorata).
 const FARM_MAX = 100, HA_CASE = 2.25, FARM_CORPS_K = 0.45, FARM_CELL_K = 0.8;
 const FARM_COST = {
-  crop: { cour: 4.5, cJ: 5, p: 0.35, f: 0.12, D0: 10, fleets: [{ n: 'petit matériel', M: 25, m: 4, o: 2, l: 0.55 }, { n: 'gros matériel', M: 80, m: 11, o: 2, l: 0.42 }] },
-  live: { cour: 4, cJ: 4.5, p: 0.3, f: 0.08, D0: 10, fleets: [{ n: 'petit matériel', M: 30, m: 2.5, o: 1, l: 0.45 }, { n: 'gros matériel', M: 90, m: 6, o: 1, l: 0.36 }] } };
+  crop: { cour: 4.5, cJ: 5, p: 0.35, f: 0.12, D0: 10, fleets: [{ n: 'travaux confiés à une entreprise', M: 1e9, m: 0, o: 0, l: 0.55, x: 0.2 }, { n: 'petit matériel', M: 25, m: 4, o: 2, l: 0.55 }, { n: 'gros matériel', M: 80, m: 11, o: 2, l: 0.42 }] },
+  live: { cour: 4, cJ: 4.5, p: 0.3, f: 0.08, D0: 10, fleets: [{ n: 'travaux confiés à une entreprise', M: 1e9, m: 0, o: 0, l: 0.45, x: 0.3 }, { n: 'petit matériel', M: 30, m: 2.5, o: 1, l: 0.45 }, { n: 'gros matériel', M: 90, m: 6, o: 1, l: 0.36 }] } };
 const isFarmT = t => { const T = TYPES[t]; return !!(T && T.ext && isFarmK(T.ext)); };
 const farmBaseA = T => (T.w || 1) * (T.h || 1);
 const farmTof = c => { const T = TYPES[c.t]; return T && c.leg && T.legT ? T.legT : T; };   // type « vu par la ferme » : une ancienne ferme d'élevage (c.leg) garde la base 2×2 d'avant les nouvelles fermes 6×6
@@ -2329,8 +2331,8 @@ function farmDist(w, h, bw, bh) {   // distance moyenne (en cases) des cases de 
 function farmCosts(T, w, h) {   // postes de coûts d'une ferme w×h (unités u et j) ; kU, kJ : multiplicateurs de T.upkeep et T.jobs (définis pour B cases)
   const ek = T.ek || 1, B = farmBaseA(T) * ek, P = FARM_COST[T.live ? 'live' : 'crop'], A = w * h * ek, d = farmDist(w, h, T.w || 1, T.h || 1) * Math.sqrt(ek), u$ = T.upkeep / B, j$ = T.jobs / B * WAGE_K;   // ek : échelle économique des cases (nouvelles fermes 6×6 : 4/36, le corps de ferme vaut l'ancien 2×2)
   const fuel = A * P.f * (1 + d / P.D0), inp = A * P.p; let best = null;
-  P.fleets.forEach((F, i) => { const nM = Math.max(1, Math.ceil(A / F.M)), U = P.cour + nM * F.m + inp + fuel, J = P.cJ + nM * F.o + A * F.l, cost = U * u$ + J * j$;
-    if (!best || cost < best.cost - 1e-9) best = { fleet: i, fn: F.n, nM, U, J, cost, cour: P.cour, mach: nM * F.m, inp, fuel, jC: P.cJ, jM: nM * F.o, jO: A * F.l }; });
+  P.fleets.forEach((F, i) => { const nM = F.m ? Math.max(1, Math.ceil(A / F.M)) : 0, ext = A * (F.x || 0), U = P.cour + nM * F.m + ext + inp + fuel, J = P.cJ + nM * F.o + A * F.l, cost = U * u$ + J * j$;
+    if (!best || cost < best.cost - 1e-9) best = { fleet: i, fn: F.n, nM, U, J, cost, cour: P.cour, mach: nM * F.m + ext, inp, fuel, jC: P.cJ, jM: nM * F.o, jO: A * F.l }; });
   return Object.assign(best, { A, B, d, kU: best.U / B, kJ: best.J / B, u$, j$ });
 }
 const farmSqWH = A => { const w = Math.max(1, Math.round(Math.sqrt(A))); return [w, Math.max(1, Math.round(A / w))]; };
@@ -3538,7 +3540,7 @@ function trCasteAct(r, bud, room, tell) {
   if (r.acts % 3 === 1) { const o = (S.rivals || []).filter(x => x !== r && !x.sub && (x.emb || 0) < S.day).sort((a, b) => sh(b, 'basic') - sh(a, 'basic'))[0];
     if (o && sh(o, 'basic') > sh(r, 'basic') && r.cash > 3 * emb) { o.emb = S.day + FIN_ACTIONS.embargo.days; r.cash -= emb; RV_n('emb'); tell(`finance un embargo de ${FIN_ACTIONS.embargo.days} jours contre ${o.name}, qui le domine sur les produits de base (${Math.round(sh(o, 'basic') * 100)} % contre ${Math.round(sh(r, 'basic') * 100)} %) : coût ${money(emb)}, réduit de moitié (caste négociant). L'attrait de ${o.name} est divisé par deux.`); return; } }
   if (r.acts % 3 === 2 && !RV.trOf && !T.cc && S.day >= (T.ccCd || 0)) { const g = trGoods().filter(x => (S.stock[x] || 0) > 300 || ((S.locSold && S.locSold[x]) || 0) > 5).sort((a, b) => (S.stock[b] || 0) * S.price[b] - (S.stock[a] || 0) * S.price[a])[0];
-    if (g) { RV.trOf = { kind: 'cc', rid: r.id, g, until: S.day + 20, fee: Math.round(0.5 * finCost('cartel')) }; RV_n('ccOf'); tell(`te propose un cartel sur le ${GOODS[g].name.toLowerCase()} : vous retenez l'offre, le cours visé monte de 6 % en 24 jours au moins (+0,25 %/jour au plus) et tient 45 jours. Ta part du coût : ${money(RV.trOf.fee)}. Réponds dans le bandeau ou Menu > Concurrents.`, 'gold'); return; } }
+    if (g) { RV.trOf = { kind: 'cc', rid: r.id, g, until: S.day + decDays(20), fee: Math.round(0.5 * finCost('cartel')) }; RV_n('ccOf'); tell(`te propose un cartel sur le ${GOODS[g].name.toLowerCase()} : vous retenez l'offre, le cours visé monte de 6 % en 24 jours au moins (+0,25 %/jour au plus) et tient 45 jours. Ta part du coût : ${money(RV.trOf.fee)}. Réponds dans le bandeau ou Menu > Concurrents.`, 'gold'); return; } }
   if (room('basic')) r.att.basic += 0.008; r.cash -= bud; r.as += bud; T.cap = (T.cap || 0) + 0.5 * bud;
   tell(`agrandit ses terminaux et ses cuves au port (${money(bud)}) : il peut stocker ${money(TR_BUD * rivalValue(r) + T.cap)} de matières premières, et ses rayons sont approvisionnés moins cher.`);
 }
@@ -3608,7 +3610,7 @@ function lxTake(amt) {
 function lxRescue(L, o) {
   const v = Math.max(1, rivalValue(o)), amt = Math.round(0.08 * v / 1000) * 1000, mine = 0.4 * amt, B = lxS(); if (L.cash < mine + 3 * RIV_EXPAND) return false;
   L.cash -= mine; L.as += mine; o.cash += 0.98 * amt; L.cash += 0.02 * amt; B.fees = (B.fees || 0) + 0.02 * amt; B.n.raise = (B.n.raise || 0) + 1;
-  S.inv = S.inv || []; if (S.inv.length < 2 && !S.inv.some(q => q.id === o.id)) S.inv.push({ id: o.id, qty: Math.round(RSH * 0.03 / 10) * 10, px: rivalPx(o) * 0.9, day: S.day, until: S.day + 14, by: L.id });
+  S.inv = S.inv || []; if (S.inv.length < 2 && !S.inv.some(q => q.id === o.id)) S.inv.push({ id: o.id, qty: Math.round(RSH * 0.03 / 10) * 10, px: rivalPx(o) * 0.9, day: S.day, until: S.day + decDays(14), by: L.id });
   const t = `organise une augmentation de capital de ${money(amt)} pour ${o.name} (trésorerie à ${Math.round(100 * Math.max(0, o.cash - 0.98 * amt) / v)} % de sa valeur, mais rentable) : elle en souscrit 40 % (participation), place le reste et touche 2 % de commission. Tu es invité au tour (Bourse, 10 % sous le cours).`;
   say(`${L.name} ${t}`, 'info'); rvLog(L, t); return true;
 }
@@ -3620,9 +3622,9 @@ function lxCasteAct(r, bud, tell) {
   const dist = (S.rivals || []).filter(x => x !== r && !x.sub && x.ctrl !== 'human' && x.cash < 0.05 * rivalValue(x) && (x.pf || 0) > 0 && rivalSum(x) > 0.15).sort((a, b) => a.cash / Math.max(1, rivalValue(a)) - b.cash / Math.max(1, rivalValue(b)))[0];
   if (dist && lxRescue(r, dist)) return;
   const cl = creditLimit(); if (!RV.lxOf && S.day > 90 && ((S.loan || 0) >= 0.8 * cl || S.cash < 0.03 * Math.max(1, valuation()))) { const amt = lxOfferAmt(), q = amt > 0 ? lxQuote('me', amt) : null;
-    if (q && q.ok) { RV.lxOf = { kind: 'loan', rid: r.id, amt, rate: q.rate, until: S.day + 20 }; B.n.ofMe = (B.n.ofMe || 0) + 1; tell(`te propose un prêt de ${money(amt)} à ${pc1(q.rate)} sur 2 ans, au-delà de ta ligne bancaire (${q.why.join(', ')}). Réponds dans le bandeau ou Menu > Concurrents.`, 'gold'); }
+    if (q && q.ok) { RV.lxOf = { kind: 'loan', rid: r.id, amt, rate: q.rate, until: S.day + decDays(20) }; B.n.ofMe = (B.n.ofMe || 0) + 1; tell(`te propose un prêt de ${money(amt)} à ${pc1(q.rate)} sur 2 ans, au-delà de ta ligne bancaire (${q.why.join(', ')}). Réponds dans le bandeau ou Menu > Concurrents.`, 'gold'); }
     else if (q) { B.n.refMe = (B.n.refMe || 0) + 1; rvLog(r, `ne te proposera pas de prêt pour l'instant : ${q.why[0]}.`); } }
-  else if (!RV.lxOf && S.day > 120 && S.cash < 0.02 * Math.max(1, valuation()) && vcNext(0.08).ok) { const v = vcNext(0.08); RV.lxOf = { kind: 'raise', rid: r.id, f: 0.08, amt: Math.round(v.amt), until: S.day + 20 }; tell(`propose d'organiser ta levée de fonds : environ ${money(v.amt)} pour 8 % du capital (son réseau d'investisseurs améliore le pitch), commission 3 %.`, 'gold'); }
+  else if (!RV.lxOf && S.day > 120 && S.cash < 0.02 * Math.max(1, valuation()) && vcNext(0.08).ok) { const v = vcNext(0.08); RV.lxOf = { kind: 'raise', rid: r.id, f: 0.08, amt: Math.round(v.amt), until: S.day + decDays(20) }; tell(`propose d'organiser ta levée de fonds : environ ${money(v.amt)} pour 8 % du capital (son réseau d'investisseurs améliore le pitch), commission 3 %.`, 'gold'); }
   const o = (S.rivals || []).filter(x => x !== r && !x.sub).sort((a, b) => a.cash - b.cash)[0]; r.cash -= bud; r.as += bud;
   tell(o ? `prend une participation de ${money(bud)} au capital de ${o.name}, la trésorerie la plus faible du marché (${money(o.cash)}) : elle parie sur son redressement ; la moitié finance une augmentation de capital.` : 'étoffe son portefeuille de participations.'); if (o) o.cash += bud * 0.5;
 }
@@ -3779,12 +3781,12 @@ function rivDecide(r) {
   if (up && rnd() < 0.5 * E.aggr) { r.st = { k: 'limit', cls: up, until: S.day + 30 }; say(`${r.name} baisse ses prix de 7 % sur ${CLS_FR[up]} pour te barrer la route (prix limite).`, 'warn'); rvLog(r, 'prix limite sur ' + CLS_FR[up]); return; }
   // (e) proposition d'entente
   const cc = RIV_CLS.filter(c => c !== 'estate' && you(c) >= 0.18 && mine(c) >= 0.05).sort((a, b) => you(b) - you(a))[0];
-  if (cc && !RV.offer && !RV.cartel && !RV.war && S.day >= (RV.carCd || 0) && rnd() < 0.25 * P.coll) { RV.offer = { kind: 'cartel', rid: r.id, cls: cc, until: S.day + 20 }; RV.offers = (RV.offers || 0) + 1; say(`${r.name} te propose une entente sur les prix (${CLS_FR[cc]}) : réponds dans le bandeau ou dans Menu > Concurrents.`, 'gold'); rvLog(r, 'propose une entente sur ' + CLS_FR[cc]); return; }
+  if (cc && !RV.offer && !RV.cartel && !RV.war && S.day >= (RV.carCd || 0) && rnd() < 0.25 * P.coll) { RV.offer = { kind: 'cartel', rid: r.id, cls: cc, until: S.day + decDays(20) }; RV.offers = (RV.offers || 0) + 1; say(`${r.name} te propose une entente sur les prix (${CLS_FR[cc]}) : réponds dans le bandeau ou dans Menu > Concurrents.`, 'gold'); rvLog(r, 'propose une entente sur ' + CLS_FR[cc]); return; }
   // (b) rachat hostile : OPA sur ta société cotée, sinon offre sur ton bâtiment le plus rentable
   if (S.day >= (RV.maCd || 0) && S.day > 60 && rnd() < 0.2 * P.ma * E.ma) {
     if ((S.float || 0) >= 0.25 && r.cash > 0.15 * Math.max(1, valuation())) { rivalOpa(r); return; }
     const tg = !RV.offer && rivBuyTarget(r);
-    if (tg) { RV.offer = { kind: 'buy', rid: r.id, x: tg.c.x, y: tg.c.y, t: tg.c.t, price: tg.price, until: S.day + 20 }; RV.bids = (RV.bids || 0) + 1; RV.maCd = S.day + 120; say(`${r.name} veut racheter ton ${TYPES[tg.c.t].name.toLowerCase()} pour ${money(tg.price)} : réponds dans le bandeau ou dans Menu > Concurrents.`, 'gold'); rvLog(r, `offre de rachat sur ton ${TYPES[tg.c.t].name.toLowerCase()} (${money(tg.price)})`); return; }
+    if (tg) { RV.offer = { kind: 'buy', rid: r.id, x: tg.c.x, y: tg.c.y, t: tg.c.t, price: tg.price, until: S.day + decDays(20) }; RV.bids = (RV.bids || 0) + 1; RV.maCd = S.day + 120; say(`${r.name} veut racheter ton ${TYPES[tg.c.t].name.toLowerCase()} pour ${money(tg.price)} : réponds dans le bandeau ou dans Menu > Concurrents.`, 'gold'); rvLog(r, `offre de rachat sur ton ${TYPES[tg.c.t].name.toLowerCase()} (${money(tg.price)})`); return; }
   }
 }
 // (c) expansion ciblée : le rival ouvre des points de vente là où il est chez lui et où le joueur est faible
@@ -3820,7 +3822,7 @@ function rivBankrupt(r) {
   const trv = r.caste === 'negociant' && r === trR() ? trVal() + trEq() : 0; lxDefault(r); if (r.caste === 'negociant' && S.rv && S.rv.tr) S.rv.tr = null;   // passe 66 : perte du banquier sur la dette, stocks du négociant repris avec ses actifs
   const RV = rvS(), assets = RIV_ASSET * rivalSum(r) + (r.as || 0) + (r.re || 0) + (r.fab ? fabVal(r) : 0) + trv, price = Math.max(50000, Math.round(0.45 * assets / 5000) * 5000);
   if (RV.sale) rvSaleEnd();
-  RV.sale = { id: r.id, name: r.name, col: r.col, caste: r.caste || null, att: Object.assign({}, r.att), rev: r.rev || 0, price, until: S.day + 30 }; RV.fails = (RV.fails || 0) + 1;
+  RV.sale = { id: r.id, name: r.name, col: r.col, caste: r.caste || null, att: Object.assign({}, r.att), rev: r.rev || 0, price, until: S.day + decDays(30) }; RV.fails = (RV.fails || 0) + 1;
   if (RV.war && RV.war.rid === r.id) RV.war = null; if (RV.offer && RV.offer.rid === r.id) RV.offer = null; if (RV.cartel && RV.cartel.rid === r.id) RV.cartel = null;
   say(`${r.name} fait faillite : ses clients se tournent vers toi et ses rivaux. Ses actifs sont à vendre ${money(price)} pendant 30 jours (Menu > Concurrents).`, 'gold'); rvLog(r, 'faillite : actifs à vendre ' + money(price));
   if (S.port && S.port[r.id]) { say(`Tes actions ${r.name} deviennent sans valeur.`, 'warn'); delete S.port[r.id]; }
@@ -5025,7 +5027,7 @@ const MISSIONS = [
   { id: 'm3',  t: 'Ouvrir une petite usine',   r: 2500,  ok: c => c.cn.f1 >= 1 },
   { id: 'mc1', t: 'Fabriquer 3 composants différents (acier, plastique...)', r: 3000, ok: c => c.comp >= 3 },
   { id: 'm2',  t: 'Ouvrir un petit marché en ville',                r: 2000,  ok: c => c.cn.s1 >= 1 },
-  { id: 'mp1', t: 'Lancer un produit fini (vue Produits)',          r: 4000,  ok: c => c.prodOn >= 1 },
+  { id: 'mp1', t: 'Fabriquer un produit fini dans tes usines',          r: 4000,  ok: c => c.prodOn >= 1 },
   { id: 'mq',  t: 'Ouvrir une carrière (granulats ou calcaire)', r: 2500, ok: c => c.cn.qgravel + c.cn.qlime >= 1 },
   { id: 'mbtp', t: 'Ouvrir une entreprise de BTP',                 r: 5000,  ok: c => c.cn.btp >= 1 },
   { id: 'mh',  t: 'Vendre une maison',                              r: 6000,  ok: c => c.housesSold >= 1 },
@@ -5041,7 +5043,7 @@ const MISSIONS = [
   { id: 'mp2', t: 'Obtenir 25 % de part de marché sur un produit',  r: 12000, ok: c => c.maxShare >= 0.25 },
   { id: 'm10', t: 'Construire une Tour Tech',                       r: 12000, ok: c => c.cn.tech >= 1 },
   { id: 'm12', t: 'Construire une grande usine',                    r: 20000, ok: c => c.cn.f3 >= 1 },
-  { id: 'mp3', t: 'Lancer 4 produits finis',                        r: 25000, ok: c => c.prodOn >= 4 },
+  { id: 'mp3', t: 'Fabriquer 4 produits finis différents',          r: 25000, ok: c => c.prodOn >= 4 },
   { id: 'm13', t: 'Ouvrir un hypermarché',                          r: 25000, ok: c => c.cn.s3 >= 1 },
   { id: 'm14', t: 'Ouvrir une Banque',                              r: 25000, ok: c => c.cn.bank >= 1 },
   { id: 'm15', t: 'Employer 3 000 personnes dans tes entreprises',  r: 60000, ok: c => c.jobsPlayer >= 3000 },
@@ -7420,6 +7422,20 @@ const casteIs = k => casteOf() === k;
 const casteCost = key => { const c = CASTES[casteOf()]; return c && c.cost[key] ? c.cost[key] : 1; };
 const CASTE_IMG = __PORTRAITS_JSON__;
 // Sièges sociaux illustrés (3 formats : small / mid / large), détourés par tools/process_hq.py
+/* Images à la demande : une image n'est chargée qu'à la première question « est-elle prête ? » (lecture de .ok), donc quand un dessin en a besoin ; les immeubles et les équipements de la
+   ville suivent ensuite en tâche de fond, deux par deux, pour ne pas apparaître en retard quand on se promène. ?images=tout : tout charger au démarrage, comme avant. */
+const IMG_DEMANDE = new URLSearchParams(location.search).get('images') !== 'tout', IMG_FILE = [];
+let IMG_ATT = 0;   // compte les lectures d'une image encore en route : un dessin gardé en mémoire (bâtiment d'un chantier) sait ainsi qu'il doit être refait
+const IMG_DEPART = new Set(['ferme_bovins_ext', 'ferme_poulets_ext', 'ferme_cochons_ext', 'ferme_bovins_int', 'ferme_poulets_int', 'ferme_cochons_int', 'aaa_u5_mine_w1', 'aaa_u5_mine_w2', 'chantier_n1_e1']);   // toujours chargées d'entrée : le jeu décide une fois pour toutes (forme de la ferme, intérieur, chantier de mine) selon leur présence
+function imgDemande(e, src, fond, nom) {
+  const im = e.im; if (!IMG_DEMANDE || IMG_DEPART.has(nom)) { im.src = src; return e; } let ok = e.ok, on = false, mort = false; const go = () => { if (!on) { on = true; im.src = src; } };
+  Object.defineProperty(e, 'ok', { enumerable: true, configurable: true, get() { go(); if (!ok && !mort) IMG_ATT++; return ok; }, set(v) { ok = v; } }); im.addEventListener('error', () => { mort = true; }); if (fond) IMG_FILE.push([im, go]); return e;
+}
+function imgFond() {   // tâche de fond : deux images à la fois, jamais pendant le démarrage
+  let n = 0; const suite = () => { const q = IMG_FILE.shift(); if (!q) return; const im = q[0]; q[1](); if (im.complete && im.naturalWidth) { setTimeout(suite, 0); return; } const f = () => { im.removeEventListener('load', f); im.removeEventListener('error', f); setTimeout(suite, 60); }; im.addEventListener('load', f); im.addEventListener('error', f); };
+  while (n++ < 2) suite();
+}
+if (IMG_DEMANDE) addEventListener('load', () => setTimeout(imgFond, 12000));
 const HQ_IMG = __HQ_JSON__;
 Object.keys(HQ_IMG).forEach(k => { const m = HQ_IMG[k]; m.img = new Image(); m.img.onload = () => { m.ok = true; }; m.img.src = m.src; });
 const hqSprite = a => { const m = HQ_IMG[['small', 'mid', 'large'][Math.min(2, a.lvl || 0)]]; return (m && m.ok) ? m : (HQ_IMG.mid && HQ_IMG.mid.ok ? HQ_IMG.mid : null); };
@@ -7585,7 +7601,7 @@ const SUBS = [
 ];
 const curAssets = () => Math.max(0, S.cash - (S.loan || 0)) + stockValue();
 function subVal(m) { return m === 'dom' ? (domRows().some(r => r.kind === 'cat' && r.lead) ? 1 : 0) : m === 'debt' ? (S.loan || 0) / Math.max(1, curAssets() + (S.loan || 0)) : objVal(m); }
-const subPen = () => Math.round(dayRev() * 4);   // pénalité de crise d'un sous-objectif manqué : 4 jours de recettes (annoncée avant l'échéance)
+const subPen = () => Math.round(dayRev());   // pénalité de crise d'un sous-objectif manqué : 1 jour de recettes (avant 4 : près de deux semaines de bénéfice pour un objectif que le joueur n'a pas choisi) (annoncée avant l'échéance)
 function subGapTxt(b) {
   const v = subVal(b.metric);
   if (b.metric === 'dom') return 'tu n\'es leader d\'aucune catégorie';
@@ -7682,8 +7698,8 @@ function stepInvites() {
   if (S.day < 15 || S.day % gap !== 0 || S.inv.length >= 2 || !(S.rivals || []).length) return;
   const cand = S.rivals.filter(r => !S.inv.some(q => q.id === r.id)); if (!cand.length) return;
   const hh = k => hash(S.day, k, 53), r = cand[Math.floor(hh(1) * cand.length)], qty = Math.round(RSH * (0.04 + 0.06 * hh(2)) / 10) * 10, disc = 0.1 + 0.08 * hh(3);   // aléa dédié (hash) : ne touche pas au flux aléatoire principal
-  S.inv.push({ id: r.id, qty, px: rivalPx(r) * (1 - disc), day: S.day, until: S.day + 14 });
-  say(`Tour de table : ${r.name} lève des fonds et te propose ${fmt(qty)} actions à ${Math.round(disc * 100)} % sous le cours (valable 14 jours, voir Bourse).`, 'info');
+  S.inv.push({ id: r.id, qty, px: rivalPx(r) * (1 - disc), day: S.day, until: S.day + decDays(14) });
+  say(`Tour de table : ${r.name} lève des fonds et te propose ${fmt(qty)} actions à ${Math.round(disc * 100)} % sous le cours (valable ${decDays(14)} jours, voir Bourse).`, 'info');
 }
 function invSubscribe(i) {
   const q = (S.inv || [])[i]; if (!q) return false; const r = (S.rivals || []).find(x => x.id === q.id); if (!r) return false;
@@ -7973,7 +7989,7 @@ function chipPatStep() {
   if (!C.of && d % PAT_OFF_EVERY === 19) [5, 4, 3, 2, 1].some(n => { const p = C.pt[n]; if (!p || p.h !== 'me' || (p.l || []).length >= PAT_LIC_MAX) return false;
     const fee = chipLicFee(n), rs = (S.rivals || []).filter(r => !r.sub && r.ctrl !== 'human' && (r.caste === 'industriel' || r.caste === 'innovateur') && !chipAcc(r.id, n) && r.cash > 1.5 * fee);
     if (!rs.length || hash(d, X.sd, 900 + n) > 0.4) return false; const r = rs[Math.floor(hash(d, X.sd, 910 + n) * rs.length) % rs.length], rate = Math.round((0.04 + 0.04 * hash(d, X.sd, 920 + n)) * 1000) / 1000;
-    C.of = { n, who: r.id, name: r.name, fee, rate, exp: d + 30 }; say(`Offre de licence : ${r.name} propose ${money(fee)} et ${pctTxt(rate)} de redevance pour graver en ${chipNm(n)} nm sous ton brevet. Fiche de ta fonderie ou Bureau > R&D et brevets.`, 'info'); return true; });
+    C.of = { n, who: r.id, name: r.name, fee, rate, exp: d + decDays(30) }; say(`Offre de licence : ${r.name} propose ${money(fee)} et ${pctTxt(rate)} de redevance pour graver en ${chipNm(n)} nm sous ton brevet. Fiche de ta fonderie ou Bureau > R&D et brevets.`, 'info'); return true; });
 }
 function chipLicBuy(n) {   // tu achètes la licence d'un brevet de gravure d'un rival : transfert de technologie, tes fonderies peuvent passer à ce nœud
   const C = chipS(), p = C.pt[n]; if (!p || p.h === 'me' || (p.l || []).some(l => l.id === 'me')) return { ok: false, why: 'Aucun brevet de rival à licencier à ce nœud.' };
@@ -8331,7 +8347,7 @@ const TECHS = [
   { id: 'inn3', era: 3, caste: 'innovateur', n: 'IA générale', c: 52000, d: 14, req: ['inn2'], d2: 'Production +12 %, attrait des magasins +6 %.', fx: { fac: 1.12, attract: 1.06 } },
 ];
 const TECH_BY = {}; TECHS.forEach(x => { TECH_BY[x.id] = x; });
-const ERA_N = { 1: 'Ère I · Artisanat', 2: 'Ère II · Industrie', 3: 'Ère III · Mondialisation' };
+const ERA_N = { 1: 'Artisanat', 2: 'Industrie', 3: 'Mondialisation' };
 let TM = { recy: 1, crop: 1, wood: 1, oil: 1, ore: 1, buy: 1, transport: 1, retail: 1, fac: 1, waste: 1, attract: 1, wage: 1, interest: 1, demand: 1, export: 1 };
 const FAC_PROD = 1.10;   // productivité de base des usines : plus de marge industrielle pour tous (les fermes et extracteurs ne bougent pas)
 function techMults() {
@@ -8416,7 +8432,7 @@ function stepEvR() { const q = S.evR; if (q && S.day >= q.until) { const ev = EV
 function maybeEvent() {
   stepEvR();
   if (S.noEv) { if (S.event) { S.event = null; el('evcard').hidden = true; } return; }
-  if (S.event) { if (S.evD == null) S.evD = S.day; if (S.day - S.evD >= 30) { const ev0 = EVENTS.find(e => e.id === S.event), n = ev0 ? ev0.ch.length - 1 : -1; if (n >= 0) { const l0 = typeof ev0.ch[n].l === 'function' ? ev0.ch[n].l() : ev0.ch[n].l; decEv(n); say(`${ev0.t} restée sans réponse : ${l0}.`, 'info'); } else S.event = null; } return; }   // passe 99 : sans réponse en 30 jours, le choix le plus prudent (le dernier) s'applique
+  if (S.event) { if (S.evD == null) S.evD = S.day; if (S.day - S.evD >= decDays(30)) { const ev0 = EVENTS.find(e => e.id === S.event), n = ev0 ? ev0.ch.length - 1 : -1; if (n >= 0) { const l0 = typeof ev0.ch[n].l === 'function' ? ev0.ch[n].l() : ev0.ch[n].l; decEv(n); say(`${ev0.t} restée sans réponse : ${l0}.`, 'info'); } else S.event = null; } return; }   // passe 99 : sans réponse en 30 jours, le choix le plus prudent (le dernier) s'applique
   S.evD = null;
   S.nextEv = S.nextEv || (S.day + 18);
   if (S.day < S.nextEv || S.day < 12) return;
@@ -8426,7 +8442,7 @@ function maybeEvent() {
     const g = evRivGrave();
     if (!g.grave || S.day - (S.evMd == null ? -999 : S.evMd) < EVR_CD) {
       if (S.evR) { S.evR.until = S.day; stepEvR(); }   // une offensive encore active est close (« Ignorer ») avant la nouvelle
-      S.evR = { id: ev.id, d: S.day, until: S.day + EVR_DAYS, loss: Math.round(g.loss) };
+      S.evR = { id: ev.id, d: S.day, until: S.day + decDays(EVR_DAYS), loss: Math.round(g.loss) };
       say(`Offensive d'un concurrent : campagne de prix agressive (enjeu ≈ ${money(Math.round(g.loss))} sur un an). Riposte possible depuis le bandeau des rivaux ou le Conseil, jusqu'au jour ${S.evR.until}.`, 'warn');
       return;
     }
@@ -9838,7 +9854,7 @@ function step() {
   // 0. Les forêts repoussent lentement
   for (let i = 0; i < N * NY; i++) { const d = S.dep[i]; if (d && d.k === 'wood' && d.r < DEPOSITS.wood.res) d.r = Math.min(DEPOSITS.wood.res, d.r + DEPOSITS.wood.res * 0.006); else if (d && CROPS[d.k] && d.r < DEPOSITS[d.k].res) d.r = Math.min(DEPOSITS[d.k].res, d.r + 60); }
   // 1. Extraction (limitée par l'effectif, les gisements et les goulots)
-  buildings.forEach(c => {
+  buildings.filter(c => !TYPES[c.t].live).concat(buildings.filter(c => TYPES[c.t].live)).forEach(c => {   // les élevages en dernier : le blé du jour est rentré quand les bêtes mangent, où que soient les fermes (avant : 4 % nourries si la ferme de blé était plus bas sur la carte)
     const T = TYPES[c.t];
     if (!T.ext) return;
     if (T.alg) { algStep(c, T, fillOf(c), made); indImport += c._xcost || 0; return; }   // ferme d'algues : récolte constante et bioraffinerie (algStep)
@@ -10277,10 +10293,10 @@ function step() {
 function missionCtx() {
   const st = S.stats || {};
   const none = {}; Object.keys(TYPES).forEach(k => none[k] = 0);
-  let prodOn_ = 0, maxShare = 0, linkedRural_ = 0;
+  let prodMade_ = 0, maxShare = 0, linkedRural_ = 0;
   eachBuilding(c => { if (TYPES[c.t].ext && !inCity(c.x, c.y) && c.linked) linkedRural_++; });
-  PKEYS.forEach(pk => { const ps = S.prod[pk]; if (ps && ps.st === 'on') { prodOn_++; maxShare = Math.max(maxShare, ps.share || 0); } });
-  return { pop: st.pop || 0, jobsPlayer: st.playerJobs || 0, cn: st.cn || none, sold: S.sold, worth: st.worth || 0, prodOn: prodOn_, maxShare, housesSold: S.houses || 0, contractsDone: S.cdone || 0, woodProd: ['woodtoys', 'chair', 'bed'].some(k => S.prod[k] && S.prod[k].st === 'on'), linkedRural: linkedRural_, comp: Object.keys(S.cm || {}).filter(k => RECIPES[k]).length, washerMade: !!(S.prod.washer && (S.prod.washer.made > 0 || S.prod.washer.sold > 0)) };
+  PKEYS.forEach(pk => { const ps = S.prod[pk]; if (ps && ps.st === 'on') { if (ps.made > 0 || ps.mkd) { ps.mkd = 1; prodMade_++; } maxShare = Math.max(maxShare, ps.share || 0); } });
+  return { pop: st.pop || 0, jobsPlayer: st.playerJobs || 0, cn: st.cn || none, sold: S.sold, worth: st.worth || 0, prodOn: Math.max(prodMade_, (S.done || []).indexOf('mp3') >= 0 ? 4 : 0), maxShare, housesSold: S.houses || 0, contractsDone: S.cdone || 0, woodProd: ['woodtoys', 'chair', 'bed'].some(k => S.prod[k] && S.prod[k].st === 'on'), linkedRural: linkedRural_, comp: Object.keys(S.cm || {}).filter(k => RECIPES[k]).length, washerMade: !!(S.prod.washer && (S.prod.washer.made > 0 || S.prod.washer.sold > 0)) };
 }
 // Une mission de capitalisation dont le seuil ne dépasse pas le capital de départ de la partie (Round Facile à 100 M$, scénarios 2 et 3) est « déjà atteinte au départ » :
 // cochée sans récompense ni point de connaissance (avant : Round Facile = 9,8 M$ et 1 point offerts dès la première seconde, Round Normal = 800 000 $).
@@ -10991,7 +11007,7 @@ function refreshStats() {
   st.pop = Math.floor(S.pop);
   st.cn = ev.cn; st.cc = ev.cc; st.iv = ev.immo; st.fv = ev.value;
   if (st.happy == null) st.happy = 60;
-  st.worth = worthOf(ev, st.happy);
+  st.raw = worthOf(ev, st.happy) - (S.loan || 0) + portValue(); st.worth = st.raw * (1 - (S.float || 0)) * (1 - vcSold());   // même formule que la clôture du jour : un emprunt n'est pas de la valeur (avant : emprunter puis construire gonflait la valeur et payait des primes)
   if (st.net == null) st.net = 0;
   S.stats = st;
 }
@@ -11079,9 +11095,9 @@ function updateHUD() {
   const st = S.stats; updObj(); renderZnBan();
   el('vCash').textContent = isMob() ? cmpd(S.cash) : money(S.cash); el('vCash').title = money(S.cash);
   el('vCash').className = S.cash < 0 ? 'neg' : '';
-  const net = st.net || 0;
-  const mo = monthSums(S.m30), nm = mo ? mo.net : net * 30; el('vNet').innerHTML = isMob() ? `<span>${nm >= 0 ? '+' : ''}${cmpd(nm)}/mois</span>` : `<span>${nm >= 0 ? '+' : ''}${money(nm)}/mois</span>${mo ? ` <span>· CA ${money(mo.ca)}</span>` : ' <span>(est.)</span>'}`; el('vNet').title = mo ? `Sur ${mo.n} jours, ramené à 30 jours : CA ${money(mo.ca)}, EBE ${money(mo.ebe)}, résultat net ${money(mo.net)}` : '';
-  el('vNet').className = net >= 0 ? 'pos' : 'neg';
+  const net = st.net || 0; let nm = 0;
+  const mo = monthSums(S.m30); nm = mo ? mo.net : net * 30; el('vNet').innerHTML = isMob() ? `<span>${nm >= 0 ? '+' : ''}${cmpd(nm)}/mois</span>` : `<span>${nm >= 0 ? '+' : ''}${money(nm)}/mois</span>${mo ? ` <span>· CA ${money(mo.ca)}</span>` : ' <span>(est.)</span>'}`; el('vNet').title = mo ? `Sur ${mo.n} jours, ramené à 30 jours : CA ${money(mo.ca)}, EBE ${money(mo.ebe)}, résultat net ${money(mo.net)}` : '';
+  el('vNet').className = nm >= 0 ? 'pos' : 'neg';
   el('vCap').textContent = isMob() ? cmpd(st.worth || S.cash) : money(st.worth || S.cash); el('vCap').title = money(st.worth || S.cash);
   { const px = S.float > 0 ? (st.raw || 0) * (S.prem || 1.1) / SHARES : 0; el('vPx').textContent = S.float > 0 ? `action ${fx2(px)} $` : 'non cotée'; el('vPx').className = 'gold'; }
   el('vPop').textContent = fmt(st.pop || 0);
@@ -11112,8 +11128,8 @@ function updateHUD() {
     if (!T) return;
     const lock = toolLocked(k);
     b.classList.toggle('locked', lock);
-    b.classList.toggle('poor', !lock && S.cash < T.cost);
-    b.querySelector('small').textContent = lock ? lockLabel(k) : money(T.cost);
+    const bc = buildCost(k); b.classList.toggle('poor', !lock && S.cash < bc);   // prix réellement payé : caste et inflation comprises
+    b.querySelector('small').textContent = lock ? lockLabel(k) : money(bc);
   });
 
   S.done.forEach(id => { const li = el('ms-' + id); if (li) { li.classList.add('done'); if (S.mode && S.mode.mfree && S.mode.mfree.indexOf(id) >= 0 && !li.dataset.free) { li.dataset.free = 1; const rw = li.querySelector('.rw'); if (rw) rw.textContent = 'atteint au départ'; } } });
@@ -11635,10 +11651,11 @@ function renderTechs() {
   [1, 2, 3].forEach(era => { h += `<div class="cgrp">${ERA_N[era]}</div>`; TECHS.filter(x => x.era === era && (!x.caste || x.caste === casteOf())).forEach(T => {
     const done = S.tech && S.tech[T.id], av = techAvail(T), run = S.research && S.research.id === T.id;
     const miss = T.req.filter(r => !(S.tech && S.tech[r])).map(r => TECH_BY[r].n).join(', ');
-    h += `<div data-t="${T.id}" class="tcard ${done ? 'done' : run ? 'run' : av ? '' : 'lock'}"><b>${T.n} ${done ? '✓' : ''}</b><small>${T.d2}</small><small>${done ? 'Acquise' : run ? 'En cours' : av ? money(T.c) + ' · ' + T.d + ' jours' : 'Nécessite : ' + miss}</small>${!done && !run && av ? `<button class="btn" data-tech="${T.id}" ${!S.research && S.cash >= T.c ? '' : 'disabled'}>${S.research ? 'Une recherche est déjà en cours' : 'Rechercher'}</button>` : ''}</div>`; }); });
+    h += `<div data-t="${T.id}" class="tcard ${done ? 'done' : run ? 'run' : av ? '' : 'lock'}"><b>${T.n} ${done ? '✓' : ''}</b><small>${T.d2}</small><small>${done ? 'Acquise' : run ? 'En cours' : av ? money(Math.round(T.c * (casteIs('innovateur') ? 0.8 : 1))) + ' · ' + Math.max(2, Math.round(T.d * (casteIs('innovateur') ? 0.7 : 1))) + ' jours' : 'Nécessite : ' + miss}</small>${!done && !run && av ? `<button class="btn" data-tech="${T.id}" ${!S.research && S.cash >= Math.round(T.c * (casteIs('innovateur') ? 0.8 : 1)) ? '' : 'disabled'}>${S.research ? 'Une recherche est déjà en cours' : techQ === T.id ? `Confirmer : ${Math.round(100 * T.c * (casteIs('innovateur') ? 0.8 : 1) / Math.max(1, S.cash))} % de ta trésorerie` : 'Rechercher'}</button>` : ''}</div>`; }); });
   if (el('techs').dataset.h !== h) { el('techs').innerHTML = h; el('techs').dataset.h = h; }
 }
-el('techs').addEventListener('click', e => { const b = e.target.closest('[data-tech]'); if (b && !b.disabled) { startResearch(b.dataset.tech); renderTechs(); } });
+el('techs').addEventListener('click', e => { const b = e.target.closest('[data-tech]'); if (b && !b.disabled) { const T = TECH_BY[b.dataset.tech], cc = Math.round(T.c * (casteIs('innovateur') ? 0.8 : 1)); if (cc > 0.25 * S.cash && techQ !== T.id) { techQ = T.id; renderTechs(); setTimeout(() => { if (techQ === T.id) { techQ = null; renderTechs(); } }, 6000); return; } techQ = null; startResearch(T.id); renderTechs(); } });
+let techQ = null;   // recherche chère : deuxième clic pour confirmer
 el('recap').addEventListener('click', e => { if (e.target.closest('[data-rc]')) el('recap').hidden = true; });
 function decEv(i) {   // réponse à l'événement en attente (fenêtre d'origine, boîte « Décisions en attente »)
   const ev = EVENTS.find(x => x.id === S.event); if (!ev || !ev.ch[i]) return false; const _ch = ev.ch[i], _b4 = { cash: S.cash, mods: (S.mods || []).slice() }; _ch.f(); if (ev.mood) S.moodEv = (S.moodEv || 0) + ev.mood; try { recapEvent(ev, _ch, _b4); } catch (x) { /* récap facultatif */ } S.event = null; S.evD = null; el('evcard').hidden = true; TM = techMults(); updateHUD(); return true;
@@ -11744,7 +11761,7 @@ function cityHTML() {
     + kp('Remplissage des logements', pc(c.occ), c.occ > 0.95 ? 'neg' : '', 'capacité ' + fmt(c.cap) + ' habitants')
     + kp('Terrain urbanisé', pc(c.builtShare), '', fmt(c.free) + ' lots libres sur ' + fmt(c.lots) + (ex ? ' · ' + ex + ' bloc' + (ex > 1 ? 's' : '') + ' ajouté' + (ex > 1 ? 's' : '') : ''))
     + kp('Densité', fmt(Math.round(c.dens)) + ' hab./lot', '', 'immeuble le plus haut : ' + c.top + ' étages')
-    + kp('Demande de logements', lvl(c.demHous), c.demHous > 0.15 ? 'pos' : '', 'emplois ' + fmt(Math.round(c.jobs)) + ' pour ' + fmt(Math.round(c.workforce)) + ' actifs')
+    + kp('Demande de logements', lvl(c.demHous), c.demHous > 0.15 ? 'pos' : '', 'emplois ' + fmt(Math.round(c.jobs)) + ' pour ' + fmt(Math.round(c.workforce)) + ' actifs dans la région')
     + kp('Demande d\'emplois', lvl(c.demJobs), c.demJobs > 0.15 ? 'pos' : '', 'chômage ' + (c.unemp * 100).toFixed(1).replace('.', ',') + ' %')
     + kp('Attractivité', c.attr.toFixed(2).replace('.', ','), c.attr >= 1.2 ? 'pos' : c.attr < 0.9 ? 'neg' : '', 'emplois, humeur, services, impôt, cycle')
     + kp('Étages bâtis', fmt(c.resF) + ' logements · ' + fmt(c.offF) + ' bureaux', '', '')
@@ -11771,7 +11788,7 @@ function renderEmpire() {
   h += cityHTML();
   h += reHTML();
   h += shockHTML();
-  h += `<h3>CONJONCTURE</h3><div class="kpis" style="grid-template-columns:repeat(2,1fr)">${kp('État de l\'économie', macroState(), M.gdp > 0.02 ? 'pos' : M.gdp > 0 ? '' : 'neg')}${kp('Croissance du PIB', (M.gdp * 100).toFixed(1).replace('.', ',') + ' %', M.gdp >= 0 ? 'pos' : 'neg')}${kp('Inflation', (M.infl * 100).toFixed(1).replace('.', ',') + ' %', M.infl > 0.045 ? 'neg' : '')}${kp('Taux d\'intérêt', (M.rate * 100).toFixed(1).replace('.', ',') + ' %', M.rate > 0.08 ? 'neg' : '', 'prêts : ' + ((M.rate + 0.02) * 100).toFixed(1).replace('.', ',') + ' %')}${kp('Indice des prix', (cpi() * 100).toFixed(1).replace('.', ',') + '', 'gold')}${kp('Salaire réel', Math.round((S.rw || 1) * 100) + '', (S.rw || 1) >= 1 ? 'pos' : 'neg', 'indice 100 au départ : conditionne les achats de produits peu nécessaires (luxe)')}${kp('Régulation du marché', ['Assistance', 'Normale', 'Vigilance', 'Durcie', 'Surchauffe'][(S.diff || 0) + 1], (S.diff || 0) > 1 ? 'neg' : (S.diff || 0) < 0 ? 'pos' : '', 's\'adapte à ta réussite')}${kp('Demande des ménages', (clamp(1 + 4 * (M.gdp - 0.03), 0.8, 1.2) * 100 - 100 >= 0 ? '+' : '') + Math.round(clamp(1 + 4 * (M.gdp - 0.03), 0.8, 1.2) * 100 - 100) + ' %')}</div><canvas id="macspark" width="640" height="80" style="width:100%;height:60px"></canvas><p class="note">Un cycle de croissance fait monter l'inflation, puis les taux, puis ralentit l'économie. Les emprunts coûtent plus cher quand les taux montent ; les salaires, loyers et prix suivent l'inflation.</p>`;
+  h += `<h3>CONJONCTURE</h3><div class="kpis" style="grid-template-columns:repeat(2,1fr)">${kp('État de l\'économie', macroState(), M.gdp > 0.02 ? 'pos' : M.gdp > 0 ? '' : 'neg')}${kp('Croissance du PIB', (M.gdp * 100).toFixed(1).replace('.', ',') + ' %', M.gdp >= 0 ? 'pos' : 'neg')}${kp('Inflation', (M.infl * 100).toFixed(1).replace('.', ',') + ' %', M.infl > 0.045 ? 'neg' : '')}${kp('Taux d\'intérêt', (M.rate * 100).toFixed(1).replace('.', ',') + ' %', M.rate > 0.08 ? 'neg' : '', 'prêts : ' + (loanRateNow() * 100).toFixed(1).replace('.', ',') + ' %')}${kp('Indice des prix', (cpi() * 100).toFixed(1).replace('.', ',') + '', 'gold')}${kp('Salaire réel', Math.round((S.rw || 1) * 100) + '', (S.rw || 1) >= 1 ? 'pos' : 'neg', 'indice 100 au départ : conditionne les achats de produits peu nécessaires (luxe)')}${kp('Régulation du marché', ['Assistance', 'Normale', 'Vigilance', 'Durcie', 'Surchauffe'][(S.diff || 0) + 1], (S.diff || 0) > 1 ? 'neg' : (S.diff || 0) < 0 ? 'pos' : '', 's\'adapte à ta réussite')}${kp('Demande des ménages', (clamp(1 + 4 * (M.gdp - 0.03), 0.8, 1.2) * 100 - 100 >= 0 ? '+' : '') + Math.round(clamp(1 + 4 * (M.gdp - 0.03), 0.8, 1.2) * 100 - 100) + ' %')}</div><canvas id="macspark" width="640" height="80" style="width:100%;height:60px"></canvas><p class="note">Un cycle de croissance fait monter l'inflation, puis les taux, puis ralentit l'économie. Les emprunts coûtent plus cher quand les taux montent ; les salaires, loyers et prix suivent l'inflation.</p>`;
   h += monthlyHTML();
   h += sectorHTML();
   h += energyHTML();
@@ -11981,7 +11998,7 @@ function offerContract() {
   const j = () => 0.9 + rnd() * 0.2, need = {};
   Object.keys(ct.need).forEach(g => { need[g] = Math.round(ct.need[g] * j()); });
   S.cid = (S.cid || 0) + 1;
-  S.contracts.push({ id: S.cid, client: CLIENTS[Math.floor(rnd() * CLIENTS.length)], key: ct.key, name: ct.name, kind: ct.kind, floors: ct.floors, need, got: {}, reward: Math.round(ct.reward * (0.9 + rnd() * 0.3) * (casteIs('promoteur') ? 1.25 : 1)), days: ct.days, st: 'offer', until: S.day + 25, k25: casteIs('promoteur') ? 1 : 0 });
+  S.contracts.push({ id: S.cid, client: CLIENTS[Math.floor(rnd() * CLIENTS.length)], key: ct.key, name: ct.name, kind: ct.kind, floors: ct.floors, need, got: {}, reward: Math.round(ct.reward * (0.9 + rnd() * 0.3) * (casteIs('promoteur') ? 1.25 : 1)), days: ct.days, st: 'offer', until: S.day + decDays(25), k25: casteIs('promoteur') ? 1 : 0 });
   if (((S.stats.cn || {}).btp > 0) || S.cid % 8 === 1) say(`Nouvel appel d'offres : ${ct.name} (vue Produits).`, 'info');   // passe 34 : plus de spam dans le journal sans entreprise de BTP
 }
 // Achat des matériaux manquants au marché : capacité de chantier limitée par jour ; prix du marché × (1,12 promoteur, 1,30 autres caste)
@@ -13305,14 +13322,15 @@ function facReco(c) {
     let rev, shop = 0, noShop = false;
     if (isP) { const m = mkSim(it.key, 'make'); noShop = m.noShop; shop = noShop ? 0 : Math.min(q, m.Vd); rev = shop * m.wh + (q - shop) * m.wh * Math.max(0, xr - 0.1); if (lic || ps.lic) rev *= 1 - ROY; }
     else { const xs = (S._xs && S._xs[it.key]) || 0; rev = q * S.price[it.key] * xmF(it.key) / mpM(it.key) * Math.min(0.95, xr * ((S.rivals || []).length ? 1.12 : 1)) / (1 + EXP_CONG * (q + xs) / fgnDem(it.key)); }   // même formule que l'export réel, congestion comprise
-    out.push({ key: it.key, it, day: rev - cyc * mat - fix, mat, src, q, shop, noShop, lic, cyc });
+    const tra = q / (isP ? artK(it.key) : 1) * TRANS * (c.haul || 0) * (c.linked === false ? 1.5 : 1) * (c.piped ? 0.2 : 1) / deptMult(c).stock * TM.transport * cpi();   // même transport que le calcul quotidien
+    out.push({ key: it.key, it, day: rev - cyc * mat - fix - tra, mat, src, q, shop, noShop, lic, cyc });
   });
   out.sort((a, b) => b.day - a.day || (a.key < b.key ? -1 : 1)); frC = { ck, a: out, cash: S.cash }; return out;
 }
 function frMat(a) { const buy = a.src.filter(s => !s.own).map(s => gName(s.g).toLowerCase()), own = a.src.filter(s => s.own).map(s => gName(s.g).toLowerCase()); return (own.length ? 'De chez toi : ' + own.join(', ') + '. ' : '') + (buy.length ? 'Acheté : ' + buy.join(', ') + '.' : ''); }
 function sgStrip(c) {   // bandeau du catalogue d'usine : uniquement ce que CETTE usine peut fabriquer tout de suite, sans autre bâtiment
   const all = facReco(c), a = all.filter(x => x.day > 0).slice(0, 5); if (!all.length) return '';
-  const card = x => { const nm = x.it.name, tip = `${f1(x.q)} unités par jour, matières payées ${money(x.mat)} par cycle, salaires et entretien compris.`; return `<div class="sgc cp" title="${tip}"><button class="sgth" data-cat="sel:${x.key}" aria-label="Voir ${nm}">${itemThumb(x.it)}</button><div class="sgb"><b>${nm}</b><div class="sgm"><b class="pos">+${mj(x.day)}</b><small> par mois, au cours du jour</small></div><p class="sgw">${frMat(x)}${x.lic ? ' Licence : ' + money(x.lic) + '.' : ''}${x.it.kind === 'prod' ? x.noShop ? ' Vendu à l\'étranger.' : ' Vendu dans tes magasins.' : ' Revendu au marché.'}</p><div class="sgbt"><button class="btn" data-cat="easy:${x.key}">Fabriquer ici</button></div></div></div>`; };
+  const card = x => { const nm = x.it.name, tip = `${f1(x.q)} unités par jour, matières payées ${money(x.mat)} par cycle, salaires, entretien et transport compris.`; return `<div class="sgc cp" title="${tip}"><button class="sgth" data-cat="sel:${x.key}" aria-label="Voir ${nm}">${itemThumb(x.it)}</button><div class="sgb"><b>${nm}</b><div class="sgm"><b class="pos">+${mj(x.day)}</b><small> par mois, au cours du jour</small></div><p class="sgw">${frMat(x)}${x.lic ? ' Licence : ' + money(x.lic) + '.' : ''}${x.it.kind === 'prod' ? x.noShop ? ' Vendu à l\'étranger.' : ' Vendu dans tes magasins.' : ' Revendu au marché.'}</p><div class="sgbt"><button class="btn" data-cat="easy:${x.key}">Fabriquer ici</button></div></div></div>`; };
   return `<div class="sgstrip now"><b>POSSIBLE TOUT DE SUITE</b>${a.length ? a.map(card).join('') : '<p class="note" style="align-self:center">Aujourd\'hui, aucune production ne rapporte en achetant toutes les matières. Agrandis cette usine, ou produis toi-même une de ses matières.</p>'}</div>`;
 }
 function renderSug() {
@@ -13568,7 +13586,7 @@ el('pv').onclick = () => setPview(el('pview').hidden);
 el('pvclose').onclick = () => setPview(false);
 
 /* ---------- Vue intérieure d'un bâtiment ---------- */
-let bsel = null, bvDown = false, bvHtml = '';
+let bsel = null, bvDown = false, bvHtml = '', bullQ = null, bullT = 0, bvSel = -1e9;   // bullQ : bâtiment dont la démolition attend une confirmation (6 s)
 const pct = v => Math.round(v * 100) + ' %';
 const f1 = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
 const gName = k => NAV_SHIPS[k] ? NAV_SHIPS[k].name : GOODS[k] ? GOODS[k].name : (PRODUCTS[k] ? PRODUCTS[k].name : k);
@@ -14486,6 +14504,7 @@ function stageOv(c) {   // surimpressions de la scène d'usine : argent / niveau
 function renderBuilding(force) {
   if (!bsel || el('bview').hidden) return;
   if (bvDown && !force) return;
+  { const a = document.activeElement; if (!force && a && a.tagName === 'SELECT' && el('bview').contains(a) && performance.now() - bvSel < 20000) return; }   // liste déroulante ouverte (fournisseur…) : ne pas la reconstruire sous le doigt ; change la referme
   const c = cell(bsel.x, bsel.y);
   if (c && c.t === 'npc' && bshV && bshV.x === c.x && bshV.y === c.y) { bshRender(c); return; }   // commerce de la ville ouvert (vente aux commerces)
   if (c && c.t === 'npc' && rvV && rvV.x === c.x && rvV.y === c.y) { rvRender(rvV.p); return; }   // usine d'un rival ouverte (lecture seule)
@@ -14560,7 +14579,7 @@ function renderBuilding(force) {
   <div class="bnbanner ${bn.sev}"><b>${bn.t}</b><span>${bn.d}</span><div class="acts">${acts}</div></div>
   ${znCardTxt(c) ? `<div class="bnbanner ok"><b>Subvention de zone</b><span>${znCardTxt(c)}</span></div>` : ''}
   ${line}
-  <p class="cdet">Par mois — coûts : intrants ${mj(c.inCost || 0)} · salaires ${mj(c.wages || 0)} · ${(T.ext || T.rec || isPlant(c.t)) ? 'coûts d\'exploitation' : 'entretien'} ${mj(T.upkeep * (c.t === 'res' ? 1 : levelMult(c) * (1 + 0.1 * (c.qual || 0))) * (PLAN_DIM[c.t] ? planUpk(c) : 1))} · transport ${mj(c.transport || 0)} (${c.haul || 0} cases)<br>EBE ${mj(profit)} − amortissement ${mj(c.dep || 0)} − impôt ${mj(c.taxB || 0)} = résultat net ${mj(profit - (c.dep || 0) - (c.taxB || 0))}/mois</p>
+  <p class="cdet">Par mois — coûts : intrants ${mj(c.inCost || 0)} · salaires ${mj(c.wages || 0)} · ${(T.ext || T.rec || isPlant(c.t)) ? 'coûts d\'exploitation' : 'entretien'} ${mj(c.upk || 0)} · transport ${mj(c.transport || 0)} (${c.haul || 0} cases)<br>EBE ${mj(profit)} − amortissement ${mj(c.dep || 0)} − impôt ${mj(c.taxB || 0)} = résultat net ${mj(profit - (c.dep || 0) - (c.taxB || 0))}/mois</p>
   <div class="levers">
     ${palOf(c) ? palCard(c) : `<div class="lever"><h4>Taille <span class="pip">${pipsL(c.lvl || 0)}</span></h4><small>${lvTxt(c)}</small>${c.works ? `<button class="btn" data-act="up" disabled title="Un chantier est en cours : livraison le jour ${c.works.due}">Chantier en cours · livré dans ${Math.max(0, c.works.due - S.day)} j</button>` : `<button class="btn" data-act="up" ${uc && S.cash >= uc ? '' : 'disabled'}>${uc ? 'Agrandir · ' + money(uc) : 'Niveau max'}</button>`}</div>`}
     <div class="lever"><h4>Effectif <span class="pip">×${crewOf(c).toFixed(2).replace('.', ',')}</span></h4><small>${fmt(jobsOf(c))} postes. Plus de monde, plus de production et de salaires.</small><div class="seg2"><button class="btn sec" data-act="crew-" ${crewOf(c) <= 1 ? 'disabled' : ''}>− Réduire</button><button class="btn" data-act="crew+" ${crewOf(c) >= 2 ? 'disabled' : ''}>+ Recruter</button></div></div>
@@ -14573,7 +14592,7 @@ function renderBuilding(force) {
     ${isFarmK(T.ext) ? farmSizeHTML(c) : ''}${CROPS[T.ext] ? farmCard(c) : T.live ? herdCard(c) : T.alg ? algCard(c) : ''}
   </div>
   ${firmCard(c)}
-  <div class="actions"><button class="btn sec" data-act="bull">Démolir</button></div>`;
+  <div class="actions"><button class="btn sec" data-act="bull">${bullQ === c && performance.now() < bullT ? 'Confirmer : définitif, rien n\'est remboursé' : 'Démolir'}</button></div>`;
   const shop = isShopV(c), foto = !shop && bTab === 'int' && !!BINT[c.t]; el('bview').classList.toggle('shop', shop); el('bview').classList.toggle('photo', foto); bintSet(shop || foto ? c.t : '', T.name); solDash(foto && c.t === 'solar' ? c : null);
   const tabHtml = bTab === 'int' ? htmlInt : bTab === 'pu' ? purTab(c) : bTab === 'wh' ? whTab(c) : bTab === 'lg' ? lgTab(c) : bTab === 'st' ? stTab(c) : bTab === 'ad' ? adTab(c) : bTab === 'ex' ? exTab(c) : finTab(c, bTab);
   // magasin : grille des emplacements et panneau d'action TOUT EN HAUT, indicateurs, puis les onglets repliés dans « Détails du magasin »
@@ -14614,7 +14633,7 @@ function bAct(a) {
   else if (a === 'chipup' && FLEVEL[c.t] && isChip(c.prod)) { chipUpgrade(c.prod); }
   else if (a.indexOf('chip') === 0 && chipAct(a)) { /* passe 73 bis : R&D de gravure, licences de nœud */ }
   else if (a === 'dcgrid' && c.t === 'dc') { c.gb = c.gb === 0 ? 1 : 0; say(c.gb ? 'Appoint réseau activé : le réseau comble les heures sans production (tarif data center).' : 'Appoint réseau coupé : le campus ne vit plus que de tes centrales et de ses batteries.', c.gb ? 'info' : 'warn'); }
-  else if (a === 'bull') { place(c.x, c.y, 'bull'); closeBuilding(); return; }
+  else if (a === 'bull') { if (bullQ !== c || performance.now() > bullT) { bullQ = c; bullT = performance.now() + 6000; renderBuilding(true); return; } bullQ = null; place(c.x, c.y, 'bull'); closeBuilding(); return; }
   else if (a === 'recycle' || a === 'crinv') { crInvest(c); bvHtml = ''; renderBuilding(true); return; }
   else if (a === 'bullref') { bullRefund(c); closeBuilding(); return; }
   else if (a === 'crew+') c.crew = Math.min(2, crewOf(c) + 0.25);
@@ -14676,6 +14695,7 @@ el('bview').addEventListener('change', e => { if (e.target.dataset && (e.target.
 el('bview').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) bAct(b.dataset.act); });
 el('bview').addEventListener('pointerover', e => { const b = e.target.closest && e.target.closest('[data-fhl]'); if (!b || !bsel) return; const c0 = cell(bsel.x, bsel.y); if (!c0 || !isFarmT(c0.t)) return; const P = farmGrowPlan(c0, farmRows(), b.dataset.fhl, fgN === 'max' ? S.cash : null); FARM_HL = P.ok ? P.hl : null; });   // passe 88 : survol du bouton : cases visées et obstacles en évidence sur la carte
 el('bview').addEventListener('pointerout', e => { const b = e.target.closest && e.target.closest('[data-fhl]'); if (b && !fgQ) FARM_HL = null; });
+el('bview').addEventListener('focusin', e => { if (e.target.tagName === 'SELECT') bvSel = performance.now(); }); el('bview').addEventListener('change', e => { if (e.target.tagName === 'SELECT') { bvSel = -1e9; e.target.blur(); } });
 ['pointerdown'].forEach(t => el('bview').addEventListener(t, () => { bvDown = true; }, { passive: true }));
 ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => { setTimeout(() => { bvDown = false; }, 60); }, { passive: true }));
 
@@ -19282,7 +19302,7 @@ function farmSizeHTML(c) {
   return `<div class="lever wide fsize" data-fsize="1"><h4>Surface de l'exploitation</h4>
     <div class="kpis"><div><small>Surface</small><b>${fmt(E.A)} cases · ${ha(E.A)} ha</b></div><div><small>Emprise</small><b>${c.w}×${c.h}</b></div>${live ? `<div><small>Têtes</small><b>${fmt(cap)} ${T.live.an}</b></div>` : ''}<div><small>EBITDA${E.est ? ' estimé' : ''}</small><b class="${E.eb >= 0 ? 'pos' : 'neg'}">${mo(E.eb)}/mois</b></div><div><small>Par case</small><b class="${E.ebC >= 0 ? 'pos' : 'neg'}">${mo(E.ebC)}/mois</b></div></div>
     <small>Corps de ferme ${T.w}×${T.h} (${E.B} cases : ${live ? 'étable, stockage du fourrage' : T.ext === 'grapes' ? 'chai, cuverie' : 'grange, silo'}) + ${fmt(E.A - E.B)} cases de ${what}. ${live ? 'Le troupeau (et la production) suit la surface de pâturage.' : 'La récolte suit la surface cultivée.'} ${ref}</small>
-    <small>Coûts (postes physiques, par mois) : cour ${mo(E.posts.cour)} · ${C.nM} jeu${C.nM > 1 ? 'x' : ''} de ${C.fn} ${mo(E.posts.mach)} · intrants et sols ${mo(E.posts.inp)} · carburant ${mo(E.posts.fuel)} (trajet moyen ${km(C.d)} km du corps de ferme) · ${fmt(Math.round(E.jobs))} emplois ${mo(E.wag)} (cour, ${fmt(Math.round(C.jM))} conducteurs, ouvriers des ${what}).</small>
+    <small>Coûts (postes physiques, par mois) : cour ${mo(E.posts.cour)} · ${C.nM ? `${C.nM} jeu${C.nM > 1 ? 'x' : ''} de ` : ''}${C.fn} ${mo(E.posts.mach)} · intrants et sols ${mo(E.posts.inp)} · carburant ${mo(E.posts.fuel)} (trajet moyen ${km(C.d)} km du corps de ferme) · ${fmt(Math.round(E.jobs))} emplois ${mo(E.wag)} (cour, ${fmt(Math.round(C.jM))} conducteurs, ouvriers des ${what}).</small>
     <small>Seuil calculé : ${beTxt}. Rien n'est imposé : les frais fixes (cour, première machine) pèsent sur une petite ferme, la grande les répartit mais roule plus loin. Cours local : ${money(pr)} l'unité (référence ${money(pb)}) ; plus ton offre grandit, plus il baisse, et l'export par le port, des entrepôts et des usines de transformation prennent le relais.</small>
     <div class="seg2" style="margin-top:4px">${seg}</div>${dv}
     <div class="seg2" style="margin-top:4px">${b1}${b2}</div></div>`;
@@ -19776,8 +19796,28 @@ function techOffer(k) {   // outil choisi avant sa recherche : prix, durée et b
   if (run) return h + `<span class="tor">${run.id === id ? 'Recherche en cours' : 'Autre recherche en cours : ' + (TECH_BY[run.id] || { n: '' }).n} · ${Math.ceil(run.left)} jour${run.left > 1 ? 's' : ''}</span></div>`;
   return h + `<button type="button" class="btn" data-rsch="${id}"${poor || !techAvail(R) ? ' disabled' : ''}>Lancer la recherche · ${money(cc)} · ${dd} jours</button>${poor ? `<span class="tor neg">Il manque ${money(cc - S.cash)}</span>` : ''}</div>`;
 }
+const FERT_Q = {};
+function fertQ(k) {   // fertilité des terres libres de la carte pour cette culture : [pauvre (1 sur 10 est pire), moyenne, riche (1 sur 10 est meilleure)] ; relevé une fois par carte
+  const ck = k + '|' + (S.seed || 0) + '|' + N; if (FERT_Q[ck]) return FERT_Q[ck]; const a = [];
+  for (let i = 3; i < N * NY; i += 23) { const x = iX(i), y = iY(i); if (x >= 0 && ZONE[i] === 0 && !S.grid[i] && !S.dep[i] && waterDist(x, y) > 0) a.push(fertility(x, y, k)); }
+  if (a.length < 20) return [0.7, 0.9, 1.1]; a.sort((p, q) => p - q); return (FERT_Q[ck] = [a[Math.floor(a.length * 0.1)], a.reduce((p, q) => p + q, 0) / a.length, a[Math.floor(a.length * 0.9)]]);
+}
+const FARM_ALEA = { crop: 0.89, live: 0.84 }, DRY_MOY = 1 / Math.PI;   // récolte réelle / théorique hors sécheresse (postes vacants, alertes, maladies, troupeau qui grandit), mesurée sur deux ans ; DRY_MOY : sécheresse moyenne d'un cycle (moyenne de droughtNow)
+function ownWheat(need) {   // part (0 à 1) d'un besoin quotidien de blé couverte par tes fermes (moins ce que mangent déjà tes élevages) ou par dix jours de stock
+  let w = (S.stock.wheat || 0) / 10; eachBiz(c => { if (ownerOf(c) !== 'me') return; const T = TYPES[c.t]; if (T.ext === 'wheat') w += c.out || 0; else if (T.live) w -= (c.out || 0) * T.live.feed; });
+  return clamp(w / Math.max(1e-9, need), 0, 1);
+}
+function farmFore(k, F, haul) {   // ferme pas encore posée, reliée à la route, sur un sol de fertilité F : mêmes postes que la ferme réelle (farmCosts), au cours moyen, aliments, transport et sécheresses compris ; be = surface à partir de laquelle elle gagne
+  const T = TYPES[k], B = farmBaseA(T), co = Object.keys(T.co || {}), Pr = GOODS[T.ext].base + co.reduce((a, g) => a + T.co[g] * GOODS[g].base, 0), q1 = T.rate / B * TM.crop * (casteIs('agriculteur') ? 1.08 : 1) * F * FARM_ALEA[T.live ? 'live' : 'crop'] * (1 - 0.35 * DRY_MOY * (casteIs('agriculteur') ? 0.5 : 1)), cp = Math.max(1, cpi()), nP = cnOf('port'), ow = T.live ? ownWheat(q1 * B * T.live.feed) : 1, fd = T.live ? (nP > 0 ? 1 : ow) : 1, fx = nP > 0 && T.live ? ow + (1 - ow) * impRate(nP) * TM.buy : 1, fk = FEED_FLOOR + (1 - FEED_FLOOR) * fd;   // fd : les bêtes ont-elles à manger (blé en stock, ou port pour l'importer) ? sinon production au plancher
+  const at = (w, h) => { const C = farmCosts(T, w, h), q = q1 * w * h, rev = q * fk * Pr, feed = T.live ? q * fd * fx * T.live.feed * GOODS.wheat.base : 0, tra = q * fk * TRANS * (haul || 80) * TM.transport * cp, fix = (T.jobs * C.kJ * WAGE_K * (TM.wage || 1) + T.upkeep * C.kU) * cp; return { q, rev, feed, tra, fix, net: rev - feed - tra - fix }; };
+  let w = T.w || 1, h = T.h || 1, be = Infinity; const E = at(w, h); for (let i = 0; i < 2 * N && w <= N && h <= N; i++) { if (at(w, h).net >= 0) { be = w * h; break; } if (w <= h) w++; else h++; } E.be = be; E.B = B; E.fd = fd; return E;
+}
 function buildInfo(k) {   // mine, ferme ou centrale choisie : ce qu'elle produit et rapporte, avant de payer (mêmes barèmes que le jeu : salaires et entretien par jour, prix du jour)
-  const T = TYPES[k]; if (!T || !S || !(T.ext || isPlant(k))) return ''; const cost = ((T.jobs || 0) * WAGE_K * 1.2 + (T.upkeep || 0)) * cpi(); let q, rev, inp = 0, txt, alt = 0;
+  const T = TYPES[k]; if (!T || !S || !(T.ext || isPlant(k))) return '';
+  if (T.ext && isFarmK(T.ext)) {
+    const Q = fertQ(T.ext), E = farmFore(k, Q[1]), n = E.net * DM, mo = v => money(v * DM), sg = v => (v < 0 ? '−' : '+') + money(Math.abs(v)), lo = farmFore(k, Q[0]).net * DM, hi = farmFore(k, Q[2]).net * DM, pc = v => Math.round(v * 100) + ' %';
+    return `<div class="fh">${T.name} · ce que ça rapporte</div><div class="frow tof"><span class="tot"><b>Le sol décide : ${sg(lo)} par mois sur une terre pauvre (${pc(Q[0])}), ${sg(hi)} sur une terre riche (${pc(Q[2])})</b><small>Sur une terre moyenne (${pc(Q[1])}) : ${fmt(E.q)} ${GOODS[T.ext].name.toLowerCase()} par jour au cours moyen de ${f2(GOODS[T.ext].base)} $ (${f2(S.price[T.ext] || 0)} $ aujourd'hui), sécheresses comprises, ventes ${mo(E.rev)} · ${E.feed ? `aliments ${mo(E.feed)} · ` : ''}salaires et entretien ${mo(E.fix)} · transport ${mo(E.tra)}. ${T.live && E.fd < 0.9 ? '<b class="neg">Tu n\'as ni assez de blé ni port : les bêtes seraient mal nourries et produiraient jusqu\'à trois fois moins. Cultive du blé ou construis un port d\'abord.</b> ' : ''}Reliée à la route ; sans route, elle ne produit que ${Math.round(UNLINKED_EFF * 100)} %.${T.live ? ` Le troupeau est complet au bout de ${T.live.grow} jours.` : ''}${E.net < 0 ? E.be < Infinity ? ` Sur ce sol, elle gagne de l'argent à partir de ${fmt(E.be)} cases (départ : ${fmt(E.B)}).` : ' Sur ce sol et au cours moyen, elle perd de l\'argent quelle que soit sa taille.' : ''}</small></span><span class="tor${n < 0 ? ' neg' : ''}">${sg(n)} par mois</span></div>`; }
+  const cost = ((T.jobs || 0) * WAGE_K * 1.2 + (T.upkeep || 0)) * cpi(); let q, rev, inp = 0, txt, alt = 0;
   if (T.ext) { q = T.rate; rev = q * (S.price[T.ext] || GOODS[T.ext].base) + Object.keys(T.co || {}).reduce((a, g) => a + (T.coLvl ? 0 : T.co[g] * q * (S.price[g] || 0)), 0); txt = `${GOODS[T.ext].name} : environ ${fmt(q)} par jour${CROPS[T.ext] === k ? ', en moyenne sur l\'année,' : ''} à ${f2(S.price[T.ext] || 0)} $`; }
   else {
     let px = S.power ? S.power.price : ELEC_BASE; q = k === 'plant' ? PLANT_COAL * PLANT_MWH : k === 'solar' ? MWH_SOLAR * (T.ow || 1) * 0.55 : k === 'wind' ? MWH_WIND * 0.6 : MWH_NUC * (T.ow || 1);
@@ -19956,7 +19996,7 @@ el('evtoggle').addEventListener('click', e => { const b = e.target.closest('[dat
 el('mNew').onclick = () => { el('rst').click(); };
 el('pclose').onclick = () => setPanel(false);
 const LEG_HEAT = 'linear-gradient(90deg,hsl(235,85%,52%),hsl(188,85%,52%),hsl(120,85%,52%),hsl(55,85%,52%),hsl(0,85%,52%))';   // passe 48 : froid (bon marché) → chaud (cher)
-const LEG = { traffic: ['Fréquentation', 'peu fréquentée', 'très fréquentée', 'linear-gradient(90deg,hsl(120,85%,52%),hsl(60,85%,52%),hsl(0,85%,52%))'], landc: ['Valeur du terrain (commerce)', '', '', LEG_HEAT], landr: ['Valeur résidentielle (vue, calme)', '', '', LEG_HEAT], land: ['Valeur du terrain', '', '', LEG_HEAT], logi: ['Distance au port / marché', 'proche', 'lointain', 'linear-gradient(90deg,hsl(120,85%,52%),hsl(60,85%,52%),hsl(0,85%,52%))'] };
+const LEG = { traffic: ['Fréquentation', 'peu fréquentée', 'très fréquentée', 'linear-gradient(90deg,hsl(0,85%,52%),hsl(60,85%,52%),hsl(120,85%,52%))'], landc: ['Valeur du terrain (commerce)', '', '', LEG_HEAT], landr: ['Valeur résidentielle (vue, calme)', '', '', LEG_HEAT], land: ['Valeur du terrain', '', '', LEG_HEAT], logi: ['Distance au port / marché', 'proche', 'lointain', 'linear-gradient(90deg,hsl(120,85%,52%),hsl(60,85%,52%),hsl(0,85%,52%))'] };
 let legLast = null;
 const kMoney = v => v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' M$' : v >= 1e4 ? Math.round(v / 1e3) + ' k$' : v >= 1e3 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k$' : Math.round(v) + ' $';
 function setLeg(lay) {   // légende du calque actif (sous le HUD) ; calques du terrain : bornes en $/case
@@ -20034,8 +20074,7 @@ const CH = (() => {
     else if (a.owner && a.owner !== 'me' && a.bday != null && a.bday >= 1 && !noSite(a.t)) p = (df - a.bday) / DUR[n];
     if (p >= 1 && a.sd != null) delete a.sd;   // chantier fini : plus rien à retenir ni à sauvegarder
     if (!(p >= 0 && p < 1)) { a._chF = null; if (a._chS) { a._chS = 0; a._chA = 0; if (!a.pal && !a.crb) { a.born = performance.now(); burst(a); } } return null; }
-    if (mode === 'site' && a._chOk === undefined) a._chOk = vvOk('chantier_n1_e1');
-    if (mode === 'site' && !a._chOk) { return null; }
+    if (mode === 'site' && !vvOk('chantier_n1_e1')) { return null; }   // jamais mémorisé : l'image peut arriver après la pose
     const s = a._ch || (a._ch = { mode: 'site', p: 0, st: 1, f: 0, n: 1, x0: 0, y0: 0, tall: false, w: 1, h: 1, seed: 0, ext: false });
     s.mode = mode; s.p = p; s.n = n; s.w = w; s.h = h; s.tall = tall; s.ext = ext; s.x0 = a.x + w - n; s.y0 = a.y + h - n; s.seed = hash(a.x, a.y, 91); s.bas = a.t === 'npc' ? !tall : !HAUT[a.t];
     s.open = OUVERT[a.t] === 1 || a.t === 'wind'; s.ind = a.t === 'wind'; const T = s.open ? SEUIL_O : SEUIL; let k = 0; while (k < 4 && p >= T[k + 1]) k++; s.st = k + 1; s.f = (p - T[k]) / (T[k + 1] - T[k]);
@@ -20151,7 +20190,7 @@ const CH = (() => {
   function finalOf(a, now) {
     const key = [a.t, a.k, a.floors, a.lvl, a.works && a.works.to].join(), f0 = a._chF, duo = a.t === 'f3' && a.w === 2 && a.h === 2 && vvOk(P2_F3_DUO) && !/^aaa_/.test(vvP2Name(a)); if (f0 && f0.key === key && !(f0.re && now > f0.re)) return f0;
     const w = a.t === 'npc' ? 1 : a.w || 1, h = a.t === 'npc' ? 1 : a.h || 1, X0 = (a.x - a.y - h) * TW / 2, X1 = (a.x + w - a.y) * TW / 2, xT = (a.x - a.y) * TW / 2, Yt = (a.x + a.y) * TH / 2, Y1 = (a.x + w + a.y + h) * TH / 2;
-    const c0 = ctx, sg = SG.cur, sv = [a.conn, a.cd, a.works, a.floors, a._top, a._spr, a.pal], o = { now, fr: 0 }; let cv = null, wy = 0, sc = 1, tp = 0;
+    const c0 = ctx, sg = SG.cur, sv = [a.conn, a.cd, a.works, a.floors, a._top, a._spr, a.pal], o = { now, fr: 0 }, att0 = IMG_ATT; let cv = null, wy = 0, sc = 1, tp = 0;
     const paint = () => { if (a.duo) { const q = iso(a.x + (a.w - 1) / 2, a.y); a._top = p2Draw(P2_F3_DUO, null, 1, { x: q.x, y: q.y + TH / 2 }, [a.w, 1]); return; } for (let gy = 0; gy < h; gy++) for (let gx = 0; gx < w; gx++) drawTileOf(a, a.x + gx, a.y + gy, gx, gy, o); };
     try {
       a._chFree = 1; a.conn = true; a.cd = null; if (a.works && a.works.to) a.floors = Math.max(a.floors || 0, a.works.k === 'new' ? a.works.to : 0); a.works = undefined; a.pal = undefined;
@@ -20159,7 +20198,7 @@ const CH = (() => {
       wy = Math.floor(Math.min(tp, Yt) - 24); sc = Math.min(2.6, 2600 / (Y1 + 8 - wy), 1800 / (X1 - X0 + 16)); cv = document.createElement('canvas'); cv.width = Math.ceil((X1 - X0 + 16) * sc); cv.height = Math.ceil((Y1 + 8 - wy) * sc);
       ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.setTransform(sc, 0, 0, sc, -(X0 - 8) * sc, -wy * sc); paint();
     } catch (e) { cv = null; } finally { ctx = c0; SG.cur = sg; a._chFree = 0; [a.conn, a.cd, a.works, a.floors, a._top, a._spr, a.pal] = sv; if (sv[2] === undefined) delete a.works; if (sv[6] === undefined) delete a.pal; }
-    const mu = a.t !== 'npc' && /^aaa_u5_/.test(P2_TYPE[a.t] ? vvP2Name(a) : '') ? U5_MUR[vvP2Name(a).slice(7)] : !a.lvl && MUR[a.duo ? 'duo' : a.t]; const F = { key, t: a.t, w, h, lw: w / (w + h), w6: a.t === 'wind' && /^aaa_u5_/.test(vvP2Name(a)), cv, wx: X0 - 8, wy, sc, X0, X1, Yt, Y1, re: performance.now() < 25000 ? now + 6000 : 0 }, WD = X1 - X0; let xl = X0 + WD * 0.14, xr = X1 - WD * 0.14, tl = null, tr = null;
+    const mu = a.t !== 'npc' && /^aaa_u5_/.test(P2_TYPE[a.t] ? vvP2Name(a) : '') ? U5_MUR[vvP2Name(a).slice(7)] : !a.lvl && MUR[a.duo ? 'duo' : a.t]; const F = { key, t: a.t, w, h, lw: w / (w + h), w6: a.t === 'wind' && /^aaa_u5_/.test(vvP2Name(a)), cv, wx: X0 - 8, wy, sc, X0, X1, Yt, Y1, re: IMG_ATT > att0 ? now + 500 : performance.now() < 25000 ? now + 6000 : 0 }, WD = X1 - X0; let xl = X0 + WD * 0.14, xr = X1 - WD * 0.14, tl = null, tr = null;
     if (cv) try {   // silhouette à 1 px monde : bord gauche et bord droit de chaque ligne ; le mur est la verticale la plus longue au-dessus de la dalle
       const m = document.createElement('canvas'), mw = m.width = Math.ceil(WD + 16), mh = m.height = Math.ceil(Y1 + 8 - wy), g = m.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0, mw, mh); const D = g.getImageData(0, 0, mw, mh).data, cL = new Map(), cR = new Map(), L = [], R = [];
       const yl = (a.x + a.y + h) * TH / 2, yr = (a.x + w + a.y) * TH / 2;
@@ -24600,19 +24639,20 @@ function updateSiteTip() {
     if (hc && hc.t === 'npc' && hc.k !== 'mon' && tool === 'view') { const o = ownerOf(hc); if (o !== 'npc') { tip.innerHTML = `<b>${kindFr(hc.k, 1)} de ${ownerName(o)}</b><div>Rapporte ${money(bldRent(hc) * DM)}/mois · valeur ${money(acqValue(hc))}. Pose un commerce dessus pour négocier le rachat.</div>`; tip.hidden = false; siteKey = ''; return; } }
   }
   if (acq) { tip.hidden = true; return; }
-  if (!hover || !T0 || tool === 'view' || tool === 'road' || ['up', 'bull', 'link', 'buyout'].indexOf(tool) >= 0 || footprintError(hover.x, hover.y, tool)) { tip.hidden = true; bestTile = null; siteKey = ''; return; }
-  const k = hover.x + ',' + hover.y + ',' + tool + ',' + S.day + ',' + Math.floor(S.cash / 500); if (k === siteKey) return; siteKey = k;
-  const i = siteInfo(hover.x, hover.y, tool); if (!i) { tip.hidden = true; return; }
+  const at = hover && T0 && tool !== 'view' && tool !== 'road' ? snapAt(hover.x, hover.y, tool) : hover;   // la case où le bâtiment se posera vraiment (emprise recalée autour du pointeur), pas celle sous la souris
+  if (!hover || !T0 || tool === 'view' || tool === 'road' || ['up', 'bull', 'link', 'buyout'].indexOf(tool) >= 0 || footprintError(at.x, at.y, tool)) { tip.hidden = true; bestTile = null; siteKey = ''; return; }
+  const k = at.x + ',' + at.y + ',' + tool + ',' + S.day + ',' + Math.floor(S.cash / 500); if (k === siteKey) return; siteKey = k;
+  const i = siteInfo(at.x, at.y, tool); if (!i) { tip.hidden = true; return; }
   const row = (a, b, c) => `<div class="r"><span>${a}</span><span class="${c || ''}">${b}</span></div>`;
-  let h = `<b>Analyse de l'emplacement · ${T0.name}</b>` + row('Construction', money(i.build)) + row('Terrain', money(i.land), i.land > 1500 ? 'neg' : '') + (i.kind === 'ext' && MINE_K[T0.ext] && i.prem > 0 ? row('Droit d\'exploitation du site', money(i.prem), 'neg') : '') + siteNetHTML(i, row, ZONE[idx(hover.x, hover.y)]);
-  h += landTipHTML(hover.x, hover.y, tool);   // passe 48 : valeur du terrain pour l'usage choisi et sa décomposition
-  h += siteFreeHTML(hover.x, hover.y, tool, i, row);   // liberté de construire : zone, subvention, défrichement, desserte, éloignement
-  if (!TYPES[tool].ext && !roadNear(hover.x, hover.y, tool) && !(i.dess && i.dess.n < Infinity)) h += '<div class="adv2" style="color:var(--red)">⚠ Aucune rue à moins de 3 cases et pas de chemin libre jusqu\'au réseau : ce bâtiment ne produirait rien.</div>';
+  let h = `<b>Analyse de l'emplacement · ${T0.name}</b>` + row('Construction', money(i.build)) + row('Terrain', money(i.land), i.land > 1500 ? 'neg' : '') + (i.kind === 'ext' && MINE_K[T0.ext] && i.prem > 0 ? row('Droit d\'exploitation du site', money(i.prem), 'neg') : '') + siteNetHTML(i, row, ZONE[idx(at.x, at.y)]);
+  h += landTipHTML(at.x, at.y, tool);   // passe 48 : valeur du terrain pour l'usage choisi et sa décomposition
+  h += siteFreeHTML(at.x, at.y, tool, i, row);   // liberté de construire : zone, subvention, défrichement, desserte, éloignement
+  if (!TYPES[tool].ext && !roadNear(at.x, at.y, tool) && !(i.dess && i.dess.n < Infinity)) h += '<div class="adv2" style="color:var(--red)">⚠ Aucune rue à moins de 3 cases et pas de chemin libre jusqu\'au réseau : ce bâtiment ne produirait rien.</div>';
   if (i.kind === 'fuel') { const q = i.fq; h += row('Passage sur la route', `${fmt(q.F)} véhicules/jour`, q.F > 3000 ? 'pos' : q.F < 600 ? 'neg' : '') + row('Stations à portée', q.n ? `${q.n} · part captée ${pct(q.sh)}` : 'aucune', q.n ? 'neg' : 'pos') + row(FUEL_T[tool].fuel === 'el' ? 'Recharges prévues' : 'Pleins prévus', `${f1(q.stops)} /jour`) + row('Marge brute prévue', `${mj(q.gm)} /mois`, q.gm > 0 ? 'pos' : 'neg'); }
-  if (i.kind === 'ret') { const tr = Math.round(i.traffic * 100); h += row('Fréquentation de la rue', `${tr} / 100 · ${tr > 66 ? 'forte' : tr > 33 ? 'moyenne' : 'faible'}`, tr > 66 ? 'pos' : tr < 33 ? 'neg' : '') + (() => { try { const ci = Math.round(custIndex({ x: hover.x, y: hover.y, t: tool, traffic: i.traffic, aw: 0, qual: 0, pf: 1 }).idx * 100); return row('Indice de fréquentation prévu', `${ci} / 100 (avant publicité)`, ci > 55 ? 'pos' : ci < 35 ? 'neg' : ''); } catch (e) { return ''; } })() + '<div style="height:6px;border-radius:3px;margin:3px 0;background:linear-gradient(90deg,#ff5a4d,#f2b84b,#46d39a)"></div><small style="color:var(--mut)">Calque actif : rouge = peu de passage, vert = forte fréquentation.</small>' + row('Habitants à 8 cases', fmt(i.res)) + row('Écoles, crèches, santé à 7 cases', i.pub, i.pub ? 'pos' : '') + row('Magasins concurrents à 4 cases', i.comp, i.comp > 1 ? 'neg' : '') + row('Clients estimés', `≈ ${fmt(i.cust)} / jour`); h += `<div class="adv2">${tr < 33 ? 'Zone peu fréquentée : cherche un emplacement plus dense (calque vert).' : i.comp > 1 ? 'Tu cannibalises tes propres magasins ici.' : 'Bon emplacement : la clientèle est proche.'}</div>`; }
+  if (i.kind === 'ret') { const tr = Math.round(i.traffic * 100); h += row('Fréquentation de la rue', `${tr} / 100 · ${tr > 66 ? 'forte' : tr > 33 ? 'moyenne' : 'faible'}`, tr > 66 ? 'pos' : tr < 33 ? 'neg' : '') + (() => { try { const ci = Math.round(custIndex({ x: at.x, y: at.y, t: tool, traffic: i.traffic, aw: 0, qual: 0, pf: 1 }).idx * 100); return row('Indice de fréquentation prévu', `${ci} / 100 (avant publicité)`, ci > 55 ? 'pos' : ci < 35 ? 'neg' : ''); } catch (e) { return ''; } })() + '<div style="height:6px;border-radius:3px;margin:3px 0;background:linear-gradient(90deg,#ff5a4d,#f2b84b,#46d39a)"></div><small style="color:var(--mut)">Calque actif : rouge = peu de passage, vert = forte fréquentation.</small>' + row('Habitants à 8 cases', fmt(i.res)) + row('Écoles, crèches, santé à 7 cases', i.pub, i.pub ? 'pos' : '') + row('Magasins concurrents à 4 cases', i.comp, i.comp > 1 ? 'neg' : '') + row('Clients estimés', `≈ ${fmt(i.cust)} / jour`); h += `<div class="adv2">${tr < 33 ? 'Zone peu fréquentée : cherche un emplacement plus dense (calque vert).' : i.comp > 1 ? 'Tu cannibalises tes propres magasins ici.' : 'Bon emplacement : la clientèle est proche.'}</div>`; }
   else if (i.kind === 'ind') { h += row('Distance moyenne de transport', `${i.haul} cases`) + row('Port / marché', `${i.dPort} / ${i.dMarket} cases`) + row('Frais de transport', `${mj(i.transport)} /mois`) + row('Perte de rendement (délais)', `${(i.loss * 100).toFixed(1).replace('.', ',')} % ≈ ${mj(i.lossV)} /mois`, i.loss > 0.1 ? 'neg' : '') + row('Accès routier', i.access <= 1 ? 'sur la rue' : `ruelle de ${i.access - 1} case(s) (+${money(2500 * (i.access - 1))}/an)`, i.access > 2 ? 'neg' : '') + row('Coût sur 1 an (terrain + accès + logistique)', money(i.year));
-    bestTile = bestSite(hover.x, hover.y, tool); h += bestTile && bestTile.year < i.year - 50 ? `<div class="adv2">★ Meilleur emplacement proche : case (${bestTile.x + 1 - GX0}, ${bestTile.y + 1}), ${money(i.year - bestTile.year)} d'économie sur 1 an.</div>` : '<div class="adv2">Tu es déjà sur un très bon emplacement.</div>'; if (!(bestTile && bestTile.year < i.year - 50)) bestTile = null; }
-  else if (i.kind === 'ext' && isFarmK(T0.ext)) { const f = fertility(hover.x, hover.y, T0.ext), dc = waterDist(hover.x, hover.y); h += row('Fertilité du sol', Math.round(f * 100) + ' %', f > 0.95 ? 'pos' : f < 0.65 ? 'neg' : '') + row('Distance à la mer (eau)', dc + ' cases') + row('Distance au port', i.dPort + ' cases') + `<div class="adv2">${f < 0.65 ? 'Sol pauvre pour cette culture.' : 'Terre fertile.'} Irrigation possible ensuite (+10 % par niveau, protège de la sécheresse).</div>`; }
+    bestTile = bestSite(at.x, at.y, tool); h += bestTile && bestTile.year < i.year - 50 ? `<div class="adv2">★ Meilleur emplacement proche : case (${bestTile.x + 1 - GX0}, ${bestTile.y + 1}), ${money(i.year - bestTile.year)} d'économie sur 1 an.</div>` : '<div class="adv2">Tu es déjà sur un très bon emplacement.</div>'; if (!(bestTile && bestTile.year < i.year - 50)) bestTile = null; }
+  else if (i.kind === 'ext' && isFarmK(T0.ext)) { const f = fertility(at.x, at.y, T0.ext), dc = waterDist(at.x, at.y); h += (() => { const n = farmFore(tool, f, i.dPort).net * DM; return row('Gain estimé ici', (n < 0 ? '−' : '+') + money(Math.abs(n)) + ' / mois', n < 0 ? 'neg' : 'pos') + (T0.live && farmFore(tool, f).fd < 0.9 ? '<div class="adv2" style="color:var(--red)">⚠ Tu n\'as ni assez de blé ni port : les bêtes seront mal nourries et produiront jusqu\'à trois fois moins.</div>' : ''); })() + row('Fertilité du sol', Math.round(f * 100) + ' %', f > 0.95 ? 'pos' : f < 0.65 ? 'neg' : '') + row('Distance à la mer (eau)', dc + ' cases') + row('Distance au port', i.dPort + ' cases') + `<div class="adv2">${f < 0.65 ? 'Sol pauvre pour cette culture.' : 'Terre fertile.'} Irrigation possible ensuite (+10 % par niveau, protège de la sécheresse).</div>`; }
   else if (i.kind === 'ext') h += (MINE_K[T0.ext] ? (i.prem > 0 ? '' : row('Droit d\'exploitation du site', i.dep ? 'déjà acquis' : 'aucun gisement ici', '')) + (i.dep ? row('Réserve', fmt(i.dep.r) + ' unités' + (i.dep.pm > 1 ? ' · site neuf ×' + String(i.dep.pm).replace('.', ',') : '')) : '') : '') + row('Distance au port', `${i.dPort} cases`) + '<div class="adv2">Une route reliée au réseau évite 35 % de pertes de rendement.</div>';
   else if (i.kind === 'wh') h += row('Distance au port', `${i.dPort} cases`) + '<div class="adv2">Plus près du port : imports et exports moins chers.</div>';
   tip.innerHTML = h; tip.hidden = false;
@@ -24806,7 +24846,7 @@ function frame(now) {
       else if (lay !== 'none' && !sat) {
         const key = (T0 && (FLEVEL[tool] || tool === 'foundry')) ? tool : 'f1', rec = TYPES[key].rec, lu = layUse(lay);
         eachVisible(vr, (x, y) => { const zn = ZONE[idx(x, y)]; if (zn === 3 || S.grid[idx(x, y)]) return; let v, h;
-          if (lay === 'traffic') { if (zn !== 1) return; v = trafficAt(x, y); h = 120 - 120 * v; }
+          if (lay === 'traffic') { if (zn !== 1) return; v = trafficAt(x, y); h = 120 * v; }
           else if (lu) { v = landNorm(lu, landRaw(x, y, lu)); h = 235 - 235 * v; }   // passe 48 : dégradé froid (bleu, bon marché) → chaud (rouge, cher), échelle logarithmique en $/case
           else { if (zn !== 2 && zn !== 4) return; const hl = facHaul(x, y, rec); v = clamp(hl / 70, 0, 1); h = 120 - 120 * v; }
           poly(tilePts(iso(x, y), 0.96), `hsla(${h},85%,52%,${0.16 + 0.28 * (lay === 'logi' ? 1 - v : lu ? 0.35 + 0.65 * v : v)})`, null); });
@@ -25196,6 +25236,7 @@ const daysToMin = d => d * DAY_MS_RND / 60000;
 const ROUND_DAYS = minToDays(ROUND_MIN);
 const modeK = () => (S && S.mode && S.mode.k) || 'free';
 const dayMs = () => modeK() === 'free' ? DAY_MS : DAY_MS_RND;
+function decDays(n) { return Math.max(n, Math.ceil(60000 / dayMs())); }   // délai de réponse d'une offre ou d'un événement : n jours de jeu, et jamais moins d'une minute réelle à vitesse ×1 (en round, 20 jours passaient en 15 s)
 const isScn = () => /^s[1-5]$/.test(modeK());
 const isTimed = () => modeK() !== 'free';
 // Valeur d'entreprise (actifs nets + exploitation + trésorerie − dette) et valorisation du FONDATEUR = valeur d'entreprise × part détenue.
@@ -25751,15 +25792,16 @@ function tutoCur() {   // tutoriel du scénario en cours : progression collante 
 // Blocages durs (plus d'argent, mines sans débouché, usine sans moyen de vendre) : lus par stuckInfo (message proactif, bouton Conseil) et par nextStep (ligne « Prochaine étape »)
 function stuckBlock() {
   if (!S || !S.mode) return null;
-  let ext = 0, fac = 0, shops = 0; const port = cnOf('port');
-  eachBiz(c => { const T = TYPES[c.t]; if (T.ext) ext++; if (T.ret) shops++; if (FLEVEL[c.t]) fac++; });
+  let ext = 0, fac = 0, shops = 0, bad = null; const port = cnOf('port');
+  eachBiz(c => { const T = TYPES[c.t]; if (T.ext && !isFarmK(T.ext)) ext++; if (T.ret) shops++; if (FLEVEL[c.t] && recOf(c)) fac++; if (T.cost > 0 && c.days > 45 && c.profit < 0 && (!bad || c.profit < bad.profit)) bad = c; });
   const cheap = TYPES.s1.cost, room = creditLimit() - (S.loan || 0), net = (S.fin && S.fin.net) || 0;
+  if (bad && net < 0 && -bad.profit * 30 > 0.02 * Math.max(1, S.cash)) { const T = TYPES[bad.t], j = Math.floor(S.cash / -net); return { block: 1, t: `${T.name} te fait perdre ${money(-bad.profit * 30)} par mois${T.ext && bad.linked === false ? ' : relie ce site à la route, son rendement remonte aussitôt' : T.live && bad._feed != null && bad._feed < 0.9 ? ' : les bêtes n\'ont pas assez à manger. Cultive du blé ou construis un port pour l\'importer' : T.ext && isFarmK(T.ext) ? ' : agrandis la ferme, améliore sa terre ou démolis-la' : ' : regarde sa fiche, puis change de produit, de prix ou d\'effectif'}.${j < 120 ? ` À ce rythme, plus d'argent dans ${Math.max(0, j)} jours.` : ''}`, hl: () => '' }; }   // la perte en cours d'abord, avec le bâtiment fautif
   if (S.cash < cheap && net * 30 < cheap) {
     if (room >= loanStep()) return { block: 1, t: 'Plus d\'argent (' + money(Math.round(S.cash)) + ') : emprunte à la banque (Menu > Finances > Emprunter) ou attends les recettes de tes commerces.', hl: () => tutoNavPanel('fin', '#loanUp') };
     return { block: 1, t: 'Plus d\'argent et plafond de dette atteint : attends tes recettes, démolis un bâtiment déficitaire (outil Démolir) ou baisse les salaires.', hl: () => '.tool[data-k="bull"]' };
   }
-  if (ext && !fac && !port) return { block: 1, t: 'Tes mines et puits n\'ont pas de débouché : construis une usine (menu Industrie, zone du port) ou un terminal portuaire pour exporter.', hl: () => tutoNavTool(S.cash >= TYPES.f1.cost ? 'f1' : 'port') };
-  const xSold = Object.values(S._xv || {}).some(v => v > 0);   // l'usine exporte déjà son surplus : elle vend
+  const xSold = Object.values(S._xv || {}).some(v => v > 0) || ((S.fin && S.fin.revExport) || 0) > 0;   // tu exportes déjà : tu vends
+  if (ext && !fac && !port && !xSold) return { block: 1, t: 'Tes mines et puits n\'ont pas de débouché : construis une usine (menu Industrie, zone du port) ou un terminal portuaire pour exporter.', hl: () => tutoNavTool(S.cash >= TYPES.f1.cost ? 'f1' : 'port') };
   if (fac && !shops && !port && !xSold) return { block: 1, t: 'Tu fabriques mais tu ne vends pas : pose un commerce en ville (menu Commerce) ou un terminal portuaire pour exporter.', hl: () => tutoNavTool('s1') };
   return null;
 }
@@ -25981,7 +26023,7 @@ function coachSt(fresh) {
   o.rate = loanRateNow();
   const rv = (S.rivals || []).filter(r => !r.sub).sort((a, b) => rivalValue(a) - rivalValue(b))[0];
   o.rival = rv ? { id: rv.id, name: rv.name, cost: Math.round(rivalPx(rv) * RSH * 0.5 * 1.1), gain: 0.6 * Math.max(0, rv.pf || 0) * 0.5 * DM } : null;
-  { const P = mallPos(); o.hasMall = !!P; o.mall = !!(S.coach && S.coach.mall); o.imp = false; eachBuilding(c => { if (o.imp || !TYPES[c.t].ret || c.t === 'immo') return; if ((c._imp || 0) > 0 || (c.src && Object.keys(c.src).some(g => c.src[g] === 'import' || c.src[g] === 'port'))) o.imp = true; }); }   // passe 44 : jalons du Mall
+  { const P = mallPos(); o.hasMall = !!P; o.mall = !!(S.coach && S.coach.mall); o.imp = false; eachBuilding(c => { if (o.imp || !TYPES[c.t].ret || c.t === 'immo') return; if ((c._imp || 0) > 0 || Object.values(c.sales || {}).some(v => v > 0) || (c.src && Object.keys(c.src).some(g => c.src[g] === 'import' || c.src[g] === 'port'))) o.imp = true; }); }   // passe 44 : jalons du Mall
   o.nx = TIERS.find(t => t.at > o.val) || null;
   _csM = { t: now, v: o }; return o;
 }
@@ -25994,7 +26036,7 @@ const COACH = [
   // passe 44 : parcours du Mall central (jalons rapides, enchaînés sans attendre) : voir le marché, ouvrir sa boutique à côté, importer par le port
   { id: 'mall', ph: 0, quick: true, done: o => o.mall || !o.hasMall || o.shops >= 1, make(o) { const m = o.shop; if (!m) return null; return mkCand(o, this, 'Clique sur le Mall central pour voir le marché (avant d\'ouvrir ton commerce)', 'Le grand bâtiment au carrefour du centre : tes rivaux y vendent déjà. Tu y verras qui vend quoi, à quel prix, la demande de la ville et ta part.', 0, m.gainD * DM, { years: 0 }); } },
   { id: 'shop1', ph: 0, quick: true, done: o => o.shops >= 1, make(o) { const m = o.shop; if (!m) return null; return mkCand(o, this, o.hasMall ? 'Ouvre ta boutique près du mall (ton premier commerce)' : 'Ouvre ton premier commerce en ville', (o.hasMall ? `Entre dans le Mall central et clique une cellule LIBRE du grand hall, ou Menu Commerce > Magasins > Petit marché : à moins de ${MALL_R} cases du mall, +${Math.round(MALL_TRF * 100)} % de fréquentation. ` : 'Menu Commerce > Magasins > Petit marché, puis une case libre au bord d\'une rue. ') + 'C\'est ta source de revenus : tout le reste en dépend. ' + (CASTE_HINT[casteOf()] || ''), m.cost, m.gainD * DM, { years: m.years, key: m.key }); } },
-  { id: 'imp', ph: 0, quick: true, done: o => o.shops < 1 || o.imp, make(o) { const m = o.shop, g = m ? m.gainD * DM : 1; return mkCand(o, this, 'Importe un produit du port pour remplir tes rayons', 'Panneau du Mall > « Approvisionner ma boutique », ou fiche de ta boutique > Logistique : choisis « Import par le port » (en mode Auto, le port importe dès que ton stock est vide).', 0, g, { years: 0 }); } },
+  { id: 'imp', ph: 0, quick: true, done: o => o.shops < 1 || o.imp, make(o) { const m = o.shop, g = m ? m.gainD * DM : 1; return mkCand(o, this, 'Remplis les rayons de ta boutique', 'Fiche de ta boutique > « Remplir les rayons » : en mode automatique, les produits arrivent du fournisseur le moins cher, ou du port.', 0, g, { years: 0 }); } },
   { id: 'shop3', ph: 0, done: o => o.shops >= 3, make(o) { const m = o.shop; if (!m || m.years > ROI_MAX) return null; return mkCand(o, this, `Ouvre un commerce de plus : tu en as ${o.shops}, il en faut 3 pour avancer`, `Le prochain ${TYPES[m.key].name.toLowerCase()} rapporterait ~${fmt(m.gainD)} $/j (${roiTxt(m.years)}).`, m.cost, m.gainD * DM, { years: m.years, key: m.key }); } },
   { id: 'fac', ph: 1, done: o => o.fac >= 1, make(o) { if (toolLocked('f1')) return null; const c = buildCost('f1'), g = o.sug ? o.sug.profit : c / 36; if (c / (g * 12) > ROI_MAX) return null; return mkCand(o, this, 'Construis ta première usine', 'Menu Industrie > Usines, dans la zone du port à l\'est. Elle fabriquera tes produits au lieu de les acheter.', c, g); } },
   { id: 'prod1', ph: 1, done: o => o.prodOn + o.prodRnd >= 1, make(o) { const s = o.sug; if (!s || s.cost / (s.profit * 12) > ROI_MAX) return null; return mkCand(o, this, `Lance ton premier produit : ${s.name}`, 'Bouton Produits > « Recommandé pour toi » : ' + (s.route === 'buy' ? 'achète-le à un fournisseur et revends-le.' : 'fabrique-le dans ton usine.'), s.cost, s.profit); } },
@@ -27331,7 +27373,7 @@ function patStep() {
     const pool = mkPool().filter(p => !patIsLic(r, p.id)); if (!pool.length) return;
     const p = pool[Math.floor(hash(d, sd, hk(pk) * 31 + 6) * pool.length) % pool.length], pr = PRODUCTS[pk];
     const fee = Math.round(Math.max(0.2 * pr.rnd * QTIER[r.q].rnd, 0.12 * patValue(pk), 500)), rate = Math.round((0.04 + 0.04 * hash(d, sd, hk(pk) * 31 + 7)) * 1000) / 1000;
-    X.off.push({ id: ++X.oid, pk, who: p.id, name: p.name, fee, rate, exp: d + 30 });
+    X.off.push({ id: ++X.oid, pk, who: p.id, name: p.name, fee, rate, exp: d + decDays(30) });
     say(`Offre de licence : ${p.name} propose ${money(fee)} et ${pctTxt(rate)} de redevance pour fabriquer ${pr.name.toLowerCase()}. Bureau > R&D et brevets.`, 'info');
   });
   // les rivaux déposent des brevets sur des produits que tu n'as pas développés (à partir de l'an 3, au plus 1 + 1 tous les 6 ans, 4 en tout)
@@ -27795,7 +27837,7 @@ const tileToScreen = (x, y) => { const c = iso(x + 0.5, y + 0.5), r = cvs.getBou
 // Visuel héros : image HD (assets/products_hd/<clé>.jpg embarquée par build.py, ou WSE.setProductHero(clé, src)) sinon vignette vectorielle du produit. Aucun hasard dans la simulation : le grain et les particules utilisent une graine fixe.
 const CITYHD = __CITYHD_JSON__, CITYANCH = __CITYANCH_JSON__, CITY_IMG = {};   // bâtiments de la ville en HD (assets/city_hd) ; repli : atlas Kenney
 const CITY_MAP = { res: [['maison_moderne_cubique', 1, 2], ['pavillon_banlieue', 1, 2], ['maison_de_ville_briques', 2, 3], ['immeuble_londonien_briques', 3, 5], ['immeuble_haussmannien', 4, 6], ['immeuble_residentiel_moderne', 5, 8], ['immeuble_residentiel_6_etages_a', 6, 11], ['immeuble_residentiel_6_etages_b', 6, 11], ['immeuble_residentiel_moderne', 9, 19], ['tour_bureaux_12_etages_b', 12, 19], ['gratte_ciel_25_etages_b', 20, 30], ['gratte_ciel_25_etages_a', 20, 30], ['gratte_ciel_40_etages_a', 31, 50], ['gratte_ciel_40_etages_b', 31, 50], ['gratte_ciel_60_etages_a', 51, 99], ['gratte_ciel_60_etages_b', 51, 99]], tech: [['immeuble_bureaux_vitre', 3, 11], ['tour_de_verre', 5, 19], ['tour_bureaux_12_etages_a', 8, 19], ['tour_bureaux_12_etages_b', 8, 19], ['gratte_ciel_25_etages_a', 20, 30], ['gratte_ciel_25_etages_b', 20, 30], ['gratte_ciel_40_etages_a', 31, 50], ['gratte_ciel_40_etages_b', 31, 50], ['gratte_ciel_60_etages_a', 51, 99], ['gratte_ciel_60_etages_b', 51, 99]], bank: [['banque_neoclassique', 2, 8], ['hotel_de_luxe', 4, 10]] };   // [sprite, étages min, étages max] ; hors plage, atlas empilé ; parcelle de 256 px de losange = 1 case ; au-delà de 25 étages le sprite grandit un peu
-Object.keys(CITYHD).forEach(n => { const im = new Image(), e = CITY_IMG[n] = { im, ok: false, a: CITYANCH[n] || null }; im.onload = () => { e.ok = true; if (!e.a) e.a = { largeur: im.width, hauteur: im.height, ancre_x: im.width / 2, ancre_y: im.height, emprise_px: im.width }; }; im.src = CITYHD[n]; });
+Object.keys(CITYHD).forEach(n => { const im = new Image(), e = CITY_IMG[n] = { im, ok: false, a: CITYANCH[n] || null }; im.onload = () => { e.ok = true; if (!e.a) e.a = { largeur: im.width, hauteur: im.height, ancre_x: im.width / 2, ancre_y: im.height, emprise_px: im.width }; }; imgDemande(e, CITYHD[n], 1); });
 const CITY_HOUSES = ['maison_de_ville_briques'];   // repli seulement (sprite de l'îlot pas encore prêt) : les maisons suivent batiNpc ; chalet, maison japonaise, villa méditerranéenne, maison nordique, brownstone et art déco ne sont plus embarqués (cohérence du bâti)
 function cityHouse(a) { const c = CITY_HOUSES.filter(n => CITY_IMG[n] && CITY_IMG[n].ok); return c.length ? CITY_IMG[c[Math.floor(a.seed * 7919) % c.length]] : null; }
 /* ---------- Bâtiments AAA (INTERRUPTEUR ?batiments=aaa, désactivé par défaut : sans lui, rien ci-dessous ne s'exécute et les bâtiments sont ceux d'avant) ----------
@@ -27830,7 +27872,7 @@ function cityBox0(hs, p) {   // cadre d'un sprite de ville : le losange de la pa
 }
 function cityBox(hs, p) {   // passe 57 : cadre d'origine, puis recalé dans la colonne de la case (sprFit)
   const q = cityBox0(hs, p), k = q.w / hs.im.width, sy = q.h / (hs.im.height * k), cx = p.x, cy = p.y + TH / 2;
-  const F = sprFit('city:' + (hs.key || hs.im.src.length) + ':' + hs.im.width + 'x' + hs.im.height, hs.im, hs.im.width, hs.im.height, k, q.x - cx, q.y - cy, sy, [1, 1]);
+  const F = sprFit('city:' + (hs.key || hs.im.src.length + hs.im.src.slice(-28)) + ':' + hs.im.width + 'x' + hs.im.height, hs.im, hs.im.width, hs.im.height, k, q.x - cx, q.y - cy, sy, [1, 1]);
   return { x: cx + F.dx, y: cy + F.dy, w: F.w, h: F.h };
 }
 function citySpr(a, grp, fl) {   // sprite HD pour un immeuble (choix déterministe par graine), ou null ; grp : res / tech / bank
@@ -27873,13 +27915,13 @@ function isoV2Apply(n, e) {
   { const f = ay => (ay < q.yc ? q.dim[8] - (q.yc - ay) * q.su : q.dim[8] + (ay - q.yc) * q.sy); nd[10] = d0.length > 10 ? d0[10] : -1; nd[11] = d0.length > 11 && d0[11] >= 0 ? f(d0[11]) : -1; }   // ancre éventuelle : même remappage
   e.im = c2; P2DIM[n] = nd; return true;
 }
-Object.keys(P2HD).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; im.onload = () => { try { if (ISO2_ON) isoV2Apply(n, e); } catch (er) { /* sprite d'origine conservé */ } e.ok = true; }; im.src = P2HD[n]; });
+Object.keys(P2HD).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; im.onload = () => { try { if (ISO2_ON) isoV2Apply(n, e); } catch (er) { /* sprite d'origine conservé */ } e.ok = true; }; imgDemande(e, P2HD[n], 0, n); });
 /* Chantier naval v2 (INTERRUPTEUR ?cn=v2, désactivé par défaut : sans lui, rien ci-dessous ne s'exécute et le rendu est celui d'avant). Retour de Rémy : « une espèce de bateau sous un ponton »
    (coque amarrée contre la tête du quai), remorqueur « amarré à l'arrière » qui ne ressemble pas à un remorqueur. Sprites _v2 chargés depuis assets/phase2_hd (jamais embarqués dans city.html) ;
    entrées P2DIM calculées par tools/sprites_procedural/pack_chantier_v2.py. */
 const CN2_ON = RENDU.cn;   // ?rendu=aaa (défaut) ou ?cn=v2 ; éteint par ?rendu=ancien ou ?cn=ancien
 const CN2_DIM = { chantier_naval_v2: [1200, 912, 6, 6, 1194, 905, 6, 1194, 570.4, 1.0, -1, -1], chantier_remorqueur_v3: [610, 355, 68, 6, 585, 299, 6.1, 603.9, 202.2, 1.0, -1, -1], chantier_ponton_v3: [1200, 850, 123, 6, 1164, 778, 6, 1194, 522.0, 1.0, -1, -1], chantier_travelift_v3: [408, 348, 25, 6, 382, 341, 6, 402, 244.9, 1.0, -1, -1], coque_yacht_3_v3: [614, 334, 77, 6, 573, 292, 6, 608, 200.4, 1.0, -1, -1], coque_yacht_4_v3: [614, 333, 77, 6, 573, 292, 6, 608, 200.2, 1.0, -1, -1] };
-if (CN2_ON) Object.keys(CN2_DIM).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; P2DIM[n] = CN2_DIM[n]; im.onload = () => { e.ok = true; }; im.onerror = () => { if (!e.fb) { e.fb = 1; im.src = '../assets/phase2_hd/' + n + '.png'; } }; im.src = 'assets/chantier_naval_v2/' + n + '.png'; });   // copie sous wall-street-empire/assets (servie en ligne, comprise dans l'image Docker) ; repli sur assets/phase2_hd à la racine du dépôt
+if (CN2_ON) Object.keys(CN2_DIM).forEach(n => { const im = new Image(), e = P2_IMG[n] = { im, ok: false }; P2DIM[n] = CN2_DIM[n]; im.onload = () => { e.ok = true; }; im.onerror = () => { if (!e.fb) { e.fb = 1; im.src = '../assets/phase2_hd/' + n + '.png'; } }; imgDemande(e, 'assets/chantier_naval_v2/' + n + '.png'); });   // copie sous wall-street-empire/assets (servie en ligne, comprise dans l'image Docker) ; repli sur assets/phase2_hd à la racine du dépôt
 // Grille stricte : le centre de la dalle détecté au build (rangée la plus large) est parfois une avancée de toit ou un auvent, très au-dessus du sol ; le bâtiment serait alors dessiné
 // une demi-case trop bas, « au milieu de 4 cases ». Pour les sprites de bâtiments, le centre de la dalle est recalculé depuis le bas de la silhouette (sommet avant du losange) quand l'écart dépasse 20 % de sa largeur.
 const P2_FIXC = {};
@@ -28128,7 +28170,7 @@ const BATI_FAM = {   // quartier/matière : variantes (une variante peut revenir
 const BATI_MAX = 11;   // au-delà : tours (gratte-ciel du quartier d'affaires, inchangés)
 if (BAT_AAA_ON) {   // ?batiments=aaa : chargement des sprites présents, remplacement variante par variante, variantes ajoutées aux familles de quartier
   const used = new Set(Object.values(BAT_AAA_SLOTS)); Object.values(BAT_AAA_EXTRA).forEach(l => l.forEach(q => used.add(q[0]))); ['bur4_b', 'bur4_c'].forEach(q => used.add(q));   // équipements, tours et spéciaux : chargés plus bas par aaaLoad (BAT_AAA_P2, BAT_AAA_CITY)
-  Object.keys(BAT_AAA_D).filter(id => used.has(id)).forEach(id => { const im = new Image(), e = CITY_IMG['aaa_' + id] = { im, ok: false, a: BAT_AAA_D[id].a }; im.onload = () => { e.ok = true; }; im.onerror = () => aaaFallback(id, e); im.src = aaaSrc(id); });
+  Object.keys(BAT_AAA_D).filter(id => used.has(id)).forEach(id => { const im = new Image(), e = CITY_IMG['aaa_' + id] = { im, ok: false, a: BAT_AAA_D[id].a }; im.onload = () => { e.ok = true; }; im.onerror = () => aaaFallback(id, e); imgDemande(e, aaaSrc(id), 1, 'aaa_' + id); });
   Object.keys(BAT_AAA_SLOTS).forEach(k => { const id = BAT_AAA_SLOTS[k]; if (BATI_V[k] && BAT_AAA_D[id]) BATI_V[k] = ['aaa_' + id, 'c', '', BATI_V[k][3]]; });
   Object.keys(BAT_AAA_EXTRA).forEach(f => BAT_AAA_EXTRA[f].forEach(([id, fl]) => {
     if (!BAT_AAA_D[id] || !BATI_FAM[f]) return; if (BATI_FAM[f].v.some(v => BATI_V[v][0] === 'aaa_' + id)) return;   // pas de doublon dans une famille
@@ -28226,8 +28268,8 @@ Object.keys(BAT_AAA_P2).forEach(k => { BAT_AAA_P2[k] = BAT_AAA_P2[k].filter(id =
 Object.keys(BAT_AAA_CITY).forEach(k => { if (BAT_AAA_REFUSE.indexOf(BAT_AAA_CITY[k]) >= 0 || (!RENDU.batSpe && /^(banque_|hotel_)/.test(k))) delete BAT_AAA_CITY[k]; });
 function aaaLoad(id) {   // charge un sprite AAA une seule fois : CITY_IMG['aaa_id'] (tours, bâti) et P2_IMG['aaa_id'] (équipements) partagent la même image
   const d = BAT_AAA_D[id], q = 'aaa_' + id; if (!d) return; let e = CITY_IMG[q];
-  if (!e) { e = CITY_IMG[q] = { im: new Image(), ok: false, a: d.a, key: q }; e.im.onload = () => { e.ok = true; }; e.im.onerror = () => aaaFallback(id, e); e.im.src = aaaSrc(id); }
-  e.key = q; if (P2_IMG[q]) return; const pe = P2_IMG[q] = { im: e.im, ok: e.ok }; P2DIM[q] = d.dim; if (!pe.ok) e.im.addEventListener('load', () => { pe.ok = true; });
+  if (!e) { e = CITY_IMG[q] = { im: new Image(), ok: false, a: d.a, key: q }; e.im.onload = () => { e.ok = true; }; e.im.onerror = () => aaaFallback(id, e); imgDemande(e, aaaSrc(id), 1, 'aaa_' + id); }
+  e.key = q; if (P2_IMG[q]) return; P2_IMG[q] = { im: e.im, get ok() { return e.ok; } }; P2DIM[q] = d.dim;
 }
 if (BAT_AAA_ON) { Object.values(BAT_AAA_P2).forEach(l => l.forEach(aaaLoad)); Object.values(BAT_AAA_CITY).forEach(aaaLoad); ['eq_lycee_a', 'eq_lycee_b'].forEach(id => { VV_MON_FULL['aaa_' + id] = 1; }); if (BAT_AAA_D.u5_brico) P2_TYPE.sbrico = 'aaa_u5_brico'; }
 function aaaMap(n, seed) {   // nom de sprite d'origine -> nom du sprite AAA chargé (variante choisie par `seed` dans [0, 1[), sinon inchangé
@@ -28908,7 +28950,7 @@ const cineOpt = () => { try { return localStorage.getItem('wse-cine') !== '0'; }
 function cineSetOpt(v) { try { localStorage.setItem('wse-cine', v ? '1' : '0'); } catch (e) { /* stockage indisponible : l'option vaut pour la session seulement */ } CINE.optMem = !!v; }
 function setProductHero(pk, src) {   // image HD d'un produit (data URI ou URL) ; src vide = retour à la vignette vectorielle
   if (!PRODUCTS[pk]) return false; delete CINE.heroes[pk]; if (!src) return true;
-  const im = new Image(), e = CINE.heroes[pk] = { im, ok: false }; im.onload = () => { e.ok = true; CINE.reflKey = ''; }; im.onerror = () => { if (CINE.heroes[pk] === e) delete CINE.heroes[pk]; }; im.src = src; return true;
+  const im = new Image(), e = CINE.heroes[pk] = { im, ok: false }; im.onload = () => { e.ok = true; CINE.reflKey = ''; }; im.onerror = () => { if (CINE.heroes[pk] === e) delete CINE.heroes[pk]; }; imgDemande(e, src); return true;
 }
 Object.keys(PRODHD).forEach(k => setProductHero(k, PRODHD[k]));
 const cineHeroOf = pk => { const e = CINE.heroes[pk]; return e && e.ok ? e.im : null; };
@@ -29567,7 +29609,7 @@ function airHTML() {
     if (o) return `<button class="aslot on${o.you ? ' you' : ''}" style="--ph:var(--ph-${AIR_PH[i % AIR_PH.length]},none)" data-aslot="${o.id}" data-air="${o.you ? 'sec:shop' : 'sec:vend'}" title="${o.you ? 'Ta boutique : choisir les rayons et les produits' : 'Voir ce vendeur'}"><i style="background:${o.col}">${o.you ? 'DUTY FREE' : o.name.toUpperCase()}</i><b>${o.you ? 'Ta boutique duty free' : o.name}</b><small>${clsOf(o)}</small></button>`;
     return d.me.on ? `<div class="aslot free"><em>·</em>Emplacement libre</div>` : `<button class="aslot free open" data-air="open"${poor ? ' disabled' : ''} title="Ouvrir ma boutique duty free ici (${money(d.entry)})"><em>+</em>Ouvrir une boutique duty free</button>`; }).join('') + `<span class="alabel">Hall des départs · boutiques</span></div>`;
   if (!d.me.on) h += `<div class="acts"><button class="btn" data-air="open"${poor ? ' disabled' : ''}>Ouvrir une boutique duty free (${money(d.entry)})</button></div>`
-    + `<p class="mnote">${poor ? `Il te faut ${money(d.entry)} pour le droit d'entrée. ` : ''}Les voyageurs achètent sur un coup de tête : ils paient ${pc(d.K.AIR_MK - 1)} de plus qu'en ville ; l'aéroport prélève ${pc(d.K.AIR_TAX)} du chiffre d'affaires. Idéal pour démarrer et écouler du luxe.</p>`;
+    + `<p class="mnote">${poor ? `Il te faut ${money(d.entry)} pour le droit d'entrée. ` : ''}Les voyageurs achètent sur un coup de tête : ils paient ${pc(d.K.AIR_MK - 1)} de plus qu'en ville ; l'aéroport prélève ${pc(d.K.AIR_TAX)} du chiffre d'affaires. Le droit d'entrée n'est pas remboursé si tu fermes : compte environ deux ans pour le récupérer.</p>`;
   const sales = row('Unités vendues', `${fmt(d.me.u)}/mois`) + row('Chiffre d\'affaires', `${money(d.me.ca)}/mois`) + row('Redevance et loyer', `−${money(d.me.fee)}/mois`) + row('Marchandises importées', `−${money(d.me.cogs)}/mois`)
     + `<div class="r you"><span>Résultat de la boutique</span><span class="${d.me.net >= 0 ? 'pos' : 'neg'}">${d.me.net >= 0 ? '+' : '−'}${money(Math.abs(d.me.net))}/mois</span></div>`;
   const per = A && A.h && A.h.length && A.h.length < 30 ? ' (estimées sur ' + A.h.length + ' j)' : ' (30 jours)';
@@ -29726,6 +29768,7 @@ window.WSE.rueArb = RUE_ARB;
 window.WSE.mall = { ring: () => mallRingBox(), ringV: () => MRING.v, abords: { layout: () => mbLayout(), foule: now => mbFoule(now == null ? performance.now() : now, 0, 0), act: () => mbAct(), park: () => MB_PARK, MB, MKT: MB_MKT, atlas: () => mbAtlasOk(), cells: () => FOULE && Object.keys(FOULE.pos), cell: n => FOULE && FOULE.pos[n] }, hall: { cells: () => MH.cells, pts: () => { const cv = el('mhcv'); if (!cv) return []; const r = cv.getBoundingClientRect(); return MH.cells.map(c => { const [z0, z1] = MH_ZW(c.s.lvl), m = mhW(c.s, (c.s.a0 + c.s.a1) / 2, (z0 + z1) / 2); return { i: c.i, st: c.st, lvl: c.s.lvl, x: r.left + MH.tx + m[0] * MH.s, y: r.top + MH.ty + m[1] * MH.s, tile: c.tile || null, b: c.b ? { x: c.b.x, y: c.b.y, t: c.b.t } : null, riv: c.r ? c.r.id : null }; }); },
   sel: () => MH.sel, select: i => mhSelect(i), install: k => mhInstall(k), act: () => MH.act, people: () => MH.ppl.length, traffic: mhTraffic, view: () => ({ s: MH.s, tx: MH.tx, ty: MH.ty, z: MH.z }), frame: dt => mhFrame(dt || 0.03), tip: i => mhTip(MH.cells[i]) },
   tool: () => tool, pos: mallPos, open: mallOpen, close: mallClose, isOpen: () => mallOn, data: mallData, html: mallHTML, act: mallAct, spot: mallSpot, bonus: mallBonus, pole: poleAt, dist: mallDist, traffic: trafficAt, trafficBase, upkOf, poleUm, ensure: mallEnsure, rect: mallRect, popE, render: { cache: () => _mbC[0], builds: () => _mbC.n | 0, geo: mbGeo, MBX, draw: drawMallBig }, K: { MALL_R, MALL_TRF, POLE_N, POLE_TRF, POLE_UPK, CITY_D0, POPE_REF, MALL_SH, MB_H: MB.H, BIG: MALL_BIG } };   // passe 44 : Mall central et pôle commercial
+window.WSE.farmFore = farmFore; window.WSE.snapAt = snapAt; window.WSE.fertility = fertility; window.WSE.decDays = decDays; window.WSE.buildCost = buildCost;
 window.WSE.elev = { NV: ELEV_NV, T: ELEV_T, SPR: ELEV_SPR, INT: ELEV_INT, hens: elevHens, annex: elevAnnex, ZONE6: FARM_ZONE6, DENS: ELEV_DENS, HEN_K: ELEV_HEN_K, HEN_MAX: ELEV_HEN_MAX, nv: elevNV, tof: farmTof, costs: (T_, w_, h_) => farmCosts(T_, w_, h_), herd: (a, now) => herdList(a, now || 0, null) };   // nouvelles fermes d'élevage 6×6 (interrupteur, tests et captures)
 window.WSE.fp = { BAREME: FP_BAREME, MON_FP, PERI_R, rules: fpRules, audit: fpAudit, spr: fpSprCheck, city: fpTestCity, snap: snapAt, periOk, periDist, migrate: fpMigrate, monLink, monMulti, monFront };   // barème des tailles et grille stricte
 window.WSE.mpq = { MPQ, MPC, MP_BEACH, MP_LOTS, MP_ROADS, MP_YARD, MP_SZ, yard: mpYardState, bathers: mpBathers, season: mpSeason, beachN: mpBeachN, pair: fdmPair, clear: mpClear, set: mpSet };   // marina et plage : tests (t135)
@@ -29804,7 +29847,7 @@ function decList() {
   try { const q = RV.lxOf, L = q && rivalById(q.rid); if (L) out.push({ id: 'lx', who: L.name, col: L.col, t: q.kind === 'loan' ? `te propose un prêt de ${money(q.amt)} à ${pc1(q.rate)} sur 2 ans, au-delà de ta ligne bancaire.` : `propose d'organiser ta levée : environ ${money(q.amt)} pour ${Math.round(q.f * 100)} % du capital, commission 3 %.`, until: q.until, ch: [['Accepter', () => rvxAnswer('lx', true)], ['Refuser', () => rvxAnswer('lx', false)]] }); } catch (e) { /* facultatif */ }
   try { const q = RV.trOf, T = q && rivalById(q.rid); if (T) out.push({ id: 'tr', who: T.name, col: T.col, t: `propose un cartel sur le ${GOODS[q.g].name.toLowerCase()} : cours visé +6 % (progressif) pendant 45 jours, ta part ${money(q.fee)}, risque d'amende.`, until: q.until, ch: [['Accepter', () => rvxAnswer('tr', true)], ['Refuser', () => rvxAnswer('tr', false)]] }); } catch (e) { /* facultatif */ }
   try { const q = S.evR, ev = q && EVENTS.find(e => e.id === q.id); if (ev) out.push({ id: 'evr', who: ev.t, t: `${ev.d} (enjeu ≈ ${money(q.loss || 0)} sur un an ; sans réponse : ignorée).`, until: q.until, ch: ev.ch.map((c, i) => [lbl(c), () => evRivAnswer(i)]) }); } catch (e) { /* facultatif */ }
-  try { const ev = S.event && EVENTS.find(e => e.id === S.event); if (ev) out.push({ id: 'ev', who: ev.t, t: ev.d, until: S.evD != null ? S.evD + 30 : null, ch: ev.ch.map((c, i) => [lbl(c), () => decEv(i)]) }); } catch (e) { /* facultatif */ }
+  try { const ev = S.event && EVENTS.find(e => e.id === S.event); if (ev) out.push({ id: 'ev', who: ev.t, t: ev.d, until: S.evD != null ? S.evD + decDays(30) : null, ch: ev.ch.map((c, i) => [lbl(c), () => decEv(i)]) }); } catch (e) { /* facultatif */ }
   try { const C = S.chip, o = C && C.of; if (o) out.push({ id: 'chip', who: o.name, t: `te propose ${money(o.fee)} et ${pctTxt(o.rate)} de redevance pour graver en ${chipNm(o.n)} nm (fin de ta prime de monopole).`, until: o.exp, date: 1, ch: [['Accepter', () => chipOfferAnswer(true)], ['Refuser', () => chipOfferAnswer(false)]] }); } catch (e) { /* facultatif */ }
   try { ((S.rdx && S.rdx.off) || []).forEach(o => out.push({ id: 'pat:' + o.id, who: o.name, t: `demande une licence sur ton brevet ${PRODUCTS[o.pk] ? PRODUCTS[o.pk].name : ''} : ${money(o.fee)} tout de suite + ${pctTxt(o.rate)} de ses ventes. Accepter = un concurrent de plus sur ce produit.`, until: o.exp, date: 1, ch: [['Accepter', () => patOfferAnswer(o.id, true)], ['Refuser', () => patOfferAnswer(o.id, false)]] })); } catch (e) { /* facultatif */ }
   try { if (((S.stats && S.stats.cn) || {}).btp > 0) (S.contracts || []).filter(c => c.st === 'offer').forEach(c => out.push({ id: 'ct:' + c.id, who: c.client || 'Appel d\'offres', t: `appel d'offres : ${c.name}, ${money(c.reward)} à livrer en ${c.days} jours.`, until: c.until, ch: [['Accepter le chantier', () => acceptContract(c.id)], ['Décliner', () => dropContract(c.id)]] })); } catch (e) { /* facultatif */ }
@@ -30220,7 +30263,7 @@ function vnBuild() {
   const mb = el('vnMapBox'); ['lyr', 'occb'].forEach(id => { const b = el(id); if (b && mb) { b.classList.remove('ibtn'); b.classList.add('btn', 'sec'); mb.appendChild(b); } });
   const qb = el('vnQual'); if (qb) { const qsync = () => { qb.querySelectorAll('button[data-q]').forEach(b => { const k = b.dataset.q; if (k === 'auto') { b.textContent = 'Auto : ' + (QUAL.auto ? 'oui' : 'non'); b.setAttribute('aria-pressed', QUAL.auto ? 'true' : 'false'); } else b.setAttribute('aria-pressed', +k === QUAL.lvl ? 'true' : 'false'); }); }; qsync();
     qb.addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (!b) return; const k = b.dataset.q; if (k === 'auto') QUAL.set(QUAL.lvl, !QUAL.auto); else QUAL.set(+k, QUAL.auto); qsync(); }); setInterval(qsync, 1500); }
-  el('vnSave').onclick = () => { try { save(); say('Partie sauvegardée.', 'good'); } catch (e) { /* facultatif */ } };
+  el('vnSave').onclick = () => { const b = el('vnSave'); let t = 'Sauvegarde impossible'; try { save(); say('Partie sauvegardée.', 'good'); t = 'Partie sauvegardée'; } catch (e) { /* navigateur sans stockage */ } b.textContent = t; setTimeout(() => { b.textContent = 'Sauvegarder maintenant'; }, 2500); };
   el('vnNew').onclick = () => { el('rst').click(); };
   // fenêtre : plein écran et largeur réglable (mémorisés)
   const P = el('panel'); let pw = 0, full = false; try { pw = +localStorage.getItem('wse-pw') || 0; full = localStorage.getItem('wse-pfull') === '1'; } catch (e) { /* facultatif */ }
@@ -30332,16 +30375,17 @@ function vnCatOf(t) { const c = CATS.find(q => q.tools.indexOf(t) >= 0 && !(t ==
 const vnIco = k => { const i = ICONS[ICON_OF[k] || k] || ICONS[k]; return i ? `<svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'; };
 function vnCs(c) { try { const b = (FLEVEL[c.t] || c.t === 'foundry') && recOf(c) && recOf(c).out ? facBook(c) : null; return b && b.cs ? b.cs : null; } catch (e) { return null; } }   // résultat en cash d'une usine de produit fini (null sinon)
 const vnOwn = c => (FLEVEL[c.t] || c.t === 'foundry' || (TYPES[c.t] && TYPES[c.t].ext)) && !vnCs(c) ? facOwn(c) : null;   // changement 5 : bâtiment qui fournit tes propres usines : son résultat en cash (le même chiffre que dans le bloc « Chaîne »)
-const vnRes = c => { const q = vnCs(c); if (q) return q.cash * DM; const o = vnOwn(c); return o != null ? o * DM : (c.profit || 0) * DM; };   // usines : cash réel ; fournisseurs de tes usines : cash ; autres : résultat du bâtiment
+const vnRes = c => { if (c.t === 'port') return ((c.profit || 0) - (c.pRev || 0)) * DM;   /* ses exports sont déjà comptés chez la mine, la ferme ou l'usine qui les produit */ const q = vnCs(c); if (q) return q.cash * DM; const o = vnOwn(c); return o != null ? o * DM : (c.profit || 0) * DM; };   // usines : cash réel ; fournisseurs de tes usines : cash ; autres : résultat du bâtiment
 function vnChains() {   // cycle 1, changement 5 : une ligne par chaîne intégrée (usine finale + usines amont à toi), en cash, avant impôt, avec la cause principale
   const o = []; eachBiz(c => { if (ownerOf(c) !== 'me' || !FLEVEL[c.t]) return; try { const r = recOf(c); if (!r || !r.out || !PRODUCTS[r.out]) return; const b = facBook(c); if (b && b.chain) o.push({ c, ch: b.chain }); } catch (e) { /* usine sans carnet */ } });
   return o;
 }
+const vnNet = () => { const m = monthSums(S.m30); return m ? m.net : (((S.stats || {}).net) || 0) * 30; };
 function vnMyb() {
   const G = {}; let n = 0, tot = 0;
   eachBiz(c => { if (VN_NOB[c.t] || !TYPES[c.t] || ownerOf(c) !== 'me') return; const k = vnCatOf(c.t); (G[k] || (G[k] = [])).push(c); n++; tot += vnRes(c); });
   if (!n) return '<p class="note">Tu n\'as encore aucun établissement. Choisis un bâtiment dans la barre du bas (Commerce, Industrie, Agriculture…).</p>';
-  let h = `<p class="note">${n} établissement${n > 1 ? 's' : ''} · résultat total ${money(tot)} / mois (usines : en cash, avant impôt). « Ouvrir » entre dans le bâtiment ; « Voir » le montre sur la carte.</p>`;
+  let h = `<p class="note">${n} établissement${n > 1 ? 's' : ''} · ton entreprise gagne <b class="${vnNet() < 0 ? 'neg' : 'pos'}">${money(vnNet())} / mois net</b> (même chiffre que le bandeau). Par établissement (usines : en cash) : avant impôt, intérêts et frais du siège, production comptée au cours du jour. « Ouvrir » entre dans le bâtiment ; « Voir » le montre sur la carte.</p>`;
   const CH = vnChains();
   if (CH.length) {
     CH.sort((x, y) => x.ch.total - y.ch.total);

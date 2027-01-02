@@ -111,7 +111,7 @@ exports.run = async (t, L) => {
     // sans repreneur humain : un rival rachète
     const r2 = S.rivals.find(x => x.caste === 'negociant'); r2.mq = 0.05; r2.cash = -40e6; r2.as = 0; S.rivals.forEach(x => { if (x !== r2) x.cash = Math.max(x.cash, 80e6); });
     n = 0; while (S.rivals.indexOf(r2) >= 0 && n++ < 400) W.step(); const sum0 = S.rivals.map(x => Object.values(x.att).reduce((a, b) => a + b, 0)); const pr = RV.sale ? RV.sale.price : 0; const cashB = S.rivals.map(x => x.cash);
-    n = 0; while (RV.sale && n++ < 40) W.step(); o.sold2 = !RV.sale; o.log = (RV.log || []).map(l => l.t).join(' | ');
+    n = 0; while (RV.sale && n++ < 120) W.step(); o.sold2 = !RV.sale; o.log = (RV.log || []).map(l => l.t).join(' | ');
     n = 0; while (S.rivals.length < 5 && n++ < 100) W.step(); o.refill = S.rivals.length; o.castes = S.rivals.map(x => x.caste).sort().join(','); return o;
   });
   t.check('un rival mal géré fait faillite', f.gone && f.sale && f.sale.price > 0, `en ${f.days} jours, actifs à ${f.sale && f.sale.price} $`);

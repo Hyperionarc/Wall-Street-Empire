@@ -1,7 +1,9 @@
 // Bibliothèque commune du harnais de non-régression (NODE_PATH=$(npm root -g) pour trouver playwright).
 const path = require('path');
 const { chromium } = require('playwright');
-const URL = process.env.WSE_URL || 'file://' + path.resolve(__dirname, '..', '..', 'city.html');
+const URL0 = process.env.WSE_URL || 'file://' + path.resolve(__dirname, '..', '..', 'city.html');
+// Le jeu charge ses images à la demande ; les tests qui comptent ou comparent des images les veulent toutes d'entrée (?images=tout). WSE_IMAGES=demande : tester le chargement réel.
+const URL = process.env.WSE_IMAGES === 'demande' || URL0.includes('images=') ? URL0 : URL0 + (URL0.includes('?') ? '&' : '?') + 'images=tout';
 const BOT_SRC = require('fs').readFileSync(path.resolve(__dirname, '..', 'bot_lib.js'), 'utf8');
 
 let _browser = null;

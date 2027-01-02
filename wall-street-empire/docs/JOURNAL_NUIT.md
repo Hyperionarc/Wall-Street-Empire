@@ -439,3 +439,47 @@ Balayage `quickProduce` sur 31 produits (1 sur 3 de la liste) : « Chaîne princ
 ## Relecture indépendante n°3 (cycle 1, changement n°5, correctif df1a3dd) — VERDICT : ACCEPTÉ
 
 Mêmes scripts que la n°2 (`tools/relecture/c5b/`, plus `n3.js`), refaits sur df1a3dd. **Défaut 3 corrigé** (8 jours, écart à `S.fin` avant impôt) : console en « Chaîne principale » +15 210 contre +15 470 (le signe faux de la relecture n°2 a disparu ; 1,7 % au 8e jour, pic de 35,7 % un seul jour où `S.fin` vaut 2 364 $/j, écart absolu 844 $/j) ; yaourts 0,21 % ; plats cuisinés 0,09 % ; pulls 0,54 % ; lave-linge 2,96 % en « Chaîne complète » (4,78 % en « principale », un jour) ; luminaire 0,22 % ; console complète 0,66 %. **Échantillon de 31 produits** (25 mesurés par partie) : « Chaîne principale » 6 au-dessus de 5 % contre 26 sur 31 avant (headache : R&D hors bâtiments, artefact de mon banc ; console, soda, montre, canapé, shampooing : écarts absolus de 68 à 395 $/j sur un résultat proche de zéro en début de partie) ; « Chaîne complète » : headache et robe (puits qui vend son pétrole hors chaîne : artefact), whisky 5,7 % un jour (699 $/j). **Pas de régression** : 12 chaînes d'élevage 0,22 à 0,88 % (identiques à la n°2), 5 configurations partagées (pain + pâtes, bétail × 3, 3 boulangeries + pâtes, jouets + poupées, œufs + poulet) 0,17 à 0,86 % (identiques). **Simulation intacte** : 22 bâtiments, 40 jours, seuls `S._bnd.B61` / `B41` (diagnostics) diffèrent. **390 px** (console) : bloc de chaîne de 2 lignes, détail replié, pas de débordement (800/1280 idem), 0 erreur console ; réserve de forme : le titre du détail replié est coupé (« Détail par étape, en c… »). **Tests** : t41, t142, t143, t144, t145 : **108 PASS / 0 FAIL** (t145 à 28 vérifications) ; lot voisin (t13, t18, t21, t22, t23, t24) : 58 PASS / 1 FAIL, t13_acquisition, **dans `base_tests_cycle1.md`**. Aucun nouvel échec. Non refait faute de temps : les 31 produits en entier sur 10 jours (échantillon de 25 par partie sur 5 jours) et l'ancienne sauvegarde.
+
+
+# Nuit du 1er au 2 janvier 2027 : le jeu allégé, les chiffres annoncés justes
+
+Demande de Rémy : améliorer le gameplay dans le cloud, lancer des audits dans le jeu, alléger le jeu, préparer le plan du Mac. Trois audits joués dans le vrai jeu (débutant, interface, économie), puis corrections.
+
+## Poids (4G simulée, 20 Mbit/s)
+| | avant | après |
+|---|---|---|
+| Premier bloc téléchargé | 33,5 Mo | 8,9 Mo |
+| Jeu utilisable | 16,3 s | 4,7 s |
+| Ville complète à l'écran | 32,5 s | 15 s |
+| Données à 45 s | 67 Mo | 42,7 Mo |
+
+Chaque image est chargée quand le jeu en a besoin, le reste en arrière-plan, deux par deux. Les images de départ (`tools/images_depart.json`) passent d'abord. `?images=tout` redonne l'ancien chargement.
+
+## Gameplay corrigé
+- **Fermes** : le gain annoncé oubliait le transport, le sol et les machines. Il donne maintenant la fourchette terre pauvre / terre riche, et le gain estimé à l'endroit exact où la ferme se posera (écart avec le réel sur deux ans : 12 % des ventes au plus, `t201`). Un élevage sans blé ni port est signalé avant l'achat. Petites fermes : travaux confiés à une entreprise au lieu d'un tracteur pour 9 cases ; au-delà d'une vingtaine de cases, rien ne change.
+- **Valeur de l'entreprise** : emprunter puis construire gonflait la valeur d'un jour et versait des primes. Corrigé (`refreshStats` = formule de la clôture).
+- **Conseils** : la perte en cours passe en premier, avec le bâtiment fautif ; plus de « pas de débouché » pour qui exporte ; étape « Remplis les rayons » faisable.
+- **Missions « fabriquer »** : seulement les produits vraiment fabriqués.
+- **Boutons à risque** : démolir dans la fiche et recherche au-delà de 25 % de la trésorerie demandent un second clic.
+- **Liste des fournisseurs** : ne se referme plus pendant que le jeu tourne.
+- **Délais** : offres et événements laissent au moins une minute réelle. Pénalité de sous-objectif manqué : 1 jour de recettes au lieu de 4.
+- **Chiffres** : prix de la barre = prix payé ; coûts de la fiche = total ; « Mes établissements » = bandeau ; taux des prêts réel ; gain des usines transport compris.
+- **Lisibilité** : fréquentation en vert quand c'est bon ; gain par mois visible sur téléphone ; plus de mot « ère » ; « Partie sauvegardée » dans le bouton.
+
+## Essayé puis retiré
+Partager les marchandises sans marque avec les commerces de la ville : l'hypermarché restait remboursé en 2 mois et la supérette de départ passait de 20 à 127 mois. Retiré ; question posée à Rémy (`PLAN_MAC_2_JANVIER.md`).
+
+## Reste
+Immobilier locatif remboursé en 20 à 35 ans ; primes de missions absentes des comptes ; boutique d'aéroport sans second clic ; tutoriel du scénario 1 qui décrit d'anciens écrans ; construction au doigt en un seul toucher.
+
+## Premier passage de l'auditeur : REFUSÉ
+Cinq défauts trouvés, tous corrigés ensuite : gain calculé sur la case sous la souris au lieu de la case de pose ; élevages annoncés nourris sans blé ni port ; annonce trop haute de 10 à 25 % des ventes (prix du jour au lieu du prix moyen, sécheresses oubliées, blé importé compté trop bas) ; premier chantier invisible à cause des images chargées à la demande ; date limite fausse dans le panneau des décisions. Mon premier test ne les voyait pas : il figeait la conjoncture. Il la laisse libre maintenant.
+
+Les tests ouvrent le jeu avec `?images=tout` (beaucoup comptent les images) ; `WSE_IMAGES=demande` teste le chargement réel.
+
+## Deuxième passage : REFUSÉ, troisième : VALIDÉ
+Deuxième refus : un bâtiment en chantier gardait son ancien dessin (image demandée trop tard) ; un élevage dont la ferme de blé se trouvait plus bas sur la carte ne recevait que 4 à 10 % de sa nourriture (défaut ancien) ; fausse alerte « ni blé ni port ». Corrigés, et ajoutés à `t201` (19 contrôles).
+Troisième passage : validé. Réserves, non bloquantes : moutons encore surestimés de 5 à 9 % des ventes ; quand le blé manque, l'encart ne dit pas qu'un nouveau troupeau peut affamer l'ancien ; les 10 premières secondes de jeu sont un peu plus saccadées ; à la réouverture en pause, le conseil « Remplis les rayons » reste affiché un jour de trop ; une ferme sans route n'est signalée qu'une fois la caisse vide ; début des messages en bas à gauche caché par la barre.
+
+## Suite de tests
+Tous les fichiers `t*` lancés, puis les échecs rejoués sur la version en ligne. Écarts restants, expliqués : `t115` (le joueur réactif finit un peu sous le passif dans un scénario à une seule graine ; change avec le montant de la pénalité, à revoir avec plusieurs graines) ; `t145` console (écart de quelques jours entre le compte de la chaîne et le résultat lissé, même forme avant) ; `t119` et `t191` (seuils de vitesse et de piétons, à la limite) ; `t60` et `t75` (variables, déjà en échec avant). Tests adaptés : `t89` (petite ferme : « travaux confiés à une entreprise » au lieu de « matériel »), `t102` (le joueur n'avait plus les 52 000 $ manquants pour l'hypermarché), `t27` (les ventes de sociétés durent plus longtemps), `t145` (les yaourts n'importent plus rien ; lecture du montant).
