@@ -3,7 +3,7 @@
 /* Wall Street Empire : serveur de salle (multijoueur phase 1, « course parallèle »).
    Un seul fichier, une seule dépendance (ws). Il fait deux choses :
      1. il sert le jeu (city.html) en statique sur / (compressé gzip si le navigateur l'accepte) et, en liste blanche stricte, les images du rendu amélioré sous /assets/ ;
-     2. il gère des salles de 2 à 6 humains sur /ws (WebSocket) : code court, réglages de l'hôte, caste unique par joueur,
+     2. il gère des salles de 2 à 8 humains sur /ws (WebSocket) : code court, réglages de l'hôte, caste unique par joueur jusqu'à 6 (à 7 ou 8, une caste peut être prise par deux joueurs),
         prêt / départ synchronisé, relais de l'état résumé (≈ 1 message/s par joueur), classement commun, fin de manche commune.
    Chaque joueur fait tourner SA simulation dans son navigateur (même graine, mêmes réglages) : le serveur ne simule rien.
    Aucune donnée personnelle : pseudo choisi (nettoyé), aucun e-mail, aucun compte, aucun journal d'adresses IP (compteur en mémoire seulement).
@@ -20,7 +20,8 @@ const MAX_ROOMS = +process.env.MAX_ROOMS || 300, MAX_IP = +process.env.MAX_CONN_
 const MIN_DUR = Math.max(0.01, +process.env.MP_MIN_DUR_MIN || 5);
 const CASTES = ['industriel', 'promoteur', 'banquier', 'negociant', 'agriculteur', 'innovateur'];
 const STARTS = ['moyenne', 'zero', 'petite', 'ville'], TARGETS = [1e8, 2.5e8, 5e8, 1e9];
-const MAX_HUMANS = 6, MIN_HUMANS = 2, MAX_SEATS = 6, MAX_MSG = 4096;
+const MAX_HUMANS = 8, MIN_HUMANS = 2, MAX_SEATS = 6, MAX_MSG = 4096;   // MAX_SEATS : places réglables (humains + IA, une IA par caste) ; les 7e et 8e humains s'y ajoutent
+const casteMax = R => R.players.length > CASTES.length ? 2 : 1;   // joueurs possibles par caste
 const CODE_AB = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const now = () => Date.now();
 
@@ -85,7 +86,7 @@ function bcast(R, o) { const s = JSON.stringify(o); R.players.forEach(p => { if 
 const roomSync = R => { R.touched = now(); bcast(R, { t: 'room', room: roomView(R) }); };
 function err(ws, code, msg) { send(ws, { t: 'err', code, msg }); }
 
-// Places : les castes des humains, puis les IA sur des castes non prises (tirées avec la graine), total 3 à 6, jamais deux fois la même caste
+// Places : les castes des humains, puis les IA sur des castes non prises (tirées avec la graine), total 3 à 6 (jusqu'à 8 humains), jamais une IA sur une caste déjà prise
 function seatsOf(R) {
   const hum = R.players.filter(p => p.caste), taken = new Set(hum.map(p => p.caste)), free = CASTES.filter(k => !taken.has(k));
   let s = R.set.seed >>> 0; const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -117,12 +118,12 @@ function tickRoom(R) {
   if (left <= 0) return endRound(R, 'time', top);
 }
 setInterval(() => rooms.forEach(tickRoom), 1000).unref();
-// Ménage : salle vide depuis 10 min (lobby) ou 30 min (partie), salle terminée depuis 20 min ; joueur déconnecté du lobby depuis 60 s
+// Ménage : salle vide depuis 10 min (lobby) ou 30 min (partie), salle terminée depuis 20 min ; joueur déconnecté du lobby depuis 5 min (le temps d'envoyer le lien à ses amis)
 setInterval(() => {
   const t = now();
   rooms.forEach((R, code) => {
     const any = R.players.some(p => p.ws);
-    if (R.phase === 'lobby') { const before = R.players.length; R.players = R.players.filter(p => p.ws || t - p.off < 60000); if (R.players.length !== before) { fixHost(R); roomSync(R); } }
+    if (R.phase === 'lobby') { const before = R.players.length; R.players = R.players.filter(p => p.ws || t - p.off < 300000); if (R.players.length !== before) { fixHost(R); roomSync(R); } }
     if ((!any && t - R.touched > (R.phase === 'play' ? 30 : 10) * 60000) || (R.phase === 'end' && t - R.end.at > 20 * 60000) || !R.players.length) rooms.delete(code);
   });
 }, 15000).unref();
@@ -154,7 +155,7 @@ function onMsg(ws, o) {
         return;
       }
       if (Rj.phase !== 'lobby') return err(ws, 'started', 'La partie de cette salle a déjà commencé.');
-      if (Rj.players.length >= MAX_HUMANS) return err(ws, 'full', 'Salle complète (6 joueurs humains au plus).');
+      if (Rj.players.length >= MAX_HUMANS) return err(ws, 'full', 'Salle complète (8 joueurs au plus).');
       const p = { pid: rid(4), token: rid(16), name: cleanName(o.name, Rj.players.length + 1), caste: null, ready: false, ws, last: null, off: 0 };
       if (Rj.players.some(q => q.name === p.name)) p.name = cleanName(p.name.slice(0, 17) + ' ' + (Rj.players.length + 1));
       Rj.players.push(p); ws.me = { code, pid: p.pid }; fixHost(Rj); send(ws, { t: 'joined', code, pid: p.pid, token: p.token, host: Rj.host === p.pid }); return roomSync(Rj);
@@ -166,7 +167,7 @@ function onMsg(ws, o) {
     case 'caste': {
       if (R.phase !== 'lobby') return err(ws, 'phase', 'La partie a commencé : la caste ne change plus.');
       const k = o.caste === null ? null : String(o.caste); if (k !== null && CASTES.indexOf(k) < 0) return err(ws, 'caste', 'Caste inconnue.');
-      if (k && R.players.some(q => q !== P && q.caste === k)) return err(ws, 'caste_taken', 'Cette caste est déjà prise par ' + R.players.find(q => q.caste === k).name + '.');
+      { const q = k ? R.players.filter(x => x !== P && x.caste === k) : []; if (q.length >= casteMax(R)) return err(ws, 'caste_taken', 'Cette caste est déjà prise par ' + q.map(x => x.name).join(' et ') + '.'); }
       P.caste = k; P.ready = false; return roomSync(R);
     }
     case 'ready': if (R.phase !== 'lobby') return; if (o.on && !P.caste) return err(ws, 'nocaste', 'Choisis d\'abord ta caste.'); P.ready = !!o.on; return roomSync(R);

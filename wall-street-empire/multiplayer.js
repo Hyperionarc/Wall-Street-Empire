@@ -21,15 +21,34 @@ const MP = (() => {
   function wsUrl() {
     let s = (st.srv || qs('server') || '').trim();
     if (s) { if (!/^(wss?|https?):\/\//i.test(s)) s = 'https://' + s; s = s.replace(/^http/i, 'ws').replace(/\/+$/, ''); if (!/\/ws$/.test(s)) s += '/ws'; return s; }
+    if (window.WSE_SALLE && /^https?:$/.test(location.protocol)) return new URL(window.WSE_SALLE, location.href).href;   // hébergement web simple : salle.php interrogée chaque seconde
     if (/^https?:$/.test(location.protocol) && location.host) return (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws';
     return '';
+  }
+  // Même interface qu'un WebSocket, par de petites requêtes : une par seconde, et tout de suite quand le joueur agit
+  function PollSock(u) {
+    const k = this; k.readyState = 0; let q = [], busy = false, fail = 0, v = 0, g = 0, e = 0, code = '', token = '', to = null;
+    const shut = () => { if (k.readyState === 3) return; k.readyState = 3; clearTimeout(to); if (k.onclose) k.onclose(); };
+    const plan = d => { clearTimeout(to); if (k.readyState < 2) to = setTimeout(go, d); };
+    async function go() {
+      if (busy || k.readyState > 1) return; busy = true; const m = q.splice(0, 20), ab = new AbortController(), tm = setTimeout(() => ab.abort(), 8000); let r = null;
+      try { const x = await fetch(u, { method: 'POST', body: JSON.stringify({ code, token, v, g, e, m }), signal: ab.signal, cache: 'no-store' }); if (x.ok) r = await x.json(); } catch (er) { /* réseau */ }
+      clearTimeout(tm); busy = false; if (k.readyState > 1) return;
+      if (!r || !Array.isArray(r.m)) { q = m.filter(o => o.t !== 'state').concat(q); if (++fail >= 3) shut(); else plan(1000); return; }
+      fail = 0; if (k.readyState === 0) { k.readyState = 1; if (k.onopen) k.onopen(); }
+      r.m.forEach(o => { if (o.t === 'joined') { code = o.code; token = o.token; } else if (o.t === 'room') v = o.v; else if (o.t === 'start') g = 1; else if (o.t === 'end') e = 1; else if (o.t === 'left' || (o.t === 'err' && o.code === 'noroom')) { code = ''; token = ''; } if (k.onmessage && k.readyState === 1) k.onmessage({ data: JSON.stringify(o) }); });
+      plan(q.length ? 60 : 1000);
+    }
+    k.send = t => { const o = JSON.parse(t); if (o.t === 'state') q = q.filter(x => x.t !== 'state'); q.push(o); if (o.t !== 'state' && !busy) plan(0); };
+    k.close = () => { const q2 = q; q = []; if (q2.some(o => o.t === 'leave')) q = q2; setTimeout(shut, 0); };
+    plan(0);
   }
   // ---------- connexion (reconnexion automatique, la partie locale continue pendant la coupure) ----------
   function connect() {
     if (st.ws && (st.ws.readyState === 0 || st.ws.readyState === 1)) return;
     const u = wsUrl(); if (!u) { st.err = 'Adresse du serveur inconnue : indique-la ci-dessous (ou ouvre le jeu depuis le serveur de salle).'; render(); return; }
     clearTimeout(st.rt); st.conn = 'connecting'; let ws;
-    try { ws = new WebSocket(u); } catch (e) { st.conn = 'off'; st.err = 'Adresse du serveur invalide.'; render(); return; }
+    try { ws = /^ws/i.test(u) ? new WebSocket(u) : new PollSock(u); } catch (e) { st.conn = 'off'; st.err = 'Adresse du serveur invalide.'; render(); return; }
     st.ws = ws;
     ws.onopen = () => { if (st.ws !== ws) return; st.conn = 'on'; st.retry = 0; st.err = ''; if (st.code && st.token) raw({ t: 'join', code: st.code, token: st.token, name: st.name }); const q = st.q.splice(0); q.forEach(raw); render(); hud(); };
     ws.onmessage = ev => { if (st.ws !== ws) return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; } try { onMsg(m); } catch (e) { /* message inattendu : ignoré */ } };
@@ -67,10 +86,10 @@ const MP = (() => {
   // Départ : nouvelle partie Round avec la graine et les réglages de la salle ; la caste du joueur est celle choisie dans la salle
   function begin(m) {
     const me = (m.seats || []).find(s => s.pid === st.pid); if (!me) return;
-    const set = m.set || {}, rc = m.seats.map(s => s.caste), keep = [roundLv, roundEasy];
+    const set = m.set || {}, rc = [...new Set(m.seats.map(s => s.caste))], keep = [roundLv, roundEasy];
     roundLv = set.lv >= 1 && set.lv <= 8 ? set.lv : DIF_DEF; roundEasy = !!set.easy; show(false);
     try {
-      startMode('round', { start: START_K.indexOf(set.start) >= 0 ? set.start : 'moyenne', mp: { seed: m.seed | 0, caste: me.caste, opt: { lv: roundLv, nr: rc.length - 1, rc, seed: m.seed | 0 },
+      startMode('round', { start: START_K.indexOf(set.start) >= 0 ? set.start : 'moyenne', mp: { seed: m.seed | 0, caste: me.caste, opt: { lv: roundLv, nr: m.seats.length - 1, rc, seed: m.seed | 0 },
         info: { code: m.code, pid: st.pid, tg: set.target || ROUND_TARGET, dur: set.dur, seats: m.seats.map(s => ({ caste: s.caste, ctrl: s.ctrl, name: s.name || '' })) } } });
     } finally { roundLv = keep[0]; roundEasy = keep[1]; }
     const k = S.caste; S.caste = ''; setCaste(k);   // effets d'arrivée de la caste (prime de départ, technologies) comme un choix normal
@@ -168,19 +187,19 @@ const MP = (() => {
     if (st.final && !inRoom) body = `<div class="mpbox">${resHTML(st.final)}</div>`;
     if (!inRoom) {
       const noSrv = !(/^https?:$/.test(location.protocol) && location.host) && !qs('server');
-      body += `<p class="note">Chacun joue sa ville dans son navigateur, à partir de la même graine et des mêmes réglages ; un petit serveur relaie le classement en direct. 2 à 6 humains, les IA tiennent les castes libres. Lancer une partie à plusieurs remplace ta partie solo sauvegardée dans ce navigateur.</p>
+      body += `<p class="note">Chacun joue sa ville dans son navigateur, à partir de la même graine et des mêmes réglages ; un petit serveur relaie le classement en direct. 2 à 8 joueurs, les IA tiennent les castes libres. Lancer une partie à plusieurs remplace ta partie solo sauvegardée dans ce navigateur.</p>
       <label class="matopt">Ton pseudo (visible des autres joueurs, rien d'autre n'est demandé) <input class="mpin" id="mpName" maxlength="20" autocomplete="nickname" value="${E(st.name || '')}" placeholder="Pseudo"></label>
       <div class="mpgrid"><div class="mcard"><b>Créer une salle</b><small>Tu es l'hôte : tu règles la partie et tu donnes le code à tes amis.</small><button class="btn" data-mp="create">Créer une salle</button></div>
       <div class="mcard"><b>Rejoindre une salle</b><small>Tape le code donné par l'hôte (4 ou 5 caractères).</small><span class="mpj"><input class="mpin" id="mpCode" maxlength="5" autocomplete="off" spellcheck="false" value="${E(st.pre || '')}" placeholder="CODE"><button class="btn" data-mp="join">Rejoindre</button></span></div></div>
       <details ${noSrv ? 'open' : ''} style="margin-top:10px"><summary class="note">Serveur de salle${noSrv ? ' (à indiquer : le jeu n\'est pas ouvert depuis le serveur)' : ' : ' + E(wsUrl().replace(/^ws/, 'http').replace(/\/ws$/, ''))}</summary><label class="matopt">Adresse <input class="mpin" id="mpSrv" value="${E(st.srv || qs('server') || '')}" placeholder="https://ma-salle.onrender.com ou 192.168.1.20:8080" style="width:100%"></label></details>`;
     } else {
-      const s = R.set, H = st.host && R.phase === 'lobby', hum = R.players.length, taken = {}; R.players.forEach(p => { if (p.caste) taken[p.caste] = p; });
+      const s = R.set, H = st.host && R.phase === 'lobby', hum = R.players.length, taken = {}, cMax = hum > CK.length ? 2 : 1; R.players.forEach(p => { if (p.caste) (taken[p.caste] = taken[p.caste] || []).push(p); });
       const link = (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : '') + '?salle=' + R.code + (qs('server') ? '&server=' + encodeURIComponent(qs('server')) : '');
-      const total = Math.max(hum, s.total), nAi = Math.max(0, total - R.players.filter(p => p.caste).length);
+      const total = Math.max(hum, s.total), nAi = Math.min(Math.max(0, total - hum), CK.length - Math.min(CK.length, Object.keys(taken).length));
       body = `<div class="mpcode"><span>Salle</span><b id="mpRoomCode">${E(R.code)}</b><button class="btn sec" data-mp="copy">Copier le lien</button><small>${E(link)}</small></div>
-      <h4>Joueurs humains (${hum}/6)</h4><div id="mpPlayers">${R.players.map(p => `<div class="mprow ${p.pid === st.pid ? 'me' : ''}" style="--cc:${p.caste && CASTES[p.caste] ? CASTES[p.caste].col : '#4a5694'}"><span><b>${E(p.name)}</b>${p.pid === st.pid ? ' (toi)' : ''}${p.host ? ' · hôte' : ''} <small>· ${p.caste ? E(cN(p.caste)) : 'caste à choisir'}${p.on ? '' : ' · hors ligne'}</small></span><b>${p.ready ? 'prêt ✓' : 'pas prêt'}</b></div>`).join('')}</div>
-      <h4>Ta caste (une caste par joueur ; les IA prennent les autres)</h4><div class="mpcg">${CK.map(k => { const o = taken[k], mine = me && me.caste === k, dis = R.phase !== 'lobby' || (o && !mine); return `<button class="mpcb ${mine ? 'on' : ''}" data-mpc="${k}" style="--cc:${CASTES[k].col}" ${dis ? 'disabled' : ''} aria-pressed="${mine ? 'true' : 'false'}"><b>${E(CASTES[k].n)}</b><small>${o ? (mine ? 'ta caste' : 'prise par ' + E(o.name)) : 'libre · ' + E(CASTES[k].tag)}</small></button>`; }).join('')}</div>
-      <h4>Réglages ${st.host ? '(tu es l\'hôte)' : '(réglés par l\'hôte)'}</h4>${!H ? `<p class="note" id="mpSetTxt">IA niveau ${s.lv} (${E(DIF_LV[s.lv] ? DIF_LV[s.lv].n : '')}) · ${minTxt(s.dur * 60000)} · ${s.easy ? '100 M$ (facile)' : '10 M$ (normal)'} par joueur · objectif ${fmtV(s.target)} · ${Math.max(s.total, Math.min(6, hum))} places · graine ${s.seed}</p>` : ''}<div class="mpset" ${H ? '' : 'hidden'}>
+      <h4>Joueurs humains (${hum}/8)</h4><div id="mpPlayers">${R.players.map(p => `<div class="mprow ${p.pid === st.pid ? 'me' : ''}" style="--cc:${p.caste && CASTES[p.caste] ? CASTES[p.caste].col : '#4a5694'}"><span><b>${E(p.name)}</b>${p.pid === st.pid ? ' (toi)' : ''}${p.host ? ' · hôte' : ''} <small>· ${p.caste ? E(cN(p.caste)) : 'caste à choisir'}${p.on ? '' : ' · hors ligne'}</small></span><b>${p.ready ? 'prêt ✓' : 'pas prêt'}</b></div>`).join('')}</div>
+      <h4>Ta caste (${cMax > 1 ? 'à 7 ou 8 joueurs, deux joueurs peuvent prendre la même' : 'une caste par joueur ; les IA prennent les autres'})</h4><div class="mpcg">${CK.map(k => { const o = (taken[k] || []).filter(p => p !== me), mine = me && me.caste === k, dis = R.phase !== 'lobby' || (o.length >= cMax && !mine); return `<button class="mpcb ${mine ? 'on' : ''}" data-mpc="${k}" style="--cc:${CASTES[k].col}" ${dis ? 'disabled' : ''} aria-pressed="${mine ? 'true' : 'false'}"><b>${E(CASTES[k].n)}</b><small>${mine ? 'ta caste' + (o.length ? ', avec ' + E(o.map(p => p.name).join(', ')) : '') : o.length ? (o.length < cMax ? 'encore 1 place, avec ' : 'prise par ') + E(o.map(p => p.name).join(' et ')) : 'libre · ' + E(CASTES[k].tag)}</small></button>`; }).join('')}</div>
+      <h4>Réglages ${st.host ? '(tu es l\'hôte)' : '(réglés par l\'hôte)'}</h4>${!H ? `<p class="note" id="mpSetTxt">IA niveau ${s.lv} (${E(DIF_LV[s.lv] ? DIF_LV[s.lv].n : '')}) · ${minTxt(s.dur * 60000)} · ${s.easy ? '100 M$ (facile)' : '10 M$ (normal)'} par joueur · objectif ${fmtV(s.target)} · ${total} places · graine ${s.seed}</p>` : ''}<div class="mpset" ${H ? '' : 'hidden'}>
         <label>Niveau des IA${sel('mpLv', DIF_LV.slice(1).map((L, i) => [i + 1, (i + 1) + ' · ' + L.n]), s.lv, !H)}</label>
         <label>Durée de la manche${sel('mpDur', ([5, 15, 30, 45, 60, 90, 120].indexOf(s.dur) < 0 ? [[s.dur, minTxt(s.dur * 60000)]] : []).concat([5, 15, 30, 45, 60, 90, 120].map(v => [v, v + ' min'])), s.dur, !H)}</label>
         <label>Départ${sel('mpEasy', [[0, '10 M$ par joueur (normal)'], [1, '100 M$ par joueur (facile)']], s.easy ? 1 : 0, !H)}</label>
@@ -191,7 +210,7 @@ const MP = (() => {
       </div>
       <p class="note">${total} places : ${hum} humain${hum > 1 ? 's' : ''} et ${nAi} IA au niveau ${s.lv} (${E(DIF_LV[s.lv] ? DIF_LV[s.lv].n : '')}), tirées au départ parmi les castes libres. Fin de manche commune : premier à ${fmtV(s.target)} ou plus grande valeur au bout de ${minTxt(s.dur * 60000)}.</p>
       ${st.cd != null ? `<div class="mpcd" aria-live="assertive">Départ dans ${st.cd}…</div>` : ''}
-      <div class="mpbtns">${R.phase === 'lobby' ? `<button class="btn ${me && me.ready ? 'sec' : ''}" data-mp="ready" ${me && me.caste ? '' : 'disabled'}>${me && me.ready ? 'Je ne suis plus prêt' : 'Je suis prêt'}</button>${st.host ? `<button class="btn" data-mp="start" ${hum >= 2 && R.players.every(p => p.caste && p.ready && p.on) ? '' : 'disabled'}>Lancer la partie</button>` : '<small class="note">L\'hôte lance la partie quand tout le monde est prêt.</small>'}` : ''}<button class="btn sec" data-mp="leave">Quitter la salle</button></div>`;
+      <div class="mpbtns">${R.phase === 'lobby' ? `<button class="btn ${me && me.ready ? 'sec' : ''}" data-mp="ready" ${me && me.caste ? '' : 'disabled'}>${me && me.ready ? 'Je ne suis plus prêt' : 'Je suis prêt'}</button>${st.host ? `<button class="btn" data-mp="start" ${R.players.filter(p => p.on).length >= 2 && R.players.every(p => !p.on || (p.caste && p.ready)) ? '' : 'disabled'}>Lancer la partie</button>` : '<small class="note">L\'hôte lance la partie quand tout le monde est prêt.</small>'}` : ''}<button class="btn sec" data-mp="leave">Quitter la salle</button></div>`;
     }
     d.innerHTML = `<div class="mbox"><h2>JOUER À PLUSIEURS</h2>${body}<div class="mpst ${st.err ? 'bad' : ''}" id="mpSt" aria-live="polite">${E(st.err || (st.conn === 'connecting' ? 'Connexion au serveur…' : st.conn === 'on' ? (inRoom ? 'Connecté au serveur de salle.' : 'Connecté.') : ''))}</div><div class="mpbtns"><button class="btn sec" data-mp="close">Fermer</button></div></div>`;
     if (keep) { const i = el(keep.id); if (i) { i.value = keep.v; i.focus(); try { i.setSelectionRange(keep.s, keep.s); } catch (e) { /* nombre */ } } }

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Prépare la version « page publiée » du jeu : city.html + images des dossiers servis (mêmes que le Dockerfile) regroupées en quelques paquets JSON.
-    python3 tools/publier_page.py <city.html> <dossier de sortie>
+    python3 tools/publier_page.py <city.html> <dossier de sortie> [--site]
+--site : pour un hébergement web (Hostinger…) : ajoute salle.php, la salle de jeu à plusieurs, et y branche le jeu.
 Sortie : index.html (le code), p-<dossier>-<n>.json ({chemin: base64}, 0,7 Mo environ chacun, chargés à la demande). Les gros lots d'images collés dans city.html (P2HD, CITYHD) sortent aussi
 en paquets : la page s'ouvre sans attendre les images. L'interception d'Image.src lit les paquets ; un chemin inconnu suit le cours normal (repli du jeu)."""
 import re, base64, glob, json, os, sys
 ICI = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 DOS = ['terrain_aaa_v2', 'terrain_aaa', 'batiments_aaa', 'batiments_flux', 'chantier_naval_v2', 'mall_v3', 'interieurs_aaa']
 MIME = {'webp': 'image/webp', 'png': 'image/png', 'jpg': 'image/jpeg'}
-src, out = sys.argv[1], sys.argv[2]
+src, out = sys.argv[1], sys.argv[2]; SITE = '--site' in sys.argv[3:]
 os.makedirs(out, exist_ok=True)
 index = {}; noms = []; PAQUET = 700_000
 h = open(src, encoding='utf-8').read(); lots = []
@@ -57,6 +58,8 @@ SHIM = '''<meta name="claude:search" content="Wall Street Empire, jeu de gestion
 '''.replace('__IDX__', json.dumps(index, separators=(',', ':'))).replace('__NOMS__', json.dumps(noms))
 t = '<title>Wall Street Empire</title>\n'
 assert h.count(t) == 1
+if SITE:
+    import shutil; shutil.copy(os.path.join(ICI, 'server', 'salle.php'), os.path.join(out, 'salle.php')); SHIM += "<script>window.WSE_SALLE = 'salle.php';</script>\n"
 open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(h.replace(t, t + SHIM))
 T = [os.path.getsize(os.path.join(out, f)) for f in noms]
 print('index.html', round(os.path.getsize(os.path.join(out, 'index.html')) / 1e6, 1), 'Mo ;', len(noms), 'paquets', round(sum(T) / 1e6, 1), 'Mo, le plus gros', round(max(T) / 1e6, 2), 'Mo')

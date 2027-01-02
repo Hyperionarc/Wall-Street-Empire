@@ -4,7 +4,7 @@
 
 - Chaque joueur fait tourner **sa propre partie** dans son navigateur. Tout le monde part de la **même graine** et des **mêmes réglages** : même ville, mêmes gisements, mêmes IA, mêmes tirages aléatoires au départ.
 - Un **petit serveur de salle** (`wall-street-empire/server/server.js`, Node + `ws`) relaie chaque seconde l'état résumé de chacun : valeur, trésorerie, population, jour, caste, pseudo, statut. Il donne à tous un **classement commun en direct**, lance la partie au même moment pour tous et décide de la **fin de manche commune** : premier à l'objectif (1 Md$ par défaut) ou plus grande valeur à la fin du temps.
-- **2 à 6 humains**, **6 places au plus** (3 à 6 au choix de l'hôte). Chaque humain choisit une caste **libre** (une caste par joueur) ; les **IA** prennent les autres castes au niveau de difficulté de la salle (1 à 8).
+- **2 à 8 humains**. L'hôte choisit 3 à 6 places (humains + IA) ; les 7e et 8e joueurs s'y ajoutent. Jusqu'à 6 joueurs, une caste par joueur ; à 7 ou 8, une caste peut être prise par **deux** joueurs ; les **IA** prennent les autres castes au niveau de difficulté de la salle (1 à 8).
 - Les humains ne s'attaquent pas directement en phase 1 : chacun a sa ville. Dans **ta** ville, la caste d'un autre humain est tenue par une IA locale (son « double »), pour garder la même concurrence que dans un Round à 6.
 - Le même service sert **le jeu et la salle** : une seule adresse à donner aux amis.
 - Le solo ne change pas : le jeu n'ouvre **aucune** connexion tant qu'on n'ouvre pas « Jouer à plusieurs ».
