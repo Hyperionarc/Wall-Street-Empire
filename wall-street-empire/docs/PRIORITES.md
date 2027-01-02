@@ -11,3 +11,6 @@ Ordre de travail permanent, du plus important au moins important. On ne passe au
 6. Détails cosmétiques (herbe, brins, effets) : SEULEMENT s'il ne reste rien de plus important.
 
 Fonctionnement autonome : réveil toutes les 30 minutes, fusionner les agents finis, relancer la suite complète (par fichier, reprise), choisir le prochain point de la liste, lancer les agents en parallèle (5 maximum à cause de la charge machine), journaliser dans docs/JOURNAL_NUIT.md.
+
+Idées gardées pour plus tard (décision de Rémy, 2 janvier) :
+- **Presse géante** (une machine qui forme plusieurs pièces en une seule compression : moins d'étapes, d'employés et de matière) : réservée au secteur automobile, à faire quand ce secteur sera traité ; ne rien ajouter aux usines actuelles.
