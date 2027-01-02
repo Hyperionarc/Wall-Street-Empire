@@ -31,6 +31,7 @@ exports.run = async (t, L) => {
     await until(async () => (await st(P[0])).room.players.length === N);   // l'hôte apprend l'arrivée du dernier joueur au rafraîchissement suivant
     t.check(`${N} joueurs dans la même salle`, (await st(P[0])).room.players.length === N, code);
     for (let i = 0; i < N; i++) { await until(() => P[i].evaluate(k => !document.querySelector(`[data-mpc="${k}"]`).disabled, CK[i]), 8000); await P[i].click(`[data-mpc="${CK[i]}"]`); await until(async () => { const s = await st(P[i]); return s.room.players.find(x => x.pid === s.pid).caste === CK[i]; }, 8000); }
+    await until(async () => (await st(P[0])).room.players.every(p => p.caste), 8000);
     const cs = (await st(P[0])).room.players.map(p => p.caste);
     t.check('les 6 castes sont jouées, deux castes par deux joueurs', JSON.stringify(cs) === JSON.stringify(CK.slice(0, N)), cs.join(','));
     if (N > 7) { await P[1].evaluate(() => { const b = document.querySelector('[data-mpc="industriel"]'); b.disabled = false; b.click(); }); const e = await until(async () => { const s = await st(P[1]); return /déjà prise/.test(s.err || '') ? s.err : null; }, 5000); t.check('un troisième joueur sur la même caste est refusé', !!e, e); }
