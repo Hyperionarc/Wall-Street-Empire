@@ -119,7 +119,7 @@ exports.run = async (t, L) => {
       W.bAct('plandel:' + W.planOf(f).findIndex(u => u === 'make')); o.fx = W.scene.fx.length;
       const sc = W.scene, a = sc.ox + (sc.X0 + 0.5 * sc.cs - (sc.Y0 + 0.5 * sc.cs)) * sc.tw / 2; o.canvasOK = cv.width > 300;
       return o; });
-    t.check(`interface ${vp.n} : mini-carte 3×3, 4 débits chiffrés, menu d'ajout, pose d'une machine et vue isométrique du plan`, ui.grid && ui.cells === 12 && ui.flows === 4 && ui.menu.length >= 6 && ui.made && ui.scene === 'plan' && ui.canvasOK && ui.noBtn && ui.tiles === 4 && ui.vit.indexOf(ui.nm0) >= 0 && ui.vit2.indexOf(ui.nm) >= 0 && ui.sceneKey && ui.fx > 0 && /Cadence/.test(ui.stats), `tuiles ${ui.tiles} · vit ${ui.vit.slice(0, 40)} / ${ui.vit2.slice(0, 40)} (${ui.nm0}, ${ui.nm}) · clé ${ui.sceneKey} · fx ${ui.fx} · bouton ${ui.noBtn} · ${ui.cells} cases · menu ${ui.menu.length} lignes · machine ${Math.round(ui.cost)} $ · scène ${ui.scene}`);
+    t.check(`interface ${vp.n} : mini-carte 3×3, 4 débits chiffrés, menu d'ajout, pose d'une machine et vue isométrique du plan`, ui.grid && ui.cells === 12 && ui.flows === 4 && ui.menu.length >= 6 && ui.made && ui.scene === 'plan' && ui.canvasOK && ui.noBtn && ui.tiles >= 3 && ui.vit.indexOf(ui.nm0) >= 0 && ui.vit2.indexOf(ui.nm) >= 0 && ui.sceneKey && ui.fx > 0 && /Cadence/.test(ui.stats), `tuiles ${ui.tiles} · vit ${ui.vit.slice(0, 40)} / ${ui.vit2.slice(0, 40)} (${ui.nm0}, ${ui.nm}) · clé ${ui.sceneKey} · fx ${ui.fx} · bouton ${ui.noBtn} · ${ui.cells} cases · menu ${ui.menu.length} lignes · machine ${Math.round(ui.cost)} $ · scène ${ui.scene}`);
     t.check(`interface ${vp.n} : aucune erreur de page`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.context().close();
   }

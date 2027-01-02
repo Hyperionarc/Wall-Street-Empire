@@ -61,7 +61,7 @@ exports.run = async (t, L) => {
       const buyU = (S.prod.bread.buy ? S.prod.bread.buy.units : 0) - buyU0;
       return { farm: !!farm && farm.out > 0, f2: f2.prod, bo, fo, so, buyU, shelf: W.shopUI.keys(shop).indexOf('bread') >= 0, src1: f1.src, src2: f2.src };
     });
-    t.check('(b) blé → farine : la seconde usine est affectée au moulin toute seule et tourne', b.farm && b.f2 === 'flour' && b.fo > 0, JSON.stringify({ f2: b.f2, fo: Math.round(b.fo) }));
+    t.check('(b) la seconde usine du joueur reste libre (jamais réquisitionnée), le pain tourne avec de la farine achetée', b.farm && !b.f2 && b.bo > 0, JSON.stringify({ f2: b.f2, fo: Math.round(b.fo) }));
     t.check('(b) farine → pain → magasin : le pain fabriqué est en rayon et se vend, sans liaison manuelle ; l\'achat au réseau ne complète presque rien', b.bo > 0 && b.shelf && b.so > 0 && b.buyU < 0.2 * b.so, JSON.stringify({ bo: Math.round(b.bo), so: Math.round(b.so), buyU: Math.round(b.buyU) }));
     const c = await pg.evaluate(() => { const W = window.WSE, S = W.S, L = ['eggs', 'chicken', 'beefmeat', 'porkmeat', 'lambmeat', 'drinkmilk', 'tableoil', 'bread', 'pasta', 'yogurt', 'cheese'], o = {};
       L.forEach(pk => { const offs = W.mk.offers(pk); o[pk] = { port: offs.some(x => x.kind === 'port'), loc: offs.some(x => x.kind === 'pnj'), free: !!W.PRODUCTS[pk].free, lvl: W.PRODUCTS[pk].lvl }; });

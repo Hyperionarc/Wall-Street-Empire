@@ -9,7 +9,7 @@ exports.run = async (t, L) => {
     const shot = async n => { if (process.env.VUES) await pg.screenshot({ path: `${process.env.VUES}/u_${w}_${n}.png` }); };
     await shot('iso');
     const ban = async n => pg.evaluate(k => { const b = (window.WSE.scene.bans || []).find(q => q[0] === k), r = document.getElementById('bsw').getBoundingClientRect(); return b && [r.left + (b[1] + b[3]) / 2, r.top + (b[2] + b[4]) / 2]; }, n);
-    const pop = () => pg.evaluate(() => { const b = document.getElementById('bpop'); return b && !b.hidden && b.offsetParent ? b.innerText : ''; });
+    const pop = () => pg.evaluate(() => { const b = document.getElementById('bpop'); return b && !b.hidden && b.getClientRects().length ? b.innerText : ''; });
     const a = await ban('ACHATS');
     if (a && P !== 'téléphone') { await pg.mouse.click(a[0], a[1]); await sleep(300); } else { await pg.evaluate(() => document.querySelector('#btiles [data-act="plantile:achats"]').scrollIntoView({ block: 'center' })); await pg.click('#btiles [data-act="plantile:achats"]'); await sleep(300); }   // téléphone : l'étiquette peut être hors de la vue, le bouton du bas est toujours là
     const s1 = await pop(); await shot('achats');
