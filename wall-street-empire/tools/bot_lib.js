@@ -370,6 +370,7 @@ window.BOT = (function () {
   function trader() {
     const s = S(), R = CP.tr; if (s.caste !== 'negociant' || s.day - R.last < 8) return; R.last = s.day; const cp = Math.max(1, s.cpi || 1);
     // 1) énergie : couvrir la demande du réseau tant que le prix après ajout reste ≥ 24 $/MWh (×cpi)
+    (born.plant || []).forEach(q => { const c = cell(q.x, q.y); if (c && c.t === 'plant' && W.coalBuy && W.coalDays(c) < 15) W.coalBuy(c, 30); });   // le joueur approvisionne ses centrales
     const pw = s.power; if (pw && s.day - R.pl >= 30 && tierOk('plant')) {
       const nCoal = (born.mcoal || []).length, nPlant = (born.plant || []).length, fuel = nCoal * 1750 * 0.8 - 500 * nPlant;
       let sup = 0; ['plant', 'wind'].forEach(k => (born[k] || []).forEach(b => { const c = cell(b.x, b.y); if (c && c.t === k) sup += c._mwh || (k === 'plant' ? 286 : 87); }));   // offre réelle de ses centrales (l'instantané S.power peut dater d'avant la production du jour)
