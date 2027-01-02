@@ -9,7 +9,7 @@ ICI = os.path.dirname(os.path.abspath(__file__)); SP, CP = .5, math.sqrt(3) / 2
 POSE = {'deb_av': ((426, 747), 442, 0), 'bro_av': ((440, 765), 452, 0), 'deb_ar': ((476, 768), 301, .40), 'couchee': ((560, 590), 560, 0)}
 def detourer(n):
     a = np.asarray(Image.open(f'{ICI}/vache/{n}.png').convert('RGB')).astype(np.float32); f = np.asarray(Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))).astype(np.float32)
-    chaud = f[..., 0] - f[..., 2]; lum = f.mean(2); m = (chaud > 3) | (lum > 186); m = ND.binary_opening(m, iterations=2); l, k = ND.label(m); t = ND.sum(m, l, range(1, k + 1)); m = l == 1 + int(np.argmax(t))
+    chaud = f[..., 0] - f[..., 2]; lum = f.mean(2); m = ((chaud > 3) | (lum > 186)) & ~ND.binary_opening((np.abs(chaud) < 13) & (f.max(2) - f.min(2) < 24) & (lum > 62) & (lum < 176) & (np.hypot(ND.gaussian_filter(lum, 2, order=(0, 1)), ND.gaussian_filter(lum, 2, order=(1, 0))) < 3.2), iterations=3); m = ND.binary_opening(m, iterations=2); l, k = ND.label(m); t = ND.sum(m, l, range(1, k + 1)); m = l == 1 + int(np.argmax(t))
     m = ND.binary_closing(m, iterations=4); tr, k = ND.label(~m); ta = ND.sum(~m, tr, range(1, k + 1))
     for i, s in enumerate(ta):
         if s < 500: m |= tr == i + 1
