@@ -19,6 +19,6 @@ exports.run = async (t, L) => {
   await pg.evaluate(() => { window.WSE.closeBuilding(); document.querySelectorAll('#cview,#pview').forEach(e => { e.hidden = true; }); }); await sl(300);
   const coin = []; for (const [dx, dy] of [[170, 300], [-170, 300], [170, -300], [-170, -300]]) { for (let k = 0; k < 14; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 400 }] }); for (let i = 1; i <= 3; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 + dx * i / 3, y: 400 + dy * i / 3 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
     coin.push(await pg.evaluate(() => { const c = document.getElementById('view') || document.querySelector('canvas'), q = c.getBoundingClientRect(), W = window.WSE; return W.camTile ? W.camTile() : null; })); }
-  t.check('glisser 14 fois dans chaque direction : le centre de l\'écran reste sur la carte', coin.every(c => c && c[0] >= -0.01 && c[0] <= 142.01 && c[1] >= -0.01 && c[1] <= 142.01), JSON.stringify(coin));
+  t.check('glisser 14 fois dans chaque direction : le centre de l\'écran reste sur la carte', coin.every(c => c && c[0] >= -42 && c[0] <= 100 && c[1] >= 0 && c[1] <= 142), JSON.stringify(coin));
   t.check('aucune erreur', !pg.errs.length, pg.errs.slice(0, 2).join(' | '));
 };

@@ -11270,7 +11270,7 @@ function updateHUD() {
   el('vNet').className = nm >= 0 ? 'pos' : 'neg';
   el('vCap').textContent = isMob() ? cmpd(st.worth || S.cash) : money(st.worth || S.cash); el('vCap').title = money(st.worth || S.cash);
   { const px = S.float > 0 ? (st.raw || 0) * (S.prem || 1.1) / SHARES : 0; el('vPx').textContent = S.float > 0 ? `action ${fx2(px)} $` : 'non cotée'; el('vPx').className = 'gold';
-    if (isTimed() && S.mode && !S.mode.done) { const rk = rankPlayers(), mn = Math.max(0, Math.ceil(daysToMin(modeDays() - S.day))); el('vPx').textContent = `${mn} min · ${rk[0]}${rk[0] === 1 ? 'er' : 'e'} sur ${rk[1]}`; el('chipCap').title = `Objectif : ${fmtV(modeTarget())} de valorisation avant la fin du temps. Il reste ${mn} min à vitesse normale ; tu es ${rk[0]}${rk[0] === 1 ? 'er' : 'e'} sur ${rk[1]}. Clique pour ouvrir le tableau de bord.`; } }   // temps restant et rang, toujours visibles en partie chronométrée
+    if (isTimed() && S.mode && !S.mode.done) { const rk = rankPlayers(), mn = minLeft(); el('vPx').textContent = `${mn} min · ${rk[0]}${rk[0] === 1 ? 'er' : 'e'} sur ${rk[1]}`; el('chipCap').title = `Objectif : ${fmtV(modeTarget())} de valorisation avant la fin du temps. Il reste ${mn} min${S.mode.mp ? '' : ' à vitesse normale'} ; tu es ${rk[0]}${rk[0] === 1 ? 'er' : 'e'} sur ${rk[1]}. Clique pour ouvrir le tableau de bord.`; } }   // temps restant et rang, toujours visibles en partie chronométrée
   el('vPop').textContent = fmt(st.pop || 0);
   el('vPopSub').textContent = S.cityV && S.city ? S.city.name + ' · cap. ' + (isMob() ? cmpn(st.cap || 0) : fmt(st.cap || 0)) : 'capacité ' + fmt(st.cap || 0);
   el('vPopSub').title = S.cityV && S.city ? cityTip() : '';
@@ -11788,7 +11788,7 @@ function renderGoals() {
   const rank = rows.findIndex(r => r.me) + 1;
   const rk = rows.slice(0, 10).map((r, i) => `<div class="finrow" style="${r.me ? 'color:var(--gold);font-weight:700' : ''}"><span>${i + 1}. ${r.n}</span><b>${money(r.v)}</b></div>`).join('') + (rank > 10 ? `<div class="finrow" style="color:var(--gold)"><span>${rank}. Ton empire</span><b>${money(w)}</b></div>` : '');
   const sk = Object.keys(SKILLS).map(k => { const l = skillOf(k), cost = skillCost(l); return `<div class="tcard"><b>${SKILLS[k].n} <span class="pip" style="color:var(--gold)">${'●'.repeat(l)}${'○'.repeat(SKILL_MAX - l)}</span></b><small>${SKILLS[k].d}</small>${l < SKILL_MAX ? `<button class="btn" data-skill="${k}" ${(S.kp || 0) >= cost ? '' : 'disabled'}>Améliorer · ${cost} point${cost > 1 ? 's' : ''}</button>` : '<small>Maîtrise maximale</small>'}</div>`; }).join('');
-  const h = scnListHTML() + `<h3>OBJECTIF</h3><div class="tcard ${S.goalDone === 'win' ? 'done' : ''}"><b>${isTimed() ? modeName() : G.n}${S.goalDone === 'win' ? ' · victoire ✓' : S.goalDone === 'lose' ? ' · échec' : ''}</b><small>${isTimed() ? 'Atteins ' + fmtV(modeTarget()) + ' de valorisation avant la fin du temps. Il reste ' + Math.max(0, Math.ceil(daysToMin(modeDays() - S.day))) + ' min à vitesse normale.' : G.d}</small>${isTimed() ? '' : prog}</div>${isTimed() ? '' : `<div class="seg2" style="margin:6px 0;flex-wrap:wrap">${sel}</div>`}
+  const h = scnListHTML() + `<h3>OBJECTIF</h3><div class="tcard ${S.goalDone === 'win' ? 'done' : ''}"><b>${isTimed() ? modeName() : G.n}${S.goalDone === 'win' ? ' · victoire ✓' : S.goalDone === 'lose' ? ' · échec' : ''}</b><small>${isTimed() ? 'Atteins ' + fmtV(modeTarget()) + ' de valorisation avant la fin du temps. Il reste ' + minLeft() + (S.mode.mp ? ' min.' : ' min à vitesse normale.') : G.d}</small>${isTimed() ? '' : prog}</div>${isTimed() ? '' : `<div class="seg2" style="margin:6px 0;flex-wrap:wrap">${sel}</div>`}
     ${optHTML()}
     ${isTimed() ? '' : resHTML()}
     <h3>SOUS-OBJECTIF</h3>${subHTML()}
@@ -18817,10 +18817,10 @@ window.addEventListener('pointermove', e => {
 el('bsw').addEventListener('wheel', e => { if (!planIs()) return; e.preventDefault(); const r = el('bsw').getBoundingClientRect(); if (e.shiftKey) planOrbit(e.deltaY > 0 ? 4 : -4); else camZoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(t => el('bview').addEventListener(t, () => { imm.idle = 0; }, { passive: true }));
 window.addEventListener('resize', () => { if (planIs() && !el('bview').hidden) { const c = bsel && cell(bsel.x, bsel.y); if (c) sceneReset(c); } });
-['click', 'dblclick'].forEach(t => el('bview').addEventListener(t, e => { if (e.isTrusted && performance.now() - (imm.t0 || -1e9) < 600) { e.stopPropagation(); e.preventDefault(); } }, true));   // double-clic sur l'usine dans la ville : le second clic ne doit rien acheter dans la salle qui vient de s'ouvrir
+['click', 'dblclick'].forEach(t => el('bview').addEventListener(t, e => { if (e.isTrusted && (e.timeStamp || performance.now()) - (imm.t0 || -1e9) < 600) { e.stopPropagation(); e.preventDefault(); } }, true));   // double-clic sur l'usine dans la ville : le second clic ne doit rien acheter dans la salle qui vient de s'ouvrir
 // Double appui : si un panneau vient de s'ouvrir sous le doigt, le second appui au même endroit ne déclenche pas son bouton (aucun achat sans avoir pu lire le prix)
 { let lc = null; const ky = e => { const b = e.target.closest ? e.target.closest('button,a,input,select,[data-act]') : null; return b ? b.tagName + '#' + b.id + JSON.stringify(b.dataset) : 'fond'; };
-  document.addEventListener('click', e => { if (!e.isTrusted || !e.detail && !e.pointerType) return; const n = { t: performance.now(), x: e.clientX, y: e.clientY, k: ky(e) };
+  document.addEventListener('click', e => { if (!e.isTrusted || !e.detail && !e.pointerType) return; const n = { t: e.timeStamp || performance.now(), x: e.clientX, y: e.clientY, k: ky(e) };
     if (lc && n.t - lc.t < 600 && Math.hypot(n.x - lc.x, n.y - lc.y) < 30 && n.k !== lc.k && n.k !== 'fond') { e.stopImmediatePropagation(); e.preventDefault(); return; }
     lc = n; }, true); }
 el('bscene').addEventListener('click', e => {
@@ -20028,7 +20028,7 @@ function finTab(c, tab) {
     <tr class="sub"><td>Matières achetées</td><td>−${mj(cs.imp)}</td></tr>${cs.loc > 0 ? `<tr class="sub"><td>Matières venant de tes propres sites</td><td>−${mj(cs.loc)}</td></tr>` : ''}<tr class="sub"><td>Salaires, entretien et transport</td><td>−${mj(cs.fix)}</td></tr>
     <tr class="tot"><td>Ce que l'usine ${cs.neg ? 'perd' : 'gagne'} vraiment</td><td class="${cs.neg ? 'neg' : 'pos'}">${cs.neg ? '−' : '+'}${mj(Math.abs(cs.cash))}</td></tr></table>
     <p class="fnote">Même chiffre que l'onglet Gérer et que le Bureau de l'usine. Avant impôt et hors prix de construction (${money(K)}).</p>`;
-  const j = (c.profit || 0) - (c.taxB || 0), cumExp = cebitda - ctax, jInt = T.ext ? 0 : int - (c.inLoc || 0), cumInt = T.ext ? 0 : mInt - mLoc;
+  const j = (c.profit || 0) - (c.taxB || 0), cumExp = cebitda - ctax, mkt = T.ext || c.t === 'foundry' || (FLEVEL[c.t] && !PRODUCTS[c.prod]), jInt = mkt ? 0 : int - (c.inLoc || 0), cumInt = mkt ? 0 : mInt - mLoc;   // matières et composants : vendus au cours du marché, donc encaissés
   return `<table class="fint"><tr><th>Flux de trésorerie</th><th>Par mois</th><th>Cumul (${d} j)</th></tr>
     ${row('Flux d\'exploitation valorisé (EBE − impôt)', j, cumExp)}
     ${jInt || cumInt ? row(prod ? 'Production non encaissée − stock local consommé (interne)' : 'Stock local consommé (transfert interne, non décaissé)', jInt, cumInt, 'sub') : ''}
@@ -20037,7 +20037,7 @@ function finTab(c, tab) {
     ${row('Flux de financement (apport de capital)', 0, K, 'sub')}
     ${row('Variation de trésorerie du site', j - jInt, cumExp - cumInt, 'tot')}</table>
     <div class="fcard"><h4>EBE mensualisé (×30)</h4>${bars((c.hist || []).map(v => v * DM))}</div>
-    <p class="fnote">Les amortissements ne sont pas des flux. L'investissement initial et les améliorations sont financés par la trésorerie du groupe. ${T.ext ? 'La production du site est comptée au prix du marché : vendue au port ou livrée à tes usines.' : ''}</p>`;
+    <p class="fnote">Les amortissements ne sont pas des flux. L'investissement initial et les améliorations sont financés par la trésorerie du groupe. ${mkt ? 'La production du site est comptée au prix du marché : vendue au port ou livrée à tes usines.' : ''}</p>`;
 }
 /* ---------- Barre d'outils ---------- */
 const catsEl = $('#cats'), toolsEl = $('#tools');
@@ -20799,7 +20799,7 @@ function resize() {
   }
 }
 function panClamp() {   // le centre de l'écran reste sur la carte : on ne se perd plus dans le ciel
-  const a = cam.x / (TW / 2), b = cam.y / (TH / 2), gx = (a + b) / 2, gy = (b - a) / 2, x = clamp(gx, 0, N), y = clamp(gy, 0, NY);
+  const a = cam.x / (TW / 2), b = cam.y / (TH / 2), gx = (a + b) / 2, gy = (b - a) / 2, m = 10, x = clamp(gx, GX0 + m, GX1 - m), y = clamp(gy, m, NY - m);
   if (x !== gx || y !== gy) { const c = iso(x, y); cam.x = c.x; cam.y = c.y; }
 }
 function zoomBy(f, px, py) {
@@ -25607,6 +25607,7 @@ const SCN = {
     req: () => subCount() >= 2 }
 };
 const MODE_INFO = { free: { n: 'Libre', d: 'Bac à sable : aucune limite de temps ni d\'objectif imposé. Tout se débloque avec ta fortune.' }, round: { n: 'Round compétitif', d: 'Atteins 1 Md$ de valorisation avant la fin du temps (90 min). Classement public, rachat majoritaire des rivaux, vitesse commune ×1.' } };
+function minLeft() { const r = S.mode && S.mode.mp && typeof MP !== 'undefined' && MP.leftMin ? MP.leftMin() : null; return r != null ? r : Math.max(0, Math.ceil(daysToMin(modeDays() - S.day))); }   // en salle, c'est l'horloge commune qui compte
 function modeDays() { const k = modeK(); return k === 'round' ? ROUND_DAYS : isScn() ? minToDays(SCN[k].min) : 0; }
 function modeTarget() { const k = modeK(); return k === 'round' ? ROUND_TARGET : isScn() ? SCN[k].tgt : 0; }
 function modeName() { const k = modeK(); return k === 'round' ? 'Round compétitif' + (S.mode && S.mode.easy ? ' (facile)' : '') : isScn() ? 'Scénario ' + k.slice(1) + ' · ' + SCN[k].n : 'Libre'; }
@@ -26032,9 +26033,9 @@ function showEnd() {
   const hof = (() => { try { return JSON.parse(localStorage.getItem('wse-rounds') || '[]'); } catch (e) { return []; } })();   // passe 80 : palmarès local des rounds
   const tot = Math.max(1, r.total), cur = modeK(), nx = r.kind === 'win' && /^s[1-4]$/.test(cur) ? { i: +cur[1] + 1, n: SCN['s' + (+cur[1] + 1)].n } : null;
   box.innerHTML = `<div class="ebox ${r.kind}"><h2>${head}</h2><p class="elead">${r.msg}</p><small>${modeName()} · ${fmt(r.day)} jours · ${r.min} min à vitesse normale</small>
-    <div class="ekp"><div><small>Valorisation</small><b class="gold">${fmtV(r.val)}</b></div><div><small>Fortune personnelle</small><b>${fmtV(r.net)}</b></div><div><small>Parts de marché</small><b>${r.ms} %</b></div><div><small>Classement</small><b>${r.rank[0]} / ${r.rank[1]}</b></div></div>
-    ${r.mp && typeof MP !== 'undefined' ? MP.resHTML(r.mp) : ''}${r.pl ? `<h4>Classement des joueurs · niveau ${r.lv}/8 (${DIF_LV[r.lv] ? DIF_LV[r.lv].n : ''}) · ${r.np} joueurs</h4>${r.pl.map((x, i) => `<div class="erow ${x[2] ? 'me' : ''}"><span>${i + 1}. ${x[0]}${x[3] ? ' · <small>' + x[3] + '</small>' : ''}</span><b>${fmtV(x[1])}</b></div>`).join('')}` : ''}
-    <h4>Classement final (avec les grands groupes)</h4>${r.rows.map((x, i) => `<div class="erow ${x[2] ? 'me' : ''}"><span>${x[2] && i >= 8 ? r.rank[0] : i + 1}. ${x[0]}</span><b>${fmtV(x[1])}</b></div>`).join('')}
+    <div class="ekp"><div><small>Valorisation</small><b class="gold">${fmtV(r.val)}</b></div><div><small>Fortune personnelle</small><b>${fmtV(r.net)}</b></div><div><small>Parts de marché</small><b>${r.ms} %</b></div><div><small>Classement</small><b>${(r.mp && MP.rankIn && MP.rankIn(r.mp) || (r.pl && r.prk) || r.rank).join(' / ')}</b></div></div>
+    ${r.mp && typeof MP !== 'undefined' ? MP.resHTML(r.mp) : ''}${r.pl && !r.mp ? `<h4>Classement des joueurs · niveau ${r.lv}/8 (${DIF_LV[r.lv] ? DIF_LV[r.lv].n : ''}) · ${r.np} joueurs</h4>${r.pl.map((x, i) => `<div class="erow ${x[2] ? 'me' : ''}"><span>${i + 1}. ${x[0]}${x[3] ? ' · <small>' + x[3] + '</small>' : ''}</span><b>${fmtV(x[1])}</b></div>`).join('')}` : ''}
+    ${r.mp ? '' : '<h4>Classement final (avec les grands groupes)</h4>'}${(r.mp ? [] : r.rows).map((x, i) => `<div class="erow ${x[2] ? 'me' : ''}"><span>${x[2] && i >= 8 ? r.rank[0] : i + 1}. ${x[0]}</span><b>${fmtV(x[1])}</b></div>`).join('')}
     ${(() => { try { const it = rkHof().items.slice(0, 4); return it.length ? `<h4>Palmarès de la partie</h4>${it.map(x => `<div class="erow"><span>${x.t} : ${x.det ? x.det + ' · ' : ''}${x.by}</span><b>${x.v}</b></div>`).join('')}` : ''; } catch (e) { return ''; } })()}
     ${r.pl && hof.length > 1 ? `<h4>Tes derniers rounds</h4>${hof.slice(0, 6).map(x => `<div class="erow"><span>${x.dt} · ${CASTES[x.caste] ? CASTES[x.caste].n : x.caste} · niveau ${x.lv} · ${x.np} joueurs · ${x.kind === 'win' ? 'victoire' : x.kind === 'lose' ? 'défaite' : 'temps écoulé'}</span><b>${x.rk}e · ${fmtV(x.val)}</b></div>`).join('')}` : ''}
     <h4>Répartition du score · ${fmt(r.total)} pts</h4>${r.parts.map(p => `<div class="erow"><span>${p[0]}</span><i style="width:${Math.round(p[1] / tot * 100)}%"></i><b>${fmt(p[1])} pts · ${Math.round(p[1] / tot * 100)} %</b></div>`).join('')}

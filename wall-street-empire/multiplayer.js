@@ -237,6 +237,6 @@ const MP = (() => {
   // reprise : partie à plusieurs en cours dans la sauvegarde locale → reconnexion automatique avec le jeton de la salle
   { const s = sessGet(); if (s && s.code && s.token && inGame() && S.mode.mp.code === s.code && !S.mode.done) { Object.assign(st, { code: s.code, pid: s.pid, token: s.token, name: s.name || '', srv: s.srv || '', auto: true, want: true }); connect(); }
     else if (qs('salle')) setTimeout(() => { if (!inGame() || S.mode.done) open(qs('salle')); }, 3500); }
-  return { open, show, panelHTML, resHTML, connect, drop, stop, state: () => ({ conn: st.conn, code: st.code, pid: st.pid, host: st.host, room: st.room, board: st.board, err: st.err, final: st.final, fp0: st.fp0 || null }), stateMsg, wsUrl, fp };
+  return { open, show, panelHTML, resHTML, connect, drop, stop, leftMin: () => live() && st.board ? Math.max(0, Math.ceil((st.board.left - (Date.now() - st.boardAt)) / 60000)) : null, rankIn: f => { const i = (f && f.rows || []).findIndex(r => r.pid && r.pid === f.me); return i < 0 ? null : [f.rows[i].rank || i + 1, f.rows.length]; }, state: () => ({ conn: st.conn, code: st.code, pid: st.pid, host: st.host, room: st.room, board: st.board, err: st.err, final: st.final, fp0: st.fp0 || null }), stateMsg, wsUrl, fp };
 })();
 window.MP = MP; window.WSE.multi = MP;   // WSE.mp reste le pouvoir de marché (jeu)
