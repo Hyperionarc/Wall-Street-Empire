@@ -30,6 +30,7 @@ def principal():
     for i, c in enumerate(d['vaches']):
         r = random.Random(i * 7919 + 5)
         if c['pose'].startswith(('veau', 'paire')) or r.random() > part: continue
+        if c['pose'] == 'traite' and abs((math.degrees(c['th']) + 45) % 90 - 45) > 15: continue                      # traite : seulement les postes dans l'axe de la vache
         if c['pose'] == 'couchee' and math.cos(c['th']) + math.sin(c['th']) < 0: continue                        # pas de vue couchee de dos
         if any(math.hypot(c['u'] - q[0], c['v'] - q[1]) < 2.3 for q in G): continue                                  # jamais deux betes collees
         G.append((c['u'], c['v'])); x, y = math.cos(c['th']), -math.sin(c['th']); sx, sy = x + y, -(x - y) * -1        # cap a l'ecran : droite, bas
