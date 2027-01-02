@@ -5,7 +5,7 @@ import gc, numpy as np, torch
 from PIL import Image, ImageFilter
 from diffusers import Flux2KleinPipeline
 REPO = R + '/hf/hub/models--black-forest-labs--FLUX.2-klein-4B/snapshots/e7b7dc27f91deacad38e78976d1f2b499d76a294'
-f, x, y, l, h, g, s, t = sys.argv[1], *map(int, sys.argv[2:7]), sys.argv[7], sys.argv[8]; I = Image.open(f).convert('RGBA'); Z = I.crop((x, y, x + l, y + h)); k = 1296 / l; W, H = 1296, round(h * k) // 16 * 16
+f, x, y, l, h, g, s, t = sys.argv[1], *map(int, sys.argv[2:7]), sys.argv[7], sys.argv[8]; I = Image.open(f).convert('RGBA'); Z = I.crop((x, y, x + l, y + h)); L = int(os.environ.get('LARGEUR', 1296)); k = L / l; W, H = L, round(h * k) // 16 * 16
 p = Flux2KleinPipeline.from_pretrained(REPO, transformer=None, vae=None, torch_dtype=torch.bfloat16); p.to('mps')
 with torch.no_grad(): e = p.encode_prompt(prompt=t, device='mps', num_images_per_prompt=1)[0].to(torch.bfloat16).cpu()
 del p; gc.collect(); torch.mps.empty_cache(); p = Flux2KleinPipeline.from_pretrained(REPO, text_encoder=None, tokenizer=None, torch_dtype=torch.bfloat16); p.to('mps')
