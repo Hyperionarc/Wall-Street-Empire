@@ -6,6 +6,7 @@ from scipy import ndimage as ND
 Image.MAX_IMAGE_PIXELS = None
 CHEVRONS = [([(27.4, 8.0), (27.4, 35.5)], 4.5), ([(39.4, 8.0), (39.4, 35.5)], 4.5), ([(27.4, 38.2), (27.4, 38.9), (33.4, 41.3)], 2.4), ([(39.4, 38.2), (39.4, 38.9), (33.4, 41.3)], 2.4), ([(33.4, 41.6), (33.4, 43.0)], 1.0),
             ([(29.0, 47.2), (24.2, 47.2)], 2.2), ([(22.0, 46.2), (22.0, 38.8)], 3.0), ([(22.0, 49.0), (22.0, 52.0)], 2.0), ([(24.0, 53.7), (44.0, 53.7)], 4.0)]
+RESTES = [(2797, 1113, 40, 60), (3151, 1480, 30, 62), (3280, 1396, 30, 58), (3367, 1596, 30, 60), (3533, 1515, 30, 50), (3964, 1369, 26, 40), (2953, 1430, 24, 34), (3849, 1750, 34, 62), (3963, 1750, 30, 50), (2953, 1073, 40, 60), (2850, 1030, 110, 60)]      # petits personnages et tuyaux inventes par la peinture (image 5760 x 2880, graine 42)
 def hauteur(k):
     d = np.load(f'{k}_prof.npz')['d'].astype(np.float64); P = json.load(open(f'{k}_places.json')); r = P['vaches'][0]; fin = np.isfinite(d); dd = np.where(fin, d, 0) - r['da']
     yy = (r['py'] - np.arange(d.shape[0])[:, None]) / P['ppm']; return np.where(fin, yy * 3 ** .5 / 2 - dd * .5 + r['z'], 99)
@@ -28,7 +29,7 @@ def plan(k):                                                                    
     P = json.load(open(f'{k}_places.json')); V = [v for v in P['vaches'] if abs(v['z']) < .05]; A = np.array([[v['px'], v['py'], 1] for v in V]); U = np.linalg.lstsq(A, np.array([[v['u'], v['v']] for v in V]), rcond=None)[0]
     h, w = np.load(f'{k}_prof.npz')['d'].shape; yy, xx = np.mgrid[0:h, 0:w]; f = lambda z: np.dstack([xx, yy + .866 * z * P['ppm'], np.ones_like(xx)]) @ U; return f
 def zones(k):
-    f = plan(k); s = f(0); deh = ((s[..., 0] > 46.95) | (s[..., 1] > 56.15)) & (s[..., 0] > 20.5) & (hauteur(k) < 1.5); c = np.zeros_like(deh)
+    f = plan(k); s = f(0); deh = ((s[..., 0] > 46.8) | (s[..., 1] > 55.95)) & (s[..., 0] > 20.5) & (hauteur(k) < 1.5); c = np.zeros_like(deh)
     for z in (0, .4, .8, 1.3, 1.8, 2.3): g = f(z); c |= np.hypot(g[..., 0] - 33.4, g[..., 1] - 47.2) < 5.3
     return deh, c
 def bleu(a): return (a[..., 2] - a[..., 0] > 30) & (a.mean(2) < 135)
@@ -40,6 +41,8 @@ def principal():
         H, W = o[0].stop - o[0].start, o[1].stop - o[1].start; c = l[o] == i
         if 12 < H < 75 and 6 < W < 46 and (b[o] & c).sum() > 30 and not (vrai[o] & c).any() and not (mur[o] & c).mean() > .5:
             y0, y1, x0, x1 = max(0, o[0].start - 12), o[0].stop + 6, max(0, o[1].start - 5), o[1].stop + 5; F[y0:y1, x0:x1] = 1; nb += 1
+    if k == 'int':
+        for x, y, l_, h_ in RESTES: F[(y - h_) // 2:(y + h_) // 2, (x - l_) // 2:(x + l_) // 2] = 1
     print(nb, 'ouvriers inventes', ND.label(fl)[1], 'fleches', flush=True); R = np.asarray(P).astype(np.float32); D = np.asarray(D0.convert('RGB').resize(P.size, Image.LANCZOS)).astype(np.float32)
     g = np.random.default_rng(1).normal(0, 1, (P.height // 2, P.width // 2)); G = np.asarray(Image.fromarray((g * 20 + 128).clip(0, 255).astype(np.uint8)).resize(P.size, Image.BICUBIC).filter(ImageFilter.GaussianBlur(1))).astype(np.float32)[..., None] - 128
     a = grand(F, P.size, 3); bas = lambda z: np.asarray(Image.fromarray(z.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(30))).astype(np.float32); R = R * (1 - a) + (D + .8 * (bas(R) - bas(D))) * a
