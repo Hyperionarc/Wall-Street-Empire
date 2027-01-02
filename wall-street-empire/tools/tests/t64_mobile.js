@@ -91,8 +91,11 @@ exports.run = async (t, L) => {
   t.check('glisser un doigt avec un outil de construction : la carte suit le doigt, rien n\'est posé', Math.hypot(cam1[0] - cam0[0], cam1[1] - cam0[1]) > 40 && n2 === n0, `déplacement ${Math.round(Math.hypot(cam1[0] - cam0[0], cam1[1] - cam0[1]))} px, ${n0} → ${n2}`);
   const sp2 = await pg.evaluate(() => { const W = window.WSE, s = W.mall.spot('s1'); if (!s) return null; W.centerOn(s.x + 0.5, s.y + 0.5); const p = W.tileToScreen(s.x, s.y); return { x: s.x, y: s.y, px: p.x, py: p.y, hit: (document.elementFromPoint(p.x, p.y) || {}).id }; });
   if (sp2) { await touch('touchStart', [[sp2.px, sp2.py]]); await touch('touchEnd', []); await pg.waitForTimeout(400); }
+  const nA = await pg.evaluate(() => window.WSE.S.grid.filter(c => c && c.t === 's1').length), ask = await pg.evaluate(() => { const b = document.querySelector('#hovtip [data-ht="do"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { t: b.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  t.check('un tap avec un outil montre le prix complet avant de payer', nA === n0 && !!ask && /\$/.test(ask.t), JSON.stringify(ask));
+  if (ask) { await touch('touchStart', [[ask.x, ask.y]]); await touch('touchEnd', []); await pg.waitForTimeout(400); }
   const n3 = await pg.evaluate(() => window.WSE.S.grid.filter(c => c && c.t === 's1').length);
-  t.check('un tap (sans glisser) pose le bâtiment sur la case touchée', !!sp2 && sp2.hit === 'view' && n3 === n0 + 1, JSON.stringify(sp2 && { hit: sp2.hit }) + ` ${n0} → ${n3}`);
+  t.check('confirmer pose le bâtiment sur la case touchée', !!sp2 && sp2.hit === 'view' && n3 === n0 + 1, JSON.stringify(sp2 && { hit: sp2.hit }) + ` ${n0} → ${n3}`);
   t.check('390×844 : aucune erreur JS', pg.errs.length === 0, pg.errs.slice(0, 2).join(' | '));
   await pg.context().close();
 
