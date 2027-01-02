@@ -6,7 +6,7 @@ from PIL import Image, ImageFilter
 from scipy import ndimage as ND
 ICI = os.path.dirname(os.path.abspath(__file__)); SP, CP = .5, math.sqrt(3) / 2
 # point au sol (milieu des sabots), pas entre sabots avant et arriere, cisaillement vertical pour suivre l'axe du batiment
-POSE = {'deb_av': ((426, 747), 442, 0), 'bro_av': ((440, 765), 452, 0), 'deb_ar': ((476, 768), 301, .40), 'couchee': ((560, 590), 560, 0)}
+POSE = {'deb_av': ((426, 747), 442, 0), 'bro_av': ((440, 765), 452, 0), 'deb_ar': ((476, 768), 301, 0), 'couchee': ((560, 590), 560, 0)}
 def detourer(n):
     a = np.asarray(Image.open(f'{ICI}/vache/{n}.png').convert('RGB')).astype(np.float32); f = np.asarray(Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))).astype(np.float32)
     chaud = f[..., 0] - f[..., 2]; lum = f.mean(2); m = ((chaud > 3) | (lum > 186)) & ~ND.binary_opening((np.abs(chaud) < 13) & (f.max(2) - f.min(2) < 24) & (lum > 62) & (lum < 176) & (np.hypot(ND.gaussian_filter(lum, 2, order=(0, 1)), ND.gaussian_filter(lum, 2, order=(1, 0))) < 3.2), iterations=3); m = ND.binary_opening(m, iterations=2); l, k = ND.label(m); t = ND.sum(m, l, range(1, k + 1)); m = l == 1 + int(np.argmax(t))
@@ -52,6 +52,8 @@ def principal():
             DD = yy * SP + dd * CP; hh = yy * CP - dd * SP; occ = fin[q] & (DD < -.35) & (hh > .25)
             if ombre: a[q][..., :3] *= 1 - (al * (fin[q] & (hh < .45) & ~occ))[..., None]; continue
             oc = np.clip((ND.gaussian_filter(ND.binary_closing(occ, structure=np.ones((3, 3)), iterations=2).astype(np.float32), 1.6) - .22) / .36, 0, 1); al = (al * (1 - oc))[..., None]; rgb = A[k][..., :3]; g = rgb.mean(2, keepdims=True); rgb = (g + (rgb - g) * .86) * np.array([.90, .88, .85], np.float32); a[q][..., :3] = rgb * al + a[q][..., :3] * (1 - al); a[q][..., 3:] = np.maximum(a[q][..., 3:], al)
+    if 'int' in os.path.basename(fond):                                             # interieur : tout ce qui est hors du batiment disparait
+        m = ND.binary_fill_holes(ND.binary_closing(fin, iterations=3)); a[..., 3] *= ND.gaussian_filter(m.astype(np.float32), 1.2)
     R = Image.fromarray((a.clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); R.save(out)
     v = Image.new('RGBA', R.size, (40, 48, 70, 255)); v.alpha_composite(R); v.convert('RGB').save(out.replace('.png', '.jpg'), quality=90)
 if __name__ == '__main__': principal()
