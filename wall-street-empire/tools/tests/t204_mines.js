@@ -15,7 +15,7 @@ exports.run = async (t, L) => {
     // un quai de plus : ça sort plus vite ; un stockage de plus ne change presque rien ici
     W.openBuilding(m.x, m.y); W.renderBuilding && W.renderBuilding(true); o.lim = W.mq.lim(m.mq); const c1 = S.cash; W.bAct('mq+:k'); o.paid = c1 - S.cash; run(m, 30); o.quai = run(m, 30);
     for (let i = 0; i < 12; i++) W.place(m.x, m.y, 'up'); run(m, 30); o.max = run(m, 30); o.mqMax = Object.assign({}, m.mq);
-    const c2 = S.cash; W.bAct('mq-:k'); o.sold = S.cash - c2; W.bAct('mq+:k');
+    const c2 = S.cash; W.bAct('mq-:k'); o.arm = S.cash === c2; W.bAct('mq-:k'); o.sold = S.cash - c2; W.bAct('mq+:k');
     // passage en grande mine puis grande mine posée d'un coup
     const r0 = [0, 1, 2, 3].length; o.grow = W.mq.grow(m); o.big = { w: m.w, h: m.h, big: m.big, parts: S.grid.filter(q => q && q.t === 'part' && q.ai === m.y * N + m.x).length, mq: Object.assign({}, m.mq), nd: m.nd, r: dep(m.x, m.y).r };
     const b = find('iron', 1) || find('coal', 1); const c3 = S.cash; const q = W.xauto.plan(b[0], b[1], b[0], b[1], 1); W.place(b[0], b[1], 'xg'); const g = at(b[2].ax, b[2].ay); o.gros = { t: g && g.t, w: g && g.w, mq: g && Object.assign({}, g.mq), pay: c3 - S.cash, quote: q.total }; g.linked = true; W.place(g.x, g.y, 'link'); run(g, 30); o.grosOut = run(g, 30) / W.TYPES[g.t].rate;
@@ -29,7 +29,7 @@ exports.run = async (t, L) => {
   t.check('le stock se remplit et ne déborde pas', r.tas > 0 && r.tas <= r.C + 1, r.tas + ' / ' + r.C);
   t.check('ce sont les quais qui bloquent au départ ; un quai de plus fait sortir au moins 25 % de plus', r.lim === 'k' && r.quai > r.base * 1.25 && r.paid > 0, JSON.stringify({ lim: r.lim, avant: r.base, apres: r.quai, prix: r.paid }));
   t.check('petite mine au complet : environ deux fois le départ, 4 quais au plus', r.max > r.base * 1.7 && r.max < r.base * 2.2 && r.mqMax.k <= 4, JSON.stringify({ max: r.max, mq: r.mqMax }));
-  t.check('revendre un engin rend de l\'argent', r.sold > 0, r.sold);
+  t.check('revendre un engin : le premier clic demande confirmation, le second rend de l\'argent', r.arm && r.sold > 0, r.sold);
   t.check('agrandir : 4 cases, réserves réunies', r.grow && r.big.w === 2 && r.big.parts === 3 && r.big.r > 0, JSON.stringify(r.big));
   t.check('grande mine posée d\'un clic, au prix du devis', r.gros.w === 2 && r.gros.mq.k === 8 && Math.abs(r.gros.pay - r.gros.quote) < r.gros.quote * 0.1 + 2e5, JSON.stringify(r.gros));
   t.check('grande mine : environ quatre fois une petite', r.grosOut > 2, r.grosOut);
